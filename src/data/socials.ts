@@ -49,7 +49,7 @@ const socials = [
 	},
 	{
 		name: 'Farcaster',
-		url: 'https://farcaster.xyz/alexjsully',
+		url: 'https://farcaster.xyz/alexjsully.base.eth',
 		icon: FarcasterIcon,
 		color: '#8A63D2',
 	},
