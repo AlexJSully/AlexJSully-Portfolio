@@ -95,6 +95,55 @@ describe('plugin manifest checks', () => {
 	}
 });
 
+describe('plugin file checks', () => {
+	for (const { file, message } of [
+		{ file: 'vendor/.claude-plugin/plugin.json', message: 'sits in a plugin folder nested inside this one' },
+		{ file: '.claude/skills/gamma/SKILL.md', message: 'sits in a plugin folder nested inside this one' },
+		{ file: 'agents/CLAUDE.md', message: 'the Claude directory restricts a file named CLAUDE.md' },
+		{ file: 'AGENTS.md', message: 'the Claude directory restricts a file named AGENTS.md' },
+		{ file: 'package.json', message: 'the Claude directory restricts a file named package.json' },
+		{ file: 'scripts/run.mjs', message: 'is not a file type the Claude directory accepts' },
+		{ file: '.npmrc', message: 'is not a file type the Claude directory accepts' },
+		{ file: '.claude-plugin/icon.svg', message: 'is not a file type the Claude directory accepts' },
+	]) {
+		it(`reports ${file} in an offered skill`, () => {
+			fixture.write(`.claude/skills/alpha/${file}`, '{}');
+
+			fixture.assertFailsOnce(`.claude/skills/alpha/${file}: ${message}`);
+		});
+	}
+
+	for (const file of [
+		'.claude-plugin/icon.png',
+		'agents/notes.txt',
+		'agents/data.json',
+		'agents/data.yaml',
+		'agents/data.yml',
+		'agents/photo.jpg',
+		'agents/photo.jpeg',
+		'agents/photo.gif',
+		'agents/photo.webp',
+		'agents/PHOTO.PNG',
+		'agents/.DS_Store',
+	]) {
+		it(`accepts ${file} in an offered skill`, () => {
+			fixture.write(`.claude/skills/alpha/${file}`, 'contents');
+
+			const { status, output } = fixture.check();
+
+			assert.equal(status, 0, output);
+		});
+	}
+
+	it('lets an internal skill bundle a script', () => {
+		fixture.write('.claude/skills/beta/scripts/run.mjs', 'export {};\n');
+
+		const { status, output } = fixture.check();
+
+		assert.equal(status, 0, output);
+	});
+});
+
 describe('plugin marketplace checks', () => {
 	for (const { label, overrides, message } of [
 		{ label: 'no name', overrides: { name: undefined }, message: 'needs a `name` and an `owner.name`' },

@@ -294,8 +294,8 @@ describe('skill checks', () => {
 			create: (at) => symlinkSync(at('gone.md'), at('.claude/skills/alpha/notes.md')),
 		},
 		{
-			label: 'a file where a bundle directory belongs',
-			create: (at) => writeFileSync(at('.claude/skills/alpha/assets'), 'x'),
+			label: 'a file where a bundle directory of an internal skill belongs',
+			create: (at) => writeFileSync(at('.claude/skills/beta/assets'), 'x'),
 		},
 		{
 			label: 'a directory named like a prompt file',
