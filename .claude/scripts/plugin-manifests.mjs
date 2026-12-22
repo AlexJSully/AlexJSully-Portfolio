@@ -1,11 +1,11 @@
 // Checks what makes a skill directory installable as an agent plugin: each skill's own plugin
-// manifest, and the marketplace at the repository root that lists them.
+// manifest, the files a plugin may hold, and the marketplace at the repository root that lists them.
 //
-// These rules follow what VS Code, Claude Code, the Copilot CLI, and `npx skills` read, not the
-// Agent Skills specification, so they change when one of those hosts does.
+// These rules follow what VS Code, Claude Code, the Copilot CLI, and `npx skills` read and what the
+// Claude directory accepts, not the Agent Skills specification, so they change when one of those does.
 // `check-skill-publishability.mjs` runs them and reports the result.
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { isInside } from './file-system.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
@@ -63,7 +63,30 @@ export const SHADOWING_MARKETPLACES = [
 const ENTRY_KEYS = ['name', 'source', 'description'];
 
 /**
- * Checks every skill's plugin manifest, then the marketplace that lists them.
+ * The file types the Claude directory accepts in a plugin whose publisher is not Verified. `.ico` is
+ * left out because the directory holds a plugin containing one for a reviewer.
+ */
+const DIRECTORY_FILE_TYPES = ['.md', '.txt', '.json', '.yaml', '.yml', '.png', '.jpg', '.jpeg', '.gif', '.webp'];
+
+/**
+ * Files of an accepted type that the Claude directory still restricts: agent instructions and package
+ * manager configuration.
+ */
+const DIRECTORY_RESTRICTED_NAMES = [
+	'CLAUDE.md',
+	'AGENTS.md',
+	'package.json',
+	'package-lock.json',
+	'npm-shrinkwrap.json',
+	'pnpm-lock.yaml',
+	'pnpm-workspace.yaml',
+	'.yarnrc.yml',
+	'requirements.txt',
+];
+
+/**
+ * Checks every skill's plugin manifest, then the files of each offered skill, then the marketplace
+ * that lists them.
  *
  * @param {string[]} skills Directory names under `.claude/skills/`.
  * @param {string[]} offered The skills an installer may offer, which the marketplace must list exactly.
@@ -74,6 +97,7 @@ export function checkPlugins(skills, offered) {
 	const fail = (file, message) => failures.push({ file, message });
 	const manifests = new Map(skills.map((name) => [name, checkPluginManifest(name, fail)]));
 
+	offered.forEach((name) => checkPluginFiles(name, fail));
 	checkMarketplace(offered, manifests, fail);
 
 	return failures;
@@ -187,6 +211,63 @@ function checkAgentPaths(name, agents, label, fail) {
 			fail(label, `declares agent "${target}", which is outside the skill directory, so no install copies it`);
 		}
 	}
+}
+
+/**
+ * Checks that a skill holds only files the Claude directory accepts, reporting each file at most once.
+ * A symbolic link is reported rather than followed, because the directory requires regular files.
+ *
+ * @param {string} name Directory name of the skill under `.claude/skills/`.
+ * @param {(file: string, message: string) => void} fail Records one failure.
+ * @param {string} [file] File or folder to check, relative to the skill directory. Defaults to all of it.
+ */
+function checkPluginFiles(name, fail, file = '') {
+	const path = join(SKILL_DIR, name, file);
+	const stats = lstatSync(path);
+
+	if (stats.isDirectory()) {
+		readdirSync(path).forEach((entry) => checkPluginFiles(name, fail, join(file, entry)));
+
+		return;
+	}
+
+	// `.gitignore` keeps `.DS_Store` out of every commit, so no submission or install carries one.
+	if (basename(file) === '.DS_Store') {
+		return;
+	}
+
+	const problem = stats.isSymbolicLink()
+		? 'is a symbolic link, and the Claude directory requires regular files'
+		: directoryProblem(file);
+
+	if (problem) {
+		fail(`.claude/skills/${name}/${file}`, problem);
+	}
+}
+
+/**
+ * Returns why a file does not belong in a plugin submitted to the Claude directory.
+ *
+ * @param {string} file Path of the file relative to the plugin root.
+ * @returns {string | null} The reason, or `null` when the file may stay.
+ */
+function directoryProblem(file) {
+	const folders = dirname(file).split(sep);
+
+	// The plugin's own `.claude-plugin/` is the one at index 0.
+	if (folders.includes('.claude') || folders.lastIndexOf('.claude-plugin') > 0) {
+		return 'sits in a plugin folder nested inside this one, which the Claude directory refuses';
+	}
+
+	if (DIRECTORY_RESTRICTED_NAMES.includes(basename(file))) {
+		return `the Claude directory restricts a file named ${basename(file)}`;
+	}
+
+	if (!DIRECTORY_FILE_TYPES.includes(extname(file).toLowerCase())) {
+		return `is not a file type the Claude directory accepts (${DIRECTORY_FILE_TYPES.join(', ')})`;
+	}
+
+	return null;
 }
 
 /**

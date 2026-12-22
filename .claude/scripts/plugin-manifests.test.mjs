@@ -65,7 +65,7 @@ describe('plugin manifest checks', () => {
 		);
 		fixture.write(ALPHA_MANIFEST, { name: 'alpha', description: ALPHA_DESCRIPTION, agents: './agents/escape' });
 
-		fixture.assertFailsOnce('outside the skill');
+		fixture.assertFailsOnce('outside the skill', 'agents/escape: is a symbolic link');
 	});
 
 	it('accepts an agents path pointing at a directory inside the skill', () => {
@@ -93,6 +93,90 @@ describe('plugin manifest checks', () => {
 			fixture.assertFailsOnce(message, 'sets `metadata.pluginRoot`');
 		});
 	}
+});
+
+describe('plugin file checks', () => {
+	for (const { file, message } of [
+		{ file: 'vendor/.claude-plugin/plugin.json', message: 'sits in a plugin folder nested inside this one' },
+		{ file: '.claude/skills/gamma/SKILL.md', message: 'sits in a plugin folder nested inside this one' },
+		{ file: 'agents/CLAUDE.md', message: 'the Claude directory restricts a file named CLAUDE.md' },
+		{ file: 'AGENTS.md', message: 'the Claude directory restricts a file named AGENTS.md' },
+		{ file: 'package.json', message: 'the Claude directory restricts a file named package.json' },
+		{ file: 'package-lock.json', message: 'the Claude directory restricts a file named package-lock.json' },
+		{ file: 'npm-shrinkwrap.json', message: 'the Claude directory restricts a file named npm-shrinkwrap.json' },
+		{ file: 'pnpm-lock.yaml', message: 'the Claude directory restricts a file named pnpm-lock.yaml' },
+		{ file: 'pnpm-workspace.yaml', message: 'the Claude directory restricts a file named pnpm-workspace.yaml' },
+		{ file: '.yarnrc.yml', message: 'the Claude directory restricts a file named .yarnrc.yml' },
+		{ file: 'requirements.txt', message: 'the Claude directory restricts a file named requirements.txt' },
+		{ file: 'scripts/run.mjs', message: 'is not a file type the Claude directory accepts' },
+		{ file: '.npmrc', message: 'is not a file type the Claude directory accepts' },
+		{ file: '.claude-plugin/icon.svg', message: 'is not a file type the Claude directory accepts' },
+		{ file: 'agents/icon.ico', message: 'is not a file type the Claude directory accepts' },
+	]) {
+		it(`reports ${file} in an offered skill`, () => {
+			fixture.write(`.claude/skills/alpha/${file}`, '{}');
+
+			fixture.assertFailsOnce(`.claude/skills/alpha/${file}: ${message}`);
+		});
+	}
+
+	for (const file of [
+		'.claude-plugin/icon.png',
+		'agents/notes.txt',
+		'agents/data.json',
+		'agents/data.yaml',
+		'agents/data.yml',
+		'agents/photo.jpg',
+		'agents/photo.jpeg',
+		'agents/photo.gif',
+		'agents/photo.webp',
+		'agents/PHOTO.PNG',
+		'agents/.DS_Store',
+	]) {
+		it(`accepts ${file} in an offered skill`, () => {
+			fixture.write(`.claude/skills/alpha/${file}`, 'contents');
+
+			const { status, output } = fixture.check();
+
+			assert.equal(status, 0, output);
+		});
+	}
+
+	for (const { label, target } of [
+		{ label: 'a file', target: 'shared/guide.md' },
+		{ label: 'a directory, without reading what it holds', target: 'shared' },
+		{ label: 'a directory above it', target: '.claude/skills/alpha' },
+		{ label: 'nothing', target: 'shared/gone.md' },
+	]) {
+		it(`reports a symbolic link in an offered skill to ${label}`, () => {
+			fixture.write('shared/guide.md', '# Guide\n');
+			fixture.write('shared/run.mjs', 'export {};\n');
+			symlinkSync(join(fixture.root, target), join(fixture.root, '.claude/skills/alpha/agents/linked.md'));
+
+			fixture.assertFailsOnce('.claude/skills/alpha/agents/linked.md: is a symbolic link');
+		});
+	}
+
+	it('reports an offered skill whose directory is a symbolic link, and prints no ok line for it', () => {
+		const skill = join(fixture.root, '.claude/skills/gamma');
+		const target = join(fixture.root, 'gamma');
+
+		fixture.addOfferedSkill('gamma');
+		renameSync(skill, target);
+		symlinkSync(target, skill);
+
+		const output = fixture.assertFailsOnce('.claude/skills/gamma/: is a symbolic link');
+
+		assert.doesNotMatch(output, /ok {3}gamma /);
+	});
+
+	it('lets an internal skill bundle a script', () => {
+		fixture.write('.claude/skills/beta/scripts/run.mjs', 'export {};\n');
+
+		const { status, output } = fixture.check();
+
+		assert.equal(status, 0, output);
+	});
 });
 
 describe('plugin marketplace checks', () => {
@@ -153,12 +237,13 @@ describe('plugin marketplace checks', () => {
 		fixture.assertFailsOnce('lists "alpha" more than once', 'must have source');
 	});
 
-	for (const { label, replace } of [
+	for (const { label, replace, alsoReported = [] } of [
 		{ label: 'a directory', replace: (readme) => mkdirSync(readme) },
 		// The check reads only the entry's own type, never a link's target, so one link stands for every target.
 		{
 			label: 'a symbolic link to a file inside the skill',
 			replace: (readme) => symlinkSync(join(fixture.root, '.claude/skills/alpha/SKILL.md'), readme),
+			alsoReported: ['README.md: is a symbolic link'],
 		},
 	]) {
 		it(`reports a README.md that is ${label}`, () => {
@@ -167,7 +252,7 @@ describe('plugin marketplace checks', () => {
 			unlinkSync(readme);
 			replace(readme);
 
-			fixture.assertFailsOnce('has no README.md that is a regular file');
+			fixture.assertFailsOnce('has no README.md that is a regular file', ...alsoReported);
 		});
 	}
 
