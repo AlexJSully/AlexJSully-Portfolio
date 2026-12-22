@@ -5,7 +5,7 @@
 // Claude directory accepts, not the Agent Skills specification, so they change when one of those does.
 // `check-skill-publishability.mjs` runs them and reports the result.
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { isInside } from './file-system.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
@@ -62,7 +62,10 @@ export const SHADOWING_MARKETPLACES = [
  */
 const ENTRY_KEYS = ['name', 'source', 'description'];
 
-/** The file types the Claude directory accepts in a plugin whose publisher is not Verified. */
+/**
+ * The file types the Claude directory accepts in a plugin whose publisher is not Verified. `.ico` is
+ * left out because the directory holds a plugin containing one for a reviewer.
+ */
 const DIRECTORY_FILE_TYPES = ['.md', '.txt', '.json', '.yaml', '.yml', '.png', '.jpg', '.jpeg', '.gif', '.webp'];
 
 /**
@@ -202,21 +205,30 @@ function checkAgentPaths(name, agents, label, fail) {
 
 /**
  * Checks that a skill holds only files the Claude directory accepts, reporting each file at most once.
+ * A symbolic link is reported rather than followed, because the directory requires regular files.
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @param {(file: string, message: string) => void} fail Records one failure.
+ * @param {string} [folder] Folder to check, relative to the skill directory. Defaults to all of it.
  */
-function checkPluginFiles(name, fail) {
-	const skillRoot = join(SKILL_DIR, name);
+function checkPluginFiles(name, fail, folder = '') {
+	// `recursive: true` would follow a linked directory, and never finish where links lead back up.
+	for (const entry of readdirSync(join(SKILL_DIR, name, folder), { withFileTypes: true })) {
+		const file = join(folder, entry.name);
 
-	for (const entry of readdirSync(skillRoot, { recursive: true, withFileTypes: true })) {
-		// `.gitignore` keeps `.DS_Store` out of every commit, so no submission or install carries one.
-		if (!entry.isFile() || entry.name === '.DS_Store') {
+		if (entry.isDirectory()) {
+			checkPluginFiles(name, fail, file);
 			continue;
 		}
 
-		const file = relative(skillRoot, join(entry.parentPath, entry.name));
-		const problem = directoryProblem(file);
+		// `.gitignore` keeps `.DS_Store` out of every commit, so no submission or install carries one.
+		if (entry.name === '.DS_Store') {
+			continue;
+		}
+
+		const problem = entry.isSymbolicLink()
+			? 'is a symbolic link, and the Claude directory requires regular files'
+			: directoryProblem(file);
 
 		if (problem) {
 			fail(`.claude/skills/${name}/${file}`, problem);

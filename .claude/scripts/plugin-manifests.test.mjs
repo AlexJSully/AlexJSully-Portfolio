@@ -65,7 +65,7 @@ describe('plugin manifest checks', () => {
 		);
 		fixture.write(ALPHA_MANIFEST, { name: 'alpha', description: ALPHA_DESCRIPTION, agents: './agents/escape' });
 
-		fixture.assertFailsOnce('outside the skill');
+		fixture.assertFailsOnce('outside the skill', 'agents/escape: is a symbolic link');
 	});
 
 	it('accepts an agents path pointing at a directory inside the skill', () => {
@@ -105,6 +105,7 @@ describe('plugin file checks', () => {
 		{ file: 'scripts/run.mjs', message: 'is not a file type the Claude directory accepts' },
 		{ file: '.npmrc', message: 'is not a file type the Claude directory accepts' },
 		{ file: '.claude-plugin/icon.svg', message: 'is not a file type the Claude directory accepts' },
+		{ file: 'agents/icon.ico', message: 'is not a file type the Claude directory accepts' },
 	]) {
 		it(`reports ${file} in an offered skill`, () => {
 			fixture.write(`.claude/skills/alpha/${file}`, '{}');
@@ -132,6 +133,21 @@ describe('plugin file checks', () => {
 			const { status, output } = fixture.check();
 
 			assert.equal(status, 0, output);
+		});
+	}
+
+	for (const { label, target } of [
+		{ label: 'a file', target: 'shared/guide.md' },
+		{ label: 'a directory, without reading what it holds', target: 'shared' },
+		{ label: 'a directory above it', target: '.claude/skills/alpha' },
+		{ label: 'nothing', target: 'shared/gone.md' },
+	]) {
+		it(`reports a symbolic link in an offered skill to ${label}`, () => {
+			fixture.write('shared/guide.md', '# Guide\n');
+			fixture.write('shared/run.mjs', 'export {};\n');
+			symlinkSync(join(fixture.root, target), join(fixture.root, '.claude/skills/alpha/agents/linked.md'));
+
+			fixture.assertFailsOnce('.claude/skills/alpha/agents/linked.md: is a symbolic link');
 		});
 	}
 
@@ -202,12 +218,13 @@ describe('plugin marketplace checks', () => {
 		fixture.assertFailsOnce('lists "alpha" more than once', 'must have source');
 	});
 
-	for (const { label, replace } of [
+	for (const { label, replace, alsoReported = [] } of [
 		{ label: 'a directory', replace: (readme) => mkdirSync(readme) },
 		// The check reads only the entry's own type, never a link's target, so one link stands for every target.
 		{
 			label: 'a symbolic link to a file inside the skill',
 			replace: (readme) => symlinkSync(join(fixture.root, '.claude/skills/alpha/SKILL.md'), readme),
+			alsoReported: ['README.md: is a symbolic link'],
 		},
 	]) {
 		it(`reports a README.md that is ${label}`, () => {
@@ -216,7 +233,7 @@ describe('plugin marketplace checks', () => {
 			unlinkSync(readme);
 			replace(readme);
 
-			fixture.assertFailsOnce('has no README.md that is a regular file');
+			fixture.assertFailsOnce('has no README.md that is a regular file', ...alsoReported);
 		});
 	}
 

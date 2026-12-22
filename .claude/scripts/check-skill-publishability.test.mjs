@@ -186,7 +186,10 @@ describe('skill checks', () => {
 		symlinkSync(join(fixture.root, 'shared/guide.md'), join(fixture.root, '.claude/skills/alpha/agents/guide.md'));
 		fixture.write(ALPHA_SKILL, skillFile(ALPHA_FIELDS, '[guide](agents/guide.md)\n'));
 
-		fixture.assertFailsOnce('references "agents/guide.md", which resolves outside the skill directory');
+		fixture.assertFailsOnce(
+			'references "agents/guide.md", which resolves outside the skill directory',
+			'agents/guide.md: is a symbolic link',
+		);
 	});
 
 	it('checks a skill directory reached through a symbolic link', () => {
@@ -281,7 +284,7 @@ describe('skill checks', () => {
 			join(fixture.root, '.claude/skills/alpha/agents/linked.md'),
 		);
 
-		fixture.assertFailsOnce('agents/linked.md: names a prompt file');
+		fixture.assertFailsOnce('agents/linked.md: names a prompt file', 'agents/linked.md: is a symbolic link');
 	});
 
 	for (const { label, create } of [
@@ -290,8 +293,8 @@ describe('skill checks', () => {
 			create: (at) => mkdirSync(at('.claude/skills/alpha/notes.md')),
 		},
 		{
-			label: 'a symbolic link to nothing at the top of a skill',
-			create: (at) => symlinkSync(at('gone.md'), at('.claude/skills/alpha/notes.md')),
+			label: 'a symbolic link to nothing at the top of an internal skill',
+			create: (at) => symlinkSync(at('gone.md'), at('.claude/skills/beta/notes.md')),
 		},
 		{
 			label: 'a file where a bundle directory of an internal skill belongs',
@@ -311,10 +314,10 @@ describe('skill checks', () => {
 		});
 	}
 
-	it('walks a directory linked back up the tree once', () => {
-		fixture.write(ALPHA_SKILL, skillFile(ALPHA_FIELDS, '[deep](references/nested/deep.md)\n'));
-		fixture.write('.claude/skills/alpha/references/nested/deep.md', '# Deep\n');
-		symlinkSync('..', join(fixture.root, '.claude/skills/alpha/references/nested/loop'));
+	it('walks a directory of an internal skill linked back up the tree once', () => {
+		fixture.write('.claude/skills/beta/SKILL.md', skillFile(BETA_FIELDS, '[deep](references/nested/deep.md)\n'));
+		fixture.write('.claude/skills/beta/references/nested/deep.md', '# Deep\n');
+		symlinkSync('..', join(fixture.root, '.claude/skills/beta/references/nested/loop'));
 
 		const { status, output } = fixture.check();
 

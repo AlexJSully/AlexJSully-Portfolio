@@ -84,7 +84,7 @@ Check a plugin before submitting it, which needs Claude Code 2.1.305 or later. T
 claude plugin validate ./.claude/skills/audit-docs --profile directory
 ```
 
-From a publisher without Verified status, the directory restricts scripts, `CLAUDE.md`, `AGENTS.md`, package manager configuration, and any `.claude-plugin/` or `.claude/` folder nested inside the plugin. `check-skills` therefore fails a listed skill holding any of those, or any file other than Markdown, text, JSON, YAML, PNG, JPEG, GIF, or WebP, so **a listed skill cannot bundle `scripts/`**. An internal skill can, because it is never submitted.
+From a publisher without Verified status, the directory restricts scripts, `CLAUDE.md`, `AGENTS.md`, package manager configuration, symbolic links, and any `.claude-plugin/` or `.claude/` folder nested inside the plugin. `check-skills` fails a listed skill holding any of those, or any file other than Markdown, text, JSON, YAML, PNG, JPEG, GIF, or WebP. An `.ico` fails too, because the directory [holds it for a reviewer](https://claude.com/docs/plugins/pre-submission-checklist#files-in-the-plugin-folder). **A listed skill cannot bundle `scripts/`.** An internal skill can, because it is never submitted.
 
 ## A published skill stays reachable by name
 
