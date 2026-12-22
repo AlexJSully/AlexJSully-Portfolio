@@ -6,18 +6,21 @@ import { build, describeResults } from './lib/commands/build.mjs';
 import { collect, startPreparing } from './lib/commands/collect.mjs';
 import { publish } from './lib/commands/publish.mjs';
 import { CliError, EXIT, describeError } from './lib/core/cli-error.mjs';
-import { loadRun, resumeClock, saveRun, stopClock } from './lib/core/run-state.mjs';
+import { cacheDir, loadRun, resumeClock, saveRun, stopClock } from './lib/core/run-state.mjs';
 import { completeApp } from './lib/project/detect-app.mjs';
 import { ensurePrepared } from './lib/project/workspace.mjs';
+import { ARTIFACTS } from './lib/pull-request/validate-data.mjs';
 
 const HELP = `Builds GitHub pull request artifacts, and publishes them when told to.
 
 Usage: node create-pr-artifacts.mjs <command> [options]
 
 Commands
-  collect <number|url> [--repo owner/name] [--demo]
+  collect <number|url> [--repo owner/name] [--with names] [--without names] [--only names]
       Reads the pull request, says which artifacts could apply, and prints the form to
-      fill in. --demo means the user asked for a demo video.
+      fill in. --with names what the user asked for, --without what the user ruled out,
+      and --only rules out all the others. The pull request decides about the rest.
+      Names: ${ARTIFACTS.join(', ')}. Join several with commas.
   build --run <folder> [--continue]
       Checks <folder>/data.json, then makes the artifacts. Run it again after a fix:
       whatever is done stays done. --continue goes on after the pause at ten minutes.
@@ -38,12 +41,15 @@ Exit codes
   5  the user has to agree first
   6  the pull request has a new commit, so start again with collect
 
-Set CREATE_PR_ARTIFACTS_CACHE to keep the browser somewhere else.`;
+The browser library is in ${cacheDir()}.
+The browser itself is in the folder that every Playwright on this computer shares. Set
+CREATE_PR_ARTIFACTS_CACHE to a folder to keep both there.`;
 
 const OPTIONS = {
 	help: { type: 'boolean', short: 'h' },
 	repo: { type: 'string' },
-	demo: { type: 'boolean' },
+	with: { type: 'string' },
+	without: { type: 'string' },
 	run: { type: 'string' },
 	continue: { type: 'boolean' },
 	yes: { type: 'boolean' },
@@ -68,7 +74,8 @@ async function withRun(folder, work) {
 }
 
 const COMMANDS = {
-	collect: async ({ repo, demo }, [reference]) => collect({ reference, repo, demo }),
+	collect: async ({ repo, with: asked, without, only }, [reference]) =>
+		collect({ reference, repo, with: asked, without, only }),
 
 	build: ({ run: folder, continue: proceed }) =>
 		withRun(folder, async (run) => {

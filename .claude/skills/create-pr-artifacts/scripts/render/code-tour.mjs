@@ -40,9 +40,9 @@ const STYLE = `
 @media print{.stop::details-content{content-visibility:visible}}
 `;
 
-/** Opens a stop and brings it into view. A link to a fragment may lead out of GitHub's frame, so this is a button. */
+/** Opens a stop, brings it into view, and moves the keyboard focus there. A link to a fragment may lead out of GitHub's frame, so this is a button. */
 function goButton(number) {
-	const handler = `var d=document.getElementById('stop-${number}');d.open=true;d.scrollIntoView({block:'start'})`;
+	const handler = `var d=document.getElementById('stop-${number}');d.open=true;d.scrollIntoView({block:'start'});d.querySelector('summary').focus({preventScroll:true})`;
 
 	return `<button type="button" class="go" onclick="${escapeHtml(handler)}">Stop ${number}</button>`;
 }

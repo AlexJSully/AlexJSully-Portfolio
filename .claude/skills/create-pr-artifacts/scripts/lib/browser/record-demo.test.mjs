@@ -83,6 +83,17 @@ describe('replayTimes', () => {
 		assert.equal(shortened, true);
 		assert.equal(replayTimes([{ at: 900, text: 'a' }]).shortened, false);
 	});
+
+	it('speeds a long replay up evenly', () => {
+		const pieces = [500, 1000, 2000].map((at) => ({ at, text: 'a' }));
+		const { timeline, shortened } = replayTimes(pieces, 1000);
+
+		assert.deepEqual(
+			timeline.map(({ at }) => at),
+			[250, 500, 1000],
+		);
+		assert.equal(shortened, true);
+	});
 });
 
 describe('recordings', () => {
@@ -128,7 +139,7 @@ describe('recordings', () => {
 		}
 	});
 
-	it('replays a terminal recording', async () => {
+	it('replays the terminal recordings of both sides', async () => {
 		const recording = {
 			command: 'tool --help',
 			status: 0,
@@ -136,7 +147,12 @@ describe('recordings', () => {
 			redacted: [],
 		};
 		const file = join(dir, 'terminal.webm');
-		const { seconds, shortened } = await replayTerminals(browser, 'Help', [{ label: 'Head', recording }], file);
+		const { seconds, shortened } = await replayTerminals(
+			browser,
+			'Help',
+			['Before', 'After'].map((label) => ({ label, recording })),
+			file,
+		);
 
 		assert.ok(seconds < 10);
 		assert.equal(shortened, false);

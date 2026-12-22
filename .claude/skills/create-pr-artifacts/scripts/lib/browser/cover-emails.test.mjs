@@ -64,6 +64,56 @@ describe('coverEmails', () => {
 			},
 		));
 
+	for (const [what, html] of [
+		['inline elements', '<p id="x">Ask <span>ada</span>@<b>company</b>.io now</p>'],
+		['a name whose end alone reads as an address', '<p id="x">Ask <b>ada.</b>lovelace@company.io now</p>'],
+		[
+			'items of a row',
+			'<div id="x" style="display:flex">\n<i>Ask </i>\n<span>ada</span>\n<span>@company.io</span>\n<i> now</i></div>',
+		],
+	]) {
+		it(`covers an address split over ${what}`, () =>
+			withPage(browser, html, async (page) => {
+				const text = await page.textContent('#x');
+
+				assert.match(text.replace(/\s+/g, ' '), /^ ?Ask [• ]+ now ?$/);
+			}));
+	}
+
+	it('leaves a label beside an address, and text of separate blocks, as they are', () =>
+		withPage(
+			browser,
+			`<div id="x" style="display:flex"><b>Email</b><span>${ADDRESS}</span></div><p>ada</p><p>@company.io</p>`,
+			async (page) => {
+				assert.equal(await page.textContent('#x b'), 'Email');
+				assert.equal(await page.textContent('p'), 'ada');
+			},
+		));
+
+	it('covers an address that a later change completes', () =>
+		withPage(browser, '<p><span>ada</span><i></i></p>', async (page) => {
+			await page.evaluate(() => document.querySelector('i').append('@company.io'));
+			await drawn(page);
+			assert.match(await page.textContent('p'), /^•+$/);
+		}));
+
+	it('covers a shadow tree attached after its element was seen, open or closed', () =>
+		withPage(browser, '<section></section><article></article>', async (page) => {
+			const shown = await page.evaluate(async (address) => {
+				const roots = [
+					document.querySelector('section').attachShadow({ mode: 'open' }),
+					document.querySelector('article').attachShadow({ mode: 'closed' }),
+				];
+
+				roots.forEach((root) => (root.innerHTML = `<i>${address}</i>`));
+				await new Promise((done) => setTimeout(done, 50));
+
+				return roots.map((root) => root.textContent);
+			}, ADDRESS);
+
+			assert.ok(!shown.join('').includes('@'), shown.join());
+		}));
+
 	it('covers frames, shadow trees, and the next page', () =>
 		withPage(
 			browser,

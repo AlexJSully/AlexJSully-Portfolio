@@ -11,7 +11,7 @@ function file(path, overrides = {}) {
 
 /** Returns the names of the artifacts that apply. */
 function applying(files, context = {}) {
-	const verdicts = assess(files, { app: APP, demoRequested: false, ...context });
+	const verdicts = assess(files, { app: APP, ...context });
 
 	return Object.keys(verdicts).filter((name) => verdicts[name].applies);
 }
@@ -25,6 +25,11 @@ describe('kindOf', () => {
 		['src/Button.test.tsx', 'test'],
 		['tests/test_app.py', 'test'],
 		['src/__fixtures__/api.ts', 'test'],
+		['src/IgLoaderTests.cs', 'test'],
+		['app/src/CartTest.kt', 'test'],
+		['App.Tests/Helpers/Fake.cs', 'test'],
+		['src/Latest.java', 'source'],
+		['src/TestRunner.cs', 'source'],
 		['docs/index.md', 'docs'],
 		['.github/workflows/ci.yaml', 'tooling'],
 		['.claude/scripts/check.mjs', 'tooling'],
@@ -35,14 +40,41 @@ describe('kindOf', () => {
 		['src/main.rs', 'source'],
 		['tsconfig.json', 'config'],
 		['Makefile', 'other'],
+		['scripts/release', 'source'],
+		['bin/tool', 'source'],
+		['build/setup.ps1', 'source'],
 	]) {
 		it(`reads ${path} as ${kind}`, () => assert.equal(kindOf(path), kind));
 	}
 });
 
 describe('assess', () => {
-	it('offers nothing for tooling, documentation and tests', () => {
-		assert.deepEqual(applying([file('.claude/a.mjs'), file('docs/a.md'), file('src/a.test.ts')]), []);
+	it('offers nothing for configuration, documentation and tests', () => {
+		const paths = [
+			'.github/workflows/ci.yaml',
+			'.eslintrc.js',
+			'.claude/skills/x/SKILL.md',
+			'.claude/skills/x/scripts/a.test.mjs',
+			'docs/a.md',
+		];
+
+		assert.deepEqual(applying(paths.map((path) => file(path))), []);
+	});
+
+	it('offers a demo alone for code in a folder that starts with a dot', () => {
+		for (const path of ['.claude/skills/x/scripts/a.mjs', '.github/actions/x/index.js', 'tools/.bin/run']) {
+			assert.deepEqual(applying([file(path)]), ['demo'], path);
+		}
+	});
+
+	it('expects a demo of something new, and says so', () => {
+		const files = [file('.claude/skills/x/a.mjs', { status: 'added' }), file('.claude/scripts/check.mjs')];
+
+		assert.match(
+			assess(files, { app: APP }).demo.reason,
+			/^adds 1 code files, so it may bring something new to use/,
+		);
+		assert.equal(assess(files.slice(1), { app: APP }).demo.reason, '1 code files changed');
 	});
 
 	it('takes a licence or a changelog for documentation, but not code named after one', () => {
@@ -71,6 +103,15 @@ describe('assess', () => {
 		assert.deepEqual(applying([file('src/Button.tsx')]), ['visual-diff', 'performance', 'demo']);
 	});
 
+	it('names the files that make performance worth a look', () => {
+		const files = ['package.json', 'a.ts', 'b.ts', 'c.ts'].map((path) => file(path));
+
+		assert.match(
+			assess(files, { app: APP }).performance.reason,
+			/^4 files .* changed: package\.json, a\.ts, b\.ts and 1 more$/,
+		);
+	});
+
 	it('offers a visual diff for a dependency update, which can change how a page looks', () => {
 		assert.deepEqual(applying([file('package.json'), file('package-lock.json')]), ['visual-diff', 'performance']);
 	});
@@ -93,7 +134,17 @@ describe('assess', () => {
 		assert.ok(!applying(rewired.slice(1)).includes('architecture'));
 	});
 
-	it('offers a demo when one is asked for, whatever changed', () => {
-		assert.deepEqual(applying([file('docs/a.md')], { demoRequested: true }), ['demo']);
-	});
+	for (const name of ['code-tour', 'architecture', 'visual-diff', 'performance', 'demo']) {
+		it(`offers ${name} when the user asked for it, and never when they ruled it out`, () => {
+			const files = [file('src/Button.tsx', { additions: 300 }), file('Dockerfile')];
+			const asked = assess([file('docs/a.md')], { app: null, choice: { asked: [name], ruledOut: [] } });
+			const ruledOut = assess(files, { app: APP, choice: { asked: [], ruledOut: [name] } });
+
+			assert.deepEqual([asked[name].applies, asked[name].asked], [true, true]);
+			assert.match(asked[name].reason, /^the user asked for it; /);
+			assert.equal(assess(files, { app: APP })[name].applies, true);
+			assert.deepEqual(ruledOut[name], { applies: false, reason: 'the user ruled it out', ruledOut: true });
+			assert.equal(Object.values(ruledOut).filter(({ applies }) => applies).length, 4);
+		});
+	}
 });

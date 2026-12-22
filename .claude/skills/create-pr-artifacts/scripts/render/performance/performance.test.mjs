@@ -67,7 +67,7 @@ describe('describeMeasurement', () => {
 	it('says which figures show no clear difference', () => {
 		assert.equal(
 			describeMeasurement(MEASUREMENT),
-			'built files 1.1 kB → 1.6 kB compressed; first load 1.1 kB → 1.6 kB compressed; The page `/`: JavaScript memory shows no clear difference; Start: Time 110 ms → 55 ms',
+			'compressed built files 1.1 kB → 1.6 kB; compressed first load 1.1 kB → 1.6 kB; The page `/`: JavaScript memory shows no clear difference; Start: Time 110 ms → 55 ms',
 		);
 	});
 });

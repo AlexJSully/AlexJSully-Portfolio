@@ -37,6 +37,7 @@ describe('create-pr-artifacts', () => {
 		[['build', '--nope'], 2, /--nope/],
 		[['build'], 2, /--run is required/],
 		[['build', '--run', saved.dir], 2, /Write .*data\.json first/],
+		[['collect', '7', '--with', 'video'], 2, /The artifacts are visual-diff, code-tour, /],
 		[['setup'], 5, /Ask the user whether to download/],
 		[['prepare', '--run', saved.dir], 5, /Ask the user whether to run code by robin/],
 		[['publish', '--run', saved.dir, '--yes'], 2, /Nothing is ready/],

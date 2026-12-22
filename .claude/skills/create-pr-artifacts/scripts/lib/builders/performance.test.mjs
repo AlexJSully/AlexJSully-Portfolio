@@ -31,7 +31,7 @@ describe('buildPerformance', () => {
 		assert.match(html, /First load of <code>\/<\/code>/);
 		assert.match(
 			summary,
-			/^built files .* compressed; first load .* compressed; The page `\/`: Largest contentful paint .*, JavaScript memory .*; Answer: Response time /,
+			/^compressed built files .*; compressed first load .*; The page `\/`: Largest contentful paint .*, JavaScript memory .*; Answer: Response time /,
 		);
 		assert.match(html, /then <code>click button<\/code>/);
 		assert.match(html, /One menu\.[\s\S]*5 runs of each commit/);

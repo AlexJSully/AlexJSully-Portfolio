@@ -1,10 +1,30 @@
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { openBrowser, openPage } from './browser.mjs';
+import { browserEnv, browserFolder, openBrowser, openPage } from './browser.mjs';
 import { visit } from './capture.mjs';
 
 const VIEWPORT = { width: 400, height: 300 };
+
+describe('browserFolder', () => {
+	it('follows the cache folder that the user names, unless they name one for Playwright', () => {
+		const inCache = { PLAYWRIGHT_BROWSERS_PATH: join(resolve('/mine'), 'browsers') };
+
+		assert.deepEqual(browserFolder({}), {});
+		assert.deepEqual(browserFolder({ CREATE_PR_ARTIFACTS_CACHE: '/mine' }), inCache);
+		assert.deepEqual(browserFolder({ CREATE_PR_ARTIFACTS_CACHE: '/mine', PLAYWRIGHT_BROWSERS_PATH: '/other' }), {});
+	});
+});
+
+describe('browserEnv', () => {
+	it('names the folder that holds the installed browser', () => {
+		const names = readdirSync(browserEnv().PLAYWRIGHT_BROWSERS_PATH);
+
+		assert.ok(names.some((name) => name.startsWith('chromium_headless_shell-')));
+	});
+});
 
 describe('the headless browser', () => {
 	let browser;

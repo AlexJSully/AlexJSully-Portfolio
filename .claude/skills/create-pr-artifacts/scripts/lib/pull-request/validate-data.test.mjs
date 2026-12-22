@@ -42,12 +42,25 @@ const GOOD = {
 		after: { ...GRAPH, points: ['Less.'] },
 	},
 	performance: { note: 'Moves to React 19.', timing: [{ name: 'Start', command: 'node cli.js --help', ...METHOD }] },
-	demo: { title: 'Menu', summary: 'It opens.', kind: 'ui', path: '/', steps: STATE.steps },
+	demo: {
+		title: 'Menu',
+		summary: 'It opens.',
+		files: [{ path: 'demo/in.json', text: '{}' }],
+		scenes: [
+			{ kind: 'text', title: 'Start', text: '/menu', note: 'In your agent.' },
+			{ kind: 'cli', title: 'Run', command: 'node cli.js demo/in.json' },
+			{ kind: 'file', title: 'Result', file: 'out/menu.html', steps: STATE.steps },
+			{ kind: 'ui', title: 'Open it', path: '/', steps: STATE.steps },
+		],
+	},
 };
+
+/** Returns the good demo with other scenes. */
+const demoOf = (...scenes) => ({ demo: { ...GOOD.demo, scenes: scenes.map((scene) => ({ title: 'x', ...scene })) } });
 
 /** Returns the problems of the good data with some forms replaced. */
 function problemsOf(changes) {
-	return validateData({ ...GOOD, ...changes }, { ...CONTEXT, applies: ARTIFACTS });
+	return validateData({ ...GOOD, ...changes }, { ...CONTEXT, applies: ARTIFACTS, ruledOut: [] });
 }
 
 describe('validateData', () => {
@@ -61,14 +74,15 @@ describe('validateData', () => {
 	});
 
 	it('reports every blank of the blank forms at once', async () => {
-		const problems = await validateData(blankForms(ARTIFACTS), { ...CONTEXT, applies: ARTIFACTS });
+		const problems = await validateData(blankForms(ARTIFACTS), { ...CONTEXT, applies: ARTIFACTS, ruledOut: [] });
 
 		for (const path of [
 			'visual-diff.states[0].title',
 			'code-tour.stops[0].file',
 			'architecture.before.nodes[1].label',
 			'performance.note',
-			'demo.steps[0].selector',
+			'demo.scenes[1].command',
+			'demo.scenes[3].steps[0].selector',
 		]) {
 			assert.ok(
 				problems.some((problem) => problem.startsWith(`${path}: needs text`)),
@@ -78,7 +92,10 @@ describe('validateData', () => {
 	});
 
 	it('asks for the form of an artifact that applies, and only that one', async () => {
-		const problems = await validateData({ madeWith: GOOD.madeWith }, { ...CONTEXT, applies: ['performance'] });
+		const problems = await validateData(
+			{ madeWith: GOOD.madeWith },
+			{ ...CONTEXT, applies: ['performance'], ruledOut: [] },
+		);
 
 		assert.equal(problems.length, 1);
 		assert.match(problems[0], /^performance: is missing/);
@@ -238,11 +255,48 @@ describe('validateData', () => {
 		],
 		[
 			'an unknown action',
-			{ demo: { ...GOOD.demo, steps: [{ action: 'tap', selector: 'a' }] } },
+			demoOf({ kind: 'ui', path: '/', steps: [{ action: 'tap', selector: 'a' }] }),
 			/must be one of click/,
 		],
-		['an address on another site', { demo: { ...GOOD.demo, path: '//evil.test' } }, /must start with a single \//],
+		[
+			'an address on another site',
+			demoOf({ kind: 'ui', path: '//evil.test', steps: STATE.steps }),
+			/must start with a single \//,
+		],
+		[
+			'a demo that only prints help',
+			demoOf(
+				{ kind: 'text', text: 'x' },
+				{ kind: 'cli', command: 'node a.js --help; node b.js -h && npm version' },
+			),
+			/demo\.scenes: show no work/,
+		],
+		['a demo of cards', demoOf({ kind: 'text', text: 'x' }), /demo\.scenes: show no work/],
+		[
+			'a file that nothing makes',
+			demoOf({ kind: 'file', file: 'a.png' }),
+			/scenes\[0\]: needs an earlier `cli` scene/,
+		],
+		[
+			'a file outside the project',
+			demoOf({ kind: 'cli', command: 'make' }, { kind: 'file', file: '../a.png' }),
+			/scenes\[1\]\.file: must be a path inside/,
+		],
+		['a scene of an unknown kind', demoOf({ kind: 'chat' }), /kind: must be one of text, cli, ui, file/],
+		[
+			'more scenes than fit',
+			demoOf(...Array.from({ length: 6 }, () => ({ kind: 'cli', command: 'make' }))),
+			/has 6 items, and 1 to 5 are allowed/,
+		],
+		[
+			'a comparison of several scenes',
+			{ demo: { ...GOOD.demo, compare: true } },
+			/compare: needs exactly one scene/,
+		],
 		['a misspelled field', { demo: { ...GOOD.demo, stpes: [] } }, /stpes: is not a known field/],
+		['a word in place of a form', { demo: 'skip' }, /^demo: must be its form, or \{"skip": "the reason"\}/],
+		['a yes in place of a form', { demo: true }, /^demo: must be its form/],
+		['a list in place of a form', { demo: [] }, /^demo: must be its form/],
 		['a folder outside the repository', { app: { dir: '../other' } }, /app\.dir: must be a folder inside/],
 		['a private value', { performance: { note: 'Ask jo@company.io.', timing: [] } }, /contains an email address/],
 	]) {

@@ -107,7 +107,7 @@ export function hasDifference({ built, pageLoad, pageRuns, timings }) {
  * Says the main figures in words, for the person who decides whether to publish them.
  *
  * @param {Measurement} measurement What was measured.
- * @returns {string} For example `built files 1.2 kB → 1.4 kB compressed; Start: Time 20 ms → 12 ms`.
+ * @returns {string} For example `compressed built files 1.2 kB → 1.4 kB; Start: Time 20 ms → 12 ms`.
  */
 export function describeMeasurement({ built, pageLoad, pageRuns, timings }) {
 	const sizes = [
@@ -117,7 +117,7 @@ export function describeMeasurement({ built, pageLoad, pageRuns, timings }) {
 		.filter(([, pair]) => pair)
 		.map(
 			([name, { base, head }]) =>
-				`${name} ${formatBytes(total(base.groups, 'gzip'))} → ${formatBytes(total(head.groups, 'gzip'))} compressed`,
+				`compressed ${name} ${formatBytes(total(base.groups, 'gzip'))} → ${formatBytes(total(head.groups, 'gzip'))}`,
 		);
 	const groups = Object.groupBy(
 		[...pageRuns, ...timings].filter(({ around }) => !around),

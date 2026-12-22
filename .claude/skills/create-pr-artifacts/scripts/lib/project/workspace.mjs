@@ -1,11 +1,13 @@
 // Downloads the base and head commits into the run's folder, installs and builds them there, and serves them on
 // localhost. Their code gets none of the user's environment variables, but it runs as the user and is not sandboxed.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
 	createReadStream,
 	existsSync,
+	linkSync,
 	mkdirSync,
 	readFileSync,
+	readdirSync,
 	realpathSync,
 	renameSync,
 	rmSync,
@@ -14,11 +16,12 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
-import { dirname, extname, join, relative, sep } from 'node:path';
+import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { CliError } from '../core/cli-error.mjs';
 import { run, start } from '../core/processes.mjs';
 import { cacheDir } from '../core/run-state.mjs';
 import { downloadArchive } from '../pull-request/github.mjs';
+import { outwardScript } from './detect-app.mjs';
 
 /** The two commits a run compares. */
 export const SIDES = ['base', 'head'];
@@ -79,6 +82,11 @@ const MIME = {
 	'.woff2': 'font/woff2',
 	'.wasm': 'application/wasm',
 };
+
+/** Returns the media type of a file, by its name. */
+export function mediaType(path) {
+	return MIME[extname(path).toLowerCase()] ?? 'application/octet-stream';
+}
 
 /** Returns where one commit's files are. */
 export function sideDir(runDir, side) {
@@ -172,7 +180,6 @@ function fingerprint({ app, added = [] }) {
  * @typedef {object} SideStatus
  * @property {'working' | 'ready' | 'failed'} state Where it stands.
  * @property {string} app Fingerprint of the commands used.
- * @property {number} pid Process doing the work.
  * @property {string} [reason] Why it failed.
  * @property {number} [reportedBy] Process that a failure was returned to.
  * @property {Record<string, number>} [ms] Duration of each step.
@@ -211,7 +218,7 @@ export async function prepareSide(state, side, download = downloadArchive) {
 	const { app, dir: runDir, repo } = state;
 	const sha = state[`${side}Sha`];
 	const target = sideDir(runDir, side);
-	const status = { state: 'working', app: fingerprint(state), pid: process.pid, ms: {} };
+	const status = { state: 'working', app: fingerprint(state), ms: {} };
 
 	writeSide(runDir, side, status);
 
@@ -278,23 +285,62 @@ async function extract(archive, target) {
 	}
 }
 
-/** Writes the files that the data adds to a commit, never over one of its own. */
-function addFiles(folder, added, side) {
+/**
+ * Writes the files that the data adds to a commit, never over one of its own. A script that names its interpreter in
+ * its first line can be run by its path.
+ *
+ * @param {string} folder Folder of the application in the commit.
+ * @param {{ path: string, text: string }[]} added The files, by their path in that folder.
+ * @param {string} side `base` or `head`.
+ * @returns {() => void} Removes them, with every folder that was made for them.
+ * @throws {CliError} When the commit has a file of that name.
+ */
+export function addFiles(folder, added, side) {
+	const made = [];
+	const remove = () => made.reverse().forEach((path) => rmSync(path, { recursive: true, force: true }));
+
 	for (const { path, text } of added) {
 		const file = join(folder, path);
 
 		if (existsSync(file)) {
+			remove();
+
 			throw new CliError(`the ${side} commit already has a file ${path}, so another one was not added`);
 		}
 
-		mkdirSync(dirname(file), { recursive: true });
-		writeFileSync(file, text);
+		made.push(mkdirSync(dirname(file), { recursive: true }) ?? file);
+		writeFileSync(file, text, { mode: text.startsWith('#!') ? 0o755 : 0o644 });
+	}
+
+	return remove;
+}
+
+/**
+ * Refuses a command that would run a script of this commit's `package.json` that acts outside this computer. Each
+ * commit has scripts of its own, so every command is checked where it is about to run.
+ *
+ * @param {string} command Command line.
+ * @param {string} cwd Folder it runs in.
+ * @param {string} side `base` or `head`.
+ * @throws {CliError} When it would.
+ */
+export function requireLocal(command, cwd, side) {
+	const manifest = join(cwd, 'package.json');
+	const script = outwardScript(command, existsSync(manifest) ? readFileSync(manifest, 'utf8') : null);
+
+	if (script) {
+		throw new CliError(
+			`\`${command}\` did not run, because the script \`${script}\` of the ${side} commit acts outside this computer`,
+		);
 	}
 }
 
 /** Runs an install or a build, saves its log, and returns how long it took. */
 async function runStep({ dir: runDir }, side, step, command, { folder, env }) {
 	const cwd = join(sideDir(runDir, side), folder);
+
+	requireLocal(command, cwd, side);
+
 	const result = await run(command, [], { cwd, env, shell: true, timeoutMs: COMMAND_TIMEOUT_MS });
 	const place = folder ? `in \`${folder}\`` : 'at the root';
 	const log = join(runDir, 'logs', `${side}-${step}.log`);
@@ -345,30 +391,87 @@ function lastLines(text, count) {
  */
 export async function ensurePrepared(state, download = downloadArchive) {
 	const wanted = fingerprint(state);
+	const isUsable = (status) =>
+		status?.app === wanted &&
+		(status.state === 'ready' || (status.state === 'failed' && (status.reportedBy ?? process.pid) === process.pid));
 	const statuses = await Promise.all(
 		SIDES.map(async (side) => {
-			let status = readSide(state.dir, side);
+			const release = await lock(join(state.dir, `${side}.lock`));
 
-			while (status?.state === 'working' && isRunning(status.pid)) {
-				await new Promise((done) => setTimeout(done, 250));
-				status = readSide(state.dir, side);
+			try {
+				// Whoever held the lock before can have prepared this commit.
+				const status = readSide(state.dir, side);
+				const result = isUsable(status) ? status : await prepareSide(state, side, download);
+
+				if (result.state === 'failed' && !result.reportedBy) {
+					writeSide(state.dir, side, { ...result, reportedBy: process.pid });
+				}
+
+				return result;
+			} finally {
+				release();
 			}
-
-			const isUsable =
-				status?.app === wanted &&
-				(status.state === 'ready' ||
-					(status.state === 'failed' && (status.reportedBy ?? process.pid) === process.pid));
-			const result = isUsable ? status : await prepareSide(state, side, download);
-
-			if (result.state === 'failed' && !result.reportedBy) {
-				writeSide(state.dir, side, { ...result, reportedBy: process.pid });
-			}
-
-			return result;
 		}),
 	);
 
 	return Object.fromEntries(SIDES.map((side, index) => [side, statuses[index]]));
+}
+
+/**
+ * Waits for a lock that one caller at a time holds, among all processes, and returns how to give it up. The holder's
+ * process id is in a numbered file. A dead holder's file stays, and only one caller can create the next number.
+ */
+async function lock(path) {
+	const folder = dirname(path);
+	const own = `${path}-${process.pid}-${randomUUID()}`;
+
+	writeFileSync(own, String(process.pid));
+
+	try {
+		for (;;) {
+			const numbers = readdirSync(folder)
+				.filter((name) => name.startsWith(`${basename(path)}.`))
+				.map((name) => Number(name.slice(basename(path).length + 1)));
+			const last = Math.max(-1, ...numbers);
+			const next = `${path}.${last + 1}`;
+
+			if ((last === -1 || !isHeld(`${path}.${last}`)) && createLink(own, next)) {
+				return () => rmSync(next);
+			}
+
+			await new Promise((done) => setTimeout(done, 250));
+		}
+	} finally {
+		rmSync(own);
+	}
+}
+
+/** Returns whether the process that a lock file names is alive. A file that is gone counts as held, to look again. */
+function isHeld(file) {
+	try {
+		return isRunning(Number(readFileSync(file, 'utf8')));
+	} catch (error) {
+		if (error.code === 'ENOENT') {
+			return true;
+		}
+
+		throw error;
+	}
+}
+
+/** Gives a file a second name, which makes it appear there whole, or returns false when the name is taken. */
+function createLink(file, name) {
+	try {
+		linkSync(file, name);
+
+		return true;
+	} catch (error) {
+		if (error.code === 'EEXIST') {
+			return false;
+		}
+
+		throw error;
+	}
 }
 
 /** Returns whether a process is still alive. */
@@ -443,6 +546,9 @@ export async function serveSide(state, side) {
 
 	const port = await freePort();
 	const command = app.start.replaceAll('{port}', String(port));
+
+	requireLocal(command, root, side);
+
 	const env = { ...isolatedEnv(runDir, app.env), PORT: String(port), HOST: '127.0.0.1', BROWSER: 'none' };
 	const { server, url } = await startOwnServer(() => start(command, { cwd: root, env }), port);
 
@@ -570,7 +676,7 @@ export async function serveFolder(folder) {
 			return;
 		}
 
-		response.writeHead(200, { 'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream' });
+		response.writeHead(200, { 'content-type': mediaType(file) });
 		createReadStream(file).pipe(response);
 	});
 

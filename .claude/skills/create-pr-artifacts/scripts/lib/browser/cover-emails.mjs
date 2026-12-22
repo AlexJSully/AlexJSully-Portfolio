@@ -30,6 +30,7 @@ function coverPage(report) {
 	const pattern = /[A-Z0-9][A-Z0-9._%+-]*@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi;
 	const fields = new Set();
 	const covered = new WeakSet();
+	const shadows = new WeakMap();
 	const cover = (text) =>
 		text.replace(pattern, (address) => {
 			void window[report]();
@@ -54,37 +55,127 @@ function coverPage(report) {
 		}
 	};
 
-	const coverTree = (root) => {
-		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+	/**
+	 * Covers the addresses in neighbouring texts, which an address can be split over. Each part keeps its length. The
+	 * items of a row are read one by one before they are read together, so that a label beside an address stays.
+	 */
+	const coverTexts = (texts) => {
+		const whole = texts.map(({ data }) => data).join('');
+		const shown = whole.includes('@') ? cover(whole) : whole;
+		let start = 0;
 
-		for (let node = walker.currentNode; node; node = walker.nextNode()) {
-			if (node.nodeType === Node.TEXT_NODE && !node.parentElement?.closest('script, style')) {
-				const text = cover(node.data);
+		if (shown === whole) {
+			return;
+		}
 
-				if (text !== node.data) {
-					node.data = text;
-				}
-			} else if (node.nodeType === Node.ELEMENT_NODE) {
-				if (node.matches('input, textarea')) {
-					fields.add(node);
-					coverField(node);
-				}
+		for (const text of texts) {
+			const part = shown.slice(start, start + text.data.length);
 
-				if (node.shadowRoot && !covered.has(node.shadowRoot)) {
-					covered.add(node.shadowRoot);
-					watch(node.shadowRoot);
-				}
+			start += text.data.length;
+
+			if (part !== text.data) {
+				text.data = part;
 			}
 		}
 	};
-	const observer = new MutationObserver((changes) => {
-		for (const { type, target, addedNodes } of changes) {
-			(type === 'characterData' ? [target] : addedNodes).forEach(coverTree);
+
+	const coverRun = (items) => {
+		items.forEach(coverTexts);
+		coverTexts(items.flat());
+	};
+
+	const isRow = (element) => element && /flex|grid/.test(getComputedStyle(element).display);
+	const isLine = (element) => /^(?:inline|contents|ruby)/.test(getComputedStyle(element).display);
+
+	/** Covers everything inside a node. A run is the text between two breaks, as a list for each item of a row. */
+	const coverTree = (root) => {
+		let run = [[]];
+		const endRun = () => {
+			coverRun(run);
+			run = [[]];
+		};
+		const read = (node) => {
+			if (node.nodeType === Node.TEXT_NODE) {
+				// A row does not show the white space between its items.
+				if (node.data.trim() || !isRow(node.parentElement)) {
+					run.at(-1).push(node);
+				}
+
+				return;
+			}
+
+			const isElement = node.nodeType === Node.ELEMENT_NODE;
+
+			if (isElement && node.matches('script, style')) {
+				return;
+			}
+
+			const isItem =
+				isElement && (isRow(node.parentElement) || getComputedStyle(node).display.startsWith('inline-'));
+			const isBreak = isElement && (node.matches('br, input, textarea') || !(isItem || isLine(node)));
+			const separate = () => (isBreak ? endRun() : isItem && run.push([]));
+
+			separate();
+
+			if (isElement && node.matches('input, textarea')) {
+				fields.add(node);
+				coverField(node);
+			}
+
+			node.childNodes.forEach(read);
+			separate();
+
+			const shadow = node.shadowRoot ?? shadows.get(node);
+
+			if (shadow) {
+				watch(shadow);
+			}
+		};
+
+		read(root);
+		endRun();
+	};
+
+	/** Returns the closest element around a node that starts a line of its own, since an address can begin before the node. */
+	const lineAround = (node) => {
+		let around = node;
+
+		while (
+			around.parentElement &&
+			(around.nodeType === Node.TEXT_NODE || isRow(around.parentElement) || isLine(around))
+		) {
+			around = around.parentElement;
 		}
+
+		return around;
+	};
+	const observer = new MutationObserver((changes) => {
+		const changed = changes.flatMap(({ type, target, addedNodes, removedNodes }) =>
+			type === 'characterData' || removedNodes.length > 0 ? [target] : [...addedNodes],
+		);
+		const trees = changed
+			.filter(({ isConnected }) => isConnected)
+			.map((node) => {
+				const line = lineAround(node);
+
+				return line.textContent.includes('@') ? line : node;
+			});
+
+		new Set(trees).forEach(coverTree);
 	});
 	const watch = (root) => {
 		observer.observe(root, { subtree: true, childList: true, characterData: true });
 		coverTree(root);
+	};
+	const { attachShadow } = Element.prototype;
+
+	Element.prototype.attachShadow = function (options) {
+		const root = attachShadow.call(this, options);
+
+		shadows.set(this, root);
+		watch(root);
+
+		return root;
 	};
 	// A script can fill in a field without any event, so each one is looked at before every frame is drawn.
 	const coverFields = () => {
@@ -100,5 +191,7 @@ function coverPage(report) {
 	};
 
 	watch(document);
+	// Styles that load after the text decide which texts share a line.
+	addEventListener('load', () => coverTree(document));
 	requestAnimationFrame(coverFields);
 }

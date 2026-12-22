@@ -7,6 +7,9 @@ const TOUR_LINES = 200;
 /** An architecture comparison is offered when imports change in at least this many source files. */
 const REWIRED_FILES = 3;
 
+/** The most files that a reason names. */
+const MOST_NAMED = 3;
+
 /**
  * What each kind of file is, tried in order. A path that matches nothing is `other`.
  *
@@ -23,7 +26,7 @@ const KINDS = [
 	],
 	[
 		'test',
-		/(?:^|\/)(?:tests?|__tests__|e2e|cypress|spec|fixtures|__fixtures__|testdata|__mocks__)\/|[._-](?:test|spec|cy|stories)\.|_test\.\w+$|(?:^|\/)test_[^/]+\.py$/,
+		/(?:^|\/)(?:tests?|__tests__|e2e|cypress|spec|fixtures|__fixtures__|testdata|__mocks__)\/|[._-](?:test|spec|cy|stories)\.|_test\.\w+$|(?:^|\/)test_[^/]+\.py$|[a-z\d]Tests?\.(?:cs|fs|java|kts?|scala|groovy|swift|php)$|Tests\//,
 	],
 	['docs', /\.(?:md|mdx|rst|adoc|txt)$|(?:^|\/)(?:LICENSE|CHANGELOG)(?:-\w+)?$/i],
 	['tooling', /(?:^|\/)\.[^/]+/],
@@ -42,7 +45,7 @@ const KINDS = [
 	],
 	[
 		'source',
-		/\.(?:[cm]?[jt]s|py|rb|go|rs|java|kts?|swift|php|cs|fs|c|h|cc|cpp|hpp|m|mm|scala|ex|exs|clj|dart|lua|r|jl|sh|sql|graphql|proto)$/i,
+		/\.(?:[cm]?[jt]s|py|rb|go|rs|java|kts?|swift|php|cs|fs|c|h|cc|cpp|hpp|m|mm|scala|ex|exs|clj|dart|lua|r|jl|sh|bash|zsh|ps1|sql|graphql|proto)$|(?:^|\/)(?:bin|scripts)\/(?!Makefile$)[^/.]+$/i,
 	],
 	['config', /\.(?:json|ya?ml|toml|ini|cfg|conf|properties|xml)$/],
 ];
@@ -65,9 +68,19 @@ export function kindOf(path) {
 }
 
 /**
+ * Returns whether a file holds something that a person can use, run or see. A folder that starts with a dot can hold a
+ * tool, such as a hook, an action or a skill, so its code counts as well.
+ */
+function isUsable(path) {
+	const shown = path.replace(/(^|\/)\.(?=[^/]+\/)/g, '$1');
+
+	return ['source', 'ui', 'infrastructure'].includes(kindOf(shown));
+}
+
+/**
  * Whether one artifact could apply, and why.
  *
- * @typedef {{ applies: boolean, reason: string }} Verdict
+ * @typedef {{ applies: boolean, reason: string, asked?: boolean, ruledOut?: boolean }} Verdict
  */
 
 /**
@@ -75,16 +88,36 @@ export function kindOf(path) {
  * does: whoever fills in the data may still skip one with a reason.
  *
  * @param {import('./github.mjs').ChangedFile[]} files The changed files.
- * @param {{ app: object | null, demoRequested: boolean }} context The application found in the
- *     repository, and whether a demo was asked for.
+ * @param {{ app: object | null, choice?: import('./choice.mjs').Choice }} context The application found in the
+ *     repository, and what the user said, which goes before what the files say.
  * @returns {Record<string, Verdict>} One verdict per artifact, in the order a run builds them.
  */
-export function assess(files, { app, demoRequested }) {
+export function assess(files, { app, choice = { asked: [], ruledOut: [] } }) {
+	return Object.fromEntries(
+		Object.entries(assessFiles(files, app)).map(([name, found]) => {
+			if (choice.ruledOut.includes(name)) {
+				return [name, { applies: false, reason: 'the user ruled it out', ruledOut: true }];
+			}
+
+			return [
+				name,
+				choice.asked.includes(name)
+					? { applies: true, reason: `the user asked for it; ${found.reason}`, asked: true }
+					: found,
+			];
+		}),
+	);
+}
+
+/** Decides from the changed files alone. */
+function assessFiles(files, app) {
 	const changed = files.map((file) => ({ ...file, kind: kindOf(file.path) }));
 	const of = (...kinds) => changed.filter(({ kind }) => kinds.includes(kind));
 	const reviewed = changed.filter(({ kind }) => !NOT_REVIEWED.includes(kind));
 	const lines = reviewed.reduce((sum, file) => sum + file.additions + file.deletions, 0);
 	const code = of('source', 'ui', 'infrastructure');
+	const usable = files.filter(({ path }) => isUsable(path));
+	const added = usable.filter(({ status }) => status === 'added').length;
 	const moved = code.filter(({ status }) => status !== 'modified');
 	const rewired = code.filter(({ patch }) => IMPORT_LINE.test(patch));
 	const visual = of('ui', 'asset');
@@ -109,16 +142,28 @@ export function assess(files, { app, demoRequested }) {
 				)
 			: verdict(false, noApp),
 		performance: app
-			? verdict(weighed.length > 0, `${weighed.length} files that can reach the built output changed`)
+			? verdict(
+					weighed.length > 0,
+					`${weighed.length} files that can reach the built output changed${weighed.length > 0 ? `: ${nameSome(weighed)}` : ''}`,
+				)
 			: verdict(
 					of('source').length > 0,
 					`${of('source').length} source files changed, and with no page to load, a command shows their speed and memory`,
 				),
 		demo: verdict(
-			demoRequested || code.length > 0,
-			demoRequested ? 'you asked for a demo' : `${code.length} code files changed`,
+			usable.length > 0,
+			added > 0
+				? `adds ${added} code files, so it may bring something new to use: show it`
+				: `${usable.length} code files changed`,
 		),
 	};
+}
+
+/** Names the first files of a list. */
+function nameSome(files) {
+	const names = files.slice(0, MOST_NAMED).map(({ path }) => path);
+
+	return `${names.join(', ')}${files.length > names.length ? ` and ${files.length - names.length} more` : ''}`;
 }
 
 /** Pairs a decision with its reason. */

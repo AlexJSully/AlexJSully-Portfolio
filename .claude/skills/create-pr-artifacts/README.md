@@ -4,7 +4,7 @@ Builds interactive artifacts for a GitHub pull request, so that reviewers can se
 
 ## What it makes
 
-Each one is a separate artifact, made only when it applies to the pull request.
+Each one is a separate artifact, made only when it applies to the pull request, unless you ask for it or rule it out.
 
 - **Visual diff**: base and head screenshots of up to three states on one page, at desktop and phone size, with a curtain to drag, a split view, an onion skin, and pins on what changed.
 - **Code tour**: the risks to verify, a flow diagram, and ordered stops that link to the file and line.
@@ -14,7 +14,7 @@ Each one is a separate artifact, made only when it applies to the pull request.
     - How fast a page paints, how long it keeps the browser busy, and how much memory its scripts hold.
     - How long a command takes and its peak memory, in any language.
     - How fast a server answers a request.
-- **Demo**: one short video of the changed behaviour, on a page or in a terminal. The old behaviour plays beside it only when the change cannot be seen without it.
+- **Demo**: one short video of how to use what the change adds or alters, what it does, and what comes out. It shows real commands and pages, and opens the files they make. Where a tool needs an account or a service, a small script gives it made-up data, and the demo shows that script. A tool that only an AI agent can run gets no demo.
 
 The agent writes the words and picks what to show. Scripts take every screenshot, measure every number, and draw every page, so nothing in an artifact is mocked up. What could not be shown is reported as skipped, with the reason.
 
@@ -36,7 +36,11 @@ Invoke `create-pr-artifacts` the way your agent invokes a skill, with a pull req
 
 - `42`
 - `https://github.com/owner/name/pull/42`
-- `42 demo`, to ask for a video
+- `42 with a demo`, to ask for an artifact whatever changed
+- `42 without performance`, to leave one out
+- `42 only the code tour and the visual diff`, to leave out the rest
+
+Without such words, the changed files and the agent decide.
 
 Run it again after each push, because GitHub shows the artifacts of the current head commit.
 
@@ -45,11 +49,12 @@ Run it again after each push, because GitHub shows the artifacts of the current 
 - It downloads both commits from GitHub into a temporary folder, and never touches your checkout.
 - It installs, builds, and starts the project there, without your tokens or home folder in its environment. This is not a sandbox: the project's code runs as you, so it can read your files and saved credentials and use the network. For a pull request by someone else, or from someone else's fork, it asks you first.
 - It starts a project only with a command that serves a page, so a command-line tool is not run unless the agent picks one of its commands to time or to show.
+- A demo runs the project's commands in the downloaded copy, without your sign-ins. Files that only the demo needs are added there while it runs.
 - The browser it uses reaches only your own computer. The project's own server can still reach the network.
-- A build or start script that deploys or publishes is left out when the project is recognized, and the output says so.
+- A command that runs a script of `package.json` that deploys or publishes is refused, on either commit, and the output says so.
 - Email addresses in a page's text and form fields are covered with dots. Tokens, keys, home folders, your account name, and your computer's name and network address are replaced in what a command prints. Tokens, keys, and email addresses are replaced in the code that a tour shows. Each file is checked for tokens, keys, email addresses, and personal paths before you see it. No script reads the text inside a picture, a canvas, or a video, so look at those before you agree to publish.
 
-Runs stay in your system's temporary folder. The browser and packages stay in `create-pr-artifacts` inside your cache folder, which you can delete at any time. Set `CREATE_PR_ARTIFACTS_CACHE` to keep them somewhere else.
+Runs stay in your system's temporary folder. The browser library and packages stay in `create-pr-artifacts` inside your cache folder. The browser itself is in the folder that Playwright shares between projects, `ms-playwright` inside your cache folder (`%LOCALAPPDATA%` on Windows), so one that is already there is not downloaded again. You can delete both at any time. Set `CREATE_PR_ARTIFACTS_CACHE` to a folder to keep everything there.
 
 ## Limits
 

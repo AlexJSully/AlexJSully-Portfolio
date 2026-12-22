@@ -28,7 +28,11 @@ const NOT_SERVING =
 	/\b(?:next|nuxt|nuxi|vite|astro|gatsby|react-scripts|parcel|rsbuild)\s+(?:build|lint|test|check)\b/g;
 
 /** A script of the same project that a script runs. */
-const CALLED_SCRIPT = /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?([\w:.-]+)/g;
+const CALLED_SCRIPT = /\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?(?:--?[\w-]+\s+)*([\w:.-]+)/g;
+
+/** The names of an install, and the project's own scripts that it runs. */
+const INSTALLS = ['install', 'ci', 'i'];
+const INSTALL_HOOKS = ['install', 'prepublish', 'prepare'];
 
 /** Packages that a project depends on to answer requests. */
 const SERVER_PACKAGES = [
@@ -175,6 +179,22 @@ function actsOutside(name, scripts, seen = new Set()) {
 				OUTWARD_COMMAND.test(text) ||
 				[...text.matchAll(CALLED_SCRIPT)].some(([, script]) => actsOutside(script, scripts, seen)),
 		);
+}
+
+/**
+ * Finds a script of the project that a command would run and that acts outside this computer. An install also runs
+ * the project's own hooks, unless it is told not to.
+ *
+ * @param {string} command Command line.
+ * @param {string | null} manifest Text of the `package.json` where it runs, or `null` when there is none.
+ * @returns {string | null} Name of the script, or `null` when there is none.
+ */
+export function outwardScript(command, manifest) {
+	const scripts = parseManifest(manifest).scripts ?? {};
+	const hooks = command.includes('--ignore-scripts') ? [] : INSTALL_HOOKS;
+	const names = [...command.matchAll(CALLED_SCRIPT)].flatMap(([, name]) => (INSTALLS.includes(name) ? hooks : name));
+
+	return names.find((name) => actsOutside(name, scripts)) ?? null;
 }
 
 /** Returns whether a script serves a page, following the scripts it runs. A tool's own `start` can act for real. */

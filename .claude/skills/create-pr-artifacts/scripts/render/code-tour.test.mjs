@@ -68,6 +68,22 @@ describe('renderCodeTour', () => {
 		assert.match(html, /class="verify"[\s\S]*getElementById\(&#39;stop-1&#39;\)[\s\S]*id="stop-1"/);
 	});
 
+	it('moves the keyboard focus to the stop that its button opens', async () => {
+		const browser = await openBrowser();
+		const { page } = await openPage(browser, { viewport: { width: 900, height: 700 } });
+
+		await page.setContent(html);
+		await page.locator('button.go').first().press('Enter');
+
+		const focused = await page.evaluate(() => [
+			document.activeElement.tagName,
+			document.activeElement.parentElement.id,
+		]);
+
+		await browser.close();
+		assert.deepEqual(focused, ['SUMMARY', 'stop-1']);
+	});
+
 	it('counts reviewed stops, and opens a closed stop from its button', async () => {
 		const browser = await openBrowser();
 

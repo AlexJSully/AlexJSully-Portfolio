@@ -2,7 +2,7 @@
 // reaches localhost and nothing else.
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { redact } from '../core/guard.mjs';
 import { run } from '../core/processes.mjs';
@@ -24,6 +24,34 @@ function runtimeDir() {
 	return join(cacheDir(), `playwright-core-${version}`);
 }
 
+/**
+ * Tells Playwright to keep its browser in the folder that `CREATE_PR_ARTIFACTS_CACHE` names. Without it, the browser
+ * is in the folder that every Playwright on this computer shares, which saves a download.
+ *
+ * @param {NodeJS.ProcessEnv} [env] Environment to read. A folder that it already names for Playwright is kept.
+ * @returns {Record<string, string>} The variable to add, or none.
+ */
+export function browserFolder(env = process.env) {
+	return env.CREATE_PR_ARTIFACTS_CACHE && !env.PLAYWRIGHT_BROWSERS_PATH
+		? { PLAYWRIGHT_BROWSERS_PATH: join(cacheDir(env), 'browsers') }
+		: {};
+}
+
+/**
+ * Lets a command that runs in a home folder of its own find the installed browser.
+ *
+ * @returns {Record<string, string>} The variables to add.
+ */
+export function browserEnv() {
+	let folder = loadLibrary().chromium.executablePath();
+
+	while (basename(folder) && !/^chromium[_-]/.test(basename(folder))) {
+		folder = dirname(folder);
+	}
+
+	return { CREATE_PR_ARTIFACTS_CACHE: cacheDir(), PLAYWRIGHT_BROWSERS_PATH: dirname(folder) };
+}
+
 /** Loads the browser library from the cache, or returns null when it is not installed. */
 function loadLibrary() {
 	const manifest = join(runtimeDir(), 'package.json');
@@ -31,6 +59,9 @@ function loadLibrary() {
 	if (!existsSync(join(runtimeDir(), 'node_modules'))) {
 		return null;
 	}
+
+	// The library reads its folder once, when it loads.
+	Object.assign(process.env, browserFolder());
 
 	return createRequire(manifest)('playwright-core');
 }
@@ -80,7 +111,11 @@ export async function installBrowser(report) {
 	]) {
 		report(`Installing ${label}...`);
 
-		const { status, stdout, stderr } = await run(command, [], { cwd: dir, shell: true });
+		const { status, stdout, stderr } = await run(command, [], {
+			cwd: dir,
+			env: { ...process.env, ...browserFolder() },
+			shell: true,
+		});
 
 		if (status !== 0) {
 			throw new CliError(

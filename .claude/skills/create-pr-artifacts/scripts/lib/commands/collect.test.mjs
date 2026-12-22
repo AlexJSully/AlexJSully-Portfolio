@@ -45,10 +45,10 @@ function fakeGh({ files, author = 'sam', viewer = 'sam', tree = ['package.json']
 }
 
 /** Runs `collect` against fake answers and returns what it printed and started. */
-async function collected(options, demo) {
+async function collected(options, choice = {}) {
 	const prepared = [];
 	const text = await collect(
-		{ reference: '7', repo: 'o/r', demo },
+		{ reference: '7', repo: 'o/r', ...choice },
 		{ requirements: async () => {}, gh: fakeGh(options), prepare: (run) => prepared.push(run.dir) },
 	);
 	const [, dir] = /Run folder: (.+)/.exec(text);
@@ -77,6 +77,25 @@ describe('collect', () => {
 		assert.match(text, /Limits: 3 visual states[\s\S]*Shift\+Tab/);
 		assert.deepEqual(prepared, [dir]);
 		assert.equal(loadRun(dir).trusted, true);
+	});
+
+	it('makes what the user asked for, and prepares no code when what is left needs none', async () => {
+		const { text, dir, prepared } = await collected({ files: [PAGE] }, { only: 'code-tour' });
+
+		assert.match(text, /- code-tour: could apply \(the user asked for it; /);
+		assert.match(text, /- demo: no \(the user ruled it out\)/);
+		assert.match(text, /The user asked for code-tour\. Make each one/);
+		assert.ok(!text.includes('"scenes"') && !text.includes('Application:'));
+		assert.deepEqual(prepared, []);
+		assert.equal(loadRun(dir).verdicts['visual-diff'].ruledOut, true);
+	});
+
+	it('refuses an unknown artifact before it asks GitHub', async () => {
+		const gh = () => assert.fail('GitHub CLI must not be asked');
+
+		await assert.rejects(collect({ reference: '7', with: 'video' }, { requirements: async () => {}, gh }), {
+			exitCode: EXIT.usage,
+		});
 	});
 
 	it('shows how to describe an application it does not recognize, and still downloads the code', async () => {
@@ -125,6 +144,13 @@ describe('collect', () => {
 		assert.match(text, /4 a\n-b\n5\+c/);
 		assert.match(text, /By \[REDACTED\]/);
 		assert.match(readFileSync(join(dir, 'diff.patch'), 'utf8'), /5\+c/);
+	});
+
+	it('prints a removed file after the code that is still there', async () => {
+		const removed = { ...PAGE, filename: 'src/a.ts', status: 'removed', patch: '@@ -1 +0,0 @@\n-old' };
+		const { text } = await collected({ files: [removed, { ...PAGE, filename: 'src/b.ts' }] });
+
+		assert.ok(text.indexOf('### src/b.ts') < text.indexOf('### src/a.ts (removed'));
 	});
 
 	it('runs nothing from the fork of someone else, even when the user opened the pull request', async () => {

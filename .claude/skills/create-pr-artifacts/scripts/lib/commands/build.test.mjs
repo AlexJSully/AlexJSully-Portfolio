@@ -119,6 +119,16 @@ describe('build', () => {
 		assert.equal(existsSync(first.architecture.file), false);
 	});
 
+	it('builds again when a file it would keep is gone, such as a video', async () => {
+		await buildWith(DATA);
+		run.results['code-tour'].video = join(run.dir, 'out', 'demo.mp4');
+
+		const again = await buildWith(DATA);
+
+		assert.equal(again['code-tour'].reused, undefined);
+		assert.match(describeResults(run), /- code-tour: /);
+	});
+
 	it('keeps the pages that need no application when only its settings change', async () => {
 		await buildWith(DATA);
 
@@ -178,6 +188,21 @@ describe('build', () => {
 });
 
 describe('describeResults', () => {
+	it('names first what the user asked for and did not get, and what they ruled out', async () => {
+		run.verdicts = {
+			performance: { applies: true, asked: true },
+			architecture: { applies: true },
+			demo: { applies: false, ruledOut: true },
+		};
+		await buildWith({ ...DATA, architecture: { skip: 'Same parts.' } });
+
+		assert.match(
+			describeResults(run),
+			/You asked for this, but it was not made:\n- performance: the user has not approved[^\n]*\n\nSkipped, as the data says:\n- architecture: Same parts\.\n\nLeft out, as you asked: demo\./,
+		);
+		await assert.rejects(buildWith({ ...DATA, demo: { skip: 'x' } }), /demo: was ruled out by the user/);
+	});
+
 	it('lists files, reasons and pictures', async () => {
 		await buildWith({ ...DATA, demo: { skip: 'Nothing to show.' } });
 		run.results['code-tour'].review = ['/tmp/x.jpg', '/tmp/y.jpg'];

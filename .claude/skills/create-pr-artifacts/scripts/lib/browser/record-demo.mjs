@@ -1,7 +1,8 @@
-// Records one short video of the behaviour a pull request changes: head alone, or base and head side by side under
-// their labels. A terminal demo replays output that was recorded from a real run.
+// Records what a demo shows: a page while steps are followed, a command's real output, and base and head side by side
+// under their labels. Turns a recording into the video to publish.
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { escapeHtml } from '../../render/page.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { cleanOutput } from '../core/guard.mjs';
 import { run } from '../core/processes.mjs';
@@ -11,16 +12,15 @@ import { coverEmails } from './cover-emails.mjs';
 
 /** Limits of the published video. */
 export const MAX_VIDEO_BYTES = 10_000_000;
-const MAX_SECONDS = 60;
+export const MAX_SECONDS = 60;
 
-/** Size of a page that fills the video, and of one side when there are two. */
-export const FULL = { width: 1280, height: 800 };
+/** Size of one side when there are two. */
 export const PANE = { width: 960, height: 640 };
 
 const TOO_LONG = `the demo is longer than ${MAX_SECONDS} seconds; use fewer steps or a shorter command`;
 
-const STEP_PAUSE_MS = 900;
-const ENDING_MS = 1200;
+export const STEP_PAUSE_MS = 900;
+export const ENDING_MS = 1200;
 
 /** How long the last frame of a terminal recording stays, so that its output can be read. */
 const READING_MS = 5000;
@@ -33,14 +33,12 @@ const COMMAND_LIMIT_MS = 120_000;
 /** Bit rates tried in turn until the MP4 fits. */
 const QUALITIES = [23, 28, 34];
 
-const ACTION_STYLE = {
+/** How a recording points at what a step acts on. */
+export const ACTION_STYLE = {
 	cursor: 'pointer',
 	duration: 600,
 	style: { title: 'display: none', highlight: 'outline: 3px solid #0969da; outline-offset: 2px' },
 };
-
-/** Escapes text for HTML. */
-const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
  * Records a page while following the steps. Values that the first steps store are in place before the video starts.
@@ -92,7 +90,7 @@ export async function recordPage(browser, url, steps, file, size) {
 /**
  * Output of a real command, piece by piece.
  *
- * @typedef {{ command: string, status: number | null, pieces: { at: number, text: string }[], redacted: string[] }} TerminalRecording
+ * @typedef {{ command: string, status: number | null, ms: number, pieces: { at: number, text: string }[], redacted: string[] }} TerminalRecording
  */
 
 /**
@@ -123,6 +121,7 @@ export async function recordCommand(command, { cwd, env, runDir }) {
 	return {
 		command,
 		status: result.status,
+		ms: result.ms,
 		pieces: streams.flatMap(({ pieces }) => pieces).sort((a, b) => a.at - b.at),
 		redacted: [...new Set(streams.flatMap(({ found }) => found))],
 	};
@@ -163,13 +162,14 @@ function cleanPieces(pieces, folders) {
 }
 
 /**
- * Turns recorded times into replay times, shortening long pauses.
+ * Turns recorded times into replay times, shortening long pauses, and then all of them alike when the whole is too long.
  *
  * @param {{ at: number, text: string }[]} pieces Output with the time each piece appeared.
+ * @param {number} [mostMs] The longest replay.
  * @returns {{ timeline: { at: number, text: string }[], shortened: boolean }} The same output with replay
  *     times, and whether any pause was shortened.
  */
-export function replayTimes(pieces) {
+export function replayTimes(pieces, mostMs = Infinity) {
 	let clock = 0;
 	let previous = 0;
 	let shortened = false;
@@ -180,20 +180,23 @@ export function replayTimes(pieces) {
 		clock += Math.min(gap, LONGEST_PAUSE_MS);
 		previous = at;
 
-		return { at: Math.round(clock), text };
+		return { at: clock, text };
 	});
 
-	return { timeline, shortened };
+	const rate = Math.min(1, mostMs / clock);
+
+	return {
+		timeline: timeline.map(({ at, text }) => ({ at: Math.round(at * rate), text })),
+		shortened: shortened || rate < 1,
+	};
 }
 
-/** Returns the page that shows two sides under their labels, or one side with nothing around it. */
+/** Returns the page that shows both sides under their labels. */
 function stage(title, sides) {
-	const panes = sides.map(({ label, content }, index) =>
-		sides.length === 1
-			? content
-			: `<section class="${index === 0 ? 'base' : 'head'}"><h2>${escape(label)}</h2>${content}</section>`,
+	const panes = sides.map(
+		({ label, content }, index) =>
+			`<section class="${index === 0 ? 'base' : 'head'}"><h2>${escapeHtml(label)}</h2>${content}</section>`,
 	);
-	const body = sides.length === 1 ? panes[0] : `<h1>${escape(title)}</h1><main>${panes.join('')}</main>`;
 
 	return `<!doctype html><style>
 		body{margin:0;background:#0d1117;color:#f0f6fc;font:16px system-ui,sans-serif}
@@ -203,7 +206,7 @@ function stage(title, sides) {
 		.base{border-color:#388bfd}.base h2{background:#1158c7}.head{border-color:#2ea043}.head h2{background:#196c2e}
 		video{display:block;width:${PANE.width}px;height:${PANE.height}px;background:#fff}
 		pre{margin:0;padding:14px;box-sizing:border-box;width:${PANE.width}px;height:${PANE.height}px;overflow:hidden;font:17px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-	</style>${body}`;
+	</style><h1>${escapeHtml(title)}</h1><main>${panes.join('')}</main>`;
 }
 
 /**
@@ -211,17 +214,13 @@ function stage(title, sides) {
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {string} html The stage.
- * @param {number} sideCount How many sides it shows.
  * @param {string} file Where to write the WebM.
  * @param {(page: import('playwright-core').Page) => Promise<unknown>} play Plays the sides.
  * @param {number} [endingMs] How long the last frame stays.
  * @returns {Promise<number>} Length in seconds.
  */
-async function recordStage(browser, html, sideCount, file, play, endingMs = ENDING_MS) {
-	const viewport =
-		sideCount === 1
-			? PANE
-			: { width: (PANE.width + 4) * sideCount + 12 * (sideCount + 1), height: PANE.height + 104 };
+async function recordStage(browser, html, file, play, endingMs = ENDING_MS) {
+	const viewport = { width: (PANE.width + 4) * 2 + 12 * 3, height: PANE.height + 104 };
 	const { page, close } = await openPage(browser, { viewport, motion: true });
 
 	try {
@@ -265,7 +264,7 @@ export function joinRecordings(browser, title, sides, file) {
 		content: `<video muted src="data:video/webm;base64,${readFileSync(source).toString('base64')}"></video>`,
 	}));
 
-	return recordStage(browser, stage(title, panes), sides.length, file, (page) =>
+	return recordStage(browser, stage(title, panes), file, (page) =>
 		page.evaluate(() =>
 			Promise.all(
 				[...document.querySelectorAll('video')].map(async (video) => {
@@ -280,11 +279,11 @@ export function joinRecordings(browser, title, sides, file) {
 }
 
 /**
- * Replays recorded terminal output, side by side under its labels when there are two.
+ * Replays recorded terminal output side by side under its labels.
  *
  * @param {import('playwright-core').Browser} browser The browser.
- * @param {string} title Title shown above two sides.
- * @param {{ label: string, recording: TerminalRecording }[]} sides One or two recordings, base first.
+ * @param {string} title Title shown above them.
+ * @param {{ label: string, recording: TerminalRecording }[]} sides Both recordings, base first.
  * @param {string} file Where to write the WebM.
  * @returns {Promise<{ seconds: number, shortened: boolean }>} Length, and whether a pause was shortened.
  */
@@ -292,12 +291,11 @@ export async function replayTerminals(browser, title, sides, file) {
 	const replays = sides.map(({ recording }) => replayTimes(recording.pieces));
 	const panes = sides.map(({ label, recording }) => ({
 		label,
-		content: `<pre>$ ${escape(recording.command)}\n</pre>`,
+		content: `<pre>$ ${escapeHtml(recording.command)}\n</pre>`,
 	}));
 	const seconds = await recordStage(
 		browser,
 		stage(title, panes),
-		sides.length,
 		file,
 		(page) =>
 			page.evaluate(
@@ -323,14 +321,14 @@ export async function replayTerminals(browser, title, sides, file) {
 }
 
 /**
- * Draws frames from the whole length of a recording on one picture, so that a person can check it at a glance.
+ * Draws frames of a recording on one picture, so that a person can check it at a glance.
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {string} webm The recording.
- * @param {number} seconds Its length.
- * @returns {Promise<Buffer>} A JPEG with six numbered frames.
+ * @param {number[]} times When each frame is, in seconds.
+ * @returns {Promise<Buffer>} A JPEG with every frame under its time.
  */
-export async function drawFrames(browser, webm, seconds) {
+export async function drawFrames(browser, webm, times) {
 	const { page, close } = await openPage(browser, { viewport: { width: 1400, height: 900 }, motion: true });
 
 	try {
@@ -365,7 +363,7 @@ export async function drawFrames(browser, webm, seconds) {
 			},
 			{
 				source: `data:video/webm;base64,${readFileSync(webm).toString('base64')}`,
-				times: [0.05, 0.2, 0.4, 0.6, 0.8, 0.95].map((part) => part * seconds),
+				times,
 			},
 		);
 

@@ -13,7 +13,7 @@ import {
 	measureFolder,
 	measurePageLoad,
 } from '../measure/measure-sizes.mjs';
-import { SIDES, isolatedEnv, servedFolder, servesPage, sideDir } from '../project/workspace.mjs';
+import { SIDES, isolatedEnv, requireLocal, servedFolder, servesPage, sideDir } from '../project/workspace.mjs';
 
 /** The most lines and characters of a command's output on a page. */
 const MAX_OUTPUT_LINES = 12;
@@ -127,11 +127,15 @@ async function measureTimings({ run, mayContinue }, timing, origins, notes) {
 		if (item.request && !origins) {
 			notes.push(`${missing}, because the project started no server.`);
 		} else {
-			const result = await measureOrNote(notes, missing, async () =>
-				item.request
-					? { series: await measureRequest(item, origins, mayContinue), output: null }
-					: measureCommand(item, sides, mayContinue),
-			);
+			const result = await measureOrNote(notes, missing, async () => {
+				if (item.request) {
+					return { series: await measureRequest(item, origins, mayContinue), output: null };
+				}
+
+				SIDES.forEach((side) => requireLocal(item.command, sides[side].cwd, side));
+
+				return measureCommand(item, sides, mayContinue);
+			});
 
 			if (!result) {
 				continue;

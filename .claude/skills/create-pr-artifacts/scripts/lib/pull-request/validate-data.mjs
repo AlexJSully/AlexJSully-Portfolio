@@ -13,6 +13,11 @@ const MAX_FILE_TEXT = 6000;
 const MAX_METHOD = 300;
 const MAX_INPUT_FILES = 5;
 const MAX_TIMINGS = 4;
+const MAX_SCENES = 5;
+const MAX_CARD = 300;
+
+/** A command that only says how to use a program. */
+const HELP_COMMAND = /(?:^|\s)(?:--?help|-h|--?version|help|version)\s*$|^\s*\S+\s+-v\s*$/i;
 
 /** The name of a model, a tool or an effort level, which leaves no room for a sentence. */
 const MODEL_NAME = /^[\p{L}\d][\p{L}\d .:()/_-]{0,59}$/u;
@@ -68,21 +73,34 @@ const FORMS = {
 			{ name: '', request: '/api/', calls: '', input: '', leavesOut: '' },
 		],
 	},
-	demo: { title: '', summary: '', kind: 'ui', path: '/', steps: [{ action: 'click', selector: '' }] },
+	demo: {
+		title: '',
+		summary: '',
+		files: [{ path: 'demo/input.json', text: '' }],
+		scenes: [
+			{ kind: 'text', title: '', text: '', note: '' },
+			{ kind: 'cli', title: '', command: '' },
+			{ kind: 'file', title: '', file: '', steps: [] },
+			{ kind: 'ui', title: '', path: '/', steps: [{ action: 'click', selector: '' }] },
+		],
+	},
 };
 
 /** What the forms do not show: how much each may hold, and what each action needs. Printed beside them. */
 export const FORM_RULES = [
 	'`madeWith` is printed at the end of every artifact, so that readers know what wrote it. `model` is the name and version of the AI model you are, and `tool` is the agent or editor you run in. Take both only from your instructions or your host, never from a guess or from these rules, and write "unknown" for a model that nothing names. `effort` is your thinking or reasoning effort. Leave out `tool` or `effort` when you do not know it. In Claude Code the script reads the effort itself, and that value replaces yours.',
 	`Limits: ${MAX_STATES} visual states; 12 steps; ${MAX_STOPS} stops of ${MAX_EXCERPT_LINES} lines; 5 risks; ${MAX_NODES} boxes in a diagram, with 48 characters in a label, 90 in a detail and 32 on an arrow; 90 characters in a title and 400 in a summary, detail or note; ${MAX_COMMAND} in a command.`,
-	`Steps: click, hover, focus, scrollTo and waitFor take a selector. fill and select take a selector and a value. press takes a key as its value, such as "Tab" or "Shift+Tab", and a selector only to focus an element first. wait takes up to ${MAX_WAIT_MS} milliseconds as its value. store takes \`key=value\` of up to ${MAX_STORED} characters, puts it in local storage, and loads the page again. That gets past a tutorial or a banner that the page remembers, and it is the quickest way to a screen that takes long use to reach, when the page saves its progress. Any other step gives up after ${STEP_TIMEOUT_MS / 1000} seconds.`,
+	`Steps: click, hover, focus, scrollTo and waitFor take a selector. fill and select take a selector and a value. press takes a key as its value, such as "Tab" or "Shift+Tab", and a selector only to focus an element first. wait takes up to ${MAX_WAIT_MS} milliseconds as its value. store takes \`key=value\` of up to ${MAX_STORED} characters, puts it in local storage, and loads the page again. That gets past a tutorial or a banner that the page remembers, and it is the quickest way to a screen that takes long use to reach, when the page saves its progress. A banner that a cookie remembers needs a click instead. Any other step gives up after ${STEP_TIMEOUT_MS / 1000} seconds.`,
 	'Every visual state is captured on a desktop (1280 by 800) and a phone (390 by 844) with the same steps. Add "on":"mobile" or "on":"desktop" to a step that only one of them needs, such as opening a panel that a phone keeps closed.',
 	'Steps run on both commits, so use selectors that both have. First dismiss a banner or dialog that covers the target.',
 	`Performance: file sizes, and the speed and memory of \`page\`, are measured without asking. \`timing\` holds up to ${MAX_TIMINGS} more: a \`command\` in any language, for its time and peak memory, or a \`request\` path, for how fast the server answers GET. Leave out \`page\` when the project has none, and \`timing\` when nothing fits.`,
 	'The time and memory of a command cover the whole program, with its start and the reading of its input. To measure only the changed work, let a benchmark print lines such as `measure One call: 1.84 ms` or `measure Allocated per call: 52000 bytes`, with the same name on both commits. The script reads them in every counted run, and the page shows them first.',
 	`Every measurement says how it was made, in up to ${MAX_METHOD} characters each: \`calls\` names the functions, methods or commands it runs; \`input\` says what data they work on, what kind, how many, and where it is from; \`perRun\` says what one run of a command does and how many times; \`leavesOut\` says what part of the change it does not measure. None of them may hold a size or a time, not even one you chose for made-up data: let the command print it. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files of the repository that it reads, by their path from the repository's root, and the page adds their sizes. The page also shows the first lines a command prints, so let a benchmark print the size of its input and what it counted. The script adds the sample size, the computer, the tools, and the commands to repeat it.`,
 	`\`files\` holds up to 2 benchmark sources of your own, of ${MAX_FILE_TEXT} characters, for a \`command\` that is too long to write in one line. They are added to both commits before the build, inside \`app.dir\`, and the page shows them. Leave out \`files\` when a command of the project will do.`,
-	'Demo: the video shows head alone. Add "compare":true to play base beside it, only when the change cannot be seen without the old behaviour.',
+	'Demo: make it when a person can use, run or see what the change adds or alters: a page, a command, a tool, a skill, a plugin, an API, a library, a game, or a file that one of them makes. Skip it only when what people see and get is the same, as after a refactor or a speed-up, or when it cannot run here and made-up data cannot stand in. That nobody asked for one, or that nothing moves on a screen, is no reason to skip it.',
+	`It is one video of 1 to ${MAX_SCENES} scenes, under 60 seconds in all, that shows in this order how to start it, what it does, and what comes out. \`text\` is a card with what a person types where no command can show it, such as a prompt for an agent or a line of code, with a \`note\` that says where. \`cli\` runs a command and replays what it printed. \`ui\` opens a page of the application and follows the steps. \`file\` opens what an earlier command of the demo made, by its path inside \`app.dir\`: a web page, with steps if any, a picture, or text. Scenes run once each, in order, and what one leaves behind is there for the next: the files a command made, and what a page saved, such as a closed panel.`,
+	`The demo has to do the real work with ordinary input. Help text, a version, a set-up step or a refusal alone is not a demo. Commands run in \`app.dir\` of the head commit without your sign-ins, and \`{url}\` in one is the address of the running application. \`files\` holds up to 3 small scripts or made-up inputs of ${MAX_FILE_TEXT} characters, such as a stand-in for a service that needs an account, or a script that calls the real code with made-up data. They are there only while the demo runs, and its text shows them. Leave out \`files\` when the project has an example that will do.`,
+	'Add "compare":true to a demo of one `ui` or `cli` scene to play base beside head, only when the change cannot be seen without the old behaviour.',
 	'To show keyboard focus on an element: focus it, press Shift+Tab, then press Tab.',
 ];
 
@@ -351,6 +369,80 @@ async function checkMethod(check, item, path, fields, getFile) {
 	);
 }
 
+/** Checks the files that the data adds to a commit. */
+function checkFiles(check, files = [], path, most) {
+	check.list(files, path, 0, most).forEach((file, index) => {
+		const at = `${path}[${index}]`;
+
+		check.keys(file, at, ['path', 'text']);
+		check.text(file.text, `${at}.text`, MAX_FILE_TEXT);
+
+		if (check.text(file.path, `${at}.path`, 200) && !isInside(file.path)) {
+			check.add(`${at}.path`, 'must be inside the repository');
+		}
+	});
+}
+
+/** The fields of each kind of scene, and what checks them. */
+const SCENES = {
+	text: {
+		fields: ['text', 'note'],
+		check: (check, scene, path) => {
+			check.text(scene.text, `${path}.text`, MAX_CARD);
+
+			if (scene.note) {
+				check.text(scene.note, `${path}.note`, 200);
+			}
+		},
+	},
+	cli: {
+		fields: ['command'],
+		check: (check, scene, path) => checkCommand(check, scene.command, `${path}.command`),
+	},
+	ui: {
+		fields: ['path', 'steps', 'colorScheme'],
+		check: (check, scene, path) => {
+			check.list(scene.steps, `${path}.steps`, 1, 12);
+			checkPage(check, { ...scene, steps: scene.steps ?? [] }, path);
+		},
+	},
+	file: {
+		fields: ['file', 'steps'],
+		check: (check, scene, path) => {
+			if (check.text(scene.file, `${path}.file`, 300) && !isInside(scene.file)) {
+				check.add(`${path}.file`, 'must be a path inside `app.dir`; let a command copy the file there');
+			}
+
+			checkPage(check, { path: '/', steps: scene.steps ?? [] }, path);
+		},
+	},
+};
+
+/** Returns whether every part of a command line only prints help or a version. */
+function onlyHelps(command) {
+	return String(command ?? '')
+		.split(/&&|\|\||[;|\n]/)
+		.filter((part) => part.trim())
+		.every((part) => HELP_COMMAND.test(part));
+}
+
+/** Checks that a demo's scenes show the change at work, in an order that can play. */
+function checkScenes(check, scenes, path) {
+	const kinds = scenes.map(({ kind }) => kind);
+	const working = scenes.filter(({ kind, command }) => kind !== 'text' && !(kind === 'cli' && onlyHelps(command)));
+
+	if (scenes.length > 0 && working.length === 0) {
+		check.add(
+			path,
+			'show no work: a card, help text or a version is not a demo. Run the change with ordinary or made-up input, and show what comes out',
+		);
+	}
+
+	if (kinds.includes('file') && !kinds.slice(0, kinds.indexOf('file')).includes('cli')) {
+		check.add(`${path}[${kinds.indexOf('file')}]`, 'needs an earlier `cli` scene that makes the file');
+	}
+}
+
 const CHECKS = {
 	'visual-diff': (check, data, path) => {
 		check.keys(data, path, ['states']);
@@ -410,16 +502,7 @@ const CHECKS = {
 			check.add(`${path}.note`, 'must not state a measured value; the script measures and adds every number');
 		}
 
-		check.list(data.files ?? [], `${path}.files`, 0, 2).forEach((file, index) => {
-			const at = `${path}.files[${index}]`;
-
-			check.keys(file, at, ['path', 'text']);
-			check.text(file.text, `${at}.text`, MAX_FILE_TEXT);
-
-			if (check.text(file.path, `${at}.path`, 200) && !isInside(file.path)) {
-				check.add(`${at}.path`, 'must be inside the repository');
-			}
-		});
+		checkFiles(check, data.files, `${path}.files`, 2);
 
 		for (const [index, timing] of check.list(data.timing ?? [], `${path}.timing`, 0, MAX_TIMINGS).entries()) {
 			const at = `${path}.timing[${index}]`;
@@ -449,22 +532,31 @@ const CHECKS = {
 		}
 	},
 	demo: (check, data, path) => {
+		check.keys(data, path, ['title', 'summary', 'files', 'scenes', 'compare']);
 		check.text(data.title, `${path}.title`, 90);
 		check.text(data.summary, `${path}.summary`, 400);
+		checkFiles(check, data.files, `${path}.files`, 3);
+
+		const scenes = check.list(data.scenes, `${path}.scenes`, 1, MAX_SCENES);
+
+		scenes.forEach((scene, index) => {
+			const at = `${path}.scenes[${index}]`;
+
+			check.text(scene.title, `${at}.title`, 90);
+
+			if (Object.hasOwn(SCENES, scene.kind)) {
+				check.keys(scene, at, ['kind', 'title', ...SCENES[scene.kind].fields]);
+				SCENES[scene.kind].check(check, scene, at);
+			} else {
+				check.add(`${at}.kind`, `must be one of ${Object.keys(SCENES).join(', ')}`);
+			}
+		});
+		checkScenes(check, scenes, `${path}.scenes`);
 
 		if (data.compare !== undefined && typeof data.compare !== 'boolean') {
 			check.add(`${path}.compare`, 'must be true or false');
-		}
-
-		if (data.kind === 'ui') {
-			check.keys(data, path, ['title', 'summary', 'kind', 'path', 'steps', 'compare']);
-			check.list(data.steps, `${path}.steps`, 1, 12);
-			checkPage(check, { ...data, steps: data.steps ?? [] }, path);
-		} else if (data.kind === 'cli') {
-			check.keys(data, path, ['title', 'summary', 'kind', 'command', 'compare']);
-			checkCommand(check, data.command, `${path}.command`);
-		} else {
-			check.add(`${path}.kind`, 'must be ui, or cli for a terminal command');
+		} else if (data.compare && !(scenes.length === 1 && ['ui', 'cli'].includes(scenes[0].kind))) {
+			check.add(`${path}.compare`, 'needs exactly one scene, of the kind ui or cli');
 		}
 	},
 };
@@ -502,6 +594,7 @@ function checkApp(check, app) {
  * @param {any} data The parsed file.
  * @param {object} context
  * @param {string[]} context.applies Artifacts that need a form or a reason to skip.
+ * @param {string[]} context.ruledOut Artifacts that the user does not want.
  * @param {import('./github.mjs').ChangedFile[]} context.files The changed files.
  * @param {(side: string, path: string) => Promise<string | null>} context.getFile Reads a file of a commit.
  * @returns {Promise<string[]>} Every problem, each starting with the path of the value; empty when the data is usable.
@@ -523,10 +616,14 @@ export async function validateData(data, context) {
 	for (const name of ARTIFACTS) {
 		const form = data[name];
 
-		if (!form) {
+		if (form && context.ruledOut.includes(name)) {
+			check.add(name, 'was ruled out by the user; leave it out');
+		} else if (!form) {
 			if (context.applies.includes(name)) {
 				check.add(name, 'is missing; fill in its form, or write {"skip": "the reason"}');
 			}
+		} else if (typeof form !== 'object' || Array.isArray(form)) {
+			check.add(name, 'must be its form, or {"skip": "the reason"}');
 		} else if ('skip' in form) {
 			check.text(form.skip, `${name}.skip`, 200);
 		} else {

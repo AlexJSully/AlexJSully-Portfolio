@@ -1,6 +1,6 @@
 // Writes the Markdown of the demo. GitHub plays an attached video only in a Markdown artifact.
 import { describeOrigin } from './origin.mjs';
-import { shortSha } from './page.mjs';
+import { escapeHtml, shortSha } from './page.mjs';
 
 /**
  * Renders the demo's text. The video stands in a paragraph of its own, which is the form that
@@ -12,11 +12,12 @@ import { shortSha } from './page.mjs';
  * @param {string} demo.summary What to notice in it.
  * @param {boolean} demo.compared Whether it shows both commits side by side.
  * @param {string[]} demo.steps What happens in it, in order.
+ * @param {{ path: string, text: string }[]} [demo.files] Files that only the demo needed.
  * @param {string[]} demo.notes How it was made and what it leaves out.
  * @param {string} demo.video File name of the video, beside the Markdown.
  * @returns {string} Markdown.
  */
-export function renderDemo(pr, { title, summary, compared, steps, notes, video }) {
+export function renderDemo(pr, { title, summary, compared, steps, notes, files = [], video }) {
 	const list = (items, mark) => items.map((item, index) => `${mark(index)} ${escapeMarkdown(item)}`).join('\n');
 
 	const origin = describeOrigin(pr, 'Demo', { link: (text, url) => `[${text}](${url})`, text: escapeMarkdown });
@@ -31,10 +32,25 @@ export function renderDemo(pr, { title, summary, compared, steps, notes, video }
 		...(steps.length > 0 ? ['## What happens', list(steps, (index) => `${index + 1}.`)] : []),
 		'## How it was recorded',
 		list(notes, () => '-'),
+		...(files.length > 0
+			? [
+					'## Files made for this demo',
+					'They stood in for real input while the demo ran, and are not part of this pull request.',
+					...files.map(renderFile),
+				]
+			: []),
 		'---',
 		...origin.map((text) => `<sub>${text}</sub>`),
 		'',
 	].join('\n\n');
+}
+
+/** Shows a file under its name, closed. The fence is longer than any run of backticks in the file, so nothing ends it early. */
+function renderFile({ path, text }) {
+	const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+	const fence = '`'.repeat(longest + 1);
+
+	return `<details><summary>${escapeHtml(path)}</summary>\n\n${fence}\n${text.trimEnd()}\n${fence}\n\n</details>`;
 }
 
 /** Text between two single backticks, a web address, or a name that GitHub would notify. */

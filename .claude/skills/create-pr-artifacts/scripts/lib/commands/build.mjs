@@ -50,8 +50,13 @@ async function readData(run, getFile) {
 		throw new CliError(`${file} is not valid JSON: ${error.message}`, EXIT.invalidData);
 	}
 
-	const applies = Object.keys(run.verdicts).filter((name) => run.verdicts[name].applies);
-	const problems = await validateData(data, { applies, files: run.files, getFile });
+	const named = (key) => Object.keys(run.verdicts).filter((name) => run.verdicts[name][key]);
+	const problems = await validateData(data, {
+		applies: named('applies'),
+		ruledOut: named('ruledOut'),
+		files: run.files,
+		getFile,
+	});
 
 	if (problems.length > 0) {
 		throw new CliError(`Fix these in ${file}, then run build again:\n- ${problems.join('\n- ')}`, EXIT.invalidData);
@@ -115,17 +120,7 @@ function plan(run, data, getFile, live) {
 	}
 
 	if (data.demo) {
-		const make = async (form) => {
-			if (!run.demoRequested && !clock(run).optionalWork) {
-				throw new CliError(
-					'the run had used its time, and an unrequested demo is optional. `collect <pull request> --demo` asks for one',
-				);
-			}
-
-			return buildDemo(await live.get(), form);
-		};
-
-		add('demo', data.demo, make, run.app);
+		add('demo', data.demo, async (form) => buildDemo(await live.get(), form), run.app);
 	}
 
 	return steps;
@@ -194,7 +189,9 @@ export async function build(run, { proceed = false }, report, services = {}) {
 				.digest('hex');
 			const earlier = run.results[step.name];
 
-			if (earlier?.status === 'ready' && earlier.key === key && existsSync(earlier.file)) {
+			const isKept = [earlier?.file, earlier?.video].every((file) => !file || existsSync(file));
+
+			if (earlier?.status === 'ready' && earlier.key === key && isKept) {
 				results[step.name] = { ...earlier, reused: true };
 				continue;
 			}
@@ -239,7 +236,10 @@ export function describeResults(run) {
 	const all = Object.entries(run.results);
 	const size = (file) => `${Math.ceil(statSync(file).size / 1000)} kB`;
 	const of = (status) => all.filter(([, result]) => result.status === status);
-	const skipped = Object.groupBy(of('skipped'), ([, { chosen }]) => (chosen ? 'chosen' : 'unable'));
+	const isAsked = ([name]) => run.verdicts[name]?.asked;
+	const others = (status) => of(status).filter((entry) => !isAsked(entry));
+	const skipped = Object.groupBy(others('skipped'), ([, { chosen }]) => (chosen ? 'chosen' : 'unable'));
+	const ruledOut = Object.keys(run.verdicts).filter((name) => run.verdicts[name].ruledOut);
 	const lines = [];
 
 	for (const [name, { file, video, reason }] of of('ready')) {
@@ -251,13 +251,18 @@ export function describeResults(run) {
 	const sections = [`Ready (${lines.length}):`, ...(lines.length > 0 ? lines : ['- nothing'])];
 
 	for (const [results, heading] of [
+		[[...of('skipped'), ...of('failed')].filter(isAsked), 'You asked for this, but it was not made:'],
 		[skipped.chosen ?? [], 'Skipped, as the data says:'],
 		[skipped.unable ?? [], 'Could not be made:'],
-		[of('failed'), 'Failed, which is a fault in this skill:'],
+		[others('failed'), 'Failed, which is a fault in this skill:'],
 	]) {
 		const entries = results.map(([name, { reason }]) => `- ${name}: ${reason}`);
 
 		sections.push(...(entries.length > 0 ? ['', heading, ...entries] : []));
+	}
+
+	if (ruledOut.length > 0) {
+		sections.push('', `Left out, as you asked: ${ruledOut.join(', ')}.`);
 	}
 
 	const pictures = all.flatMap(([, { review, reused }]) => (review && !reused ? review : []));

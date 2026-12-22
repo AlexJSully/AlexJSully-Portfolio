@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
 	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -150,6 +151,30 @@ describe('prepareSide', () => {
 		);
 	});
 
+	it('runs no script of a commit that acts outside this computer, whatever the other commit says', async () => {
+		for (const [step, scripts, app] of [
+			['build', { build: 'touch ran && vercel deploy' }, { build: 'npm run build' }],
+			[
+				'build',
+				{ prebuild: 'npm run send', send: 'touch ran; git push', build: 'node -v' },
+				{ build: 'npm run build' },
+			],
+			[
+				'install',
+				{ postinstall: 'touch ran; npm publish' },
+				{ install: 'npm install --offline', installDir: 'app' },
+			],
+		]) {
+			const files = { 'app/package.json': JSON.stringify({ scripts }) };
+			const { state, download } = await setUp(`outward-${step}-${Object.keys(scripts).length}`, files, app);
+			const status = await prepareSide(state, 'base', download);
+
+			assert.equal(status.state, 'failed');
+			assert.match(status.reason, /acts outside this computer/);
+			assert.ok(!existsSync(join(state.dir, 'base/app/ran')), `${step} ran`);
+		}
+	});
+
 	it('says when a commit does not have the application', async () => {
 		const { state, download } = await setUp('absent', { 'README.md': '' }, {});
 
@@ -181,6 +206,42 @@ describe('ensurePrepared', () => {
 
 		writeFileSync(join(state.dir, 'head.json'), JSON.stringify({ ...failed, reason: 'offline', reportedBy: 1 }));
 		assert.match((await ensurePrepared(state, download)).head.reason, /ok\.js/);
+	});
+
+	it('prepares a commit once when several processes ask at the same time', async () => {
+		const build = `node -e "require('fs').appendFileSync('../../builds', 'x')"`;
+		const { state, download } = await setUp('together', { 'app/a.txt': '' }, { build });
+
+		await Promise.all(['b', 'h'].map((sha) => download('octo/app', sha, join(state.dir, `${sha}.archive`))));
+
+		const script = `
+			import { copyFileSync } from 'node:fs';
+			import { ensurePrepared } from ${JSON.stringify(import.meta.resolve('./workspace.mjs'))};
+			const state = ${JSON.stringify(state)};
+			while (Date.now() < ${Date.now() + 1500}) {}
+			const sides = await ensurePrepared(state, async (_, sha, file) => copyFileSync(state.dir + '/' + sha + '.archive', file));
+			console.log(sides.base.state, sides.head.state);`;
+		const results = await Promise.all(
+			Array.from({ length: 6 }, () => run('node', ['--input-type=module', '-e', script])),
+		);
+
+		assert.deepEqual(
+			results.map(({ stdout, stderr }) => stdout.trim() || stderr),
+			Array.from({ length: 6 }, () => 'ready ready'),
+		);
+		assert.equal(readFileSync(join(state.dir, 'builds'), 'utf8'), 'xx');
+	});
+
+	it('takes over from a process that died while preparing', async () => {
+		const { state, download, downloads } = await setUp('died', { 'app/a.txt': '' }, {});
+		const { stdout } = await run('node', ['-p', 'process.pid']);
+
+		writeFileSync(join(state.dir, 'head.lock.0'), stdout.trim());
+
+		const statuses = await Promise.all([ensurePrepared(state, download), ensurePrepared(state, download)]);
+
+		assert.equal(statuses[0].head.state, 'ready');
+		assert.deepEqual(downloads.sort(), ['b', 'h']);
 	});
 
 	it('adds files before the build, in their folder', async () => {

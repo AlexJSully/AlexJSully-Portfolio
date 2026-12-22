@@ -32,6 +32,16 @@ describe('renderDemo', () => {
 		);
 	});
 
+	it('shows the files of the demo, whatever backticks they hold, and says that they are not in the change', () => {
+		const files = [{ path: 'demo/<a>.md', text: '```js\nx\n```\n<b>\n' }];
+		const demo = { title: 'x', summary: 'y', compared: false, steps: [], notes: ['x'], video: 'demo.mp4' };
+		const text = renderDemo(PR, { ...demo, files });
+
+		assert.match(text, /not part of this pull request\.\n\n<details><summary>demo\/&lt;a&gt;\.md<\/summary>/);
+		assert.ok(text.includes('\n\n````\n```js\nx\n```\n<b>\n````\n\n</details>'));
+		assert.ok(!renderDemo(PR, demo).includes('Files made for this demo'));
+	});
+
 	it('shows markup characters as they are, except in code', () => {
 		const text = renderDemo(PR, {
 			title: 'A <b> *bold* `a_b`',
