@@ -4,7 +4,7 @@
 // These rules follow what VS Code, Claude Code, the Copilot CLI, and `npx skills` read and what the
 // Claude directory accepts, not the Agent Skills specification, so they change when one of those does.
 // `check-skill-publishability.mjs` runs them and reports the result.
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { isInside } from './file-system.mjs';
 
@@ -69,10 +69,20 @@ const ENTRY_KEYS = ['name', 'source', 'description'];
 const DIRECTORY_FILE_TYPES = ['.md', '.txt', '.json', '.yaml', '.yml', '.png', '.jpg', '.jpeg', '.gif', '.webp'];
 
 /**
- * Files of an accepted type that the Claude directory still restricts. It refuses the first two, and
- * accepts a `package.json` only without fields such as `scripts`, which no skill needs.
+ * Files of an accepted type that the Claude directory still restricts: agent instructions and package
+ * manager configuration.
  */
-const DIRECTORY_RESTRICTED_NAMES = ['CLAUDE.md', 'AGENTS.md', 'package.json'];
+const DIRECTORY_RESTRICTED_NAMES = [
+	'CLAUDE.md',
+	'AGENTS.md',
+	'package.json',
+	'package-lock.json',
+	'npm-shrinkwrap.json',
+	'pnpm-lock.yaml',
+	'pnpm-workspace.yaml',
+	'.yarnrc.yml',
+	'requirements.txt',
+];
 
 /**
  * Checks every skill's plugin manifest, then the files of each offered skill, then the marketplace
@@ -209,30 +219,29 @@ function checkAgentPaths(name, agents, label, fail) {
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @param {(file: string, message: string) => void} fail Records one failure.
- * @param {string} [folder] Folder to check, relative to the skill directory. Defaults to all of it.
+ * @param {string} [file] File or folder to check, relative to the skill directory. Defaults to all of it.
  */
-function checkPluginFiles(name, fail, folder = '') {
-	// `recursive: true` would follow a linked directory, and never finish where links lead back up.
-	for (const entry of readdirSync(join(SKILL_DIR, name, folder), { withFileTypes: true })) {
-		const file = join(folder, entry.name);
+function checkPluginFiles(name, fail, file = '') {
+	const path = join(SKILL_DIR, name, file);
+	const stats = lstatSync(path);
 
-		if (entry.isDirectory()) {
-			checkPluginFiles(name, fail, file);
-			continue;
-		}
+	if (stats.isDirectory()) {
+		readdirSync(path).forEach((entry) => checkPluginFiles(name, fail, join(file, entry)));
 
-		// `.gitignore` keeps `.DS_Store` out of every commit, so no submission or install carries one.
-		if (entry.name === '.DS_Store') {
-			continue;
-		}
+		return;
+	}
 
-		const problem = entry.isSymbolicLink()
-			? 'is a symbolic link, and the Claude directory requires regular files'
-			: directoryProblem(file);
+	// `.gitignore` keeps `.DS_Store` out of every commit, so no submission or install carries one.
+	if (basename(file) === '.DS_Store') {
+		return;
+	}
 
-		if (problem) {
-			fail(`.claude/skills/${name}/${file}`, problem);
-		}
+	const problem = stats.isSymbolicLink()
+		? 'is a symbolic link, and the Claude directory requires regular files'
+		: directoryProblem(file);
+
+	if (problem) {
+		fail(`.claude/skills/${name}/${file}`, problem);
 	}
 }
 

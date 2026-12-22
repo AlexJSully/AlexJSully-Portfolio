@@ -76,15 +76,15 @@ Consequences to know before editing a skill, its manifest, or the marketplace:
 
 ### Submitting to the Claude directory
 
-The [Claude directory](https://claude.com/docs/plugins/submit) takes one submission per plugin, made by the maintainer in the [developer portal](https://claude.ai/directory/manage). **Set Plugin path to the skill directory**, such as `.claude/skills/audit-docs`. The directory then "reads and scans only that folder", whose own `.claude-plugin/plugin.json` it requires. With the field empty, the portal scans the repository root, so it reports each skill's manifest as a nested plugin folder and the site's own `package.json` and `.npmrc` as restricted files.
+The [Claude directory](https://claude.com/docs/plugins/submit) takes one submission per plugin, made by the maintainer in the [developer portal](https://claude.ai/directory/manage). **Set Plugin path to the skill directory**, such as `.claude/skills/audit-docs`. The directory then "reads and scans only that folder", whose own `.claude-plugin/plugin.json` it requires. With the field empty, the portal scans the repository root, so it reports each skill's manifest as a nested plugin folder.
 
-Check a plugin before submitting it, which needs Claude Code 2.1.305 or later. This runs a subset of the portal's checks:
+Check a plugin before submitting it, which needs Claude Code 2.1.305 or later. This runs a subset of the portal's checks. It passes a plugin holding a script, a nested plugin folder, or a symbolic link, which `check-skills` catches:
 
 ```bash
 claude plugin validate ./.claude/skills/audit-docs --profile directory
 ```
 
-From a publisher without Verified status, the directory restricts scripts, `CLAUDE.md`, `AGENTS.md`, package manager configuration, symbolic links, and any `.claude-plugin/` or `.claude/` folder nested inside the plugin. `check-skills` fails a listed skill holding any of those, or any file other than Markdown, text, JSON, YAML, PNG, JPEG, GIF, or WebP. An `.ico` fails too, because the directory [holds it for a reviewer](https://claude.com/docs/plugins/pre-submission-checklist#files-in-the-plugin-folder). **A listed skill cannot bundle `scripts/`.** An internal skill can, because it is never submitted.
+From a publisher without Verified status, the directory restricts scripts, `CLAUDE.md`, `AGENTS.md`, package manager configuration, and any `.claude-plugin/` or `.claude/skills/` folder nested inside the plugin, as the portal finding in [issue #628](https://github.com/AlexJSully/AlexJSully-Portfolio/issues/628) states. Its checklist also [rules out symbolic links](https://claude.com/docs/plugins/pre-submission-checklist#repository-and-folder-layout). `check-skills` fails a listed skill holding any of those, anything in a nested `.claude/` folder, or any file other than Markdown, text, JSON, YAML, PNG, JPEG, GIF, or WebP. An `.ico` fails too, because the directory [holds it for a reviewer](https://claude.com/docs/plugins/pre-submission-checklist#files-in-the-plugin-folder). **A listed skill cannot bundle `scripts/`.** An internal skill can, because it is never submitted.
 
 ## A published skill stays reachable by name
 

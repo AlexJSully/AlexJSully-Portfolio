@@ -102,6 +102,12 @@ describe('plugin file checks', () => {
 		{ file: 'agents/CLAUDE.md', message: 'the Claude directory restricts a file named CLAUDE.md' },
 		{ file: 'AGENTS.md', message: 'the Claude directory restricts a file named AGENTS.md' },
 		{ file: 'package.json', message: 'the Claude directory restricts a file named package.json' },
+		{ file: 'package-lock.json', message: 'the Claude directory restricts a file named package-lock.json' },
+		{ file: 'npm-shrinkwrap.json', message: 'the Claude directory restricts a file named npm-shrinkwrap.json' },
+		{ file: 'pnpm-lock.yaml', message: 'the Claude directory restricts a file named pnpm-lock.yaml' },
+		{ file: 'pnpm-workspace.yaml', message: 'the Claude directory restricts a file named pnpm-workspace.yaml' },
+		{ file: '.yarnrc.yml', message: 'the Claude directory restricts a file named .yarnrc.yml' },
+		{ file: 'requirements.txt', message: 'the Claude directory restricts a file named requirements.txt' },
 		{ file: 'scripts/run.mjs', message: 'is not a file type the Claude directory accepts' },
 		{ file: '.npmrc', message: 'is not a file type the Claude directory accepts' },
 		{ file: '.claude-plugin/icon.svg', message: 'is not a file type the Claude directory accepts' },
@@ -150,6 +156,19 @@ describe('plugin file checks', () => {
 			fixture.assertFailsOnce('.claude/skills/alpha/agents/linked.md: is a symbolic link');
 		});
 	}
+
+	it('reports an offered skill whose directory is a symbolic link, and prints no ok line for it', () => {
+		const skill = join(fixture.root, '.claude/skills/gamma');
+		const target = join(fixture.root, 'gamma');
+
+		fixture.addOfferedSkill('gamma');
+		renameSync(skill, target);
+		symlinkSync(target, skill);
+
+		const output = fixture.assertFailsOnce('.claude/skills/gamma/: is a symbolic link');
+
+		assert.doesNotMatch(output, /ok {3}gamma /);
+	});
 
 	it('lets an internal skill bundle a script', () => {
 		fixture.write('.claude/skills/beta/scripts/run.mjs', 'export {};\n');
