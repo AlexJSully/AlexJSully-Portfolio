@@ -13,7 +13,7 @@ const MAX_FILE_TEXT = 6000;
 const MAX_METHOD = 300;
 const MAX_INPUT_FILES = 5;
 const MAX_TIMINGS = 4;
-const MAX_SCENES = 5;
+const MAX_SCENES = 6;
 const MAX_CARD = 300;
 
 /** A command that only says how to use a program. */
@@ -26,7 +26,11 @@ const KINDS = ['new', 'changed', 'context', 'removed'];
 
 /** Actions that take no selector, and actions that need a value. */
 const WITHOUT_SELECTOR = ['press', 'wait', 'store'];
-const WITH_VALUE = ['fill', 'select', 'press', 'wait', 'store'];
+const WITH_VALUE = ['fill', 'select', 'press', 'drag', 'wait', 'store'];
+
+/** Actions with which a person uses a page, and how many different ones a page that a tool made needs in a demo. */
+const USES = ['click', 'drag', 'fill', 'select', 'press', 'hover', 'scrollTo'];
+const FEWEST_USES = 3;
 
 /** A command that deletes, which a command of the data file has no need for. */
 const DELETING_COMMAND = /\brm\s+-/i;
@@ -90,7 +94,7 @@ const FORMS = {
 export const FORM_RULES = [
 	'`madeWith` is printed at the end of every artifact, so that readers know what wrote it. `model` is the name and version of the AI model you are, and `tool` is the agent or editor you run in. Take both only from your instructions or your host, never from a guess or from these rules, and write "unknown" for a model that nothing names. `effort` is your thinking or reasoning effort. Leave out `tool` or `effort` when you do not know it. In Claude Code the script reads the effort itself, and that value replaces yours.',
 	`Limits: ${MAX_STATES} visual states; 12 steps; ${MAX_STOPS} stops of ${MAX_EXCERPT_LINES} lines; 5 risks; ${MAX_NODES} boxes in a diagram, with 48 characters in a label, 90 in a detail and 32 on an arrow; 90 characters in a title and 400 in a summary, detail or note; ${MAX_COMMAND} in a command.`,
-	`Steps: click, hover, focus, scrollTo and waitFor take a selector. fill and select take a selector and a value. press takes a key as its value, such as "Tab" or "Shift+Tab", and a selector only to focus an element first. wait takes up to ${MAX_WAIT_MS} milliseconds as its value. store takes \`key=value\` of up to ${MAX_STORED} characters, puts it in local storage, and loads the page again. That gets past a tutorial or a banner that the page remembers, and it is the quickest way to a screen that takes long use to reach, when the page saves its progress. A banner that a cookie remembers needs a click instead. Any other step gives up after ${STEP_TIMEOUT_MS / 1000} seconds.`,
+	`Steps: click, hover, focus, scrollTo and waitFor take a selector. fill and select take a selector and a value. press takes a key as its value, such as "Tab" or "Shift+Tab", and a selector only to focus an element first. drag takes a selector and, as its value, the points to pass inside that element, from left and from top, such as "50% > 10% > 90%" for a slider or "20%,30% > 70%,60%" for a canvas. With one point it starts at the thumb of a slider or at the centre of the element, and with a selector as its value it drops the element there. wait takes up to ${MAX_WAIT_MS} milliseconds as its value. store takes \`key=value\` of up to ${MAX_STORED} characters, puts it in local storage, and loads the page again. That gets past a tutorial or a banner that the page remembers, and it is the quickest way to a screen that takes long use to reach, when the page saves its progress. A banner that a cookie remembers needs a click instead. Any other step gives up after ${STEP_TIMEOUT_MS / 1000} seconds.`,
 	'Every visual state is captured on a desktop (1280 by 800) and a phone (390 by 844) with the same steps. Add "on":"mobile" or "on":"desktop" to a step that only one of them needs, such as opening a panel that a phone keeps closed.',
 	'Steps run on both commits, so use selectors that both have. First dismiss a banner or dialog that covers the target.',
 	`Performance: file sizes, and the speed and memory of \`page\`, are measured without asking. \`timing\` holds up to ${MAX_TIMINGS} more: a \`command\` in any language, for its time and peak memory, or a \`request\` path, for how fast the server answers GET. Leave out \`page\` when the project has none, and \`timing\` when nothing fits.`,
@@ -98,8 +102,9 @@ export const FORM_RULES = [
 	`Every measurement says how it was made, in up to ${MAX_METHOD} characters each: \`calls\` names the functions, methods or commands it runs; \`input\` says what data they work on, what kind, how many, and where it is from; \`perRun\` says what one run of a command does and how many times; \`leavesOut\` says what part of the change it does not measure. None of them may hold a size or a time, not even one you chose for made-up data: let the command print it. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files of the repository that it reads, by their path from the repository's root, and the page adds their sizes. The page also shows the first lines a command prints, so let a benchmark print the size of its input and what it counted. The script adds the sample size, the computer, the tools, and the commands to repeat it.`,
 	`\`files\` holds up to 2 benchmark sources of your own, of ${MAX_FILE_TEXT} characters, for a \`command\` that is too long to write in one line. They are added to both commits before the build, inside \`app.dir\`, and the page shows them. Leave out \`files\` when a command of the project will do.`,
 	'Demo: make it when a person can use, run or see what the change adds or alters: a page, a command, a tool, a skill, a plugin, an API, a library, a game, or a file that one of them makes. Skip it only when what people see and get is the same, as after a refactor or a speed-up, or when it cannot run here and made-up data cannot stand in. That nobody asked for one, or that nothing moves on a screen, is no reason to skip it.',
-	`It is one video of 1 to ${MAX_SCENES} scenes, under 60 seconds in all, that shows in this order how to start it, what it does, and what comes out. \`text\` is a card with what a person types where no command can show it, such as a prompt for an agent or a line of code, with a \`note\` that says where. \`cli\` runs a command and replays what it printed. \`ui\` opens a page of the application and follows the steps. \`file\` opens what an earlier command of the demo made, by its path inside \`app.dir\`: a web page, with steps if any, a picture, or text. Scenes run once each, in order, and what one leaves behind is there for the next: the files a command made, and what a page saved, such as a closed panel.`,
-	`The demo has to do the real work with ordinary input. Help text, a version, a set-up step or a refusal alone is not a demo. Commands run in \`app.dir\` of the head commit without your sign-ins, and \`{url}\` in one is the address of the running application. \`files\` holds up to 3 small scripts or made-up inputs of ${MAX_FILE_TEXT} characters, such as a stand-in for a service that needs an account, or a script that calls the real code with made-up data. They are there only while the demo runs, and its text shows them. Leave out \`files\` when the project has an example that will do.`,
+	`It is one video of 1 to ${MAX_SCENES} scenes, under 60 seconds in all, that shows in this order how to start it, what it does, and what comes out. \`text\` is a card on which the text is typed that a person types where no command can show it, such as a prompt for an agent or a line of code, with a \`note\` that says where. \`cli\` types and runs a command and shows what it printed, line by line. \`ui\` opens a page of the application and follows the steps. \`file\` opens what an earlier command of the demo made, by its path inside \`app.dir\`: a web page with steps, a picture, or text. Scenes run once each, in order, and what one leaves behind is there for the next: the files a command made, and what a page saved, such as a closed panel.`,
+	`A demo is not a slideshow: it shows the change being used. Open a page and then use it, with steps that visibly change it: drag its slider, switch its view, open its details, type in its fields, play it. A web page that a command made needs at least ${FEWEST_USES} different steps that use it. When a command makes several kinds of things, such as four different pages, give each kind a scene of its own while there are scenes left, the most visual one first, with 3 to 5 steps each to stay under 60 seconds. \`build\` measures the film and refuses a demo in which nothing on the page changes for more than 2 seconds in a row or for more than half of it, and it says at which seconds. The pointer, the camera, the typing and the pauses are made for you, so \`wait\` is only for something that moves by itself, such as an animation. The page is 1600 by 1000, and the camera moves to what a step uses and changes.`,
+	`The demo has to do the real work with ordinary input. Help text, a version, a set-up step or a refusal alone is not a demo. Commands run in \`app.dir\` of the head commit without your sign-ins, and \`{url}\` in one is the address of the running application. \`files\` holds up to 3 small scripts or made-up inputs of ${MAX_FILE_TEXT} characters each, so split a longer one, such as a stand-in for a service that needs an account, or a script that calls the real code with made-up data. They are there only while the demo runs, and its text shows them. Leave out \`files\` when the project has an example that will do.`,
 	'Add "compare":true to a demo of one `ui` or `cli` scene to play base beside head, only when the change cannot be seen without the old behaviour.',
 	'To show keyboard focus on an element: focus it, press Shift+Tab, then press Tab.',
 ];
@@ -440,6 +445,18 @@ function checkScenes(check, scenes, path) {
 
 	if (kinds.includes('file') && !kinds.slice(0, kinds.indexOf('file')).includes('cli')) {
 		check.add(`${path}[${kinds.indexOf('file')}]`, 'needs an earlier `cli` scene that makes the file');
+	}
+
+	const pages = scenes.filter(({ kind, file }) => kind === 'file' && /\.html?$/i.test(file));
+	const uses = pages
+		.flatMap(({ file, steps }) => (Array.isArray(steps) ? steps : []).map((step) => ({ file, ...step })))
+		.filter(({ action }) => USES.includes(action));
+
+	if (pages.length > 0 && new Set(uses.map((use) => JSON.stringify(use))).size < FEWEST_USES) {
+		check.add(
+			path,
+			`open a web page that a command made without using it. Use it with at least ${FEWEST_USES} different steps, such as ${USES.join(', ')}`,
+		);
 	}
 }
 

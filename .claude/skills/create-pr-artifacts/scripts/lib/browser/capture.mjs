@@ -31,7 +31,7 @@ const PAINT_MS = 250;
  * @typedef {object} Step
  * @property {string} action One of the names in {@link ACTIONS}.
  * @property {string} [selector] Playwright selector of the element, for example `role=button[name="Send"]`.
- * @property {string} [value] Text to type, key to press, milliseconds to wait, or `key=value` to store.
+ * @property {string} [value] Text to type, key to press, points to drag over, milliseconds to wait, or `key=value` to store.
  * @property {keyof typeof VIEWPORTS} [on] The only size that needs the step; every size does without it.
  */
 
@@ -47,6 +47,72 @@ async function store(page, { value }) {
 	await settle(page);
 }
 
+/** Points of a drag inside its element, such as `20% > 80%` or `10%,50% > 90%,20%`. */
+const DRAG_POINTS = /^\s*\d{1,3}%(?:\s*,\s*\d{1,3}%)?(?:\s*>\s*\d{1,3}%(?:\s*,\s*\d{1,3}%)?)*\s*$/;
+
+/** How many moves a drag makes between two points, so that a page sees it travel. */
+const DRAG_MOVES = 8;
+
+/**
+ * Finds where a drag starts and what it passes. With one point, it starts at the thumb of a slider or at the centre of
+ * any other element. A value that holds no points is the selector of the element to drop on.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {Step} step The step.
+ * @returns {Promise<{ x: number, y: number }[]>} At least two points of the page's visible part.
+ */
+export async function dragPath(page, { selector, value }) {
+	const target = page.locator(selector).first();
+
+	await target.scrollIntoViewIfNeeded();
+
+	const boxOf = async (locator) => {
+		const box = await locator.boundingBox();
+
+		if (!box) {
+			throw new Error('the element to drag, or to drop on, is not visible');
+		}
+
+		return box;
+	};
+	const at = ({ x, y, width, height }, across, down = 50) => ({
+		x: x + (width * across) / 100,
+		y: y + (height * down) / 100,
+	});
+	const box = await boxOf(target);
+	const start = async () => {
+		const share = await target.evaluate((element) =>
+			element.matches('input[type=range]')
+				? (100 * (element.valueAsNumber - (element.min || 0))) / ((element.max || 100) - (element.min || 0))
+				: 50,
+		);
+
+		return at(box, share);
+	};
+
+	if (!DRAG_POINTS.test(value)) {
+		return [await start(), at(await boxOf(page.locator(value).first()), 50)];
+	}
+
+	const points = value.split('>').map((point) => at(box, ...point.split(',').map(Number.parseFloat)));
+
+	return points.length > 1 ? points : [await start(), ...points];
+}
+
+/** Presses the mouse at the first point, moves it over the others, and lets go. */
+async function drag(page, step) {
+	const [first, ...others] = await dragPath(page, step);
+
+	await page.mouse.move(first.x, first.y);
+	await page.mouse.down();
+
+	for (const { x, y } of others) {
+		await page.mouse.move(x, y, { steps: DRAG_MOVES });
+	}
+
+	await page.mouse.up();
+}
+
 /** What each action does. The first element that matches is used when a selector matches several. */
 const ACTIONS = {
 	click: (page, { selector }) => page.locator(selector).first().click(),
@@ -58,6 +124,7 @@ const ACTIONS = {
 	waitFor: (page, { selector }) => page.locator(selector).first().waitFor(),
 	press: (page, { selector, value }) =>
 		selector ? page.locator(selector).first().press(value) : page.keyboard.press(value),
+	drag,
 	wait: (page, { value }) => page.waitForTimeout(Number(value)),
 	store,
 };
@@ -139,16 +206,37 @@ export async function settle(page) {
 	);
 }
 
+/** Says why an element could not be used in time, or returns an empty string when the page shows it. */
+async function explainTimeout(page, { selector }) {
+	const found = page.locator(selector);
+	const count = await found.count();
+
+	if (count === 0) {
+		return ' No element of the page matches it at this point.';
+	}
+
+	if (await found.first().isVisible()) {
+		return '';
+	}
+
+	const shown = await found.filter({ visible: true }).count();
+
+	return shown > 0
+		? ` The first of ${count} elements that match it is hidden. Add \` >> visible=true\` to use one that is shown.`
+		: ` ${count === 1 ? 'The element that matches it is' : `All ${count} elements that match it are`} hidden at this point.`;
+}
+
 /**
  * Follows the steps in order and stops at the first that fails.
  *
  * @param {import('playwright-core').Page} page The page.
  * @param {Step[]} steps The steps.
- * @param {number} [pauseMs] Pause after each step, which makes a recording easier to follow.
+ * @param {Partial<typeof ACTIONS>} [visible] Actions that a recording does in another way, so that a viewer sees them.
  * @returns {Promise<{ title: string, status: 'passed' | 'failed' | 'skipped', actual?: string }[]>}
  *     What happened at each step.
  */
-export async function followSteps(page, steps, pauseMs = 0) {
+export async function followSteps(page, steps, visible = {}) {
+	const actions = { ...ACTIONS, ...visible };
 	const results = [];
 
 	for (const step of steps) {
@@ -158,11 +246,13 @@ export async function followSteps(page, steps, pauseMs = 0) {
 		}
 
 		try {
-			await ACTIONS[step.action](page, step);
-			await page.waitForTimeout(pauseMs);
+			await actions[step.action](page, step);
 			results.push({ title: describeStep(step), status: 'passed' });
 		} catch (error) {
-			results.push({ title: describeStep(step), status: 'failed', actual: error.message.split('\n')[0] });
+			const reason = error.message.split('\n')[0];
+			const more = error.name === 'TimeoutError' && step.selector ? await explainTimeout(page, step) : '';
+
+			results.push({ title: describeStep(step), status: 'failed', actual: reason + more });
 		}
 	}
 

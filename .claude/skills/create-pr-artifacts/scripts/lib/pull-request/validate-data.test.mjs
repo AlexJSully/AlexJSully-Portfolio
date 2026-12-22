@@ -26,6 +26,13 @@ const STOP = { title: 'Parser', file: 'a.ts', lines: [1, 2], note: 'Reads.' };
 const METHOD = { calls: 'The `main` function.', input: 'No data.', perRun: 'Starts once.', leavesOut: 'Nothing.' };
 const { perRun: _, ...ASKED } = METHOD;
 
+/** Steps that use a page. */
+const USED = [
+	{ action: 'drag', selector: 'input', value: '50% > 90%' },
+	{ action: 'click', selector: 'button' },
+	{ action: 'scrollTo', selector: 'footer' },
+];
+
 const GOOD = {
 	madeWith: { model: 'Model 5.6 (mini)', tool: 'Codex', effort: 'high' },
 	'visual-diff': { states: [STATE] },
@@ -49,7 +56,7 @@ const GOOD = {
 		scenes: [
 			{ kind: 'text', title: 'Start', text: '/menu', note: 'In your agent.' },
 			{ kind: 'cli', title: 'Run', command: 'node cli.js demo/in.json' },
-			{ kind: 'file', title: 'Result', file: 'out/menu.html', steps: STATE.steps },
+			{ kind: 'file', title: 'Result', file: 'out/menu.html', steps: USED },
 			{ kind: 'ui', title: 'Open it', path: '/', steps: STATE.steps },
 		],
 	},
@@ -282,11 +289,29 @@ describe('validateData', () => {
 			demoOf({ kind: 'cli', command: 'make' }, { kind: 'file', file: '../a.png' }),
 			/scenes\[1\]\.file: must be a path inside/,
 		],
+		[
+			'a page that is only opened',
+			demoOf({ kind: 'cli', command: 'make' }, { kind: 'file', file: 'a.html', steps: [] }),
+			/demo\.scenes: open a web page that a command made without using it/,
+		],
+		[
+			'a page on which the same thing is done again and again',
+			demoOf(
+				{ kind: 'cli', command: 'make' },
+				{ kind: 'file', file: 'a.html', steps: [USED[0], USED[0], USED[0], { action: 'wait', value: 500 }] },
+			),
+			/without using it/,
+		],
+		[
+			'a drag that goes nowhere',
+			demoOf({ kind: 'ui', path: '/', steps: [{ action: 'drag', selector: 'input' }] }),
+			/steps\[0\]\.value: needs text/,
+		],
 		['a scene of an unknown kind', demoOf({ kind: 'chat' }), /kind: must be one of text, cli, ui, file/],
 		[
 			'more scenes than fit',
-			demoOf(...Array.from({ length: 6 }, () => ({ kind: 'cli', command: 'make' }))),
-			/has 6 items, and 1 to 5 are allowed/,
+			demoOf(...Array.from({ length: 7 }, () => ({ kind: 'cli', command: 'make' }))),
+			/has 7 items, and 1 to 6 are allowed/,
 		],
 		[
 			'a comparison of several scenes',

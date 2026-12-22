@@ -127,7 +127,7 @@ function plan(run, data, getFile, live) {
 }
 
 /** Writes an artifact after checking that it may be published. */
-function save(run, name, { html, markdown, video, review, note, summary }) {
+function save(run, name, { html, markdown, video, review, note, motion, summary }) {
 	const file = join(run.dir, 'out', `${name}.${html ? 'html' : 'md'}`);
 	const problems = html ? pageProblems(html) : privateValueProblems(markdown);
 
@@ -137,7 +137,9 @@ function save(run, name, { html, markdown, video, review, note, summary }) {
 
 	writeFileSync(file, html ?? markdown);
 
-	return { status: 'ready', file, video, review, reason: note ? `the video is WebM, because ${note}` : summary };
+	const about = [motion, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ');
+
+	return { status: 'ready', file, video, review, reason: about || summary };
 }
 
 /** Builds one artifact and returns how it went. A mistake in these scripts is reported as `failed`. */

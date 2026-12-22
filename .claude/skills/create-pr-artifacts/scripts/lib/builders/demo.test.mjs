@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { OPEN, startExample } from '../../test-support/example-site.mjs';
+import { USE, startExample } from '../../test-support/example-site.mjs';
 import { buildDemo, frameTimes } from './demo.mjs';
 
 let live;
@@ -40,12 +40,12 @@ describe('buildDemo', () => {
 			[
 				{ kind: 'text', title: 'Ask for it', text: '/menu 7' },
 				{ kind: 'cli', title: 'Make it', command: './demo/make.mjs {url}' },
-				{ kind: 'file', title: 'Read it', file: 'made.html', steps: OPEN },
+				{ kind: 'file', title: 'Read it', file: 'made.html', steps: USE },
 				{
 					kind: 'ui',
 					title: 'Open it',
 					path: '/',
-					steps: [{ action: 'store', value: 'seen=1' }, ...OPEN],
+					steps: [{ action: 'store', value: 'seen=1' }, ...USE],
 				},
 			],
 			{
@@ -55,7 +55,7 @@ describe('buildDemo', () => {
 						text: `#!/usr/bin/env node
 import { writeFileSync } from 'node:fs';
 const page = await fetch(process.argv[2]);
-writeFileSync('made.html', '<button>' + page.status + '</button>');
+writeFileSync('made.html', '<button style="width:300px;height:90px" onclick="this.textContent += 1">' + page.status + '</button>');
 console.log(process.env.PLAYWRIGHT_BROWSERS_PATH ? 'has a browser' : 'has none');`,
 					},
 				],
@@ -64,8 +64,14 @@ console.log(process.env.PLAYWRIGHT_BROWSERS_PATH ? 'has a browser' : 'has none')
 
 		assert.match(markdown, /1\. Ask for it: the card shows `\/menu 7`\./);
 		assert.match(markdown, /2\. Make it: `\.\/demo\/make\.mjs http:\/\/localhost:\d+` exits with code 0\./);
-		assert.match(markdown, /3\. Read it: opens `made\.html`, then `click button`\./);
-		assert.match(markdown, /4\. Open it: opens the page `\/`, then `click button`\./);
+		assert.match(
+			markdown,
+			/3\. Read it: opens `made\.html`, then `click button`, then `click button`, then `click button`\./,
+		);
+		assert.match(
+			markdown,
+			/4\. Open it: opens the page `\/`, then `click button`, then `click button`, then `click button`\./,
+		);
 		assert.match(markdown, /made-up saved data \(`seen`\)/);
 		assert.match(markdown, /not part of this pull request[\s\S]*<summary>demo\/make\.mjs<\/summary>/);
 		assert.ok(readFileSync(video).length > 1000);
@@ -101,6 +107,15 @@ console.log(process.env.PLAYWRIGHT_BROWSERS_PATH ? 'has a browser' : 'has none')
 			));
 	}
 
+	it('repeats what a failed command printed when its file is missing', () =>
+		assert.rejects(
+			demoOf([
+				{ kind: 'cli', title: 'x', command: `node -e "console.log('no such item'); process.exit(3)"` },
+				{ kind: 'file', title: 'y', file: 'gone.html' },
+			]),
+			/made `gone\.html` in the application's folder\. `node -e .*` exited with code 3 and printed:\nno such item/,
+		));
+
 	it('follows no link out of the commit', { skip: process.platform === 'win32' }, async () => {
 		writeFileSync(join(live.run.dir, 'outside.txt'), 'x');
 		symlinkSync(join(live.run.dir, 'outside.txt'), join(live.run.dir, 'head', 'link.txt'));
@@ -123,9 +138,28 @@ console.log(process.env.PLAYWRIGHT_BROWSERS_PATH ? 'has a browser' : 'has none')
 		);
 	});
 
+	it('refuses a page that nothing is done with, however short its scene is', async () => {
+		await assert.rejects(
+			demoOf([
+				{ kind: 'ui', title: 'Use it', path: '/', steps: USE },
+				{ kind: 'ui', title: 'Look', path: '/', steps: [] },
+			]),
+			/nothing on the page changes in "Look"\. Add steps there/,
+		);
+	});
+
+	it('refuses a slideshow, and says at which seconds nothing changes', async () => {
+		const hover = { action: 'hover', selector: 'button' };
+
+		await assert.rejects(
+			demoOf([{ kind: 'ui', title: 'Look', path: '/', steps: [USE[0], hover, hover, hover, hover, USE[0]] }]),
+			/nothing on the page changes for \d+% of the demo \(seconds [\d., to]+\).*Its scenes take \d+ seconds/,
+		);
+	});
+
 	it('shows head alone when base cannot follow the steps', async () => {
 		const { markdown } = await demoOf(
-			[{ kind: 'ui', title: 'Hover', path: '/', steps: [{ action: 'hover', selector: '#new' }] }],
+			[{ kind: 'ui', title: 'Hover', path: '/', steps: [...USE, { action: 'hover', selector: '#new' }] }],
 			{ compare: true },
 		);
 
@@ -134,7 +168,7 @@ console.log(process.env.PLAYWRIGHT_BROWSERS_PATH ? 'has a browser' : 'has none')
 	});
 
 	it('plays both commits side by side when asked to compare', async () => {
-		const pages = await demoOf([{ kind: 'ui', title: 'Menu', path: '/', steps: OPEN }], { compare: true });
+		const pages = await demoOf([{ kind: 'ui', title: 'Menu', path: '/', steps: USE }], { compare: true });
 		const command = `node -p "require('fs').readFileSync('index.html','utf8').length"`;
 		const commands = await demoOf([{ kind: 'cli', title: 'Count', command }], { compare: true });
 

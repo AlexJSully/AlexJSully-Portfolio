@@ -4,20 +4,16 @@ import { basename, dirname, extname, join, sep } from 'node:path';
 import { renderDemo } from '../../render/demo.mjs';
 import { browserEnv } from '../browser/browser.mjs';
 import { describeStep, describeStored } from '../browser/capture.mjs';
-import {
-	PANE,
-	drawFrames,
-	joinRecordings,
-	recordCommand,
-	recordPage,
-	replayTerminals,
-	replayTimes,
-	toPublishedVideo,
-} from '../browser/record-demo.mjs';
-import { recordScenes } from '../browser/record-scenes.mjs';
+import { slideshowProblem } from '../browser/measure-motion.mjs';
+import { MAX_SECONDS, drawFrames, recordCommand, replayTimes, toPublishedVideo } from '../browser/record-demo.mjs';
+import { filmScenes } from '../browser/record-scenes.mjs';
+import { makeVideo } from '../browser/stage.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { cleanOutput, privateValueProblems } from '../core/guard.mjs';
 import { SIDES, addFiles, isolatedEnv, mediaType, requireLocal, serveFolder, sideDir } from '../project/workspace.mjs';
+
+/** How many lines of a failed command's output an error repeats. */
+const FAILURE_LINES = 8;
 
 /** The most of a text file that a scene shows. */
 const MAX_SHOWN_TEXT = 3000;
@@ -26,15 +22,13 @@ const MAX_SHOWN_TEXT = 3000;
 const FEWEST_FRAMES = 8;
 const FEWEST_SCENE_FRAMES = 3;
 
+/** Size of a filmed page when two stand side by side. */
+const PANE = { width: 960, height: 640 };
+
 const PAGE_FILE = /^\.html?$/i;
 const PICTURE_FILE = /^\.(?:png|jpe?g|gif|webp|avif|svg)$/i;
 
 const code = (text) => `\`${text.replaceAll('`', "'")}\``;
-
-/** Returns the step that a recording could not do, if there is one. */
-function failedStep({ steps }) {
-	return steps.find(({ status }) => status === 'failed');
-}
 
 /** Runs a command of the demo in the application's folder of one commit. */
 async function runCommand({ run, urlOf }, { command }, side) {
@@ -56,7 +50,9 @@ function describeCommands(recordings) {
 	const shortened = recordings.filter(({ pieces }) => replayTimes(pieces).shortened);
 
 	return [
-		...(recordings.length > 0 ? ['Every command ran for this video, which replays the output it printed.'] : []),
+		...(recordings.length > 0
+			? ['Every command ran for this video, which replays the output it printed, one line after another.']
+			: []),
 		...shortened.map(
 			({ command, ms }) =>
 				`${code(command)} took ${Math.round(ms / 1000)} seconds, and the video shortens the wait.`,
@@ -70,7 +66,7 @@ function describePages(steps, emails) {
 	const stored = describeStored(steps);
 
 	return [
-		'The clicks and typing are automated, in a headless browser, against a local copy of the code.',
+		'The clicks and typing are automated, in a headless browser, against a local copy of the code. The pointer is drawn where each one happened.',
 		...(emails > 0 ? ['Email addresses are covered with dots.'] : []),
 		...(stored ? [stored] : []),
 	];
@@ -81,13 +77,33 @@ function describeSteps(steps) {
 	return steps.filter(({ action }) => !['store', 'wait'].includes(action)).map((step) => code(describeStep(step)));
 }
 
+/** Says which commands failed, with the end of what each printed. */
+function describeFailures(recordings) {
+	return recordings
+		.filter(({ status }) => status !== 0)
+		.map(({ command, status, pieces }) => {
+			const printed = pieces
+				.map(({ text }) => text)
+				.join('')
+				.trim()
+				.split('\n')
+				.slice(-FAILURE_LINES)
+				.join('\n');
+
+			return `. ${code(command)} exited with code ${status}${printed && ` and printed:\n${printed}`}`;
+		})
+		.join('');
+}
+
 /** Prepares a file that a command of the demo made. A link to a file outside the commit is not followed. */
-async function openFile({ run }, { title, file, steps = [] }, madeBefore, sites) {
+async function openFile({ run }, { title, file, steps = [] }, { madeBefore, sites, recordings }) {
 	const root = realpathSync(sideDir(run.dir, 'head'));
 	const path = join(root, run.app.dir, file);
 
 	if (!existsSync(path) || !statSync(path).isFile() || !realpathSync(path).startsWith(root + sep)) {
-		throw new CliError(`no command of the demo made ${code(file)} in the application's folder`);
+		throw new CliError(
+			`no command of the demo made ${code(file)} in the application's folder${describeFailures(recordings)}`,
+		);
 	}
 
 	if (statSync(path).mtimeMs === madeBefore.get(file)) {
@@ -155,8 +171,8 @@ function requireWork(scenes, recordings) {
 	}
 }
 
-/** Runs every command first, in order, then records all scenes as one video. */
-async function recordInOrder(live, { scenes, files = [] }, video) {
+/** Runs every command first, in order, then films all scenes. */
+async function filmInOrder(live, { scenes, files = [] }) {
 	const { run, urlOf } = live;
 	const madeBefore = changeTimes(run, scenes);
 	const removeFiles = addFiles(join(sideDir(run.dir, 'head'), run.app.dir), files, 'head');
@@ -182,7 +198,7 @@ async function recordInOrder(live, { scenes, files = [] }, video) {
 				const opened =
 					kind === 'ui'
 						? { ...scene, kind: 'page', url: `${await urlOf('head')}${scene.path}` }
-						: await openFile(live, scene, madeBefore, sites);
+						: await openFile(live, scene, { madeBefore, sites, recordings });
 				const what = kind === 'ui' ? `the page ${code(scene.path)}` : code(scene.file);
 
 				ready.push(opened);
@@ -192,12 +208,11 @@ async function recordInOrder(live, { scenes, files = [] }, video) {
 
 		requireWork(scenes, recordings);
 
-		const { seconds, ends, emails } = await recordScenes(live.browser, ready, video);
+		const { clips, emails } = await filmScenes(live.browser, ready);
 		const pageSteps = ready.filter(({ kind }) => kind === 'page').map(({ steps }) => steps);
 
 		return {
-			seconds,
-			ends,
+			clips: clips.map((clip) => [clip]),
 			compared: false,
 			steps: shown,
 			notes: [
@@ -211,51 +226,44 @@ async function recordInOrder(live, { scenes, files = [] }, video) {
 	}
 }
 
-/** Records a page on both commits side by side, or on head alone when base cannot do a step. */
-async function comparePages(live, data, video) {
-	const { run, browser, urlOf } = live;
-	const [{ path, steps }] = data.scenes;
-	const [base, head] = await Promise.all(
-		SIDES.map(async (side) =>
-			recordPage(browser, `${await urlOf(side)}${path}`, steps, join(run.dir, 'media', `${side}.webm`), PANE),
-		),
-	);
-	const failed = failedStep(head);
-	const missing = failedStep(base)?.title;
+/** Films a page on both commits, or on head alone when base cannot do a step. */
+async function comparePages(live, data) {
+	const { browser, urlOf } = live;
+	const [scene] = data.scenes;
+	const filmSide = async (side) =>
+		filmScenes(browser, [{ ...scene, kind: 'page', url: `${await urlOf(side)}${scene.path}` }], PANE);
+	const [base, head] = await Promise.allSettled(SIDES.map(filmSide));
 
-	if (failed) {
-		throw new CliError(`head could not do ${code(failed.title)}: ${failed.actual}`);
+	if (head.status === 'rejected') {
+		throw head.reason;
 	}
 
-	if (missing) {
-		const alone = await recordInOrder(live, data, video);
+	if (base.status === 'rejected') {
+		if (!base.reason.step) {
+			throw base.reason;
+		}
+
+		const alone = await filmInOrder(live, data);
 
 		return {
 			...alone,
 			notes: [
 				...alone.notes,
-				`The code before the pull request is not shown, because it could not do ${code(missing)}.`,
+				`The code before the pull request is not shown, because it could not do ${code(base.reason.step)}.`,
 			],
 		};
 	}
 
-	const sides = [
-		{ label: 'Before', file: base.file },
-		{ label: 'After', file: head.file },
-	];
-	const seconds = await joinRecordings(browser, data.title, sides, video);
-
 	return {
-		seconds,
-		ends: [seconds],
+		clips: [[...base.value.clips, ...head.value.clips]],
 		compared: true,
-		steps: describeSteps(steps),
-		notes: describePages(steps, head.emails + base.emails),
+		steps: describeSteps(scene.steps),
+		notes: describePages(scene.steps, head.value.emails + base.value.emails),
 	};
 }
 
-/** Runs a command on both commits and replays what each printed, side by side. */
-async function compareCommands(live, { title, scenes, files = [] }, video) {
+/** Runs a command on both commits and films what each printed. */
+async function compareCommands(live, { title, scenes, files = [] }) {
 	const { run, browser } = live;
 	const recordings = [];
 
@@ -273,19 +281,40 @@ async function compareCommands(live, { title, scenes, files = [] }, video) {
 
 	requireWork(scenes, [head]);
 
-	const sides = [
-		{ label: 'Before', recording: base },
-		{ label: 'After', recording: head },
-	];
-	const { seconds } = await replayTerminals(browser, title, sides, video);
+	const filmed = await Promise.all(
+		recordings.map((recording) => filmScenes(browser, [{ kind: 'cli', title, recording }], PANE)),
+	);
 
 	return {
-		seconds,
-		ends: [seconds],
+		clips: [filmed.flatMap(({ clips }) => clips)],
 		compared: true,
 		steps: [`${code(scenes[0].command)} exits with code ${base.status} before and ${head.status} after.`],
 		notes: describeCommands(recordings),
 	};
+}
+
+/** Throws when a video is too long, or when it is a slideshow. */
+function requireDemo({ seconds, ends, stillness, unused }) {
+	const lengths = ends.map((end, index) => Math.round(end - (ends[index - 1] ?? 0))).join(', ');
+
+	if (seconds > MAX_SECONDS) {
+		throw new CliError(
+			`the demo is longer than ${MAX_SECONDS} seconds; its scenes take ${lengths} seconds. Use fewer scenes or steps`,
+		);
+	}
+
+	// Cutting a pause short hides a still page from the measurement below.
+	if (unused.length > 0) {
+		throw new CliError(
+			`nothing on the page changes in ${unused.map((title) => `"${title}"`).join(', ')}. Add steps there that use the page and change what it shows, or remove the scene`,
+		);
+	}
+
+	const problem = slideshowProblem(stillness);
+
+	if (problem) {
+		throw new CliError(`${problem}. Its scenes take ${lengths} seconds`);
+	}
 }
 
 /**
@@ -324,14 +353,20 @@ export function frameTimes(ends) {
  * @param {import('./live.mjs').Live} live The running application.
  * @param {{ title: string, summary: string, scenes: DemoScene[], files?: { path: string, text: string }[], compare?: boolean }} data
  *     What to show, the files that only the demo needs, and whether base plays beside head.
- * @returns {Promise<{ markdown: string, video: string, review: string, note: string | null }>} The text, the video's
- *     path, a picture of its frames for a person to review, and why it is not an MP4.
+ * @returns {Promise<{ markdown: string, video: string, review: string, note: string | null, motion: string }>} The text,
+ *     the video's path, a picture of its frames for a person to review, why it is not an MP4, and how much of it moves.
  */
 export async function buildDemo(live, data) {
 	const recording = join(live.run.dir, 'media', 'demo.webm');
 	const comparison = data.scenes[0].kind === 'ui' ? comparePages : compareCommands;
-	const record = data.compare ? comparison : recordInOrder;
-	const { seconds, ends, compared, steps, notes } = await record(live, data, recording);
+	const record = data.compare ? comparison : filmInOrder;
+	const { clips, compared, steps, notes } = await record(live, data);
+	const made = await makeVideo(live.browser, clips);
+	const { seconds, ends, cut, stillness } = made;
+
+	requireDemo(made);
+	writeFileSync(recording, made.webm);
+
 	const out = join(live.run.dir, 'out');
 	const review = join(live.run.dir, 'review', 'demo.jpg');
 	const { file, note } = await toPublishedVideo(recording, out);
@@ -342,6 +377,10 @@ export async function buildDemo(live, data) {
 
 	if (file !== video) {
 		copyFileSync(file, video);
+	}
+
+	if (cut) {
+		notes.push('Pauses in which nothing moved are shortened.');
 	}
 
 	notes.push(
@@ -358,5 +397,7 @@ export async function buildDemo(live, data) {
 		video: name,
 	});
 
-	return { markdown, video, review, note };
+	const motion = `${Math.round(seconds)} s long, something on the page changes in ${Math.round(100 * (1 - stillness.share))}% of it, longest pause ${(stillness.longest / 1000).toFixed(1)} s`;
+
+	return { markdown, video, review, note, motion };
 }

@@ -25,7 +25,7 @@ const page = (
 	extra,
 ) => `<!doctype html><title>x</title><style>body{margin:0}button{width:200px;height:60px;border:0}
 	.open{background:${colour}}#noise{position:absolute;top:300px;left:0}</style>
-	<button onclick="this.className='open'">Menu</button>${extra}
+	<button onclick="this.classList.toggle('open')">Menu</button>${extra}
 	<canvas id="noise" width="96" height="40"></canvas><script>
 		const context = noise.getContext('2d');
 		const image = context.createImageData(96, 40);
@@ -39,6 +39,9 @@ const page = (
 
 /** A step that opens the menu of the site. */
 export const OPEN = [{ action: 'click', selector: 'button' }];
+
+/** Steps that use a page with a button enough for a demo. */
+export const USE = [...OPEN, ...OPEN, ...OPEN];
 
 /**
  * Serves both versions and opens the browser.

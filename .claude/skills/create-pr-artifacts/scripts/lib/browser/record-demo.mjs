@@ -1,29 +1,15 @@
-// Records what a demo shows: a page while steps are followed, a command's real output, and base and head side by side
-// under their labels. Turns a recording into the video to publish.
+// Records the real output of a demo's commands, draws frames of the video for a person to review, and turns the video
+// into the file to publish.
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { escapeHtml } from '../../render/page.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { cleanOutput } from '../core/guard.mjs';
 import { run } from '../core/processes.mjs';
 import { openPage } from './browser.mjs';
-import { followSteps, visit } from './capture.mjs';
-import { coverEmails } from './cover-emails.mjs';
 
 /** Limits of the published video. */
 export const MAX_VIDEO_BYTES = 10_000_000;
 export const MAX_SECONDS = 60;
-
-/** Size of one side when there are two. */
-export const PANE = { width: 960, height: 640 };
-
-const TOO_LONG = `the demo is longer than ${MAX_SECONDS} seconds; use fewer steps or a shorter command`;
-
-export const STEP_PAUSE_MS = 900;
-export const ENDING_MS = 1200;
-
-/** How long the last frame of a terminal recording stays, so that its output can be read. */
-const READING_MS = 5000;
 
 /** A pause in a terminal recording longer than this is shortened, and the caption says so. */
 const LONGEST_PAUSE_MS = 1000;
@@ -32,60 +18,6 @@ const COMMAND_LIMIT_MS = 120_000;
 
 /** Bit rates tried in turn until the MP4 fits. */
 const QUALITIES = [23, 28, 34];
-
-/** How a recording points at what a step acts on. */
-export const ACTION_STYLE = {
-	cursor: 'pointer',
-	duration: 600,
-	style: { title: 'display: none', highlight: 'outline: 3px solid #0969da; outline-offset: 2px' },
-};
-
-/**
- * Records a page while following the steps. Values that the first steps store are in place before the video starts.
- *
- * @param {import('playwright-core').Browser} browser The browser.
- * @param {string} url Address to open.
- * @param {import('./capture.mjs').Step[]} steps The steps.
- * @param {string} file Where to write the WebM.
- * @param {{ width: number, height: number }} size Size of the page.
- * @returns {Promise<{ file: string, seconds: number, steps: Awaited<ReturnType<typeof followSteps>>, emails: number }>} The recording.
- * @throws {CliError} When it is longer than a demo may be.
- */
-export async function recordPage(browser, url, steps, file, size) {
-	const { page, close } = await openPage(browser, { viewport: size, motion: true });
-	const firstShown = steps.findIndex(({ action }) => action !== 'store');
-	const setUp = firstShown === -1 ? steps.length : firstShown;
-
-	try {
-		await visit(page, url);
-
-		const prepared = await followSteps(page, steps.slice(0, setUp));
-		const countEmails = await coverEmails(page);
-
-		await page.screencast.start({ path: file, size });
-
-		const started = performance.now();
-
-		await page.screencast.showActions(ACTION_STYLE);
-		await page.waitForTimeout(STEP_PAUSE_MS);
-
-		const results = await followSteps(page, steps.slice(setUp), STEP_PAUSE_MS);
-
-		await page.waitForTimeout(ENDING_MS);
-
-		const seconds = (performance.now() - started) / 1000;
-
-		await page.screencast.stop();
-
-		if (seconds > MAX_SECONDS) {
-			throw new CliError(TOO_LONG);
-		}
-
-		return { file, seconds, steps: [...prepared, ...results], emails: countEmails() };
-	} finally {
-		await close();
-	}
-}
 
 /**
  * Output of a real command, piece by piece.
@@ -191,135 +123,6 @@ export function replayTimes(pieces, mostMs = Infinity) {
 	};
 }
 
-/** Returns the page that shows both sides under their labels. */
-function stage(title, sides) {
-	const panes = sides.map(
-		({ label, content }, index) =>
-			`<section class="${index === 0 ? 'base' : 'head'}"><h2>${escapeHtml(label)}</h2>${content}</section>`,
-	);
-
-	return `<!doctype html><style>
-		body{margin:0;background:#0d1117;color:#f0f6fc;font:16px system-ui,sans-serif}
-		h1{margin:0;padding:12px 16px;font-size:20px} main{display:flex;gap:12px;padding:0 12px 12px}
-		section{width:${PANE.width}px;border:2px solid;border-radius:8px;overflow:hidden}
-		h2{margin:0;padding:8px 14px;font-size:18px;color:#fff}
-		.base{border-color:#388bfd}.base h2{background:#1158c7}.head{border-color:#2ea043}.head h2{background:#196c2e}
-		video{display:block;width:${PANE.width}px;height:${PANE.height}px;background:#fff}
-		pre{margin:0;padding:14px;box-sizing:border-box;width:${PANE.width}px;height:${PANE.height}px;overflow:hidden;font:17px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-	</style><h1>${escapeHtml(title)}</h1><main>${panes.join('')}</main>`;
-}
-
-/**
- * Records a stage page from its first frame until `play` resolves.
- *
- * @param {import('playwright-core').Browser} browser The browser.
- * @param {string} html The stage.
- * @param {string} file Where to write the WebM.
- * @param {(page: import('playwright-core').Page) => Promise<unknown>} play Plays the sides.
- * @param {number} [endingMs] How long the last frame stays.
- * @returns {Promise<number>} Length in seconds.
- */
-async function recordStage(browser, html, file, play, endingMs = ENDING_MS) {
-	const viewport = { width: (PANE.width + 4) * 2 + 12 * 3, height: PANE.height + 104 };
-	const { page, close } = await openPage(browser, { viewport, motion: true });
-
-	try {
-		await page.setContent(html);
-		await page.screencast.start({ path: file, size: viewport });
-
-		const started = performance.now();
-		const finished = await Promise.race([
-			play(page).then(() => true),
-			page.waitForTimeout((MAX_SECONDS - 2) * 1000 - endingMs).then(() => false),
-		]);
-
-		if (!finished) {
-			throw new CliError(TOO_LONG);
-		}
-
-		await page.waitForTimeout(endingMs);
-
-		const seconds = (performance.now() - started) / 1000;
-
-		await page.screencast.stop();
-
-		return seconds;
-	} finally {
-		await close();
-	}
-}
-
-/**
- * Joins recordings of a page side by side under their labels.
- *
- * @param {import('playwright-core').Browser} browser The browser.
- * @param {string} title Title shown above them.
- * @param {{ label: string, file: string }[]} sides Both recordings, base first.
- * @param {string} file Where to write the WebM.
- * @returns {Promise<number>} Length in seconds.
- */
-export function joinRecordings(browser, title, sides, file) {
-	const panes = sides.map(({ label, file: source }) => ({
-		label,
-		content: `<video muted src="data:video/webm;base64,${readFileSync(source).toString('base64')}"></video>`,
-	}));
-
-	return recordStage(browser, stage(title, panes), file, (page) =>
-		page.evaluate(() =>
-			Promise.all(
-				[...document.querySelectorAll('video')].map(async (video) => {
-					const ended = new Promise((done) => video.addEventListener('ended', done, { once: true }));
-
-					await video.play();
-					await ended;
-				}),
-			),
-		),
-	);
-}
-
-/**
- * Replays recorded terminal output side by side under its labels.
- *
- * @param {import('playwright-core').Browser} browser The browser.
- * @param {string} title Title shown above them.
- * @param {{ label: string, recording: TerminalRecording }[]} sides Both recordings, base first.
- * @param {string} file Where to write the WebM.
- * @returns {Promise<{ seconds: number, shortened: boolean }>} Length, and whether a pause was shortened.
- */
-export async function replayTerminals(browser, title, sides, file) {
-	const replays = sides.map(({ recording }) => replayTimes(recording.pieces));
-	const panes = sides.map(({ label, recording }) => ({
-		label,
-		content: `<pre>$ ${escapeHtml(recording.command)}\n</pre>`,
-	}));
-	const seconds = await recordStage(
-		browser,
-		stage(title, panes),
-		file,
-		(page) =>
-			page.evaluate(
-				(timelines) =>
-					Promise.all(
-						timelines.map(async (timeline, index) => {
-							const screen = document.querySelectorAll('pre')[index];
-							const started = performance.now();
-
-							for (const { at, text } of timeline) {
-								await new Promise((done) => setTimeout(done, 700 + at - (performance.now() - started)));
-								screen.append(text);
-								screen.scrollTop = screen.scrollHeight;
-							}
-						}),
-					),
-				replays.map(({ timeline }) => timeline),
-			),
-		READING_MS,
-	);
-
-	return { seconds, shortened: replays.some(({ shortened }) => shortened) };
-}
-
 /**
  * Draws frames of a recording on one picture, so that a person can check it at a glance.
  *
@@ -395,6 +198,8 @@ export async function toPublishedVideo(webm, folder) {
 				'yuv420p',
 				'-movflags',
 				'+faststart',
+				'-r',
+				'30',
 				'-an',
 			];
 			const { status, stderr } = await run('ffmpeg', [...args, ...even, mp4]);

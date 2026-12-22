@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { after, before, describe, it } from 'node:test';
 import { openBrowser } from './browser.mjs';
-import { captureState, describeStep, describeStored } from './capture.mjs';
+import { captureState, describeStep, describeStored, dragPath, followSteps } from './capture.mjs';
 
 const PAGE = `<!doctype html><title>t</title><style>body{margin:0}button{position:absolute;left:0;top:0;width:200px;height:100px}</style>
 	<button aria-label="Show contact" onclick="document.querySelector('p').textContent='Write to jo@company.io'">Show</button><p style="margin-top:120px"></p>
@@ -11,6 +11,85 @@ const PAGE = `<!doctype html><title>t</title><style>body{margin:0}button{positio
 	<section id="card" style="position:absolute;top:400px;width:300px;height:300px"><h2 style="margin:0">Results</h2><p>Zero</p></section>
 	<output style="position:absolute;top:720px"></output><script>document.querySelector('output').textContent = localStorage.getItem('seen')</script>
 	<div id="far" style="position:absolute;top:9000px;width:9px;height:2000px"></div>`;
+
+describe('dragPath', () => {
+	let browser;
+	let page;
+
+	before(async () => {
+		browser = await openBrowser();
+		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		page = await browser.newPage();
+		await page.setContent(
+			'<style>body{margin:0}*{position:absolute;margin:0}</style><input type="range" min="10" max="20" value="12" style="left:0;top:0;width:200px;height:20px"><div style="left:100px;top:100px;width:400px;height:200px"></div><p style="left:600px;top:100px;width:100px;height:100px"></p>',
+		);
+	});
+
+	after(() => browser?.close());
+
+	for (const [what, selector, value, path] of [
+		[
+			'over the points of an element',
+			'div',
+			'25% > 75%, 10%',
+			[
+				[200, 200],
+				[400, 120],
+			],
+		],
+		[
+			'from the thumb of a slider',
+			'input',
+			'90%',
+			[
+				[40, 10],
+				[180, 10],
+			],
+		],
+		[
+			'onto another element',
+			'div',
+			'p',
+			[
+				[300, 200],
+				[650, 150],
+			],
+		],
+	]) {
+		it(`goes ${what}`, async () => {
+			const points = await dragPath(page, { action: 'drag', selector, value });
+
+			assert.deepEqual(
+				points.map(({ x, y }) => [Math.round(x), Math.round(y)]),
+				path,
+			);
+		});
+	}
+});
+
+describe('followSteps', () => {
+	it('says whether an element is missing or hidden when a step cannot use it', async () => {
+		const browser = await openBrowser();
+
+		try {
+			const page = await browser.newPage();
+
+			await page.setContent('<button hidden>Go</button><button>Go</button><p hidden>x</p>');
+			page.setDefaultTimeout(150);
+
+			const reasonFor = async (selector) => (await followSteps(page, [{ action: 'click', selector }]))[0].actual;
+
+			assert.match(await reasonFor('#gone'), /No element of the page matches it/);
+			assert.match(
+				await reasonFor('button'),
+				/The first of 2 elements that match it is hidden\. Add ` >> visible=true`/,
+			);
+			assert.match(await reasonFor('p'), /The element that matches it is hidden/);
+		} finally {
+			await browser.close();
+		}
+	});
+});
 
 describe('describeStep', () => {
 	it('names the action, the element and the value', () => {

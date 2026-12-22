@@ -31,7 +31,7 @@ The aim is three to five minutes and about ten tool calls, or twenty for a pull 
 
 - Work in this session, without subagents.
 - Read nothing twice, and never read a lockfile.
-- Open more code only when a stop, a selector, or a diagram needs it, only the lines it needs, and in as few calls as the output of your tool allows. The whole diff is in `diff.patch` in the run folder, where each file starts with `### path`. The files of the head commit are in `head/` beside it as soon as `head.downloaded` appears there, and the same holds for `base`.
+- Open more code only when a stop, a selector, or a diagram needs it, only the lines it needs, and in as few calls as the output of your tool allows. The whole diff is in `diff.patch` in the run folder, where each file starts with `### path`. The files of the head commit are in `head/` beside it as soon as the run folder holds a file named `head.downloaded`, and the same holds for `base`.
 - Never run the repository's linters or test suites.
 - Describe at most three visual states, and look at each review picture once.
 
@@ -102,7 +102,8 @@ Write for a reviewer who has not seen the change: short sentences, plain words, 
 - **`demo`**: one video that answers three questions in this order: how do I use it, what does it do, and what do I get?
     - **Make it** when a person can use, run, or see what the change adds or alters: a page, a command, a tool, a skill, a plugin, an API, a library, a game, or a file that one of them makes.
     - **Skip it only** when what people see and get is the same, as after a refactor or a speed-up, or when it cannot run here and made-up data cannot stand in. That nobody asked for a demo, or that nothing moves on a screen, is no reason to skip it.
-    - It has one to five `scenes`. A `text` card shows what a person types where no command can show it, such as a prompt for an agent or a line of code. A `cli` scene runs a command, a `ui` scene opens a page of the application, and a `file` scene opens what an earlier command made. A change to a page often needs one `ui` scene, and a new tool needs a card or a command, the run, and its result opened and used.
+    - It has one to six `scenes`. A `text` card types what a person types where no command can show it, such as a prompt for an agent or a line of code. A `cli` scene runs a command, a `ui` scene opens a page of the application, and a `file` scene opens what an earlier command made. A change to a page often needs one `ui` scene, and a new tool needs a card or a command, the run, and its result opened and used.
+    - **It shows use, not slides.** Whatever can be used on a page is used: drag the slider, switch the view, open the details, type in the field, play the game. When a tool makes several kinds of things, the demo makes all of them and uses each in a scene of its own, as far as the six scenes go, the most visual first. Its `summary` names each kind that it leaves out. Before you write the steps, read the code that draws the page for what it offers and for its selectors. `build` refuses a demo in which the page stands still for too long, and says at which seconds.
     - **It does the real work**, with ordinary input. Never settle for help text, a version, a set-up step, or a refusal. Where a tool needs an account or a service, write a small script in `files` that calls the tool's real code with made-up data, or a stand-in for the service. Read the code you call first, so that the script is right the first time. The stand-in gives input only: whatever the video shows as a result has to come from the changed code.
     - A tool that only an AI agent can run, such as a skill that is all Markdown, cannot run here. Skip its demo and say so.
 
@@ -120,11 +121,11 @@ If it needs the headless browser, ask the user before running `setup --yes`, whi
 
 ### 4. Review, show, and wait
 
-Look at every picture `build` lists, all in one turn and once each. Without a visual diff or a demo there is none, and a later `build` lists only the pictures it took again. Check that each shows the state its title names, that a demo shows the change doing its work and not only starting or refusing, that neither side is an error page, and that nothing private is visible. The picture of a state where no pixel changed shows whether the steps reached that state. Fix the data and build again only for a real fault, and correct every fault in one edit. After five builds, leave out what still does not work and report it.
+Look at every picture `build` lists, all in one turn and once each. Without a visual diff or a demo there is none, and a later `build` lists only the pictures it took again. Check that each shows the state its title names, that a demo shows the change doing its work and its result being used, and not only starting or refusing, that neither side is an error page, and that nothing private is visible. The picture of a state where no pixel changed shows whether the steps reached that state. Fix the data and build again only for a real fault, and correct every fault in one edit. After five builds, leave out what still does not work and report it.
 
 Then show the user:
 
-- the full path of each file that is ready, with one line on what it shows,
+- the full path of each file that is ready, with one line on what it shows, and for the demo how long it is and how much of it moves, as `build` prints,
 - first, each artifact that the user asked for and did not get, and why,
 - each other artifact that was skipped or failed, and why. When the demo is one of them, add that naming it in the prompt, as in `<number> with a demo`, asks for it,
 - which artifacts were left out because the user ruled them out,

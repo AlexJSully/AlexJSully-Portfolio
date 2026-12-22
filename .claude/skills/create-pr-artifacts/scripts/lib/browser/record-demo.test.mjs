@@ -1,22 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { serveFolder } from '../project/workspace.mjs';
 import { openBrowser } from './browser.mjs';
-import {
-	PANE,
-	joinRecordings,
-	recordCommand,
-	recordPage,
-	replayTerminals,
-	replayTimes,
-	toPublishedVideo,
-} from './record-demo.mjs';
-
-/** The first bytes of every WebM file. */
-const WEBM = [0x1a, 0x45, 0xdf, 0xa3];
+import { drawFrames, recordCommand, replayTimes, toPublishedVideo } from './record-demo.mjs';
 
 let dir;
 
@@ -25,11 +13,6 @@ before(() => {
 });
 
 after(() => rmSync(dir, { recursive: true, force: true }));
-
-/** Returns the first four bytes of a file. */
-function signature(file) {
-	return [...readFileSync(file).subarray(0, 4)];
-}
 
 describe('recordCommand', () => {
 	it('records real output without private values, colours or the run folder', async () => {
@@ -96,66 +79,29 @@ describe('replayTimes', () => {
 	});
 });
 
-describe('recordings', () => {
-	let browser;
+describe('drawFrames and toPublishedVideo', () => {
+	it('draws frames of a video, and converts it for publishing where it can', async () => {
+		const browser = await openBrowser();
 
-	before(async () => {
-		browser = await openBrowser();
 		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
-	});
-
-	after(() => browser?.close());
-
-	it('records a page twice, joins the recordings, and converts them for publishing', async () => {
-		writeFileSync(join(dir, 'index.html'), '<button onclick="document.body.style.background=\'gold\'">Go</button>');
-
-		const site = await serveFolder(dir);
-		const steps = [{ action: 'click', selector: 'button' }];
 
 		try {
-			const [base, head] = await Promise.all(
-				['base', 'head'].map((side) => recordPage(browser, site.url, steps, join(dir, `${side}.webm`), PANE)),
-			);
+			const page = await browser.newPage();
+			const webm = join(dir, 'page.webm');
 
-			assert.equal(head.steps[0].status, 'passed');
-			assert.ok(head.seconds > 1 && head.seconds < 20, `${head.seconds} seconds`);
-			assert.deepEqual(signature(base.file), WEBM);
+			await page.screencast.start({ path: webm, size: { width: 320, height: 200 } });
+			await page.setContent('<h1>Hello</h1>');
+			await page.waitForTimeout(500);
+			await page.screencast.stop();
 
-			const joined = join(dir, 'joined.webm');
-			const sides = [
-				{ label: 'Base', file: base.file },
-				{ label: 'Head', file: head.file },
-			];
-			const seconds = await joinRecordings(browser, 'Go', sides, joined);
+			const jpeg = await drawFrames(browser, webm, [0.1, 0.2]);
+			const { file, note } = await toPublishedVideo(webm, dir);
 
-			assert.ok(seconds > 2 && seconds < 20, `${seconds} seconds`);
-
-			const { file, note } = await toPublishedVideo(joined, dir);
-
-			assert.ok(statSync(file).size > 1000);
+			assert.deepEqual([...jpeg.subarray(0, 2)], [0xff, 0xd8]);
+			assert.ok(statSync(file).size > 500);
 			assert.equal(file.endsWith('.mp4'), note === null);
 		} finally {
-			await site.stop();
+			await browser.close();
 		}
-	});
-
-	it('replays the terminal recordings of both sides', async () => {
-		const recording = {
-			command: 'tool --help',
-			status: 0,
-			pieces: [{ at: 10, text: 'Usage: tool <file>\n' }],
-			redacted: [],
-		};
-		const file = join(dir, 'terminal.webm');
-		const { seconds, shortened } = await replayTerminals(
-			browser,
-			'Help',
-			['Before', 'After'].map((label) => ({ label, recording })),
-			file,
-		);
-
-		assert.ok(seconds < 10);
-		assert.equal(shortened, false);
-		assert.deepEqual(signature(file), WEBM);
 	});
 });

@@ -14,7 +14,7 @@ Each one is a separate artifact, made only when it applies to the pull request, 
     - How fast a page paints, how long it keeps the browser busy, and how much memory its scripts hold.
     - How long a command takes and its peak memory, in any language.
     - How fast a server answers a request.
-- **Demo**: one short video of how to use what the change adds or alters, what it does, and what comes out. It shows real commands and pages, and opens the files they make. Where a tool needs an account or a service, a small script gives it made-up data, and the demo shows that script. A tool that only an AI agent can run gets no demo.
+- **Demo**: one short video of how to use what the change adds or alters, what it does, and what comes out. It types and runs real commands, uses real pages with a pointer you can follow, and opens and uses the files they make. A demo in which too little happens is refused. Where a tool needs an account or a service, a small script gives it made-up data, and the demo shows that script. A tool that only an AI agent can run gets no demo.
 
 The agent writes the words and picks what to show. Scripts take every screenshot, measure every number, and draw every page, so nothing in an artifact is mocked up. What could not be shown is reported as skipped, with the reason.
 
