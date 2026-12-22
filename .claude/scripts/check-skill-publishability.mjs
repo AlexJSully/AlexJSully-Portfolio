@@ -78,6 +78,9 @@ const CONTENTS_THRESHOLD = 100;
 /** Words the specification reserves, which no skill name may contain. */
 const RESERVED_NAME_WORDS = ['anthropic', 'claude'];
 
+/** The only tools the Claude directory lets a skill pre-approve when its publisher is not Verified. */
+const DIRECTORY_TOOLS = ['Read', 'Grep', 'Glob', 'LS'];
+
 const failures = [];
 
 /** Each skill's state, worked out once, because the checks and the report each ask for it. */
@@ -170,7 +173,7 @@ function readState(name) {
 	return PUBLISHED.includes(name) ? 'published' : 'installable';
 }
 
-/** Checks one skill directory against the specification, its byte budget, the licence and invocability policies, and, unless it is internal, isolation. */
+/** Checks one skill directory against the specification, its byte budget, the licence and invocability policies, and, unless it is internal, isolation and the tools it pre-approves. */
 function checkSkill(name) {
 	const skillPath = join(SKILL_DIR, name, 'SKILL.md');
 	const label = `.claude/skills/${name}/SKILL.md`;
@@ -199,6 +202,7 @@ function checkSkill(name) {
 	checkLicence(name, parts.frontmatter, label);
 	checkInvocable(name, parts.frontmatter);
 	checkIsolation(name, parts.frontmatter);
+	checkAllowedTools(parts.frontmatter, label);
 }
 
 /**
@@ -447,6 +451,35 @@ function checkIsolation(name, frontmatter) {
 
 		if (/\.prompt\.md|\.github\/prompts/.test(contents)) {
 			fail(`.claude/skills/${name}/${file}`, 'names a prompt file, which a downloaded skill will not have');
+		}
+	}
+}
+
+/**
+ * Checks that a skill pre-approves no tool beyond {@link DIRECTORY_TOOLS}, each by its bare name.
+ * An internal skill is exempt, because it is never submitted to the Claude directory.
+ *
+ * @param {string} frontmatter The skill's frontmatter block.
+ * @param {string} label Repository-relative path of the skill's SKILL.md, for reporting.
+ */
+function checkAllowedTools(frontmatter, label) {
+	if (isInternal(frontmatter)) {
+		return;
+	}
+
+	// The value runs to the next key or the closing fence, so a YAML list on the lines below is read too.
+	for (const [, , key, value] of frontmatter.matchAll(
+		/^(['"]?)(allowed-tools|allowedTools)\1[ \t]*:([\s\S]*?)(?=^(?:[^\s#-]|---))/gm,
+	)) {
+		// A quoted string is matched first and kept, because a "#" inside one does not start a comment.
+		const uncommented = value.replace(/("[^"]*"|'[^']*')|(?:^|\s)#.*$/gm, '$1');
+		const tools = uncommented.split(/[\s,[\]'"-]+/).filter(Boolean);
+
+		if (tools.some((tool) => !DIRECTORY_TOOLS.includes(tool))) {
+			fail(
+				label,
+				`\`${key}\` lists more than the bare tool names the Claude directory accepts (${DIRECTORY_TOOLS.join(', ')})`,
+			);
 		}
 	}
 }
