@@ -1,5 +1,5 @@
 import { createTheme } from '@mui/material/styles';
-import { colors } from '@styles/tokens';
+import { colors, focusRing } from '@styles/tokens';
 
 /**
  * Registers the custom `xxl` (ultra-wide) breakpoint with MUI's type system.
@@ -24,8 +24,8 @@ declare module '@mui/material/styles' {
  * The palette is dark, the site's only appearance. Primary and secondary are pinned to MUI's light-mode
  * defaults, which give the site's buttons their saturated fills; the dark-mode defaults are paler.
  *
- * `focusVisible` draws the keyboard focus ring on every MUI button, icon button, and switch, matching `focusRing` in
- * `@styles/tokens`, which covers plain links and scroll regions.
+ * `focusVisible` draws `focusRing` from `@styles/tokens` on every MUI button, icon button, and switch that has keyboard
+ * focus.
  */
 const theme = createTheme({
 	palette: {
@@ -46,10 +46,16 @@ const theme = createTheme({
 			secondary: colors.textMuted,
 		},
 	},
-	focusVisible: {
-		outlineColor: colors.link,
-	},
+	focusVisible: focusRing,
 	components: {
+		MuiButtonBase: {
+			styleOverrides: {
+				// Draws the ring before hydration, when MUI has not added the class that `focusVisible` styles.
+				root: {
+					'&:focus-visible': focusRing,
+				},
+			},
+		},
 		MuiPaper: {
 			styleOverrides: {
 				// Dark mode lightens raised Paper with a gradient overlay; cards and dialogs set their own fill.

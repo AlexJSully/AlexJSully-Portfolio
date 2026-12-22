@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { colors } from '@styles/tokens';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import GlobalError from './global-error';
 
 // This repository's wrapper around the Sentry SDK, so rendering does not send a live error report.
@@ -42,5 +43,15 @@ describe('GlobalError', () => {
 		render(<GlobalError error={new Error('root layout failed')} />);
 
 		expect(screen.getByRole('link', { name: 'Go home' })).toHaveAttribute('href', '/');
+	});
+
+	it('draws the site focus ring on the focused home link', async () => {
+		render(<GlobalError error={new Error('root layout failed')} />);
+		const link = screen.getByRole('link', { name: 'Go home' });
+
+		// Async, because the link's ripple updates state after the focus event.
+		await act(async () => link.focus());
+
+		expect(link).toHaveStyle({ outlineColor: colors.link, outlineStyle: 'solid', outlineWidth: '2px' });
 	});
 });

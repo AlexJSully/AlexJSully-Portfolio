@@ -15,8 +15,9 @@ export default function GoHomeLink({ children }: Readonly<GoHomeLinkProps>): Rea
 	const pathname = usePathname();
 
 	return (
-		<Link
+		<PillButton
 			aria-label='Go home'
+			component={Link}
 			href='/'
 			onClick={() => {
 				if (pathname === '/' && typeof window !== 'undefined') {
@@ -24,13 +25,9 @@ export default function GoHomeLink({ children }: Readonly<GoHomeLinkProps>): Rea
 				}
 			}}
 			prefetch
-			style={{
-				cursor: 'pointer',
-			}}
+			sx={accentFillSx}
 		>
-			<PillButton aria-label='Go home button' sx={accentFillSx}>
-				{children}
-			</PillButton>
-		</Link>
+			{children}
+		</PillButton>
 	);
 }

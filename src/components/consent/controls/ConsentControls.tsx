@@ -53,7 +53,7 @@ const switchSx: SxProps<Theme> = {
 	flexShrink: 0,
 	marginTop: -0.75,
 	'& .MuiSwitch-switchBase.Mui-checked': { color: colors.link },
-	'& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { backgroundColor: colors.accentHover, opacity: 1 },
+	'& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { backgroundColor: colors.accentHover },
 };
 
 interface ControlRowProps {

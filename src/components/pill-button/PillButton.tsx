@@ -1,6 +1,6 @@
 import { Button, type ButtonProps, type SxProps, type Theme, Typography } from '@mui/material';
 import { colors } from '@styles/tokens';
-import type { ReactElement, ReactNode } from 'react';
+import type { ElementType, ReactElement, ReactNode } from 'react';
 
 /** Accent fill and border for a primary call to action; pass it in `sx`. */
 export const accentFillSx = {
@@ -19,16 +19,25 @@ const pillSx: SxProps<Theme> = {
 	textTransform: 'none',
 };
 
-interface PillButtonProps extends Omit<ButtonProps, 'children' | 'variant'> {
+/** Props of the pill, plus those of the element or component it renders as. */
+type PillButtonProps<RootComponent extends ElementType> = Omit<
+	ButtonProps<RootComponent, { component?: RootComponent }>,
+	'children' | 'variant'
+> & {
 	/** The button label. */
 	children: ReactNode;
-}
+};
 
 /**
  * Renders a contained button in the site's pill shape, with a smaller label at `size='small'`. Further `sx` is applied
- * after the shape, so it can add a fill such as {@link accentFillSx}.
+ * after the shape, so it can add a fill such as {@link accentFillSx}. Pass a link as `component` for a pill that navigates.
  */
-export default function PillButton({ children, size, sx, ...props }: Readonly<PillButtonProps>): ReactElement {
+export default function PillButton<RootComponent extends ElementType = 'button'>({
+	children,
+	size,
+	sx,
+	...props
+}: Readonly<PillButtonProps<RootComponent>>): ReactElement {
 	return (
 		<Button {...props} size={size} sx={[pillSx, ...(Array.isArray(sx) ? sx : [sx])]} variant='contained'>
 			<Typography

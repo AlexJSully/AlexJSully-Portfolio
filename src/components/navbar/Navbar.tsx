@@ -6,6 +6,7 @@ import { AppBar, IconButton, Toolbar, Tooltip, Typography } from '@mui/material'
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import type { MouseEvent } from 'react';
 
 /** General navbar for the site. */
 export default function Navbar() {
@@ -28,36 +29,33 @@ export default function Navbar() {
 				}}
 			>
 				{/* Home button */}
-				<Link
-					aria-label='Home'
-					href='/'
-					onClick={(e) => {
-						logAnalyticsEvent('navbar_home', {
-							name: 'navbar_home',
-							type: 'click',
-						});
+				<Tooltip arrow describeChild title='Home'>
+					<IconButton
+						aria-label='Home'
+						component={Link}
+						href='/'
+						onClick={(e: MouseEvent) => {
+							logAnalyticsEvent('navbar_home', {
+								name: 'navbar_home',
+								type: 'click',
+							});
 
-						if (pathname === '/') {
-							e.preventDefault();
-							document.getElementById('content')?.scrollIntoView({ behavior: 'smooth' });
-						}
-					}}
-				>
-					<Tooltip arrow describeChild title='Home'>
-						<IconButton
-							aria-label='Home button'
-							sx={{
-								color: 'white',
-								// A faint dark hover tint, since the dark palette's default is a light tint.
-								'&:hover': {
-									backgroundColor: 'rgba(0, 0, 0, 0.04)',
-								},
-							}}
-						>
-							<HomeRoundedIcon />
-						</IconButton>
-					</Tooltip>
-				</Link>
+							if (pathname === '/') {
+								e.preventDefault();
+								document.getElementById('content')?.scrollIntoView({ behavior: 'smooth' });
+							}
+						}}
+						sx={{
+							color: 'white',
+							// A faint dark hover tint, since the dark palette's default is a light tint.
+							'&:hover': {
+								backgroundColor: 'rgba(0, 0, 0, 0.04)',
+							},
+						}}
+					>
+						<HomeRoundedIcon />
+					</IconButton>
+				</Tooltip>
 
 				{/* Projects */}
 				<Link

@@ -6,8 +6,8 @@ const isDevelopment = process.env.NEXT_PUBLIC_ENVIRONMENT === 'development';
 const nextConfig = {
 	agentRules: false,
 	experimental: {
-		// Stops `next dev` writing upgrade instructions for coding agents to AGENTS.md; upgrades wait for the release-age
-		// cutoff in .npmrc.
+		// Stops `next dev` writing upgrade instructions for coding agents to AGENTS.md and checking the installed Next.js
+		// version for security advisories. Upgrades wait for the release-age cutoff in .npmrc.
 		agentUpgrade: false,
 	},
 	images: {
