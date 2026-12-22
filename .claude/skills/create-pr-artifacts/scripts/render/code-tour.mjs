@@ -1,0 +1,128 @@
+// Renders the code tour: what to verify, how the change flows, and ordered stops that show the code.
+import { DIAGRAM_STYLE, renderDiagram } from './diagram.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural, renderPage } from './page.mjs';
+
+/**
+ * One stop of the tour.
+ *
+ * @typedef {object} Stop
+ * @property {string} title What to look at.
+ * @property {string} file Path of the file.
+ * @property {'base' | 'head'} side Commit the lines are from.
+ * @property {[number, number]} lines First and last line.
+ * @property {string} note Why it matters.
+ * @property {import('../lib/pull-request/excerpts.mjs').Excerpt} excerpt The code.
+ */
+
+const STYLE = `
+.verify{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;padding:0;list-style:none}
+.verify li{border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:8px;padding:10px 12px;background:var(--amber-bg);display:grid;gap:4px;align-content:start}
+.go{font:inherit;font-size:12px;font-weight:600;color:var(--accent);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 9px;cursor:pointer}
+.go:hover{border-color:var(--accent)}
+.stops{display:grid;gap:10px}
+.stop{border:1px solid var(--line);border-radius:10px;overflow:hidden;scroll-margin-top:10px}
+.stop>summary{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--inset);list-style:none}
+.stop>summary::-webkit-details-marker{display:none}
+.stop>summary::before{content:"\\203a";font-size:18px;line-height:1;color:var(--muted)}
+.stop[open]>summary::before{transform:rotate(90deg)}
+.stop>summary h3{flex:1}
+.stop .step{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
+.stop:has(input:checked) .step::after{content:" \\2713";color:var(--green)}
+.stop-body{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
+.code{margin:0;overflow-x:auto;border:1px solid var(--line);border-radius:6px;font-size:12.5px;line-height:1.55;padding:6px 0}
+.code code{display:block;width:max-content;min-width:100%;font-size:1em;overflow-wrap:normal}
+.code span{display:block;padding:0 12px 0 0;border-left:3px solid transparent}
+.code span::before{content:attr(data-line);display:inline-block;width:5ch;margin-right:10px;padding-right:4px;text-align:right;color:var(--muted);user-select:none}
+.code .changed{background:var(--green-bg);border-left-color:var(--green)}
+.code--base .changed{background:var(--red-bg);border-left-color:var(--red)}
+.done{display:inline-flex;gap:6px;align-items:center;justify-self:start;font-size:13px;cursor:pointer}
+.others{columns:2 320px;padding-left:20px;margin-top:8px;font-size:13px}
+@media print{.stop::details-content{content-visibility:visible}}
+`;
+
+/** Opens a stop and brings it into view. A link to a fragment may lead out of GitHub's frame, so this is a button. */
+function goButton(number) {
+	const handler = `var d=document.getElementById('stop-${number}');d.open=true;d.scrollIntoView({block:'start'})`;
+
+	return `<button type="button" class="go" onclick="${escapeHtml(handler)}">Stop ${number}</button>`;
+}
+
+/** Shows how many stops are marked as reviewed. The count is CSS, because GitHub runs no scripts. */
+function progressStyle(count) {
+	const numbers = Array.from({ length: count }, (_, index) => index + 1);
+	const flags = numbers.map((number) => `main:has(#done-${number}:checked){--done-${number}:1}`);
+	const sum = numbers.map((number) => `var(--done-${number},0)`).join(' + ');
+
+	return `${flags.join('\n')}\n.progress::before{counter-reset:done calc(${sum});content:counter(done) " of ${count} reviewed"}`;
+}
+
+/** Turns leading tabs into spaces, because a tab's width depends on the line number before it. */
+function indent(text) {
+	return text.replace(/^\t+/, (tabs) => ' '.repeat(4 * tabs.length));
+}
+
+/** Renders one stop. */
+function renderStop(pr, stop, index) {
+	const number = index + 1;
+	const sha = stop.side === 'base' ? pr.baseSha : pr.headSha;
+	const url = fileUrl(pr.repo, sha, stop.file, stop.lines);
+	const code = stop.excerpt.rows.map(
+		({ number: line, text, changed }) =>
+			`<span${changed ? ' class="changed"' : ''} data-line="${line}">${escapeHtml(indent(text)) || ' '}</span>`,
+	);
+	const where = `${stop.file}:${stop.lines[0]}-${stop.lines[1]}`;
+	const hidden = stop.excerpt.hidden;
+
+	return `<details class="stop" id="stop-${number}" open><summary><span class="step">${number}</span><h3>${inlineCode(stop.title)}</h3></summary><div class="stop-body"><p>${inlineCode(stop.note)}</p><p><a href="${url}"><code>${escapeHtml(where)}</code></a>${stop.side === 'base' ? ' <span class="chip chip--red">Code this PR removes</span>' : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code>${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted"><a href="${url}">${plural(hidden, 'more line')} on GitHub</a></p>` : ''}<label class="done"><input type="checkbox" id="done-${number}">Reviewed</label></div></details>`;
+}
+
+/**
+ * Renders the code tour.
+ *
+ * @param {import('./page.mjs').PullRequest} pr The pull request.
+ * @param {object} tour
+ * @param {string} tour.summary What the change does.
+ * @param {{ title: string, detail: string, stops: number[] }[]} tour.verify What a reviewer checks, with the stops that show it.
+ * @param {{ title: string, nodes: import('./diagram.mjs').DiagramNode[], edges: import('./diagram.mjs').DiagramEdge[] } | null} tour.flow The flow diagram.
+ * @param {Stop[]} tour.stops The stops, in order.
+ * @param {{ path: string, additions: number, deletions: number, status: string }[]} reviewable Every changed file a person reviews.
+ * @returns {string} HTML.
+ */
+export function renderCodeTour(pr, { summary, verify, flow, stops }, reviewable) {
+	const visited = new Set(stops.map(({ file }) => file));
+	const others = reviewable.filter(({ path }) => !visited.has(path));
+	const covered = reviewable.length - others.length;
+	const checks = verify.map(
+		({ title, detail, stops: numbers }) =>
+			`<li><h3>${inlineCode(title)}</h3><p>${inlineCode(detail)}</p><p class="row">${numbers.map(goButton).join('')}</p></li>`,
+	);
+	const rest = others.map(({ path, additions, deletions, status }) => {
+		const url = fileUrl(pr.repo, status === 'removed' ? pr.baseSha : pr.headSha, path);
+
+		return `<li><a href="${url}"><code>${escapeHtml(path)}</code></a> <span class="added">+${additions}</span> <span class="removed">−${deletions}</span></li>`;
+	});
+	const sections = [
+		checks.length > 0
+			? `<section class="card"><h2>Verify</h2><ul class="verify">${checks.join('')}</ul></section>`
+			: '',
+		flow
+			? `<section class="card"><h2>${inlineCode(flow.title)}</h2>${renderDiagram(flow, { id: 'flow', title: flow.title })}</section>`
+			: '',
+		`<section class="card"><div class="row" style="justify-content:space-between"><h2>Stops</h2><span class="chip progress"></span></div><div class="stops">${stops.map((stop, index) => renderStop(pr, stop, index)).join('')}</div></section>`,
+		rest.length > 0
+			? `<section class="card"><details><summary>${plural(rest.length, 'changed file')} not on the tour</summary><ul class="others">${rest.join('')}</ul></details></section>`
+			: '',
+	];
+
+	return renderPage(pr, {
+		kind: 'Code tour',
+		heading: pr.title,
+		summary,
+		chips: [
+			`<span class="chip">${plural(stops.length, 'stop')}</span>`,
+			`<span class="chip">${covered} of ${plural(reviewable.length, 'file')} on the tour</span>`,
+		],
+		style: DIAGRAM_STYLE + STYLE + progressStyle(stops.length),
+		body: sections.join('\n'),
+	});
+}

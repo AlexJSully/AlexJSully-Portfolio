@@ -1,0 +1,15 @@
+Source:  https://github.com/github/pr-artifacts-getting-started
+Commit:  32946a71ef72d44ec2f64b27ee2196c714b97137
+Path:    recipes/visual-diff-report/
+Licence: MIT, in LICENSE.txt beside this file
+
+scripts/render/compare.mjs and scripts/render/visual-diff.mjs adapt these parts
+of the recipe: the curtain, split and onion-skin modes, the inline handlers that
+move them, and the numbered pins with their list.
+
+Changes to those parts:
+
+- The curtain is dragged by its line, and not only by the slider under it.
+- One viewer shows screenshots and diagrams, and one page holds several states.
+- Each picture is in the page once, instead of once per mode.
+- The styles are those of this skill's other pages.

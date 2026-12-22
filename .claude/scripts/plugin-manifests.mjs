@@ -1,8 +1,9 @@
 // Checks what makes a skill directory installable as an agent plugin: each skill's own plugin
 // manifest, the files a plugin may hold, and the marketplace at the repository root that lists them.
 //
-// These rules follow what VS Code, Claude Code, the Copilot CLI, and `npx skills` read and what the
-// Claude directory accepts, not the Agent Skills specification, so they change when one of those does.
+// These rules follow what VS Code, Claude Code, the Copilot CLI, and `npx skills` read and, for a skill
+// without scripts, what the Claude directory accepts, not the Agent Skills specification, so they
+// change when one of those does.
 // `check-skill-publishability.mjs` runs them and reports the result.
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
@@ -61,6 +62,12 @@ export const SHADOWING_MARKETPLACES = [
  * `plugin.json`.
  */
 const ENTRY_KEYS = ['name', 'source', 'description'];
+
+/**
+ * Listed skills that run bundled `scripts/`, so {@link directoryProblem} does not apply to them. A
+ * script added to any other listed skill fails the check.
+ */
+const SKILLS_WITH_SCRIPTS = ['create-pr-artifacts'];
 
 /**
  * The file types the Claude directory accepts in a plugin whose publisher is not Verified. `.ico` is
@@ -214,8 +221,9 @@ function checkAgentPaths(name, agents, label, fail) {
 }
 
 /**
- * Checks that a skill holds only files the Claude directory accepts, reporting each file at most once.
- * A symbolic link is reported rather than followed, because the directory requires regular files.
+ * Checks that a skill holds only files its installers and, unless it is in {@link SKILLS_WITH_SCRIPTS},
+ * the Claude directory accept, reporting each file at most once. A symbolic link is reported rather than
+ * followed, because `gh skill` installs the text of the path it points to in the file's place.
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @param {(file: string, message: string) => void} fail Records one failure.
@@ -237,12 +245,27 @@ function checkPluginFiles(name, fail, file = '') {
 	}
 
 	const problem = stats.isSymbolicLink()
-		? 'is a symbolic link, and the Claude directory requires regular files'
-		: directoryProblem(file);
+		? 'is a symbolic link, which `gh skill` installs as the text of its path; commit a regular file'
+		: (nestingProblem(file) ?? (SKILLS_WITH_SCRIPTS.includes(name) ? null : directoryProblem(file)));
 
 	if (problem) {
 		fail(`.claude/skills/${name}/${file}`, problem);
 	}
+}
+
+/**
+ * Returns why a file's location makes a second plugin out of part of this one.
+ *
+ * @param {string} file Path of the file relative to the plugin root.
+ * @returns {string | null} The reason, or `null` when the file may stay.
+ */
+function nestingProblem(file) {
+	const folders = dirname(file).split(sep);
+
+	// The plugin's own `.claude-plugin/` is the one at index 0.
+	return folders.includes('.claude') || folders.lastIndexOf('.claude-plugin') > 0
+		? 'sits in a plugin folder nested inside this one, and each marketplace entry offers one plugin'
+		: null;
 }
 
 /**
@@ -252,13 +275,6 @@ function checkPluginFiles(name, fail, file = '') {
  * @returns {string | null} The reason, or `null` when the file may stay.
  */
 function directoryProblem(file) {
-	const folders = dirname(file).split(sep);
-
-	// The plugin's own `.claude-plugin/` is the one at index 0.
-	if (folders.includes('.claude') || folders.lastIndexOf('.claude-plugin') > 0) {
-		return 'sits in a plugin folder nested inside this one, which the Claude directory refuses';
-	}
-
 	if (DIRECTORY_RESTRICTED_NAMES.includes(basename(file))) {
 		return `the Claude directory restricts a file named ${basename(file)}`;
 	}

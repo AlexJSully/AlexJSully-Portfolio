@@ -1,0 +1,247 @@
+// Installs and drives Chromium's headless shell, a build that has no window to show. The browser
+// reaches localhost and nothing else.
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { CliError, EXIT } from '../core/cli-error.mjs';
+import { redact } from '../core/guard.mjs';
+import { run } from '../core/processes.mjs';
+import { cacheDir } from '../core/run-state.mjs';
+
+const RUNTIME_SOURCE = resolve(import.meta.dirname, '..', '..', 'runtime');
+
+/** Resolves every name but localhost to nothing, which also stops requests that a route handler does not see. */
+const LAUNCH_ARGS = ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'];
+
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+/** Returns the folder the browser library is installed in, named for its version. */
+function runtimeDir() {
+	const { version } = createRequire(import.meta.url)('../../runtime/package-lock.json').packages[
+		'node_modules/playwright-core'
+	];
+
+	return join(cacheDir(), `playwright-core-${version}`);
+}
+
+/** Loads the browser library from the cache, or returns null when it is not installed. */
+function loadLibrary() {
+	const manifest = join(runtimeDir(), 'package.json');
+
+	if (!existsSync(join(runtimeDir(), 'node_modules'))) {
+		return null;
+	}
+
+	return createRequire(manifest)('playwright-core');
+}
+
+/**
+ * Starts the headless browser.
+ *
+ * @returns {Promise<import('playwright-core').Browser | null>} The browser, or `null` when it is not
+ *     installed yet.
+ */
+export async function openBrowser() {
+	const library = loadLibrary();
+
+	if (!library) {
+		return null;
+	}
+
+	try {
+		return await library.chromium.launch({ headless: true, args: LAUNCH_ARGS });
+	} catch (error) {
+		if (/Executable doesn't exist/.test(error.message)) {
+			return null;
+		}
+
+		throw new CliError(`The headless browser did not start:\n${error.message}`, EXIT.missingTool);
+	}
+}
+
+/**
+ * Installs the browser library from the bundled lockfile, then its headless shell and video encoder.
+ * An existing copy of either is reused, and no other tool's browser is removed.
+ *
+ * @param {(line: string) => void} report Receives progress for a person to read.
+ */
+export async function installBrowser(report) {
+	const dir = runtimeDir();
+
+	mkdirSync(dir, { recursive: true });
+
+	for (const file of ['package.json', 'package-lock.json']) {
+		copyFileSync(join(RUNTIME_SOURCE, file), join(dir, file));
+	}
+
+	for (const [label, command] of [
+		['the browser library', 'npm ci --ignore-scripts --no-audit --no-fund'],
+		['the headless browser', 'npm exec --offline -- playwright-core install chromium --only-shell --no-remove'],
+	]) {
+		report(`Installing ${label}...`);
+
+		const { status, stdout, stderr } = await run(command, [], { cwd: dir, shell: true });
+
+		if (status !== 0) {
+			throw new CliError(
+				`Could not install ${label}:\n${(stderr.trim() || stdout).split('\n').slice(-8).join('\n')}`,
+			);
+		}
+	}
+}
+
+/**
+ * What a page did while it was open.
+ *
+ * @typedef {object} PageLog
+ * @property {{ level: string, text: string, location: string }[]} console Errors and warnings.
+ * @property {{ method: string, path: string, status: number, ok: boolean }[]} requests Finished local requests; a status of 0 means no answer.
+ * @property {string[]} blocked Hosts the page tried to reach and could not.
+ */
+
+/** What Playwright prints on a page whose service worker it blocks, which is not the page's own message. */
+const OWN_WARNING = 'Service Worker registration blocked by Playwright';
+
+/** Makes every random value of a page the same on each load. Runs inside the page, before its scripts. */
+function seedRandom() {
+	// The mulberry32 generator.
+	const generator = (state) => () => {
+		state = (state + 0x6d2b79f5) | 0;
+
+		let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+
+		mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+
+		return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+	};
+	const next = generator(2);
+	const fill = (array) => {
+		const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+
+		bytes.forEach((_, index) => (bytes[index] = next() * 256));
+
+		return array;
+	};
+
+	Math.random = generator(1);
+	crypto.getRandomValues = fill;
+
+	if (crypto.randomUUID) {
+		crypto.randomUUID = () => {
+			const hex = [...fill(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+
+			return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20)}`;
+		};
+	}
+}
+
+/** Returns whether an address stays on this computer or inside the page. */
+function isLocal(url) {
+	return /^(?:data|blob|about):/.test(url) || LOCAL_HOSTS.includes(new URL(url).hostname);
+}
+
+/**
+ * Opens a page in a fresh browser context. Every page gets the same random numbers, so that random
+ * decoration looks the same on both commits.
+ *
+ * @param {import('playwright-core').Browser} browser The browser.
+ * @param {object} options
+ * @param {{ width: number, height: number }} options.viewport Page size.
+ * @param {boolean} [options.mobile] Whether to act as a touch device.
+ * @param {'light' | 'dark'} [options.colorScheme] The preference the page sees.
+ * @param {boolean} [options.motion] Whether to keep animation, which a recording needs.
+ * @returns {Promise<{ page: import('playwright-core').Page, log: PageLog, close: () => Promise<void> }>}
+ *     The page, what it does from now on, and how to close it.
+ */
+export async function openPage(browser, { viewport, mobile = false, colorScheme = 'light', motion = false }) {
+	const context = await browser.newContext({
+		viewport,
+		colorScheme,
+		isMobile: mobile,
+		hasTouch: mobile,
+		deviceScaleFactor: 1,
+		locale: 'en-US',
+		timezoneId: 'UTC',
+		reducedMotion: motion ? 'no-preference' : 'reduce',
+		serviceWorkers: 'block',
+	});
+	const log = { console: [], requests: [], blocked: [] };
+
+	await context.addInitScript(seedRandom);
+	await context.route(
+		(url) => !isLocal(url.href),
+		(route) => {
+			log.blocked.push(new URL(route.request().url()).hostname);
+
+			return route.abort();
+		},
+	);
+	await context.routeWebSocket(
+		(url) => !LOCAL_HOSTS.includes(url.hostname),
+		(socket) => {
+			log.blocked.push(new URL(socket.url()).hostname);
+
+			return socket.close();
+		},
+	);
+
+	const page = await context.newPage();
+
+	watch(page, log);
+
+	return { page, log, close: () => context.close() };
+}
+
+/** Records a page's console problems and finished requests in `log`, without private values. */
+function watch(page, log) {
+	const statuses = new WeakMap();
+
+	page.on('response', (response) => statuses.set(response.request(), response.status()));
+	page.on('console', (message) => {
+		const { url, lineNumber } = message.location();
+
+		// A blocked request is counted in `blocked`, so the error the browser prints for it is left out here.
+		if (
+			['error', 'warning'].includes(message.type()) &&
+			!(url && !isLocal(url)) &&
+			message.text() !== OWN_WARNING
+		) {
+			log.console.push({
+				level: message.type(),
+				text: redact(message.text()).text,
+				location: url ? `${pathOf(url)}:${lineNumber}` : '',
+			});
+		}
+	});
+	page.on('pageerror', (error) =>
+		log.console.push({ level: 'error', text: redact(error.message).text, location: '' }),
+	);
+	page.on('requestfailed', (request) => {
+		if (
+			/^http/.test(request.url()) &&
+			isLocal(request.url()) &&
+			request.failure()?.errorText !== 'net::ERR_ABORTED'
+		) {
+			log.requests.push({ ...describeRequest(request), status: 0, ok: false });
+		}
+	});
+	page.on('requestfinished', (request) => {
+		if (/^http/.test(request.url())) {
+			const status = statuses.get(request) ?? 0;
+
+			log.requests.push({ ...describeRequest(request), status, ok: status > 0 && status < 400 });
+		}
+	});
+}
+
+/** Returns the parts of a request a report shows. */
+function describeRequest(request) {
+	return { method: request.method(), path: pathOf(request.url()) };
+}
+
+/** Returns an address without its origin. */
+function pathOf(url) {
+	const { pathname, search } = new URL(url);
+
+	return redact(`${pathname}${search}`).text.slice(0, 120);
+}

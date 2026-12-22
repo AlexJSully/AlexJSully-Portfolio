@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { openBrowser, openPage } from './browser.mjs';
+import { coverEmails } from './cover-emails.mjs';
+
+const ADDRESS = 'jo@company.io';
+
+/** Opens a page with some content, covers it, and passes it to `check`. */
+async function withPage(browser, html, check) {
+	const { page, close } = await openPage(browser, { viewport: { width: 400, height: 300 } });
+
+	try {
+		await page.setContent(html);
+		await check(page, await coverEmails(page));
+	} finally {
+		await close();
+	}
+}
+
+/** Resolves once the page has drawn two frames. */
+const drawn = (page) =>
+	page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+/** Returns whether the characters of a field show as dots. */
+const isHidden = (page, selector) =>
+	page.locator(selector).evaluate((field) => getComputedStyle(field).webkitTextSecurity === 'disc');
+
+describe('coverEmails', () => {
+	let browser;
+
+	before(async () => {
+		browser = await openBrowser();
+		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+	});
+
+	after(() => browser.close());
+
+	it('covers text, now and later, and counts it', () =>
+		withPage(browser, `<p>Write to ${ADDRESS}</p>`, async (page, count) => {
+			assert.equal(await page.textContent('p'), `Write to ${'•'.repeat(ADDRESS.length)}`);
+			await page.evaluate((address) => document.body.append(address), ADDRESS);
+			await drawn(page);
+			assert.ok(!(await page.textContent('body')).includes('@'));
+			assert.equal(count(), 2);
+		}));
+
+	it('covers what a field holds without changing it, and its placeholder', () =>
+		withPage(
+			browser,
+			`<input id="a" value="${ADDRESS}"><input id="b" placeholder="${ADDRESS}"><textarea></textarea>`,
+			async (page) => {
+				assert.equal(await isHidden(page, '#a'), true);
+				assert.equal(await page.inputValue('#a'), ADDRESS);
+				assert.ok(!(await page.getAttribute('#b', 'placeholder')).includes('@'));
+				assert.equal(await isHidden(page, 'textarea'), false);
+				await page.evaluate((address) => {
+					document.querySelector('textarea').value = address;
+				}, ADDRESS);
+				await drawn(page);
+				assert.equal(await isHidden(page, 'textarea'), true);
+				await page.fill('textarea', 'none');
+				await drawn(page);
+				assert.equal(await isHidden(page, 'textarea'), false);
+			},
+		));
+
+	it('covers frames, shadow trees, and the next page', () =>
+		withPage(
+			browser,
+			`<iframe srcdoc="<p>${ADDRESS}</p>"></iframe><div><template shadowrootmode="open"><b>x</b></template></div>`,
+			async (page) => {
+				await page.evaluate((address) => {
+					const host = document.createElement('section');
+
+					host.attachShadow({ mode: 'open' }).innerHTML = `<i>${address}</i>`;
+					document.body.append(host);
+				}, ADDRESS);
+				await drawn(page);
+				assert.ok(!(await page.frames()[1].textContent('p')).includes('@'));
+				assert.ok(!(await page.locator('section i').textContent()).includes('@'));
+
+				await page.goto(`data:text/html,<p>${ADDRESS}</p>`);
+				assert.ok(!(await page.textContent('p')).includes('@'));
+			},
+		));
+});

@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { run, start } from './processes.mjs';
+
+const NODE = process.execPath;
+
+/** Resolves once `ready` returns true, and fails the test after five seconds. */
+async function until(ready) {
+	const deadline = Date.now() + 5000;
+
+	while (!ready()) {
+		assert.ok(Date.now() < deadline, 'timed out waiting');
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+}
+
+/** Returns whether a process has ended. */
+function isGone(pid) {
+	try {
+		process.kill(pid, 0);
+
+		return false;
+	} catch (error) {
+		return error.code === 'ESRCH';
+	}
+}
+
+describe('run', () => {
+	let dir;
+
+	before(() => {
+		dir = mkdtempSync(join(tmpdir(), 'processes-'));
+	});
+
+	after(() => rmSync(dir, { recursive: true, force: true }));
+
+	it('returns the exit code and both output streams', async () => {
+		const result = await run(NODE, ['-e', 'console.log("out"); console.error("err"); process.exit(3)']);
+
+		assert.equal(result.status, 3);
+		assert.equal(result.stdout.trim(), 'out');
+		assert.equal(result.stderr.trim(), 'err');
+	});
+
+	it('reports a program that is not installed instead of throwing', async () => {
+		const result = await run('create-pr-artifacts-no-such-program');
+
+		assert.equal(result.missing, true);
+		assert.equal(result.status, null);
+	});
+
+	it('passes only the environment it is given', async () => {
+		const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ONLY: 'this' };
+		const { stdout } = await run(NODE, ['-p', 'String(process.env.ONLY) + String(process.env.HOME)'], { env });
+
+		assert.equal(stdout.trim(), 'thisundefined');
+	});
+
+	it('writes binary stdout to a file unchanged', async () => {
+		const stdoutFile = join(dir, 'bytes');
+
+		await run(NODE, ['-e', 'process.stdout.write(Buffer.from([0, 255, 128, 10]))'], { stdoutFile });
+
+		assert.deepEqual([...readFileSync(stdoutFile)], [0, 255, 128, 10]);
+	});
+
+	it('stops a program that runs past its time limit', async () => {
+		const result = await run(NODE, ['-e', 'setInterval(() => {}, 1000)'], { timeoutMs: 200 });
+
+		assert.equal(result.timedOut, true);
+		assert.notEqual(result.status, 0);
+	});
+});
+
+describe('run, with a program that leaves something running', () => {
+	it('stops what was left, and returns', { skip: process.platform === 'win32' }, async () => {
+		const { status, stdout } = await run('sleep 60 & echo $!', [], { shell: true });
+
+		assert.equal(status, 0);
+		await until(() => isGone(Number(stdout)));
+	});
+});
+
+describe('start', () => {
+	it('is stopped when this process is', { skip: process.platform === 'win32' }, async () => {
+		const module = join(import.meta.dirname, 'processes.mjs');
+		const script = `import { start } from ${JSON.stringify(module)};
+			start('echo $$; exec sleep 60', { cwd: '/', env: process.env });
+			const child = start('sleep 60 & echo child $!; wait', { cwd: '/', env: process.env });
+			const timer = setInterval(() => /child/.test(child.output()) && (console.log(child.output()), clearInterval(timer), setInterval(() => {}, 1000)), 20);`;
+		const parent = spawn(NODE, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+		let output = '';
+
+		parent.stdout.on('data', (text) => {
+			output += text;
+		});
+		await until(() => /child \d+/.test(output));
+		parent.kill('SIGTERM');
+		await until(() => isGone(Number(/child (\d+)/.exec(output)[1])));
+		assert.equal(parent.exitCode, 143);
+	});
+
+	it('stops the process and the child it started', async () => {
+		const script = `const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']); console.log('child ' + c.pid); setInterval(() => {}, 1000)`;
+		const server = start(`"${NODE}" -e "${script}"`, { cwd: tmpdir(), env: process.env });
+
+		await until(() => /child \d+/.test(server.output()));
+
+		const childPid = Number(/child (\d+)/.exec(server.output())[1]);
+
+		await server.stop();
+
+		assert.equal(server.exited(), true);
+		await until(() => isGone(childPid));
+	});
+});

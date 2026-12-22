@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { APP, OPEN, startExample } from '../../test-support/example-site.mjs';
+import { CliError } from '../core/cli-error.mjs';
+import { pageProblems } from '../core/guard.mjs';
+import { buildPerformance } from './performance.mjs';
+
+const METHOD = { calls: 'The `main` function.', input: 'No data.', perRun: 'Starts once.', leavesOut: 'Nothing.' };
+
+let live;
+let stop;
+
+before(async () => {
+	({ live, stop } = await startExample());
+});
+
+after(() => stop());
+
+describe('buildPerformance', () => {
+	const none = { ...APP, kind: 'none' };
+
+	it('measures sizes, speed and memory of a page, and notes what it could not measure', async () => {
+		const timing = [
+			{ name: 'Fail', command: 'node -e "process.exit(3)"', ...METHOD },
+			{ name: 'Answer', request: '/', ...METHOD },
+		];
+		const page = { path: '/', steps: OPEN, input: 'One menu.', leavesOut: 'The canvas.' };
+		const { html, summary } = await buildPerformance(live, { note: 'Adds a link.', page, timing });
+
+		assert.deepEqual(pageProblems(html), []);
+		assert.match(html, /First load of <code>\/<\/code>/);
+		assert.match(
+			summary,
+			/^built files .* compressed; first load .* compressed; The page `\/`: Largest contentful paint .*, JavaScript memory .*; Answer: Response time /,
+		);
+		assert.match(html, /then <code>click button<\/code>/);
+		assert.match(html, /One menu\.[\s\S]*5 runs of each commit/);
+		assert.match(html, /headless Chromium \d+/);
+		assert.match(html, /Up to 10 <code>GET \/<\/code> requests/);
+		assert.match(html, /&quot;Fail&quot; was not measured: .* exited with code 3 on the base commit/);
+	});
+
+	it('keeps the output of a program out of the page when it served nothing', async () => {
+		const urlOf = async () => {
+			throw new CliError('`npm start` did not serve a page on the base commit:\nFailed for record 42');
+		};
+		const timing = [
+			{ name: 'Count', command: 'node -p "process.cwd()"', ...METHOD, inputFiles: ['index.html', 'no.json'] },
+		];
+		const { html, summary } = await buildPerformance({ ...live, urlOf }, { note: 'x', timing });
+
+		assert.match(html, /No page was measured: .* did not serve a page on the base commit\./);
+		assert.ok(!html.includes('record 42'));
+		assert.match(summary, /No page was measured/);
+	});
+
+	it('still measures what was asked for once the run has used its time, with the fewest runs', async () => {
+		const late = { ...live, mayContinue: () => false };
+		const { html } = await buildPerformance(late, {
+			note: 'x',
+			timing: [{ name: 'Start', command: 'node -e 0', ...METHOD }],
+		});
+
+		assert.match(html, /<h3>Start<\/h3>[\s\S]*3 runs of each commit/);
+	});
+
+	it('measures the commands of a project without a page, and serves nothing', async () => {
+		const run = { ...live.run, app: none };
+		const urlOf = () => assert.fail('nothing should be served');
+		const timing = [
+			{ name: 'Count', command: 'node -p "process.cwd()"', ...METHOD, inputFiles: ['index.html', 'no.json'] },
+			{ name: 'Ask', request: '/', ...METHOD },
+		];
+		const { html, summary } = await buildPerformance({ ...live, run, urlOf }, { note: 'x', timing });
+
+		assert.match(summary, /^Count: Time /);
+		assert.match(html, /index\.html<\/code><\/a>, [\d.]+ k?B before, [\d.]+ k?B after/);
+		assert.match(html, /no\.json<\/code><\/a>, absent/);
+		assert.match(html, /Both commits:<\/p><pre class="block">\.<\/pre>/);
+		assert.ok(!html.includes('First load') && !html.includes('level 9'));
+		assert.match(html, /&quot;Ask&quot; was not measured, because the project started no server/);
+	});
+
+	it('makes no page when nothing could be measured, and says why', async () => {
+		const run = { ...live.run, app: none };
+		const timing = [{ name: 'Fail', command: 'node -e "process.exit(3)"', ...METHOD }];
+
+		await assert.rejects(
+			buildPerformance({ ...live, run }, { note: 'x', timing }),
+			/nothing was timed\. "Fail" was not measured: .* exited with code 3 on the base commit/,
+		);
+	});
+});

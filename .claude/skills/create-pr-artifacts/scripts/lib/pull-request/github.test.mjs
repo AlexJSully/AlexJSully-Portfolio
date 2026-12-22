@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { checkRequirements, currentHead, fetchPullRequest, readFileAt, resolvePullRequest } from './github.mjs';
+
+/** Returns a stand-in for `gh` that answers the first rule whose text the arguments contain. */
+function fakeGh(rules) {
+	const calls = [];
+	const gh = async (args) => {
+		const line = args.join(' ');
+
+		calls.push(line);
+
+		const rule = rules.find(([text]) => line.includes(text));
+
+		assert.ok(rule, `unexpected gh ${line}`);
+
+		return { status: 0, stdout: '', stderr: '', missing: false, ...rule[1] };
+	};
+
+	return Object.assign(gh, { calls });
+}
+
+describe('checkRequirements', () => {
+	const signedIn = ['auth status', {}];
+	const extended = ['extension list', { stdout: 'gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1' }];
+
+	it('passes when everything is in place', async () => {
+		await checkRequirements(fakeGh([signedIn, extended]), '22.0.0');
+	});
+
+	for (const [label, rules, node, expected] of [
+		['an old Node.js', [signedIn, extended], '20.11.0', /Node\.js 22 or later is needed, and this is 20\.11\.0/],
+		['no gh', [['', { status: null, missing: true }]], '24.0.0', /cli\.github\.com/],
+		['no sign-in', [['auth status', { status: 1 }], extended], '24.0.0', /gh auth login/],
+		['no extension', [signedIn, ['extension list', {}]], '24.0.0', /gh extension install github\/gh-pr-artifact/],
+	]) {
+		it(`names the fix for ${label}`, async () => {
+			await assert.rejects(checkRequirements(fakeGh(rules), node), (error) => {
+				assert.match(error.message, expected);
+				assert.equal(error.exitCode, 3);
+
+				return true;
+			});
+		});
+	}
+});
+
+describe('resolvePullRequest', () => {
+	const nowhere = fakeGh([]);
+
+	it('reads a URL, with or without a trailing path', async () => {
+		const expected = { repo: 'octo/my.app', number: 12 };
+
+		assert.deepEqual(
+			await resolvePullRequest('https://github.com/octo/my.app/pull/12', undefined, nowhere),
+			expected,
+		);
+		assert.deepEqual(
+			await resolvePullRequest('https://github.com/octo/my.app/pull/12/files#diff', undefined, nowhere),
+			expected,
+		);
+	});
+
+	it('reads a number in the current repository or the one named', async () => {
+		const here = fakeGh([['repo view', { stdout: 'octo/app\n' }]]);
+
+		assert.deepEqual(await resolvePullRequest('#12', undefined, here), { repo: 'octo/app', number: 12 });
+		assert.deepEqual(await resolvePullRequest('12', 'octo/other', nowhere), { repo: 'octo/other', number: 12 });
+	});
+
+	it('refuses anything else', async () => {
+		await assert.rejects(resolvePullRequest(undefined, undefined, nowhere), /Give a pull request number or URL/);
+		await assert.rejects(
+			resolvePullRequest('https://ghe.example/o/r/pull/1', undefined, nowhere),
+			/github\.com only/,
+		);
+	});
+});
+
+describe('fetchPullRequest', () => {
+	const view = {
+		title: 'Add search',
+		body: '',
+		author: { login: 'octocat' },
+		state: 'OPEN',
+		url: 'https://github.com/octo/app/pull/12',
+		baseRefName: 'main',
+		baseRefOid: 'tip',
+		headRefName: 'search',
+		headRefOid: 'head',
+		isCrossRepository: false,
+	};
+	const rules = [
+		['pr view', { stdout: JSON.stringify(view) }],
+		[
+			'/files?',
+			{
+				stdout: JSON.stringify([
+					[{ filename: 'a.ts', status: 'added', additions: 1, deletions: 0, patch: '+a' }],
+					[{ filename: 'logo.png', status: 'modified', additions: 0, deletions: 0 }],
+				]),
+			},
+		],
+		['repo view', { stdout: '{"viewerPermission":"WRITE"}' }],
+		['compare/tip...head', { stdout: 'fork-point\n' }],
+	];
+
+	it('compares against the merge base and joins every page of files', async () => {
+		const pr = await fetchPullRequest('octo/app', 12, fakeGh([['api user', { stdout: 'octocat\n' }], ...rules]));
+
+		assert.equal(pr.baseSha, 'fork-point');
+		assert.equal(pr.headSha, 'head');
+		assert.equal(pr.viewer, 'octocat');
+		assert.deepEqual(
+			pr.files.map(({ path, patch }) => [path, patch]),
+			[
+				['a.ts', '+a'],
+				['logo.png', ''],
+			],
+		);
+	});
+
+	it('leaves the viewer unknown when the token has no user', async () => {
+		const pr = await fetchPullRequest('octo/app', 12, fakeGh([['api user', { status: 1 }], ...rules]));
+
+		assert.equal(pr.viewer, null);
+	});
+
+	it('repeats what GitHub answered, without the hints gh adds', async () => {
+		const failing = ['pr view', { status: 1, stderr: 'hint: wait\nCould not resolve to a PullRequest' }];
+
+		await assert.rejects(
+			fetchPullRequest('octo/app', 12, fakeGh([failing, ['api user', {}], ...rules])),
+			/octo\/app#12: Could not resolve to a PullRequest/,
+		);
+	});
+
+	it('gives the address for authorizing single sign-on', async () => {
+		const stderr =
+			'GraphQL: Resource protected by organization SAML enforcement.\nAuthorize in your web browser:  https://github.com/orgs/octo/sso?x=1';
+
+		await assert.rejects(
+			fetchPullRequest('octo/app', 12, fakeGh([['pr view', { status: 1, stderr }], ['api user', {}], ...rules])),
+			/SAML enforcement\. Authorize in your web browser: +https:\/\/github\.com\/orgs\/octo\/sso\?x=1/,
+		);
+	});
+});
+
+describe('readFileAt', () => {
+	it('escapes the path and keeps its folders', async () => {
+		const gh = fakeGh([['contents/', { stdout: 'text' }]]);
+
+		assert.equal(await readFileAt('o/r', 'app/[id]/a b.ts', 'abc', gh), 'text');
+		assert.match(gh.calls[0], /contents\/app\/%5Bid%5D\/a%20b\.ts\?ref=abc/);
+	});
+
+	it('returns null only when the file does not exist', async () => {
+		const answer = (stderr) => fakeGh([['contents/', { status: 1, stderr }]]);
+
+		assert.equal(await readFileAt('o/r', 'a', 'abc', answer('gh: Not Found (HTTP 404)')), null);
+		await assert.rejects(readFileAt('o/r', 'a', 'abc', answer('gh: Server Error (HTTP 502)')), /HTTP 502/);
+	});
+});
+
+describe('currentHead', () => {
+	it('returns the SHA alone', async () => {
+		assert.equal(await currentHead('o/r', 1, fakeGh([['pr view', { stdout: 'abc\n' }]])), 'abc');
+	});
+});

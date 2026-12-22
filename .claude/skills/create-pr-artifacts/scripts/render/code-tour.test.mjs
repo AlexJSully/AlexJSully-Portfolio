@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { openBrowser, openPage } from '../lib/browser/browser.mjs';
+import { pageProblems } from '../lib/core/guard.mjs';
+import { renderCodeTour } from './code-tour.mjs';
+
+const PR = {
+	repo: 'octo/app',
+	number: 7,
+	title: 'Add search',
+	baseRef: 'main',
+	baseSha: 'a'.repeat(40),
+	headSha: 'b'.repeat(40),
+};
+
+const STOP = {
+	title: 'Query parser',
+	file: 'src/parse.ts',
+	side: 'head',
+	lines: [4, 5],
+	note: 'Drops empty terms.',
+	excerpt: {
+		rows: [
+			{ number: 4, text: 'if (a < b) {', changed: true },
+			{ number: 5, text: '', changed: false },
+		],
+		hidden: 0,
+	},
+};
+
+const FILES = [
+	{ path: 'src/parse.ts', additions: 9, deletions: 1, status: 'modified' },
+	{ path: 'src/old.ts', additions: 0, deletions: 30, status: 'removed' },
+];
+
+const TOUR = {
+	summary: 'Adds a search box.',
+	verify: [{ title: 'Empty query', detail: 'Returns nothing.', stops: [1] }],
+	flow: {
+		title: 'Search',
+		nodes: [
+			{ id: 'a', label: 'Box', kind: 'new' },
+			{ id: 'b', label: 'Index', kind: 'context' },
+		],
+		edges: [{ from: 'a', to: 'b' }],
+	},
+	stops: [STOP],
+};
+
+describe('renderCodeTour', () => {
+	const html = renderCodeTour(PR, TOUR, FILES);
+
+	it('can be published', () => assert.deepEqual(pageProblems(html), []));
+
+	it('links a stop to its lines at the head commit and escapes the code', () => {
+		assert.ok(html.includes(`href="https://github.com/octo/app/blob/${PR.headSha}/src/parse.ts#L4-L5"`));
+		assert.ok(html.includes('<span class="changed" data-line="4">if (a &lt; b) {</span>'));
+	});
+
+	it('links removed code to the base commit', () => {
+		const removed = renderCodeTour(PR, { ...TOUR, stops: [{ ...STOP, side: 'base' }] }, FILES);
+
+		assert.ok(removed.includes(`blob/${PR.baseSha}/src/parse.ts#L4-L5`));
+		assert.match(removed, /Code this PR removes/);
+	});
+
+	it('takes the reader from a check to its stop', () => {
+		assert.match(html, /class="verify"[\s\S]*getElementById\(&#39;stop-1&#39;\)[\s\S]*id="stop-1"/);
+	});
+
+	it('counts reviewed stops, and opens a closed stop from its button', async () => {
+		const browser = await openBrowser();
+
+		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+
+		const { page } = await openPage(browser, { viewport: { width: 900, height: 700 } });
+		const progress = () =>
+			page.evaluate(() => {
+				const { content, counterReset } = getComputedStyle(document.querySelector('.progress'), '::before');
+
+				return `${counterReset} ${content}`;
+			});
+
+		try {
+			await page.setContent(html);
+			assert.match(await progress(), /done 0 .*of 1 reviewed/);
+			await page.getByLabel('Reviewed').check();
+			assert.match(await progress(), /done 1 /);
+			await page.locator('.stop > summary').click();
+			assert.equal(await page.getByLabel('Reviewed').isVisible(), false);
+			await page.getByRole('button', { name: 'Stop 1' }).click();
+			assert.equal(await page.getByLabel('Reviewed').isVisible(), true);
+		} finally {
+			await browser.close();
+		}
+	});
+
+	it('says what the tour leaves out', () => {
+		assert.match(html, /1 of 2 files on the tour/);
+		assert.match(html, new RegExp(`1 changed file not on the tour[\\s\\S]*blob/${PR.baseSha}/src/old.ts`));
+	});
+
+	it('leaves out the parts that were not given', () => {
+		const bare = renderCodeTour(PR, { ...TOUR, verify: [], flow: null }, [FILES[0]]);
+
+		assert.ok(!bare.includes('<h2>Verify'));
+		assert.ok(!bare.includes('<svg'));
+		assert.ok(!bare.includes('not on the tour'));
+	});
+});

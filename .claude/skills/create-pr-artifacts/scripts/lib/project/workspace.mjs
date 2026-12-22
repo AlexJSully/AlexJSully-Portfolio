@@ -1,0 +1,587 @@
+// Downloads the base and head commits into the run's folder, installs and builds them there, and serves them on
+// localhost. Their code gets none of the user's environment variables, but it runs as the user and is not sandboxed.
+import { createHash } from 'node:crypto';
+import {
+	createReadStream,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:http';
+import { homedir } from 'node:os';
+import { dirname, extname, join, relative, sep } from 'node:path';
+import { CliError } from '../core/cli-error.mjs';
+import { run, start } from '../core/processes.mjs';
+import { cacheDir } from '../core/run-state.mjs';
+import { downloadArchive } from '../pull-request/github.mjs';
+
+/** The two commits a run compares. */
+export const SIDES = ['base', 'head'];
+
+/** The longest an install or a build may take before it counts as stuck. */
+const COMMAND_TIMEOUT_MS = 8 * 60_000;
+
+/** The longest a server may take to answer. */
+const READY_TIMEOUT_MS = 60_000;
+
+/** Variables a program needs to start at all. Nothing else of the user's environment is passed on. */
+const PASSED_THROUGH = [
+	'PATH',
+	'Path',
+	'LANG',
+	'LC_ALL',
+	'SystemRoot',
+	'SYSTEMROOT',
+	'ComSpec',
+	'COMSPEC',
+	'PATHEXT',
+	'windir',
+];
+
+/**
+ * Folders in which a version manager keeps the tools it installed, with the variable that names each. They hold no
+ * credentials, and the programs on the `PATH` need them once the home folder is another one.
+ */
+const TOOLCHAINS = {
+	RUSTUP_HOME: '.rustup',
+	PYENV_ROOT: '.pyenv',
+	RBENV_ROOT: '.rbenv',
+	NODENV_ROOT: '.nodenv',
+	GOENV_ROOT: '.goenv',
+	VOLTA_HOME: '.volta',
+	ASDF_DATA_DIR: '.asdf',
+};
+
+/** Folders where build tools leave a site that can be served as plain files. */
+const STATIC_OUTPUTS = ['out', 'dist', 'build', '_site', 'public'];
+
+const MIME = {
+	'.html': 'text/html; charset=utf-8',
+	'.htm': 'text/html; charset=utf-8',
+	'.css': 'text/css; charset=utf-8',
+	'.js': 'text/javascript; charset=utf-8',
+	'.mjs': 'text/javascript; charset=utf-8',
+	'.json': 'application/json',
+	'.svg': 'image/svg+xml',
+	'.png': 'image/png',
+	'.jpg': 'image/jpeg',
+	'.jpeg': 'image/jpeg',
+	'.gif': 'image/gif',
+	'.webp': 'image/webp',
+	'.avif': 'image/avif',
+	'.ico': 'image/x-icon',
+	'.woff': 'font/woff',
+	'.woff2': 'font/woff2',
+	'.wasm': 'application/wasm',
+};
+
+/** Returns where one commit's files are. */
+export function sideDir(runDir, side) {
+	return join(runDir, side);
+}
+
+/**
+ * Builds the environment that a pull request's code runs in: a home folder of its own, and none of the
+ * user's tokens or settings.
+ *
+ * @param {string} runDir The run's folder.
+ * @param {Record<string, string>} [extra] Variables the application needs, holding fake values.
+ * @param {NodeJS.ProcessEnv} [source] Environment to take the few passed-through variables from.
+ * @returns {NodeJS.ProcessEnv} The complete environment.
+ */
+export function isolatedEnv(runDir, extra = {}, source = process.env) {
+	const home = join(runDir, 'home');
+	const temp = join(home, 'tmp');
+
+	mkdirSync(temp, { recursive: true });
+
+	return {
+		...Object.fromEntries(PASSED_THROUGH.filter((name) => source[name]).map((name) => [name, source[name]])),
+		...toolchains(source),
+		HOME: home,
+		USERPROFILE: home,
+		APPDATA: join(home, 'AppData', 'Roaming'),
+		LOCALAPPDATA: join(home, 'AppData', 'Local'),
+		TMPDIR: temp,
+		TEMP: temp,
+		TMP: temp,
+		CI: '1',
+		NO_COLOR: '1',
+		DO_NOT_TRACK: '1',
+		NEXT_TELEMETRY_DISABLED: '1',
+		ASTRO_TELEMETRY_DISABLED: '1',
+		npm_config_cache: join(cacheDir(source), 'npm'),
+		npm_config_update_notifier: 'false',
+		...extra,
+	};
+}
+
+/** Returns where the user's version managers keep their tools, for those that are installed. */
+function toolchains(source) {
+	const places = Object.entries(TOOLCHAINS).map(([name, folder]) => [
+		name,
+		source[name] ?? join(source.HOME ?? homedir(), folder),
+	]);
+
+	return Object.fromEntries(places.filter(([, folder]) => existsSync(folder)));
+}
+
+/**
+ * Reads the npm settings that hold back newly published packages, so that installing a pull request's
+ * dependencies keeps the user's own waiting period.
+ *
+ * @returns {Promise<Record<string, string>>} The settings as environment variables, empty when none is set.
+ */
+async function releaseAgeSettings() {
+	const settings = {};
+
+	for (const name of ['min-release-age', 'before']) {
+		const { status, stdout } = await run(`npm config get ${name}`, [], { shell: true });
+		const value = stdout.trim();
+
+		if (status === 0 && value && value !== 'null' && value !== 'undefined') {
+			settings[`npm_config_${name.replaceAll('-', '_')}`] = value;
+		}
+	}
+
+	return settings;
+}
+
+/** Path of the file that records how preparing one commit went. */
+function statusFile(runDir, side) {
+	return join(runDir, `${side}.json`);
+}
+
+/** Identifies what a commit was prepared with: commands, added files, and Node.js version. A change prepares it again. */
+function fingerprint({ app, added = [] }) {
+	const { dir, installDir, install, build, env } = app;
+
+	return createHash('sha256')
+		.update(JSON.stringify({ dir, installDir, install, build, env, added, node: process.versions.node }))
+		.digest('hex');
+}
+
+/**
+ * How preparing one commit went.
+ *
+ * @typedef {object} SideStatus
+ * @property {'working' | 'ready' | 'failed'} state Where it stands.
+ * @property {string} app Fingerprint of the commands used.
+ * @property {number} pid Process doing the work.
+ * @property {string} [reason] Why it failed.
+ * @property {number} [reportedBy] Process that a failure was returned to.
+ * @property {Record<string, number>} [ms] Duration of each step.
+ */
+
+/**
+ * Reads how preparing one commit went.
+ *
+ * @param {string} runDir The run's folder.
+ * @param {string} side `base` or `head`.
+ * @returns {SideStatus | null} The status, or `null` when it has not started.
+ */
+export function readSide(runDir, side) {
+	return existsSync(statusFile(runDir, side)) ? JSON.parse(readFileSync(statusFile(runDir, side), 'utf8')) : null;
+}
+
+/** Records how preparing one commit is going. Renaming makes the change whole for a reader in another process. */
+function writeSide(runDir, side, status) {
+	const file = statusFile(runDir, side);
+
+	writeFileSync(`${file}.new`, JSON.stringify(status));
+	renameSync(`${file}.new`, file);
+}
+
+/**
+ * Downloads, installs and builds one commit. A failure is recorded with the end of the log, never thrown,
+ * because the other artifacts do not depend on it. Every call starts from unpacked files, because the output of
+ * an earlier build would otherwise be measured with the new one.
+ *
+ * @param {Record<string, any>} state The run.
+ * @param {string} side `base` or `head`.
+ * @param {typeof downloadArchive} [download] Fetches a commit's archive.
+ * @returns {Promise<SideStatus>} The result, which is also saved for other processes.
+ */
+export async function prepareSide(state, side, download = downloadArchive) {
+	const { app, dir: runDir, repo } = state;
+	const sha = state[`${side}Sha`];
+	const target = sideDir(runDir, side);
+	const status = { state: 'working', app: fingerprint(state), pid: process.pid, ms: {} };
+
+	writeSide(runDir, side, status);
+
+	try {
+		const archive = join(runDir, `${side}.tar.gz`);
+		const downloaded = join(runDir, `${side}.downloaded`);
+
+		if (!existsSync(downloaded)) {
+			const started = performance.now();
+
+			await download(repo, sha, archive);
+			await extract(archive, target);
+			writeFileSync(downloaded, sha);
+			status.ms.download = Math.round(performance.now() - started);
+		} else {
+			await extract(archive, target);
+		}
+
+		if (!existsSync(join(target, app.dir))) {
+			throw new CliError(`the ${side} commit has no folder ${app.dir}`);
+		}
+
+		addFiles(join(target, app.dir), state.added ?? [], side);
+
+		const env = { ...isolatedEnv(runDir, app.env), ...(app.install ? await releaseAgeSettings() : {}) };
+
+		for (const [step, command, folder] of [
+			['install', app.install, app.installDir],
+			['build', app.build, app.dir],
+		]) {
+			if (command) {
+				status.ms[step] = await runStep(state, side, step, command, { folder, env });
+			}
+		}
+
+		status.state = 'ready';
+	} catch (error) {
+		if (!(error instanceof CliError)) {
+			throw error;
+		}
+
+		status.state = 'failed';
+		status.reason = error.message;
+	}
+
+	writeSide(runDir, side, status);
+
+	return status;
+}
+
+/** Unpacks an archive without the folder that GitHub wraps around the files. */
+async function extract(archive, target) {
+	rmSync(target, { recursive: true, force: true });
+	mkdirSync(target);
+
+	const { status, stderr, missing } = await run('tar', ['-xzf', archive, '-C', target, '--strip-components=1']);
+
+	if (missing) {
+		throw new CliError('the `tar` program is not installed');
+	}
+
+	if (status !== 0) {
+		throw new CliError(`the downloaded archive did not unpack: ${lastLines(stderr, 2)}`);
+	}
+}
+
+/** Writes the files that the data adds to a commit, never over one of its own. */
+function addFiles(folder, added, side) {
+	for (const { path, text } of added) {
+		const file = join(folder, path);
+
+		if (existsSync(file)) {
+			throw new CliError(`the ${side} commit already has a file ${path}, so another one was not added`);
+		}
+
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, text);
+	}
+}
+
+/** Runs an install or a build, saves its log, and returns how long it took. */
+async function runStep({ dir: runDir }, side, step, command, { folder, env }) {
+	const cwd = join(sideDir(runDir, side), folder);
+	const result = await run(command, [], { cwd, env, shell: true, timeoutMs: COMMAND_TIMEOUT_MS });
+	const place = folder ? `in \`${folder}\`` : 'at the root';
+	const log = join(runDir, 'logs', `${side}-${step}.log`);
+
+	writeFileSync(log, `# ${place}\n$ ${command}\n${result.stdout}\n${result.stderr}`);
+
+	if (result.timedOut) {
+		throw new CliError(
+			`\`${command}\` was stopped after ${COMMAND_TIMEOUT_MS / 60_000} minutes on the ${side} commit`,
+		);
+	}
+
+	if (result.status !== 0) {
+		const output = explainFailure(result);
+
+		throw new CliError(`\`${command}\` failed ${place} of the ${side} commit (log: ${log}):\n${output}`);
+	}
+
+	return result.ms;
+}
+
+/** Returns the first lines that name an error, wherever they were printed, then the last lines. */
+function explainFailure({ stdout, stderr }) {
+	const errors = `${stdout}\n${stderr}`
+		.split('\n')
+		.filter((line) => /error\b/i.test(line) && !/\b0 errors?\b/i.test(line));
+	const last = lastLines(stderr.trim() || stdout, 4).split('\n');
+
+	return [...new Set([...errors.slice(0, 4), ...last])].map((line) => line.trim().slice(0, 300)).join('\n');
+}
+
+/** Returns the last non-empty lines of a program's output. */
+function lastLines(text, count) {
+	return text
+		.split('\n')
+		.filter((line) => line.trim())
+		.slice(-count)
+		.join('\n');
+}
+
+/**
+ * Waits until both commits are ready, preparing any that was not started or was prepared with other commands. A
+ * failure is returned to one process, and the next one tries again, since the cause can be gone.
+ *
+ * @param {Record<string, any>} state The run.
+ * @param {typeof downloadArchive} [download] Fetches a commit's archive.
+ * @returns {Promise<Record<string, SideStatus>>} The status of each commit.
+ */
+export async function ensurePrepared(state, download = downloadArchive) {
+	const wanted = fingerprint(state);
+	const statuses = await Promise.all(
+		SIDES.map(async (side) => {
+			let status = readSide(state.dir, side);
+
+			while (status?.state === 'working' && isRunning(status.pid)) {
+				await new Promise((done) => setTimeout(done, 250));
+				status = readSide(state.dir, side);
+			}
+
+			const isUsable =
+				status?.app === wanted &&
+				(status.state === 'ready' ||
+					(status.state === 'failed' && (status.reportedBy ?? process.pid) === process.pid));
+			const result = isUsable ? status : await prepareSide(state, side, download);
+
+			if (result.state === 'failed' && !result.reportedBy) {
+				writeSide(state.dir, side, { ...result, reportedBy: process.pid });
+			}
+
+			return result;
+		}),
+	);
+
+	return Object.fromEntries(SIDES.map((side, index) => [side, statuses[index]]));
+}
+
+/** Returns whether a process is still alive. */
+function isRunning(pid) {
+	try {
+		process.kill(pid, 0);
+
+		return true;
+	} catch (error) {
+		return error.code === 'EPERM';
+	}
+}
+
+/**
+ * A commit being served.
+ *
+ * @typedef {{ url: string, stop: () => Promise<void> }} Site
+ */
+
+/** Finds a built folder that can be served as plain files. */
+function builtSite(root, app) {
+	return [app.outputDir, ...STATIC_OUTPUTS]
+		.filter(Boolean)
+		.map((folder) => join(root, folder))
+		.find((folder) => existsSync(join(folder, 'index.html')));
+}
+
+/**
+ * Returns whether both prepared commits have something to serve, which a library or a command-line tool has not.
+ *
+ * @param {Record<string, any>} state The run.
+ * @returns {boolean} Whether {@link serveSide} can serve them.
+ */
+export function servesPage({ app, dir }) {
+	return (
+		app.kind === 'static' ||
+		Boolean(app.start) ||
+		SIDES.every((side) => builtSite(join(sideDir(dir, side), app.dir), app))
+	);
+}
+
+/**
+ * Returns the folder that {@link serveSide} serves as plain files.
+ *
+ * @param {Record<string, any>} state The run.
+ * @param {string} side `base` or `head`.
+ * @returns {string | null} The folder inside the application's, or `null` when a command serves the page.
+ */
+export function servedFolder({ app, dir }, side) {
+	const root = join(sideDir(dir, side), app.dir);
+	const built = app.kind === 'static' ? root : (builtSite(root, app) ?? root);
+
+	return app.start ? null : relative(root, built) || '.';
+}
+
+/**
+ * Serves one prepared commit on localhost, through its own command where it has one and as plain files
+ * otherwise. When the command exits without answering, a built folder with an `index.html` is served.
+ *
+ * @param {Record<string, any>} state The run.
+ * @param {string} side `base` or `head`.
+ * @returns {Promise<Site>} Its address and how to stop it.
+ */
+export async function serveSide(state, side) {
+	const { app, dir: runDir } = state;
+	const root = join(sideDir(runDir, side), app.dir);
+	const built = builtSite(root, app);
+
+	if (!app.start) {
+		return serveFolder(join(root, servedFolder(state, side)));
+	}
+
+	const port = await freePort();
+	const command = app.start.replaceAll('{port}', String(port));
+	const env = { ...isolatedEnv(runDir, app.env), PORT: String(port), HOST: '127.0.0.1', BROWSER: 'none' };
+	const { server, url } = await startOwnServer(() => start(command, { cwd: root, env }), port);
+
+	if (url) {
+		return { url, stop: server.stop };
+	}
+
+	await server.stop();
+
+	if (built) {
+		return serveFolder(built);
+	}
+
+	throw new CliError(`\`${command}\` did not serve a page on the ${side} commit:\n${lastLines(server.output(), 6)}`);
+}
+
+/**
+ * Starts a server and finds its address. A port that it only prints can belong to another program of the user, or to
+ * the other commit, so the server is stopped once: a port that still answers is not its own and is never used.
+ */
+async function startOwnServer(launch, port) {
+	const foreign = new Set();
+	let proven = false;
+
+	for (;;) {
+		const server = launch();
+		const found = await waitUntilReady(server, port, foreign);
+
+		if (found === null || found === port || proven) {
+			return { server, url: found && `http://localhost:${found}` };
+		}
+
+		await server.stop();
+
+		if (await answers(`http://localhost:${found}`)) {
+			foreign.add(found);
+		} else {
+			proven = true;
+		}
+	}
+}
+
+/**
+ * Waits for a server to answer, on the port it was given or on one it prints, and returns that port.
+ * Returns null when it exits or stays silent for {@link READY_TIMEOUT_MS}.
+ */
+async function waitUntilReady(server, port, foreign) {
+	const deadline = Date.now() + READY_TIMEOUT_MS;
+
+	while (Date.now() < deadline && !server.exited()) {
+		const printed = [
+			...server.output().matchAll(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d+)/g),
+		];
+		const ports = [...new Set([port, ...printed.map(([, found]) => Number(found))])];
+
+		for (const candidate of ports.filter((number) => !foreign.has(number))) {
+			if (await answers(`http://localhost:${candidate}`)) {
+				return candidate;
+			}
+		}
+
+		await new Promise((done) => setTimeout(done, 200));
+	}
+
+	return null;
+}
+
+/** Returns whether an address answers with any HTTP response. */
+async function answers(url) {
+	try {
+		const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20_000) });
+
+		await response.body?.cancel();
+
+		return true;
+	} catch {
+		// Nothing listens there yet, or it has not finished its first response.
+		return false;
+	}
+}
+
+/** Returns a port that is free now. */
+async function freePort() {
+	const server = createServer();
+
+	await new Promise((done) => server.listen(0, '127.0.0.1', done));
+
+	const { port } = server.address();
+
+	await new Promise((done) => server.close(done));
+
+	return port;
+}
+
+/** Returns the decoded path of a requested address, or `null` for an address that is malformed. */
+function pathOf(address) {
+	try {
+		return decodeURIComponent(address.split(/[?#]/)[0]);
+	} catch (error) {
+		if (error instanceof URIError) {
+			return null;
+		}
+
+		throw error;
+	}
+}
+
+/**
+ * Serves a folder's files on localhost, and nothing that a link in it leads to outside of it.
+ *
+ * @param {string} folder Absolute path of the folder.
+ * @returns {Promise<Site>} Its address and how to stop it.
+ */
+export async function serveFolder(folder) {
+	const root = realpathSync(folder);
+	const server = createServer((request, response) => {
+		const requested = join(root, pathOf(request.url) ?? '..');
+		const file = [requested, join(requested, 'index.html'), `${requested}.html`].find(
+			(path) => existsSync(path) && statSync(path).isFile() && realpathSync(path).startsWith(root + sep),
+		);
+
+		if (!file) {
+			response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
+
+			return;
+		}
+
+		response.writeHead(200, { 'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream' });
+		createReadStream(file).pipe(response);
+	});
+
+	await new Promise((done) => server.listen(0, '127.0.0.1', done));
+
+	return {
+		url: `http://localhost:${server.address().port}`,
+		stop: () =>
+			new Promise((done) => {
+				server.close(done);
+				server.closeAllConnections();
+			}),
+	};
+}

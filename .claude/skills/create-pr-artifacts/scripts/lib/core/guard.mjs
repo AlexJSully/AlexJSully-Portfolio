@@ -1,0 +1,240 @@
+// Keeps private values out of everything a run shows or publishes, and checks that a page will
+// display inside GitHub's sandboxed frame.
+import { realpathSync } from 'node:fs';
+import { homedir, hostname, networkInterfaces } from 'node:os';
+import { basename } from 'node:path';
+
+/** GitHub's own recipe refuses to embed more than 4 MiB, so a page stays under 4,000,000 bytes. */
+export const MAX_HTML_BYTES = 4_000_000;
+
+/** What replaces a private value in text. */
+export const REDACTED = '[REDACTED]';
+
+/** A private key, or the start of one that is cut off. */
+const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g;
+
+/** Credential shapes that identify themselves by a fixed prefix or structure. */
+const CREDENTIALS = [
+	['a GitHub token', /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g],
+	['an AWS access key', /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
+	['a Google API key', /\bAIza[A-Za-z0-9_-]{35}/g],
+	['a Slack token', /\bxox[abeoprs]-[A-Za-z0-9-]{10,}/g],
+	['a Stripe key', /\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}\b/g],
+	['an API key', /\bsk-(?:[a-z]+-)*[A-Za-z0-9_-]{20,}/g],
+	['an npm token', /\bnpm_[A-Za-z0-9]{36}\b/g],
+	['a JSON web token', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
+	['a private key', PRIVATE_KEY],
+	['a password in a URL', /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{1,256}:[^\s/@]{1,256}@/gi],
+];
+
+/**
+ * A secret assigned to a name that says so, such as `API_KEY = "abc..."`. Only a quoted literal of 12
+ * or more characters without spaces counts, so a variable or a placeholder sentence does not.
+ */
+const ASSIGNED_SECRET =
+	/((?:api[_-]?key|secret|passw(?:or)?d|access[_-]?token|auth[_-]?token)["'\]]?\s*[:=]\s*)(["'])[^\s"'$<>{}]{12,}\2/gi;
+
+/**
+ * An email address, also as a URL writes it. The lookbehind and the 64-character limit (RFC 5321) keep the search linear on a
+ * long unbroken string.
+ */
+const EMAIL =
+	/(?<![A-Z0-9._%+-])[A-Z0-9][A-Z0-9._%+-]{0,63}(?:@|%40)[A-Z0-9-]{1,63}(?:\.[A-Z0-9-]{1,63}){0,8}\.[A-Z]{2,24}\b/gi;
+
+/** Addresses that reach nobody (RFC 2606 names), the Git SSH user, and file names such as `icon@2x.png`. */
+const HARMLESS_EMAIL =
+	/(?:@|\.)(?:example\.(?:com|net|org)|[^@]+\.(?:example|test|invalid|localhost))$|^git@|@\d+(?:\.\d+)?x\.|\.(?:png|jpe?g|gif|svg|webp|avif|css|js|ts)$/i;
+
+/** Names in a home folder's path that belong to nobody. */
+const SHARED_NAME = '(?!(?:runner|Shared|user|username)\\b)';
+
+/**
+ * An absolute path into a home folder. A Linux one counts only with something inside it, because `/home/list` is
+ * also a common address of a page.
+ */
+const HOME_PATHS = [
+	new RegExp(`(?<![\\w.~@*)}\\]-])/Users/${SHARED_NAME}[^\\s/\\\\"'\`<>:]+`, 'g'),
+	new RegExp(`(?<![\\w.~@*)}\\]-])/home/${SHARED_NAME}[^\\s/\\\\"'\`<>:]+(?=/)`, 'g'),
+	new RegExp(`\\b[A-Z]:\\\\{1,2}Users\\\\{1,2}${SHARED_NAME}[^\\s/\\\\"'\`<>:]+`, 'gi'),
+];
+
+/** Account names that belong to nobody, and names too short to tell from a word. */
+const COMMON_ACCOUNT = /^(?:.{0,3}|root|runner|user|username|admin|ubuntu|node|vscode|codespace)$/i;
+
+/** Names of a computer that say nothing about whose it is. */
+const COMMON_HOST = /^(?:localhost|macbook|macbook-?pro|macbook-?air|mac-?mini|imac|desktop|laptop|server)$/i;
+
+/** Returns the name of this computer, whole and without its domain, and its addresses on the network. */
+function ownMachine() {
+	const names = [hostname(), hostname().split('.')[0]].filter(
+		(name) => !COMMON_ACCOUNT.test(name) && !COMMON_HOST.test(name),
+	);
+	const addresses = Object.values(networkInterfaces())
+		.flat()
+		.filter(({ internal }) => !internal)
+		.map(({ address }) => address);
+
+	return [...names, ...addresses];
+}
+
+/** Matches a text exactly, where it does not continue into a longer name. */
+function exactly(text, flags = 'g') {
+	return new RegExp(`(?<![\\w-])${text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\\w-])`, flags);
+}
+
+/**
+ * Replaces credentials, email addresses, and home folders in text.
+ *
+ * @param {string} text Text to clean.
+ * @param {string} [home] Home folder of the person running this.
+ * @returns {{ text: string, found: string[] }} The cleaned text, and what kinds of value were replaced.
+ */
+export function redact(text, home = homedir()) {
+	const found = new Set();
+	const replaceWith = (kind) => () => {
+		found.add(kind);
+
+		return REDACTED;
+	};
+	let result = text;
+
+	for (const [kind, pattern] of CREDENTIALS) {
+		result = result.replace(pattern, replaceWith(kind));
+	}
+
+	result = result.replace(ASSIGNED_SECRET, (_, name, quote) => {
+		found.add('a secret value');
+
+		return `${name}${quote}${REDACTED}${quote}`;
+	});
+	result = result.replace(EMAIL, (address) =>
+		HARMLESS_EMAIL.test(address.replace('%40', '@')) ? address : replaceWith('an email address')(),
+	);
+
+	for (const pattern of [...(COMMON_ACCOUNT.test(basename(home)) ? [] : [exactly(home)]), ...HOME_PATHS]) {
+		result = result.replace(pattern, replaceWith('a home folder path'));
+	}
+
+	return { text: result, found: [...found] };
+}
+
+/**
+ * Replaces the private values in a whole file and keeps its line numbers. A part of a file is cut out afterwards,
+ * because the middle of a private key does not show what it is.
+ *
+ * @param {string} content The whole file.
+ * @returns {string} The file with as many lines as before.
+ */
+export function redactFile(content) {
+	return redact(content.replace(PRIVATE_KEY, (key) => key.replace(/[^\n]+/g, REDACTED))).text;
+}
+
+/** A colour or cursor code, or a window title or link. */
+// eslint-disable-next-line no-control-regex -- terminal codes start with a control character
+const TERMINAL_CODE = /\u001b(?:\[[0-9;:?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\))/g;
+
+/**
+ * A command that changes something outside this computer. The word "publishable" and its forms name a property, so a
+ * checker named after it is not one.
+ */
+export const OUTWARD_COMMAND =
+	/\b(?:deploy|publish(?!ab)|git\s+push|destroy|migrate|terraform\s+apply|kubectl|docker\s+push|gh-pages|semantic-release|gh\s+release)/i;
+
+/**
+ * Makes what a program printed fit to show: no terminal codes, no private values, no account name of the person
+ * running it, no name or network address of their computer, and short names for its folders.
+ *
+ * @param {string} text What it printed.
+ * @param {Record<string, string>} folders Existing folders, the innermost first, with the name to show for each.
+ * @param {string} [home] Home folder of the person running this.
+ * @param {string[]} [machine] Names and network addresses of this computer, the longest first.
+ * @returns {{ text: string, found: string[] }} The text, and what kinds of private value were replaced.
+ */
+export function cleanOutput(text, folders, home = homedir(), machine = ownMachine()) {
+	// The codes go first, because one that touches a private value hides where that value starts.
+	let result = text.replace(TERMINAL_CODE, '');
+
+	for (const [path, name] of Object.entries(folders)) {
+		// The system's temporary folder can be a link, and a program prints either path.
+		result = result.replaceAll(realpathSync(path), name).replaceAll(path, name);
+	}
+
+	const { text: clean, found } = redact(result, home);
+	const account = basename(home);
+	const own = [
+		...machine.map((value) => ['a name or address of this computer', exactly(value, 'gi')]),
+		...(COMMON_ACCOUNT.test(account) ? [] : [['an account name', exactly(account)]]),
+	];
+	const kinds = new Set(found);
+
+	result = clean;
+
+	for (const [kind, pattern] of own) {
+		result = result.replace(pattern, () => {
+			kinds.add(kind);
+
+			return REDACTED;
+		});
+	}
+
+	return { text: result, found: [...kinds] };
+}
+
+/** Attributes through which a tag loads something. A link's `href` is absent, because a link loads nothing. */
+const LOADING_ATTRIBUTE = /\s(?:src|srcset|poster|data|background|action)\s*=\s*["']?\s*(?!data:|#)[^\s"'>]/i;
+
+/** Tags that GitHub's frame does not run or load. */
+const BLOCKED_TAG = /^<(script|link|iframe|object|embed|base|form)\b/i;
+
+const EXTERNAL_STYLE = /url\(\s*["']?(?!data:|#)|@import\b/i;
+
+/**
+ * Returns why an HTML page cannot be published: a private value, a part GitHub's frame blocks, or its
+ * size. GitHub renders the page without running `<script>` and without any network access.
+ *
+ * @param {string} html The complete page.
+ * @returns {string[]} One sentence per problem, empty when the page may be published.
+ */
+export function pageProblems(html) {
+	// A secret in quotes is found by its quotes, which a page writes as entities.
+	const problems = privateValueProblems(html.replaceAll('&quot;', '"').replaceAll('&#39;', "'"));
+	const bytes = Buffer.byteLength(html);
+
+	if (bytes > MAX_HTML_BYTES) {
+		problems.push(`is ${bytes} bytes, over the limit of ${MAX_HTML_BYTES}`);
+	}
+
+	const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(([, css]) => css);
+	const tags = html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '').match(/<[a-z][^<>]*>/gi) ?? [];
+
+	for (const tag of tags) {
+		const blocked = BLOCKED_TAG.exec(tag);
+
+		if (blocked) {
+			problems.push(`contains <${blocked[1].toLowerCase()}>, which GitHub does not run or load`);
+		} else if (LOADING_ATTRIBUTE.test(tag)) {
+			problems.push(`loads an outside file: ${tag.slice(0, 80)}`);
+		}
+
+		styles.push(/\sstyle\s*=\s*"([^"]*)"/i.exec(tag)?.[1] ?? '');
+	}
+
+	if (styles.some((css) => EXTERNAL_STYLE.test(css))) {
+		problems.push('loads an outside file from its styles');
+	}
+
+	return [...new Set(problems)];
+}
+
+/**
+ * Returns the kinds of private value in text that is about to be published. Embedded images are
+ * skipped, because their encoded bytes are not text.
+ *
+ * @param {string} text The text to check.
+ * @returns {string[]} One sentence per kind, empty when there is none.
+ */
+export function privateValueProblems(text) {
+	const { found } = redact(text.replace(/data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gi, ''));
+
+	return found.map((kind) => `contains ${kind}`);
+}

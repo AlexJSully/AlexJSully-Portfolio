@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+	formatBytes,
+	formatChange,
+	formatMs,
+	formatRange,
+	isClear,
+	renderBadge,
+	renderRunsBadge,
+	toneOf,
+	toneOfRuns,
+} from './figures.mjs';
+
+const series = (base, head) => ({ base, head });
+
+describe('formatBytes, formatMs and formatChange', () => {
+	it('picks a unit and signs the change', () => {
+		assert.equal(formatBytes(999), '999 B');
+		assert.equal(formatBytes(1500), '1.5 kB');
+		assert.equal(formatBytes(2_345_678), '2.35 MB');
+		assert.equal(formatMs(1.264), '1.26 ms');
+		assert.equal(formatMs(0.01234), '0.0123 ms');
+		assert.equal(formatMs(120.4), '120 ms');
+		assert.equal(formatMs(1500), '1.50 s');
+		assert.equal(formatChange(1000, 1500, formatBytes), '+500 B (+50.0%)');
+		assert.equal(formatChange(1500, 1000, formatBytes), '−500 B (−33.3%)');
+		assert.equal(formatChange(0, 10, formatBytes), '+10 B');
+		assert.equal(formatChange(5, 5, formatBytes), 'no change');
+	});
+});
+
+describe('formatRange', () => {
+	it('gives both ends, or one value when they read the same', () => {
+		assert.equal(formatRange([90, 30, 60], formatMs), '30 ms to 90 ms');
+		assert.equal(formatRange([30.1, 30.2], formatMs), '30 ms');
+	});
+});
+
+describe('isClear', () => {
+	it('claims a difference only when the ranges do not touch', () => {
+		assert.equal(isClear(series([10, 12], [12, 13])), false);
+		assert.equal(isClear(series([10, 12], [13, 14])), true);
+	});
+});
+
+describe('toneOf and toneOfRuns', () => {
+	it('calls less better, growth of up to 10% worse, and more than that bad', () => {
+		assert.equal(toneOf(100, 90), 'better');
+		assert.equal(toneOf(100, 110), 'worse');
+		assert.equal(toneOf(100, 111), 'bad');
+		assert.equal(toneOf(0, 5), 'bad');
+	});
+
+	it('calls no change, one that rounds to nothing, and runs that overlap the same', () => {
+		assert.equal(toneOf(0, 0), 'same');
+		assert.equal(toneOf(100_000, 100_010), 'same');
+		assert.equal(toneOfRuns(series([10, 12], [11, 20])), 'same');
+		assert.equal(toneOfRuns(series([10, 12], [5, 6])), 'better');
+	});
+});
+
+describe('renderBadge and renderRunsBadge', () => {
+	const words = ['smaller', 'larger'];
+
+	it('says the change in words beside its colour', () => {
+		assert.equal(renderBadge(100, 65, words), '<span class="chip chip--green">▼ 35% smaller</span>');
+		assert.equal(renderBadge(1000, 1034, words), '<span class="chip chip--amber">▲ 3.4% larger</span>');
+		assert.equal(renderBadge(100, 200, words), '<span class="chip chip--red">▲ 100% larger</span>');
+		assert.equal(renderBadge(0, 5, words), '<span class="chip chip--red">▲ up from 0</span>');
+	});
+
+	it('stays grey without a change to report', () => {
+		assert.equal(renderBadge(5, 5, words), '<span class="chip">no change</span>');
+		assert.equal(renderBadge(100_000, 100_010, words), '<span class="chip">less than 0.1% change</span>');
+		assert.equal(renderRunsBadge(series([1, 3], [2, 4])), '<span class="chip">no clear difference</span>');
+	});
+});

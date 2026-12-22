@@ -170,6 +170,35 @@ describe('plugin file checks', () => {
 		assert.doesNotMatch(output, /ok {3}gamma /);
 	});
 
+	describe('in a listed skill that runs bundled scripts', () => {
+		const skill = '.claude/skills/create-pr-artifacts';
+
+		beforeEach(() => fixture.addOfferedSkill('create-pr-artifacts'));
+
+		it('accepts scripts, HTML, and a lockfile', () => {
+			fixture.write(`${skill}/scripts/run.mjs`, 'export {};\n');
+			fixture.write(`${skill}/scripts/template.html`, '<!doctype html>\n');
+			fixture.write(`${skill}/scripts/runtime/package-lock.json`, '{}');
+
+			const { status, output } = fixture.check();
+
+			assert.equal(status, 0, output);
+		});
+
+		it('still reports a nested plugin folder', () => {
+			fixture.write(`${skill}/scripts/.claude-plugin/plugin.json`, '{}');
+
+			fixture.assertFailsOnce('sits in a plugin folder nested inside this one');
+		});
+
+		it('still reports a symbolic link', () => {
+			fixture.write(`${skill}/scripts/run.mjs`, 'export {};\n');
+			symlinkSync(join(fixture.root, skill, 'scripts/run.mjs'), join(fixture.root, skill, 'scripts/linked.mjs'));
+
+			fixture.assertFailsOnce('scripts/linked.mjs: is a symbolic link');
+		});
+	});
+
 	it('lets an internal skill bundle a script', () => {
 		fixture.write('.claude/skills/beta/scripts/run.mjs', 'export {};\n');
 

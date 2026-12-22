@@ -1,0 +1,77 @@
+// Starts what the artifacts that run the application share: the browser, and a site for each commit.
+import { CliError } from '../core/cli-error.mjs';
+import { clock } from '../core/run-state.mjs';
+
+/**
+ * What the live artifacts share.
+ *
+ * @typedef {object} Live
+ * @property {Record<string, any>} run The run, with the application's final settings.
+ * @property {import('playwright-core').Browser} browser The browser.
+ * @property {(side: string) => Promise<string>} urlOf Address of a commit's site, which starts on first use.
+ * @property {() => boolean} mayContinue Whether there is time for optional work.
+ */
+
+/**
+ * Starts what the live artifacts share when the first of them asks for it, and stops it at the end.
+ *
+ * @param {Record<string, any>} run The run, with the application's final settings.
+ * @param {Record<string, any>} services The browser, and how both commits are prepared and served.
+ * @returns {{ get: () => Promise<Live>, stop: () => Promise<void> }} `get` throws a `CliError` when the code may
+ *     not run, the browser is missing, or a commit did not build.
+ */
+export function createLive(run, services) {
+	const sites = new Map();
+	let shared;
+
+	const start = async () => {
+		if (!run.trusted) {
+			throw new CliError(`the user has not approved running code by ${run.author}`);
+		}
+
+		const browser = await services.openBrowser();
+
+		if (!browser) {
+			throw new CliError('the headless browser is not installed (`setup --yes`)');
+		}
+
+		return browser;
+	};
+
+	return {
+		async get() {
+			shared ??= start();
+
+			const browser = await shared;
+			const sides = await services.ensurePrepared(run);
+			const failed = Object.values(sides).find(({ state }) => state === 'failed');
+
+			if (failed) {
+				throw new CliError(failed.reason);
+			}
+
+			return {
+				run,
+				browser,
+				mayContinue: () => clock(run).optionalWork,
+				urlOf: async (side) => {
+					if (!sites.has(side)) {
+						sites.set(side, services.serveSide(run, side));
+					}
+
+					return (await sites.get(side)).url;
+				},
+			};
+		},
+		async stop() {
+			// A site or browser that never started was already reported by the artifact that needed it.
+			const started = await Promise.allSettled([...sites.values()]);
+
+			await Promise.all(started.filter(({ status }) => status === 'fulfilled').map(({ value }) => value.stop()));
+
+			const [browser] = await Promise.allSettled([shared]);
+
+			await browser.value?.close();
+		},
+	};
+}

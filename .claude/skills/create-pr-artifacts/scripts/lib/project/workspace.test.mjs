@@ -1,0 +1,355 @@
+import assert from 'node:assert/strict';
+import {
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	readdirSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { run } from '../core/processes.mjs';
+import {
+	ensurePrepared,
+	isolatedEnv,
+	prepareSide,
+	readSide,
+	serveFolder,
+	serveSide,
+	servedFolder,
+	servesPage,
+} from './workspace.mjs';
+
+const NODE_APP = { kind: 'node', dir: 'app', installDir: '', install: null, build: null, start: null, env: {} };
+
+let root;
+
+before(() => {
+	root = realpathSync(mkdtempSync(join(tmpdir(), 'workspace-')));
+});
+
+after(() => rmSync(root, { recursive: true, force: true }));
+
+/** Creates a run folder and a stand-in download that delivers an archive holding `files`. */
+async function setUp(name, files, app) {
+	const dir = join(root, name);
+	const wrapper = join(root, `${name}-source`, 'octo-app-abc');
+
+	mkdirSync(join(dir, 'logs'), { recursive: true });
+
+	for (const [path, contents] of Object.entries(files)) {
+		mkdirSync(dirname(join(wrapper, path)), { recursive: true });
+		writeFileSync(join(wrapper, path), contents);
+	}
+
+	const archive = join(root, `${name}.tar.gz`);
+
+	await run('tar', ['-czf', archive, '-C', dirname(wrapper), 'octo-app-abc']);
+
+	const downloads = [];
+	const download = async (repo, sha, file) => {
+		downloads.push(sha);
+		copyFileSync(archive, file);
+	};
+
+	return {
+		state: { dir, repo: 'octo/app', baseSha: 'b', headSha: 'h', app: { ...NODE_APP, ...app } },
+		download,
+		downloads,
+	};
+}
+
+describe('isolatedEnv', () => {
+	it("passes on what a program needs to start, and none of the user's own values", () => {
+		const env = isolatedEnv(
+			join(root, 'env'),
+			{ API_URL: 'http://localhost' },
+			{
+				PATH: '/bin',
+				HOME: '/home/me',
+				GH_TOKEN: 'secret',
+				AWS_SECRET_ACCESS_KEY: 'secret',
+			},
+		);
+
+		assert.equal(env.PATH, '/bin');
+		assert.equal(env.API_URL, 'http://localhost');
+		assert.equal(env.HOME, join(root, 'env', 'home'));
+		assert.ok(!Object.values(env).includes('secret'));
+	});
+
+	it('tells the tools of a version manager where they are installed', () => {
+		const home = join(root, 'manager');
+
+		mkdirSync(join(home, '.rustup'), { recursive: true });
+
+		const env = isolatedEnv(join(root, 'env'), {}, { PATH: '/bin', HOME: home });
+
+		assert.equal(env.RUSTUP_HOME, join(home, '.rustup'));
+		assert.ok(!('PYENV_ROOT' in env));
+	});
+});
+
+describe('prepareSide', () => {
+	it('unpacks the commit and runs install and build in their folders', async () => {
+		const { state, download } = await setUp(
+			'ready',
+			{ 'app/a.txt': 'a' },
+			{
+				install: `node -e "require('fs').writeFileSync('installed', process.cwd())"`,
+				build: `node -e "require('fs').writeFileSync('built', process.env.HOME)"`,
+			},
+		);
+		const status = await prepareSide(state, 'head', download);
+
+		assert.equal(status.state, 'ready', status.reason);
+		assert.deepEqual(Object.keys(status.ms), ['download', 'install', 'build']);
+		assert.deepEqual(readSide(state.dir, 'head'), status);
+
+		const { stdout } = await run(
+			'node',
+			[
+				'-p',
+				`const f=require('fs');[f.readFileSync('installed','utf8'),f.readFileSync('app/built','utf8')].join()`,
+			],
+			{
+				cwd: join(state.dir, 'head'),
+			},
+		);
+
+		assert.equal(stdout.trim(), `${join(state.dir, 'head')},${join(state.dir, 'home')}`);
+	});
+
+	it('records a failed build with the end of its output', async () => {
+		const { state, download } = await setUp(
+			'failed',
+			{ 'app/a.txt': '' },
+			{ build: `node -e "throw new Error('no such module')"` },
+		);
+		const status = await prepareSide(state, 'base', download);
+
+		assert.equal(status.state, 'failed');
+		assert.match(status.reason, /failed in `app` of the base commit/);
+		assert.match(status.reason, /no such module|Node\.js/);
+	});
+
+	it('shows the error itself when the tool printed it on standard output, before other text', async () => {
+		const print =
+			"console.log('x.csproj : error NU1903: a package is vulnerable'); console.error('banner'); process.exit(1)";
+		const { state, download } = await setUp('hidden', { 'app/a.txt': '' }, { build: `node -e "${print}"` });
+
+		assert.match(
+			(await prepareSide(state, 'base', download)).reason,
+			/error NU1903: a package is vulnerable\nbanner$/,
+		);
+	});
+
+	it('says when a commit does not have the application', async () => {
+		const { state, download } = await setUp('absent', { 'README.md': '' }, {});
+
+		assert.match((await prepareSide(state, 'base', download)).reason, /the base commit has no folder app/);
+	});
+});
+
+describe('ensurePrepared', () => {
+	it('prepares again only when the commands change, and never downloads twice', async () => {
+		const { state, download, downloads } = await setUp('again', { 'app/a.txt': '' }, {});
+
+		await ensurePrepared(state, download);
+		await ensurePrepared(state, download);
+		state.app = { ...state.app, build: 'node --version' };
+
+		const statuses = await ensurePrepared(state, download);
+
+		assert.deepEqual(downloads.sort(), ['b', 'h']);
+		assert.ok('build' in statuses.head.ms);
+	});
+
+	it('returns a failure of another process once, then tries again', async () => {
+		const { state, download } = await setUp('retried', { 'app/a.txt': '' }, { build: 'node ok.js' });
+		const failed = await prepareSide(state, 'head', download);
+
+		writeFileSync(join(state.dir, 'head.json'), JSON.stringify({ ...failed, reason: 'offline' }));
+		assert.equal((await ensurePrepared(state, download)).head.reason, 'offline');
+		assert.equal((await ensurePrepared(state, download)).head.reason, 'offline');
+
+		writeFileSync(join(state.dir, 'head.json'), JSON.stringify({ ...failed, reason: 'offline', reportedBy: 1 }));
+		assert.match((await ensurePrepared(state, download)).head.reason, /ok\.js/);
+	});
+
+	it('adds files before the build, in their folder', async () => {
+		const build = `node -e "require('fs').copyFileSync('bench/a.txt', 'built.txt')"`;
+		const { state, download } = await setUp('added', { 'app/a.txt': '' }, { build });
+		const added = [{ path: 'bench/a.txt', text: 'mine' }];
+		const statuses = await ensurePrepared({ ...state, added }, download);
+
+		assert.equal(statuses.head.state, 'ready');
+		assert.equal(readFileSync(join(state.dir, 'head/app/built.txt'), 'utf8'), 'mine');
+	});
+
+	it('never adds a file over one of the commit', async () => {
+		const { state, download } = await setUp('taken', { 'app/a.txt': 'theirs' });
+		const status = await prepareSide({ ...state, added: [{ path: 'a.txt', text: 'mine' }] }, 'head', download);
+
+		assert.match(status.reason, /already has a file a\.txt/);
+		assert.equal(readFileSync(join(state.dir, 'head/app/a.txt'), 'utf8'), 'theirs');
+	});
+
+	it('leaves nothing of an earlier build behind', async () => {
+		const write = (name) => `node -e "require('fs').writeFileSync('${name}', '')"`;
+		const { state, download } = await setUp('clean', { 'app/a.txt': '' }, { build: write('old.js') });
+
+		await ensurePrepared(state, download);
+		state.app = { ...state.app, build: write('new.js') };
+		await ensurePrepared(state, download);
+
+		assert.deepEqual(readdirSync(join(state.dir, 'head', 'app')).sort(), ['a.txt', 'new.js']);
+	});
+});
+
+describe('servesPage', () => {
+	it('needs a server, a plain site, or a built page on both commits', () => {
+		const state = (app) => ({ dir: join(root, 'pages'), app: { ...NODE_APP, dir: '', ...app } });
+
+		mkdirSync(join(root, 'pages/base/dist'), { recursive: true });
+		mkdirSync(join(root, 'pages/head/dist'), { recursive: true });
+		writeFileSync(join(root, 'pages/base/dist/index.html'), 'x');
+
+		assert.equal(servesPage(state({ start: 'node server.js' })), true);
+		assert.equal(servesPage(state({ kind: 'static' })), true);
+		assert.equal(servesPage(state({})), false);
+
+		writeFileSync(join(root, 'pages/head/dist/index.html'), 'x');
+		assert.equal(servesPage(state({})), true);
+	});
+});
+
+describe('serveSide', () => {
+	const SERVER = `require('http').createServer((q, r) => r.end('from the app')).listen(PORT, () => console.log('ready on http://localhost:' + PORT))`;
+
+	it('serves through the command, on the port it is given', async () => {
+		const { state, download } = await setUp(
+			'serve',
+			{ 'app/s.js': SERVER.replaceAll('PORT', 'process.env.PORT') },
+			{ start: 'node s.js' },
+		);
+
+		await prepareSide(state, 'head', download);
+
+		const site = await serveSide(state, 'head');
+
+		try {
+			assert.equal(await (await fetch(site.url)).text(), 'from the app');
+		} finally {
+			await site.stop();
+		}
+
+		await assert.rejects(fetch(site.url));
+	});
+
+	it('finds a server that picks its own port and prints it', async () => {
+		const code = `const s = require('http').createServer((q, r) => r.end('own port')).listen(0, () => console.log('Local: http://localhost:' + s.address().port + '/'))`;
+		const { state, download } = await setUp('own-port', { 'app/s.js': code }, { start: 'node s.js' });
+
+		await prepareSide(state, 'head', download);
+
+		const site = await serveSide(state, 'head');
+
+		try {
+			assert.equal(await (await fetch(site.url)).text(), 'own port');
+		} finally {
+			await site.stop();
+		}
+	});
+
+	it('never takes another program for the project, when the project prints its address', async () => {
+		const other = createServer((_, response) => response.end('private'));
+
+		await new Promise((done) => other.listen(0, '127.0.0.1', done));
+
+		const proxy = `console.log('Proxying to http://localhost:${other.address().port}');`;
+		const code = `${proxy} setTimeout(() => { ${SERVER.replaceAll('PORT', 'process.env.PORT')} }, 600)`;
+		const { state, download } = await setUp('proxy', { 'app/s.js': code }, { start: 'node s.js' });
+
+		await prepareSide(state, 'head', download);
+
+		const site = await serveSide(state, 'head');
+
+		try {
+			assert.equal(await (await fetch(site.url)).text(), 'from the app');
+		} finally {
+			await site.stop();
+			await new Promise((done) => other.close(done));
+		}
+	});
+
+	it('serves the built folder when the command exits', async () => {
+		const files = { 'app/dist/index.html': 'built page', 'app/package.json': '{}' };
+		const { state, download } = await setUp('fallback', files, { start: 'node -e "process.exit(1)"' });
+
+		await prepareSide(state, 'head', download);
+
+		const site = await serveSide(state, 'head');
+
+		try {
+			assert.equal(await (await fetch(site.url)).text(), 'built page');
+		} finally {
+			await site.stop();
+		}
+	});
+
+	it('repeats what the command printed when there is nothing to serve', async () => {
+		const start = `node -e "console.log('DATABASE_URL is not set'); process.exit(1)"`;
+		const { state, download } = await setUp('nothing', { 'app/a.txt': '' }, { start });
+
+		await prepareSide(state, 'head', download);
+
+		await assert.rejects(
+			serveSide(state, 'head'),
+			/did not serve a page on the head commit:\nDATABASE_URL is not set/,
+		);
+	});
+});
+
+describe('servedFolder', () => {
+	it('names the built folder, the plain folder, or nothing when a command serves', () => {
+		const dir = join(root, 'served');
+		const state = (app) => ({ dir, app: { ...NODE_APP, ...app } });
+
+		mkdirSync(join(dir, 'head', 'app', 'dist'), { recursive: true });
+		writeFileSync(join(dir, 'head', 'app', 'dist', 'index.html'), '');
+		assert.equal(servedFolder(state({}), 'head'), 'dist');
+		assert.equal(servedFolder(state({ kind: 'static' }), 'head'), '.');
+		assert.equal(servedFolder(state({ start: 'x' }), 'head'), null);
+	});
+});
+
+describe('serveFolder', () => {
+	it('serves pages by folder and by name, and nothing outside the folder', async () => {
+		const folder = join(root, 'site');
+
+		mkdirSync(join(folder, 'docs'), { recursive: true });
+		writeFileSync(join(folder, 'docs', 'index.html'), 'docs');
+		writeFileSync(join(folder, 'about.html'), 'about');
+		writeFileSync(join(root, 'private.txt'), 'private');
+		symlinkSync(join(root, 'private.txt'), join(folder, 'linked.txt'));
+
+		const site = await serveFolder(folder);
+
+		try {
+			assert.equal(await (await fetch(`${site.url}/docs/`)).text(), 'docs');
+			assert.equal(await (await fetch(`${site.url}/about`)).text(), 'about');
+			assert.equal((await fetch(`${site.url}/%2e%2e%2fprivate.txt`)).status, 404);
+			assert.equal((await fetch(`${site.url}/linked.txt`)).status, 404);
+			assert.equal((await fetch(`${site.url}/100%.png`)).status, 404);
+		} finally {
+			await site.stop();
+		}
+	});
+});

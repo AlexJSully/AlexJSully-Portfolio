@@ -1,0 +1,64 @@
+# create-pr-artifacts
+
+Builds interactive artifacts for a GitHub pull request, so that reviewers can see and explore a change in the pull request's Artifacts tab. It works with any pull request in any repository you can read, and publishes only after you say yes.
+
+## What it makes
+
+Each one is a separate artifact, made only when it applies to the pull request.
+
+- **Visual diff**: base and head screenshots of up to three states on one page, at desktop and phone size, with a curtain to drag, a split view, an onion skin, and pins on what changed.
+- **Code tour**: the risks to verify, a flow diagram, and ordered stops that link to the file and line.
+- **Architecture**: diagrams of how the parts connect before and after, in the same viewer as the screenshots.
+- **Performance**: before against after, with the code and data behind each figure, the number of runs, and the commands to repeat it. Green is better, orange is up to 10% worse, and red is worse by more. It holds whichever of these apply:
+    - The size of the built files, and what a page downloads.
+    - How fast a page paints, how long it keeps the browser busy, and how much memory its scripts hold.
+    - How long a command takes and its peak memory, in any language.
+    - How fast a server answers a request.
+- **Demo**: one short video of the changed behaviour, on a page or in a terminal. The old behaviour plays beside it only when the change cannot be seen without it.
+
+The agent writes the words and picks what to show. Scripts take every screenshot, measure every number, and draw every page, so nothing in an artifact is mocked up. What could not be shown is reported as skipped, with the reason.
+
+Every artifact ends with a note that says it was made with AI, by this skill, with which model, tool and thinking effort, and from which pull request and commits. It works with any agent, so the agent states its own model name, and the scripts cannot confirm it.
+
+## What you need
+
+- Node.js 22 or later, with npm.
+- [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
+- GitHub's artifact extension: `gh extension install github/gh-pr-artifact`.
+- Write access to the repository, to publish.
+- Optional: ffmpeg on your path, for an MP4 demo. Without it the demo is a WebM video, which GitHub also plays.
+
+The first run asks before it downloads a headless browser, which cannot open a window, into your cache folder.
+
+## Usage
+
+Invoke `create-pr-artifacts` the way your agent invokes a skill, with a pull request number or URL. A number is looked up in the repository of the current folder. For example:
+
+- `42`
+- `https://github.com/owner/name/pull/42`
+- `42 demo`, to ask for a video
+
+Run it again after each push, because GitHub shows the artifacts of the current head commit.
+
+## What it does on your computer
+
+- It downloads both commits from GitHub into a temporary folder, and never touches your checkout.
+- It installs, builds, and starts the project there, without your tokens or home folder in its environment. This is not a sandbox: the project's code runs as you, so it can read your files and saved credentials and use the network. For a pull request by someone else, or from someone else's fork, it asks you first.
+- It starts a project only with a command that serves a page, so a command-line tool is not run unless the agent picks one of its commands to time or to show.
+- The browser it uses reaches only your own computer. The project's own server can still reach the network.
+- A build or start script that deploys or publishes is left out when the project is recognized, and the output says so.
+- Email addresses in a page's text and form fields are covered with dots. Tokens, keys, home folders, your account name, and your computer's name and network address are replaced in what a command prints. Tokens, keys, and email addresses are replaced in the code that a tour shows. Each file is checked for tokens, keys, email addresses, and personal paths before you see it. No script reads the text inside a picture, a canvas, or a video, so look at those before you agree to publish.
+
+Runs stay in your system's temporary folder. The browser and packages stay in `create-pr-artifacts` inside your cache folder, which you can delete at any time. Set `CREATE_PR_ARTIFACTS_CACHE` to keep them somewhere else.
+
+## Limits
+
+- Pull request artifacts are a GitHub preview feature, so GitHub can change them.
+- Node.js projects and static sites are recognized. For any other project, the agent takes the commands from the project's documentation.
+- Speed is measured on your computer, so it compares two commits and does not predict what a visitor sees. A difference is stated only when every run of one commit beats every run of the other.
+- Peak memory comes from `/usr/bin/time`, which macOS has and some Linux systems need installed. It is not measured on Windows. The memory of a running server and of a graphics card is not measured on any system.
+- It has been run on macOS. It is written for Linux and Windows too, but has not been tested there.
+
+## Licence
+
+MIT. The full text is in `LICENSE.txt`. The comparison viewer adapts GitHub's own recipe, which is also MIT. Its licence and source are in `scripts/vendor/visual-diff-report`.

@@ -1,0 +1,127 @@
+// Decides from the changed files alone which artifacts could apply to a pull request.
+
+/** A code tour is made above either limit, counting only files a person reviews. */
+const TOUR_FILES = 5;
+const TOUR_LINES = 200;
+
+/** An architecture comparison is offered when imports change in at least this many source files. */
+const REWIRED_FILES = 3;
+
+/**
+ * What each kind of file is, tried in order. A path that matches nothing is `other`.
+ *
+ * @type {[string, RegExp][]}
+ */
+const KINDS = [
+	[
+		'lockfile',
+		/(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|deno\.lock|composer\.lock|Gemfile\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|Cargo\.lock|go\.sum|packages\.lock\.json|gradle\.lockfile|Podfile\.lock|pubspec\.lock|mix\.lock|flake\.lock)$/,
+	],
+	[
+		'generated',
+		/(?:^|\/)(?:node_modules|vendor|third_party|dist|__snapshots__|__generated__)\/|\.(?:min\.(?:js|css)|map|snap|pb\.go|g\.dart)$|[._-]generated\.|_pb2\.py$/,
+	],
+	[
+		'test',
+		/(?:^|\/)(?:tests?|__tests__|e2e|cypress|spec|fixtures|__fixtures__|testdata|__mocks__)\/|[._-](?:test|spec|cy|stories)\.|_test\.\w+$|(?:^|\/)test_[^/]+\.py$/,
+	],
+	['docs', /\.(?:md|mdx|rst|adoc|txt)$|(?:^|\/)(?:LICENSE|CHANGELOG)(?:-\w+)?$/i],
+	['tooling', /(?:^|\/)\.[^/]+/],
+	[
+		'ui',
+		/\.(?:tsx|jsx|vue|svelte|astro|html?|css|scss|sass|less|styl|hbs|ejs|erb|twig|liquid|cshtml|razor)$|\.blade\.php$/,
+	],
+	['asset', /\.(?:png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|mp4|webm)$/i],
+	[
+		'infrastructure',
+		/(?:^|\/)(?:Dockerfile|docker-compose[^/]*|compose\.ya?ml)$|\.(?:tf|bicep)$|(?:^|\/)(?:k8s|helm|terraform)\//,
+	],
+	[
+		'manifest',
+		/(?:^|\/)(?:package\.json|requirements\.txt|pyproject\.toml|Cargo\.toml|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|Gemfile|composer\.json)$/,
+	],
+	[
+		'source',
+		/\.(?:[cm]?[jt]s|py|rb|go|rs|java|kts?|swift|php|cs|fs|c|h|cc|cpp|hpp|m|mm|scala|ex|exs|clj|dart|lua|r|jl|sh|sql|graphql|proto)$/i,
+	],
+	['config', /\.(?:json|ya?ml|toml|ini|cfg|conf|properties|xml)$/],
+];
+
+/** Kinds a person does not review line by line. */
+export const NOT_REVIEWED = ['lockfile', 'generated', 'asset'];
+
+/** An added or removed line that connects one module to another. */
+const IMPORT_LINE =
+	/^[+-]\s*(?:import\b|from\s+\S+\s+import\b|export\s+.*\bfrom\b|use\s+[\w:]+|#include\b|using\s+\w|require\b|.*\brequire\()/m;
+
+/**
+ * Returns what kind of file a path is.
+ *
+ * @param {string} path Path in the repository.
+ * @returns {string} One of the names in {@link KINDS}, or `other`.
+ */
+export function kindOf(path) {
+	return KINDS.find(([, pattern]) => pattern.test(path))?.[0] ?? 'other';
+}
+
+/**
+ * Whether one artifact could apply, and why.
+ *
+ * @typedef {{ applies: boolean, reason: string }} Verdict
+ */
+
+/**
+ * Decides which artifacts could apply. A `true` means the change can have that effect, not that it
+ * does: whoever fills in the data may still skip one with a reason.
+ *
+ * @param {import('./github.mjs').ChangedFile[]} files The changed files.
+ * @param {{ app: object | null, demoRequested: boolean }} context The application found in the
+ *     repository, and whether a demo was asked for.
+ * @returns {Record<string, Verdict>} One verdict per artifact, in the order a run builds them.
+ */
+export function assess(files, { app, demoRequested }) {
+	const changed = files.map((file) => ({ ...file, kind: kindOf(file.path) }));
+	const of = (...kinds) => changed.filter(({ kind }) => kinds.includes(kind));
+	const reviewed = changed.filter(({ kind }) => !NOT_REVIEWED.includes(kind));
+	const lines = reviewed.reduce((sum, file) => sum + file.additions + file.deletions, 0);
+	const code = of('source', 'ui', 'infrastructure');
+	const moved = code.filter(({ status }) => status !== 'modified');
+	const rewired = code.filter(({ patch }) => IMPORT_LINE.test(patch));
+	const visual = of('ui', 'asset');
+	const weighed = of('source', 'ui', 'asset', 'manifest', 'lockfile');
+	const noApp = 'no web application or static page was found to run';
+
+	return {
+		'code-tour': verdict(
+			reviewed.length > TOUR_FILES || lines > TOUR_LINES,
+			`${reviewed.length} reviewable files and ${lines} lines; the limits are ${TOUR_FILES} files or ${TOUR_LINES} lines`,
+		),
+		architecture: verdict(
+			of('infrastructure').length > 0 || moved.length > 1 || rewired.length >= REWIRED_FILES,
+			`${moved.length} code files added, removed or renamed, and imports changed in ${rewired.length}`,
+		),
+		'visual-diff': app
+			? verdict(
+					visual.length > 0 || (of('manifest').length > 0 && Boolean(app.start)),
+					visual.length > 0
+						? `${visual.length} interface files changed`
+						: `no interface file changed${app.start ? ', though a dependency can change how a page looks' : ''}`,
+				)
+			: verdict(false, noApp),
+		performance: app
+			? verdict(weighed.length > 0, `${weighed.length} files that can reach the built output changed`)
+			: verdict(
+					of('source').length > 0,
+					`${of('source').length} source files changed, and with no page to load, a command shows their speed and memory`,
+				),
+		demo: verdict(
+			demoRequested || code.length > 0,
+			demoRequested ? 'you asked for a demo' : `${code.length} code files changed`,
+		),
+	};
+}
+
+/** Pairs a decision with its reason. */
+function verdict(applies, reason) {
+	return { applies, reason };
+}

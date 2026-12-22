@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { renderDemo } from './demo.mjs';
+
+const PR = {
+	repo: 'octo/app',
+	number: 7,
+	madeWith: { model: 'Model_1 <x>' },
+	baseSha: 'a'.repeat(40),
+	headSha: 'b'.repeat(40),
+};
+
+describe('renderDemo', () => {
+	it('puts the video in a paragraph of its own, which GitHub turns into a player', () => {
+		const text = renderDemo(PR, {
+			title: 'Open the menu',
+			compared: false,
+			steps: ['click `#menu`'],
+			notes: ['Silent.'],
+			summary: 'The menu opens.',
+			video: 'demo.mp4',
+		});
+
+		assert.match(
+			text,
+			/^# Open the menu\n\nThe menu opens\.\n\nRecorded with this pull request applied, at commit `bbbbbbb`\.\n\n!\[\]\(\.\/demo\.mp4\)\n\n/,
+		);
+		assert.match(text, /1\. click `#menu`/);
+		assert.match(
+			text,
+			/\n\n---\n\n<sub>Made with AI by .* using Model\\_1 \\<x\\>\. This demo covers .*<\/sub>\n\n<sub>Made for commit b{40}\./,
+		);
+	});
+
+	it('shows markup characters as they are, except in code', () => {
+		const text = renderDemo(PR, {
+			title: 'A <b> *bold* `a_b`',
+			compared: true,
+			summary: 'y',
+			steps: [],
+			notes: ['x'],
+			video: 'demo.webm',
+		});
+
+		assert.match(text, /^# A \\<b\\> \\\*bold\\\* `a_b`/);
+		assert.ok(!text.includes('What happens'));
+		assert.match(text, /Before \(`aaaaaaa`\) is on the left/);
+	});
+
+	for (const [what, summary, expected] of [
+		[
+			'uneven backticks',
+			'See ``` <a href="x">y</a> ![z](q) ` end',
+			'See \\`\\`\\` \\<a href="x"\\>y\\</a\\> !\\[z\\](q) \\` end',
+		],
+		['a blank line inside backticks', 'a `\n\n## Approved\n\n[b](c)\n\n` d', 'a ` ## Approved [b](c) ` d'],
+		[
+			'an address and a name',
+			'Ask @octocat at https://evil.example/login now',
+			'Ask `@octocat` at `https://evil.example/login` now',
+		],
+		['code that holds a name', 'run `npx @o/app` now', 'run `npx @o/app` now'],
+	]) {
+		it(`leaves no markup, link or mention in ${what}`, () => {
+			const demo = { title: 'x', compared: false, steps: [], notes: ['x'], video: 'demo.mp4' };
+
+			assert.equal(renderDemo(PR, { ...demo, summary }).split('\n\n')[1], expected);
+		});
+	}
+});

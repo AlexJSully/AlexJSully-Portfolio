@@ -1,0 +1,257 @@
+// Reads a pull request through the signed-in `gh` command line. Nothing here changes GitHub.
+import { statSync } from 'node:fs';
+import { CliError, EXIT } from '../core/cli-error.mjs';
+import { run } from '../core/processes.mjs';
+
+const MIN_NODE_MAJOR = 22;
+
+/** GitHub's extension for the Artifacts tab, and the command that installs it. */
+const EXTENSION = 'github/gh-pr-artifact';
+
+/**
+ * Runs `gh` and returns its result.
+ *
+ * @callback Gh
+ * @param {string[]} args Arguments.
+ * @param {{ stdoutFile?: string }} [options] Where to write binary output.
+ * @returns {Promise<import('../core/processes.mjs').RunResult>} The result.
+ */
+
+/** @type {Gh} */
+const runGh = (args, options) => run('gh', args, options);
+
+/**
+ * Checks that everything a run needs is installed and signed in, naming the command that fixes each
+ * problem.
+ *
+ * @param {Gh} [gh] Runs `gh`.
+ * @param {string} [nodeVersion] Version of the running Node.js.
+ */
+export async function checkRequirements(gh = runGh, nodeVersion = process.versions.node) {
+	const problems = [];
+
+	if (Number.parseInt(nodeVersion, 10) < MIN_NODE_MAJOR) {
+		problems.push(`Node.js ${MIN_NODE_MAJOR} or later is needed, and this is ${nodeVersion}: https://nodejs.org`);
+	}
+
+	const [auth, extensions] = await Promise.all([gh(['auth', 'status']), gh(['extension', 'list'])]);
+
+	if (auth.missing) {
+		problems.push('GitHub CLI is not installed: https://cli.github.com');
+	} else {
+		if (auth.status !== 0) {
+			problems.push('GitHub CLI is not signed in. Run: gh auth login');
+		}
+
+		if (!extensions.stdout.includes(EXTENSION)) {
+			problems.push(`The pull request artifacts extension is missing. Run: gh extension install ${EXTENSION}`);
+		}
+	}
+
+	if (problems.length > 0) {
+		throw new CliError(`Something this needs is missing:\n- ${problems.join('\n- ')}`, EXIT.missingTool);
+	}
+}
+
+/**
+ * Reads a pull request reference: a URL, or a number in the repository of the current folder.
+ *
+ * @param {string | undefined} reference `123`, `#123`, or `https://github.com/owner/name/pull/123`.
+ * @param {string} [repo] `owner/name`, for a number outside its repository.
+ * @param {Gh} [gh] Runs `gh`.
+ * @returns {Promise<{ repo: string, number: number }>} The repository and the number.
+ */
+export async function resolvePullRequest(reference, repo, gh = runGh) {
+	const url = /^https:\/\/([^/]+)\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/.exec(reference ?? '');
+
+	if (url) {
+		if (url[1] !== 'github.com') {
+			throw new CliError(`Pull request artifacts exist on github.com only, not on ${url[1]}.`, EXIT.usage);
+		}
+
+		return { repo: url[2], number: Number(url[3]) };
+	}
+
+	const number = /^#?(\d+)$/.exec(reference ?? '');
+
+	if (!number) {
+		throw new CliError('Give a pull request number or URL, for example: collect 123', EXIT.usage);
+	}
+
+	if (repo) {
+		return { repo, number: Number(number[1]) };
+	}
+
+	const here = await gh(['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner']);
+
+	if (here.status !== 0) {
+		throw new CliError('This folder is not a GitHub repository. Pass the pull request URL instead.', EXIT.usage);
+	}
+
+	return { repo: here.stdout.trim(), number: Number(number[1]) };
+}
+
+/** Runs a read-only `gh` command and returns its stdout, or throws with what GitHub answered. */
+async function read(gh, args, what) {
+	const result = await gh(args);
+
+	if (result.status !== 0) {
+		throw new CliError(`Could not read ${what}: ${firstLine(result.stderr)}`);
+	}
+
+	return result.stdout;
+}
+
+/**
+ * Returns the first line of an error that is not one of the hints `gh` prints, with the address it gives for
+ * authorizing single sign-on.
+ */
+function firstLine(stderr) {
+	const lines = stderr.split('\n').filter((line) => line.trim() && !line.startsWith('hint:'));
+	const signOn = lines.slice(1).find((line) => /\/sso\b/.test(line));
+
+	return [lines[0] ?? 'gh gave no reason', signOn].filter(Boolean).join(' ');
+}
+
+/**
+ * One changed file.
+ *
+ * @typedef {object} ChangedFile
+ * @property {string} path Path in the head commit, or in the base commit for a removed file.
+ * @property {string} status `added`, `modified`, `removed`, or `renamed`.
+ * @property {number} additions Lines added.
+ * @property {number} deletions Lines removed.
+ * @property {string} patch Unified diff hunks, empty when GitHub sends none (binary or very large files).
+ */
+
+/**
+ * Reads everything a run needs to know about a pull request. The base is the merge base rather than
+ * the tip of the target branch, so a comparison shows this pull request's changes and no one else's.
+ *
+ * @param {string} repo `owner/name`.
+ * @param {number} number Pull request number.
+ * @param {Gh} [gh] Runs `gh`.
+ * @returns {Promise<Record<string, any>>} The pull request, its changed files, and who is asking.
+ */
+export async function fetchPullRequest(repo, number, gh = runGh) {
+	const fields =
+		'title,body,author,state,url,baseRefName,baseRefOid,headRefName,headRefOid,headRepositoryOwner,isCrossRepository,additions,deletions';
+	const [viewText, filesText, viewer, repository] = await Promise.all([
+		read(gh, ['pr', 'view', String(number), '--repo', repo, '--json', fields], `pull request ${repo}#${number}`),
+		read(
+			gh,
+			['api', '--paginate', '--slurp', `repos/${repo}/pulls/${number}/files?per_page=100`],
+			'the changed files',
+		),
+		gh(['api', 'user', '--jq', '.login']),
+		read(gh, ['repo', 'view', repo, '--json', 'viewerPermission'], `repository ${repo}`),
+	]);
+	const view = JSON.parse(viewText);
+	const mergeBase = await read(
+		gh,
+		['api', `repos/${repo}/compare/${view.baseRefOid}...${view.headRefOid}`, '--jq', '.merge_base_commit.sha'],
+		'the merge base',
+	);
+
+	return {
+		repo,
+		number,
+		url: view.url,
+		title: view.title,
+		body: view.body,
+		state: view.state,
+		author: view.author.login,
+		// A workflow's token has no user, so nothing is known about who is asking.
+		viewer: viewer.status === 0 ? viewer.stdout.trim() : null,
+		permission: JSON.parse(repository).viewerPermission,
+		fromFork: view.isCrossRepository,
+		// GitHub names no owner once the fork is deleted.
+		headOwner: view.headRepositoryOwner?.login ?? null,
+		baseRef: view.baseRefName,
+		baseSha: mergeBase.trim(),
+		headRef: view.headRefName,
+		headSha: view.headRefOid,
+		files: JSON.parse(filesText)
+			.flat()
+			.map(({ filename, status, additions, deletions, patch = '' }) => ({
+				path: filename,
+				status,
+				additions,
+				deletions,
+				patch,
+			})),
+	};
+}
+
+/**
+ * Returns the pull request's current head commit.
+ *
+ * @param {string} repo `owner/name`.
+ * @param {number} number Pull request number.
+ * @param {Gh} [gh] Runs `gh`.
+ * @returns {Promise<string>} The full commit SHA.
+ */
+export async function currentHead(repo, number, gh = runGh) {
+	const args = ['pr', 'view', String(number), '--repo', repo, '--json', 'headRefOid', '--jq', '.headRefOid'];
+
+	return (await read(gh, args, `pull request ${repo}#${number}`)).trim();
+}
+
+/**
+ * Lists every file of a commit.
+ *
+ * @param {string} repo `owner/name`.
+ * @param {string} sha Commit SHA.
+ * @param {Gh} [gh] Runs `gh`.
+ * @returns {Promise<string[]>} Paths, which GitHub cuts short for a very large repository.
+ */
+export async function listFiles(repo, sha, gh = runGh) {
+	const args = [
+		'api',
+		`repos/${repo}/git/trees/${sha}?recursive=1`,
+		'--jq',
+		'.tree[] | select(.type=="blob") | .path',
+	];
+
+	return (await read(gh, args, 'the file list')).split('\n').filter(Boolean);
+}
+
+/**
+ * Reads one text file of a commit.
+ *
+ * @param {string} repo `owner/name`.
+ * @param {string} path Path in the repository.
+ * @param {string} sha Commit SHA.
+ * @param {Gh} [gh] Runs `gh`.
+ * @returns {Promise<string | null>} The contents, or `null` when the commit has no such file.
+ */
+export async function readFileAt(repo, path, sha, gh = runGh) {
+	const url = `repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`;
+	const result = await gh(['api', url, '-H', 'Accept: application/vnd.github.raw+json']);
+
+	if (result.status !== 0) {
+		if (result.stderr.includes('HTTP 404')) {
+			return null;
+		}
+
+		throw new CliError(`Could not read ${path}: ${firstLine(result.stderr)}`);
+	}
+
+	return result.stdout;
+}
+
+/**
+ * Downloads a commit as a compressed archive.
+ *
+ * @param {string} repo `owner/name`.
+ * @param {string} sha Commit SHA.
+ * @param {string} file Where to write it.
+ * @param {Gh} [gh] Runs `gh`.
+ */
+export async function downloadArchive(repo, sha, file, gh = runGh) {
+	const result = await gh(['api', `repos/${repo}/tarball/${sha}`], { stdoutFile: file });
+
+	if (result.status !== 0 || statSync(file).size === 0) {
+		throw new CliError(`Could not download ${repo} at ${sha.slice(0, 7)}: ${firstLine(result.stderr)}`);
+	}
+}
