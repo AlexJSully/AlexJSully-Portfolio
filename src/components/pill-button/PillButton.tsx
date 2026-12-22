@@ -1,5 +1,5 @@
 import { Button, type ButtonProps, type SxProps, type Theme, Typography } from '@mui/material';
-import { colors, focusRing } from '@styles/tokens';
+import { colors } from '@styles/tokens';
 import type { ReactElement, ReactNode } from 'react';
 
 /** Accent fill and border for a primary call to action; pass it in `sx`. */
@@ -17,7 +17,6 @@ const pillSx: SxProps<Theme> = {
 	borderRadius: '32px',
 	lineHeight: '2rem',
 	textTransform: 'none',
-	'&:focus-visible': focusRing,
 };
 
 interface PillButtonProps extends Omit<ButtonProps, 'children' | 'variant'> {

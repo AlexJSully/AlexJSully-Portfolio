@@ -23,6 +23,9 @@ declare module '@mui/material/styles' {
  *
  * The palette is dark, the site's only appearance. Primary and secondary are pinned to MUI's light-mode
  * defaults, which give the site's buttons their saturated fills; the dark-mode defaults are paler.
+ *
+ * `focusVisible` draws the keyboard focus ring on every MUI button, icon button, and switch, matching `focusRing` in
+ * `@styles/tokens`, which covers plain links and scroll regions.
  */
 const theme = createTheme({
 	palette: {
@@ -42,6 +45,9 @@ const theme = createTheme({
 			primary: colors.text,
 			secondary: colors.textMuted,
 		},
+	},
+	focusVisible: {
+		outlineColor: colors.link,
 	},
 	components: {
 		MuiPaper: {

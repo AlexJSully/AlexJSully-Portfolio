@@ -34,7 +34,6 @@ const textButtonSx = {
 	paddingInline: 2,
 	textTransform: 'none',
 	'&:hover': { backgroundColor: colors.hover },
-	'&:focus-visible': focusRing,
 };
 
 /** The two choice pills reach a 44px touch target on phones and keep their compact height on wider screens. */

@@ -5,7 +5,7 @@ import { logAnalyticsEvent } from '@configs/firebase';
 import { DELAYS } from '@constants/index';
 import projects from '@data/projects';
 import { Box, Button, Card, CardMedia, Grid, Stack, Tooltip, Typography } from '@mui/material';
-import { colors, focusRing, visuallyHiddenSx } from '@styles/tokens';
+import { colors, visuallyHiddenSx } from '@styles/tokens';
 import { useConsent } from '@util/consent/useConsent';
 import { isNetworkFast } from '@util/isNetworkFast';
 import Link from 'next/link';
@@ -274,7 +274,6 @@ export default function ProjectsGrid(): ReactElement {
 														svg: {
 															marginRight: '0.5rem',
 														},
-														'&:focus-visible': focusRing,
 														'&:hover': {
 															backgroundColor: colors.hover,
 															border: `1px solid ${project.color || '#000'}`,

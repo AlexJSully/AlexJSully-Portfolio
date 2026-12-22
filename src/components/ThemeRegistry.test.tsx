@@ -1,5 +1,7 @@
+import { Button } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { render, screen } from '@testing-library/react';
+import { colors } from '@styles/tokens';
+import { act, render, screen } from '@testing-library/react';
 import ThemeRegistry from './ThemeRegistry';
 
 /** Reports the breakpoints visible to descendants of the provider. */
@@ -36,5 +38,18 @@ describe('ThemeRegistry', () => {
 		// breaks MUI internals that hardcode `up('sm')`, and an added key changes the cascade.
 		expect(screen.getByTestId('keys')).toHaveTextContent(/^xs,sm,md,lg,xl,xxl$/);
 		expect(screen.getByTestId('xxl')).toHaveTextContent(/^@media \(min-width:2560px\)$/);
+	});
+
+	it('draws the site focus ring on a focused MUI button', () => {
+		render(
+			<ThemeRegistry>
+				<Button>Focus me</Button>
+			</ThemeRegistry>,
+		);
+		const button = screen.getByRole('button', { name: 'Focus me' });
+
+		act(() => button.focus());
+
+		expect(button).toHaveStyle({ outlineColor: colors.link, outlineStyle: 'solid', outlineWidth: '2px' });
 	});
 });
