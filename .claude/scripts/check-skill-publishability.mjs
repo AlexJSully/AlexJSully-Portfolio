@@ -468,10 +468,12 @@ function checkAllowedTools(frontmatter, label) {
 	}
 
 	// The value runs to the next key or the closing fence, so a YAML list on the lines below is read too.
-	for (const [, key, value] of frontmatter.matchAll(
-		/^(allowed-tools|allowedTools):([\s\S]*?)(?=^(?:[^\s#-]|---))/gm,
+	for (const [, , key, value] of frontmatter.matchAll(
+		/^(['"]?)(allowed-tools|allowedTools)\1[ \t]*:([\s\S]*?)(?=^(?:[^\s#-]|---))/gm,
 	)) {
-		const tools = value.split(/[\s,[\]'"-]+/).filter(Boolean);
+		// A quoted string is matched first and kept, because a "#" inside one does not start a comment.
+		const uncommented = value.replace(/("[^"]*"|'[^']*')|(?:^|\s)#.*$/gm, '$1');
+		const tools = uncommented.split(/[\s,[\]'"-]+/).filter(Boolean);
 
 		if (tools.some((tool) => !DIRECTORY_TOOLS.includes(tool))) {
 			fail(

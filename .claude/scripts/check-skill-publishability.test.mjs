@@ -277,29 +277,43 @@ describe('skill checks', () => {
 		assert.equal(fixture.check().status, 0);
 	});
 
-	for (const { label, key = 'allowed-tools', value } of [
+	for (const { label, key = 'allowed-tools', written = key, value } of [
 		{ label: 'a Bash rule', value: 'Bash(make check) Read Grep Glob' },
 		{ label: 'another tool after a comma', value: 'Read, Edit' },
 		{ label: 'another tool in an inline list', value: '[Read, Bash]' },
 		{ label: 'another tool in an indented list', value: '\n    - Read\n    - Bash' },
 		{ label: 'another tool in an unindented list', value: '\n- Read\n- Bash' },
 		{ label: 'another tool under the `allowedTools` spelling', key: 'allowedTools', value: 'Bash' },
+		{ label: 'another tool under a double-quoted key', written: '"allowed-tools"', value: 'Bash' },
+		{ label: 'another tool under a single-quoted key', written: "'allowed-tools'", value: 'Bash' },
+		{
+			label: 'another tool under a key spaced from its colon',
+			key: 'allowedTools',
+			written: 'allowedTools ',
+			value: 'Edit',
+		},
+		{ label: 'another tool after a comment', value: '\n    - Read # read-only\n    - Bash' },
+		{ label: 'another tool after a "#" inside quotes', value: '"Read # Bash"' },
 		{ label: 'an absolute path', value: 'Read(//etc/hosts)' },
 		{ label: 'a path holding a variable', value: 'Read(${HOME}/notes.md)' },
 	]) {
 		it(`reports an offered skill pre-approving ${label}`, () => {
-			fixture.write(ALPHA_SKILL, skillFile({ ...ALPHA_FIELDS, [key]: value }));
+			fixture.write(ALPHA_SKILL, skillFile({ ...ALPHA_FIELDS, [written]: value }));
 
 			fixture.assertFailsOnce(`${ALPHA_SKILL}: \`${key}\` lists more than`);
 		});
 	}
 
 	for (const { label, value } of [
-		{ label: 'spaces', value: 'Read Grep Glob LS' },
-		{ label: 'commas', value: 'Read, Grep, Glob, LS' },
-		{ label: 'list items', value: '\n    - Read\n    - Grep\n    - Glob\n    - LS' },
+		{ label: 'separated by spaces', value: 'Read Grep Glob LS' },
+		{ label: 'separated by commas', value: 'Read, Grep, Glob, LS' },
+		{ label: 'as list items', value: '\n    - Read\n    - Grep\n    - Glob\n    - LS' },
+		{ label: 'before a comment', value: 'Read # not Bash' },
+		{ label: 'as quoted items before a comment', value: '["Read", \'Grep\'] # not Bash' },
+		{ label: 'as list items carrying comments', value: '\n    - Read # not Bash\n    # nor Edit\n    - Grep' },
+		{ label: 'above a comment line', value: 'Read\n# not Bash' },
 	]) {
-		it(`accepts an offered skill pre-approving only the directory's tools, separated by ${label}`, () => {
+		it(`accepts an offered skill pre-approving only the directory's tools, ${label}`, () => {
 			fixture.write(ALPHA_SKILL, skillFile({ 'allowed-tools': value, ...ALPHA_FIELDS }));
 
 			const { status, output } = fixture.check();
