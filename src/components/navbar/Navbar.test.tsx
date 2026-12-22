@@ -45,7 +45,8 @@ describe('Navbar', () => {
 		mockUsePathname.mockReturnValue('/');
 		renderWithTargets();
 
-		expect(screen.getByRole('button', { name: /home button/i })).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+		expect(screen.queryByRole('button')).not.toBeInTheDocument();
 		expect(screen.getByText('Projects')).toBeInTheDocument();
 		expect(screen.getByText('Publications')).toBeInTheDocument();
 		expect(screen.getByAltText('Logo')).toBeInTheDocument();

@@ -107,13 +107,11 @@ if (pathname === '/') {
 **Tooltip:** "Home"
 
 ```tsx
-<Link aria-label='Home' href='/'>
-	<Tooltip arrow describeChild title='Home'>
-		<IconButton aria-label='Home button'>
-			<HomeRoundedIcon />
-		</IconButton>
-	</Tooltip>
-</Link>
+<Tooltip arrow describeChild title='Home'>
+	<IconButton aria-label='Home' component={Link} href='/'>
+		<HomeRoundedIcon />
+	</IconButton>
+</Tooltip>
 ```
 
 ### Projects Link

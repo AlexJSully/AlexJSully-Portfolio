@@ -1,6 +1,11 @@
+import { Button } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { render, screen } from '@testing-library/react';
+import { colors } from '@styles/tokens';
+import { act, render, screen } from '@testing-library/react';
 import ThemeRegistry from './ThemeRegistry';
+
+/** The computed style of the site's keyboard focus ring. */
+const ringStyle = { outlineColor: colors.link, outlineOffset: '2px', outlineStyle: 'solid', outlineWidth: '2px' };
 
 /** Reports the breakpoints visible to descendants of the provider. */
 function BreakpointProbe() {
@@ -36,5 +41,37 @@ describe('ThemeRegistry', () => {
 		// breaks MUI internals that hardcode `up('sm')`, and an added key changes the cascade.
 		expect(screen.getByTestId('keys')).toHaveTextContent(/^xs,sm,md,lg,xl,xxl$/);
 		expect(screen.getByTestId('xxl')).toHaveTextContent(/^@media \(min-width:2560px\)$/);
+	});
+
+	it('draws the site focus ring on a focused MUI button', async () => {
+		render(
+			<ThemeRegistry>
+				<Button>Focus me</Button>
+			</ThemeRegistry>,
+		);
+		const button = screen.getByRole('button', { name: 'Focus me' });
+
+		// Async, because the button's ripple updates state after the focus event.
+		await act(async () => button.focus());
+
+		expect(button).toHaveStyle(ringStyle);
+	});
+
+	it('draws the site focus ring on a focused MUI button before hydration', () => {
+		const { container, unmount } = render(
+			<ThemeRegistry>
+				<Button>Focus me</Button>
+			</ThemeRegistry>,
+		);
+		const markup = container.innerHTML;
+		unmount();
+		// Raw markup has no React handlers, like server-rendered HTML that has not hydrated.
+		render(<div dangerouslySetInnerHTML={{ __html: markup }} />);
+		// By text, because a role query computes styles, which jsdom caches and does not refresh on focus.
+		const button = screen.getByText('Focus me');
+
+		button.focus();
+
+		expect(button).toHaveStyle(ringStyle);
 	});
 });

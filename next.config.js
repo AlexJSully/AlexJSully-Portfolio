@@ -5,6 +5,11 @@ const isDevelopment = process.env.NEXT_PUBLIC_ENVIRONMENT === 'development';
 
 const nextConfig = {
 	agentRules: false,
+	experimental: {
+		// Stops `next dev` writing upgrade instructions for coding agents to AGENTS.md and checking the installed Next.js
+		// version for security advisories. Upgrades wait for the release-age cutoff in .npmrc.
+		agentUpgrade: false,
+	},
 	images: {
 		// SVGs are handled by @svgr/webpack (see turbopack.rules) and no other
 		// image types are statically imported, so disable Next's static image

@@ -54,54 +54,38 @@ export default function Footer() {
 				Interested in working together?
 			</Typography>
 
-			<Stack direction='row' spacing={2}>
-				<Link
-					aria-label='Email me mailto'
+			<Stack direction='row' spacing={2} sx={{ alignItems: 'flex-start' }}>
+				<PillButton
+					component={Link}
 					href={`mailto:${profile.email}`}
-					prefetch
-					style={{
-						textDecoration: 'none',
-						color: 'inherit',
+					onClick={() => {
+						logAnalyticsEvent(`footer-email`, {
+							name: 'footer-email',
+							type: 'click',
+						});
 					}}
+					prefetch
+					sx={accentFillSx}
 				>
-					<PillButton
-						aria-label='Email me'
-						onClick={() => {
-							logAnalyticsEvent(`footer-email`, {
-								name: 'footer-email',
-								type: 'click',
-							});
-						}}
-						sx={accentFillSx}
-					>
-						Email me
-					</PillButton>
-				</Link>
+					Email me
+				</PillButton>
 
-				<Link
-					aria-label='Resume download'
+				<PillButton
+					color='secondary'
+					component={Link}
 					href={profile.resumePath}
+					onClick={() => {
+						logAnalyticsEvent(`footer-resume`, {
+							name: 'footer-resume',
+							type: 'click',
+						});
+					}}
 					prefetch
 					rel='noopener noreferrer'
-					style={{
-						textDecoration: 'none',
-						color: 'inherit',
-					}}
 					target='_blank'
 				>
-					<PillButton
-						aria-label='Resume'
-						color='secondary'
-						onClick={() => {
-							logAnalyticsEvent(`footer-resume`, {
-								name: 'footer-resume',
-								type: 'click',
-							});
-						}}
-					>
-						Resume
-					</PillButton>
-				</Link>
+					Resume
+				</PillButton>
 			</Stack>
 
 			<Grid
@@ -131,46 +115,38 @@ export default function Footer() {
 							xs: 4,
 						}}
 					>
-						<Link
-							key={`${social.name}-link`}
-							aria-label={`${social.name} link`}
-							href={social.url}
-							prefetch
-							rel='noopener noreferrer'
-							style={{
-								color: 'inherit',
-								textDecoration: 'none',
-							}}
-							target='_blank'
-						>
-							<Tooltip arrow describeChild title={social.name}>
-								<IconButton
-									aria-label={social.name}
-									color='inherit'
-									onClick={() => {
-										logAnalyticsEvent(`footer-${social.name.toLowerCase()}`, {
-											name: `footer-${social.name.toLowerCase()}`,
-											type: 'click',
-										});
-									}}
-									size='large'
-									sx={{
+						<Tooltip arrow describeChild title={social.name}>
+							<IconButton
+								aria-label={social.name}
+								color='inherit'
+								component={Link}
+								href={social.url}
+								onClick={() => {
+									logAnalyticsEvent(`footer-${social.name.toLowerCase()}`, {
+										name: `footer-${social.name.toLowerCase()}`,
+										type: 'click',
+									});
+								}}
+								prefetch
+								rel='noopener noreferrer'
+								size='large'
+								sx={{
+									color: social.color ?? 'primary.main',
+									filter: `drop-shadow(0px 2px 3px color-mix(in srgb, ${social.color ?? 'primary.main'} 45%, transparent))`,
+									transition:
+										'color .2s ease-in-out, background-color .2s ease-in-out, transform .2s ease-in-out',
+									'&:hover': {
+										backgroundColor: colors.hover,
 										color: social.color ?? 'primary.main',
-										filter: `drop-shadow(0px 2px 3px color-mix(in srgb, ${social.color ?? 'primary.main'} 45%, transparent))`,
-										transition:
-											'color .2s ease-in-out, background-color .2s ease-in-out, transform .2s ease-in-out',
-										'&:hover': {
-											backgroundColor: '#2c3443',
-											color: social.color ?? 'primary.main',
-											filter: `drop-shadow(0px 4px 4px ${social.color ?? 'primary.main'})`,
-											transform: 'scale(1.1)',
-										},
-									}}
-								>
-									{social.icon({})}
-								</IconButton>
-							</Tooltip>
-						</Link>
+										filter: `drop-shadow(0px 4px 4px ${social.color ?? 'primary.main'})`,
+										transform: 'scale(1.1)',
+									},
+								}}
+								target='_blank'
+							>
+								{social.icon({})}
+							</IconButton>
+						</Tooltip>
 					</Grid>
 				))}
 			</Grid>
@@ -192,8 +168,9 @@ export default function Footer() {
 				}}
 			>
 				Open-source on{' '}
-				<Link
+				<Button
 					aria-label='GitHub repository'
+					component={Link}
 					href={profile.sourceRepository}
 					onClick={() => {
 						logAnalyticsEvent(`footer-open-source`, {
@@ -203,40 +180,33 @@ export default function Footer() {
 					}}
 					prefetch
 					rel='noopener noreferrer'
-					style={{
-						color: 'inherit',
+					sx={{
+						alignItems: 'center',
+						color: '#fff',
+						display: 'inline-flex',
+						fontWeight: 600,
 						marginLeft: '0.25rem',
-						textDecoration: 'none',
+						transition: 'all .2s ease-in-out',
+						svg: {
+							transition: 'all .2s ease-in-out',
+						},
+						'&:hover': {
+							backgroundColor: colors.hover,
+							svg: {
+								transform: 'scale(1.1)',
+							},
+						},
 					}}
 					target='_blank'
 				>
-					<Button
-						aria-label='GitHub repository button'
+					<GitHubIcon
 						sx={{
-							alignItems: 'center',
-							color: '#fff',
-							display: 'inline-flex',
-							fontWeight: 600,
-							transition: 'all .2s ease-in-out',
-							svg: {
-								transition: 'all .2s ease-in-out',
-							},
-							'&:hover': {
-								backgroundColor: '#2c3443',
-								svg: {
-									transform: 'scale(1.1)',
-								},
-							},
+							marginRight: '0.25rem',
 						}}
-					>
-						<GitHubIcon
-							sx={{
-								marginRight: '0.25rem',
-							}}
-						/>
-						GitHub
-					</Button>
-				</Link>
+					/>
+					{/* A span, because the text rewrite in `textAAAAHHHH` reaches spans but not links. */}
+					<span>GitHub</span>
+				</Button>
 			</Typography>
 
 			<Stack

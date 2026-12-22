@@ -5,7 +5,7 @@ import { SECTION_IDS } from '@constants/routes';
 import policy from '@data/policy';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { Dialog, DialogContent, DialogTitle, IconButton, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { colors, focusRing } from '@styles/tokens';
+import { colors } from '@styles/tokens';
 import { focusMainContent } from '@util/focusMainContent';
 import { closePanel, usePanelOpen } from '@util/panelState';
 import { type ReactElement, useId } from 'react';
@@ -74,13 +74,7 @@ export default function PolicyDialog(): ReactElement {
 					{policy.title}
 				</Typography>
 
-				<IconButton
-					aria-label='Close privacy and cookie policy'
-					color='inherit'
-					edge='end'
-					onClick={close}
-					sx={{ '&:focus-visible': focusRing }}
-				>
+				<IconButton aria-label='Close privacy and cookie policy' color='inherit' edge='end' onClick={close}>
 					<CloseRoundedIcon />
 				</IconButton>
 			</DialogTitle>

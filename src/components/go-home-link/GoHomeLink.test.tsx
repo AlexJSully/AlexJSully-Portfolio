@@ -47,6 +47,7 @@ describe('GoHomeLink', () => {
 
 		expect(link).toHaveAttribute('href', '/');
 		expect(link).toHaveTextContent('Go back home!');
+		expect(screen.queryByRole('button')).not.toBeInTheDocument();
 	});
 
 	it('reloads the page when clicked on the home page', () => {

@@ -84,7 +84,7 @@ Implementation: [src/app/page.tsx](../../src/app/page.tsx)
 
 **Error Boundary** ([src/app/error.tsx](../../src/app/error.tsx)) - Catches errors in route segments and displays fallback UI with a "Go Home" button. It writes the error to the browser console and shows `error.message`, falling back to "Unknown error." when the message is empty.
 
-**Global Error** ([src/app/global-error.tsx](../../src/app/global-error.tsx)) - Catches errors in root layout, including its own `<html>` and `<body>` tags since layout errors prevent normal rendering. It reports the error through `captureError()` from [src/configs/sentry.ts](../../src/configs/sentry.ts).
+**Global Error** ([src/app/global-error.tsx](../../src/app/global-error.tsx)) - Catches errors in root layout, including its own `<html>` and `<body>` tags and [ThemeRegistry](../../src/components/ThemeRegistry.tsx) since layout errors prevent normal rendering. It reports the error through `captureError()` from [src/configs/sentry.ts](../../src/configs/sentry.ts).
 
 The two differ in where the error goes: only the global boundary reports to Sentry, because a failure in the root layout is the one the application cannot otherwise surface. A report is sent only once the visitor has allowed Analytics. Both are client components that accept an `error` prop. Both, and the not-found page, render [`GoHomeLink`](../../src/components/go-home-link/GoHomeLink.tsx), a "Go Home" link that reloads the page instead of navigating when the reader is already at `/`.
 

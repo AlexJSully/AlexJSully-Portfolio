@@ -35,6 +35,19 @@ describe('PillButton', () => {
 		expect(screen.getByRole('button', { name: 'Email me' })).toHaveStyle({ backgroundColor: '#001ca8' });
 	});
 
+	it('renders as the element given in component, with its props', () => {
+		render(
+			<PillButton component='a' href='/resume' target='_blank'>
+				Resume
+			</PillButton>,
+		);
+
+		const link = screen.getByRole('link', { name: 'Resume' });
+
+		expect(link).toHaveAttribute('href', '/resume');
+		expect(link).toHaveAttribute('target', '_blank');
+	});
+
 	it('keeps the pill shape and sentence case under further sx', () => {
 		render(<PillButton sx={[accentFillSx, { minHeight: 44 }]}>Save choices</PillButton>);
 

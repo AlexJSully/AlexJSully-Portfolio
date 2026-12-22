@@ -25,24 +25,22 @@ describe('Footer', () => {
 	});
 
 	it('logs analytics when email button is clicked', () => {
-		fireEvent.click(screen.getByLabelText('Email me'));
+		fireEvent.click(screen.getByRole('link', { name: 'Email me' }));
 
 		expect(mockLogAnalyticsEvent).toHaveBeenCalledWith('footer-email', { name: 'footer-email', type: 'click' });
 	});
 
 	it('logs analytics when resume button is clicked', () => {
-		fireEvent.click(screen.getByLabelText('Resume'));
+		fireEvent.click(screen.getByRole('link', { name: 'Resume' }));
 
 		expect(mockLogAnalyticsEvent).toHaveBeenCalledWith('footer-resume', { name: 'footer-resume', type: 'click' });
 	});
 
 	it('logs analytics when GitHub button is clicked', () => {
-		expect(screen.getByRole('link', { name: 'GitHub repository' })).toHaveAttribute(
-			'href',
-			profile.sourceRepository,
-		);
+		const link = screen.getByRole('link', { name: 'GitHub repository' });
+		expect(link).toHaveAttribute('href', profile.sourceRepository);
 
-		fireEvent.click(screen.getByLabelText('GitHub repository button'));
+		fireEvent.click(link);
 
 		expect(mockLogAnalyticsEvent).toHaveBeenCalledWith('footer-open-source', {
 			name: 'footer-open-source',
@@ -57,8 +55,8 @@ describe('Footer', () => {
 		{ social: 'Bluesky', event: 'footer-bluesky' },
 		{ social: 'Twitch', event: 'footer-twitch' },
 		{ social: 'Masterpiece X', event: 'footer-masterpiece x' },
-	])('logs "$event" when the $social social button is clicked', ({ social, event }) => {
-		fireEvent.click(screen.getByRole('button', { name: social }));
+	])('logs "$event" when the $social social link is clicked', ({ social, event }) => {
+		fireEvent.click(screen.getByRole('link', { name: social }));
 
 		expect(mockLogAnalyticsEvent).toHaveBeenCalledTimes(1);
 		expect(mockLogAnalyticsEvent).toHaveBeenCalledWith(event, { name: event, type: 'click' });
@@ -69,8 +67,12 @@ describe('Footer', () => {
 	});
 
 	it('links the email and resume buttons to the profile', () => {
-		expect(screen.getByLabelText('Email me mailto')).toHaveAttribute('href', `mailto:${profile.email}`);
-		expect(screen.getByLabelText('Resume download')).toHaveAttribute('href', profile.resumePath);
+		expect(screen.getByRole('link', { name: 'Email me' })).toHaveAttribute('href', `mailto:${profile.email}`);
+		expect(screen.getByRole('link', { name: 'Resume' })).toHaveAttribute('href', profile.resumePath);
+	});
+
+	it('gives each link one tab stop, with no button nested inside it', () => {
+		expect(screen.queryAllByRole('button')).toHaveLength(0);
 	});
 
 	it('links to the privacy and cookie policy dialog, opening it without changing the URL', () => {

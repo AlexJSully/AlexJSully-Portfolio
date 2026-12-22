@@ -22,10 +22,12 @@ export const colors = {
 	textMuted: 'rgba(255, 255, 255, 0.72)',
 } as const;
 
-/** Keyboard focus outline for links and buttons on dark surfaces. */
+/** Keyboard focus outline for links and scroll regions, and for MUI buttons and switches through the theme. */
 export const focusRing = {
-	outline: `2px solid ${colors.link}`,
+	outlineColor: colors.link,
 	outlineOffset: '2px',
+	outlineStyle: 'solid',
+	outlineWidth: '2px',
 } as const;
 
 /** Hides an element visually while leaving it in the accessibility tree, for screen-reader-only text. */

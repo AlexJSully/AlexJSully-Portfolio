@@ -37,6 +37,8 @@ This guide walks you through installing, configuring, and running the Alexander 
     npm start
     ```
 
+    `npm run build:analyze` runs the same build and also writes a bundle size report to `.next/diagnostics/analyze`.
+
 ## ⚙️ Configuration
 
 - **Environment Variables:** every key the code reads is prefixed `NEXT_PUBLIC_`, so all of them reach the browser bundle. None holds a secret, and none may.
