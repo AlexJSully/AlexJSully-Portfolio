@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 
 /** The scripts copied into every fixture, the first being the entry point the checker runs from. */
 const SCRIPTS = ['check-skill-publishability.mjs', 'plugin-manifests.mjs', 'file-system.mjs'];
@@ -95,24 +96,43 @@ export function marketplace(overrides = {}) {
 	return { name: 'fixture', owner: { name: 'Fixture' }, plugins: [entryFor('alpha')], ...overrides };
 }
 
+/** Returns one PNG chunk: the length of `data`, `type`, `data`, and a checksum of the last two. */
+function pngChunk(type, data) {
+	const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+	const chunk = Buffer.alloc(body.length + 8);
+
+	chunk.writeUInt32BE(data.length, 0);
+	body.copy(chunk, 4);
+	chunk.writeUInt32BE(crc32(body), body.length + 4);
+
+	return chunk;
+}
+
 /**
- * Returns the start of a PNG file, up to the width and height in its header, padded with zeros to `bytes`.
+ * Returns a black greyscale PNG.
  *
  * @param {number} width Width in pixels.
  * @param {number} height Height in pixels.
- * @param {number} [bytes] Length of the file, at least 24.
+ * @param {number} [bytes] Length to pad the file to with a chunk that decoders skip.
  * @returns {Buffer} The file's contents.
  */
-export function pngFile(width, height, bytes = 24) {
-	const file = Buffer.alloc(bytes);
+export function pngFile(width, height, bytes) {
+	const header = Buffer.alloc(13);
 
-	file.write('\x89PNG\r\n\x1a\n', 'latin1');
-	file.writeUInt32BE(13, 8);
-	file.write('IHDR', 12, 'latin1');
-	file.writeUInt32BE(width, 16);
-	file.writeUInt32BE(height, 20);
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
+	header[8] = 8; // Bits per pixel. The zeros after it mean greyscale, not interlaced.
 
-	return file;
+	const start = Buffer.concat([
+		Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
+		pngChunk('IHDR', header),
+		// Each row is one filter byte, then one byte per pixel.
+		pngChunk('IDAT', deflateSync(Buffer.alloc((width + 1) * height))),
+	]);
+	const end = pngChunk('IEND', Buffer.alloc(0));
+	const padding = bytes ? pngChunk('paDd', Buffer.alloc(bytes - start.length - end.length - 12)) : Buffer.alloc(0);
+
+	return Buffer.concat([start, padding, end]);
 }
 
 /** Writes `contents` to `path` under `root`, creating its directory, and anything but a string or a buffer as JSON. */

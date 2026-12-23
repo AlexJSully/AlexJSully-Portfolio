@@ -306,6 +306,11 @@ describe('plugin marketplace checks', () => {
 		{ label: 'is one pixel too small', contents: pngFile(511, 511), message: 'is 511 by 511 pixels' },
 		{ label: 'is one pixel too large', contents: pngFile(2049, 2049), message: 'is 2049 by 2049 pixels' },
 		{ label: 'reaches 2 MB', contents: pngFile(512, 512, 2_000_000), message: 'is 2000000 bytes' },
+		{ label: 'ends before its size', contents: pngFile(512, 512).subarray(0, 20), message: 'is damaged' },
+		{ label: 'ends before its image data', contents: pngFile(512, 512).subarray(0, 33), message: 'is damaged' },
+		{ label: 'ends inside its image data', contents: pngFile(512, 512).subarray(0, 60), message: 'is damaged' },
+		{ label: 'has altered image data', contents: pngFile(512, 512).fill(0xff, 45, 60), message: 'is damaged' },
+		{ label: 'has no closing chunk', contents: pngFile(512, 512).subarray(0, -12), message: 'is damaged' },
 	]) {
 		it(`reports an icon that ${label}`, () => {
 			fixture.write(ALPHA_ICON, contents);
@@ -318,6 +323,31 @@ describe('plugin marketplace checks', () => {
 		unlinkSync(join(fixture.root, ALPHA_ICON));
 
 		fixture.assertFailsOnce(`${ALPHA_ICON}: is missing`);
+	});
+
+	it('reports an icon whose name differs from icon.png only in case', () => {
+		renameSync(join(fixture.root, ALPHA_ICON), join(fixture.root, '.claude/skills/alpha/.claude-plugin/Icon.png'));
+
+		fixture.assertFailsOnce(`${ALPHA_ICON}: is missing`);
+	});
+
+	// A case-sensitive file system also reports the manifest in that folder as missing.
+	it('reports an icon whose folder differs from .claude-plugin only in case', () => {
+		const skill = join(fixture.root, '.claude/skills/alpha');
+
+		renameSync(join(skill, '.claude-plugin'), join(skill, '.Claude-Plugin'));
+
+		const { status, output } = fixture.check();
+
+		assert.equal(status, 1, output);
+		assert.ok(output.includes(`${ALPHA_ICON}: is missing`), output);
+	});
+
+	it('reports an icon that is a symbolic link to itself once, as a link', () => {
+		unlinkSync(join(fixture.root, ALPHA_ICON));
+		symlinkSync('icon.png', join(fixture.root, ALPHA_ICON));
+
+		fixture.assertFailsOnce(`${ALPHA_ICON}: is a symbolic link`);
 	});
 
 	for (const { label, contents } of [
