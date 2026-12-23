@@ -117,6 +117,16 @@ describe('ProjectsGrid page weight', () => {
 		expect(otherIcon).not.toHaveBeenCalled();
 	});
 
+	it('loads only the first showcased thumbnail at once, and leaves the rest to lazy loading', () => {
+		render(<ProjectsGrid />);
+
+		const eager = screen
+			.getAllByRole('img', { name: /^Thumbnail image for/, hidden: true })
+			.filter((thumbnail) => thumbnail.getAttribute('loading') !== 'lazy');
+
+		expect(eager).toEqual([screen.getByRole('img', { name: `Thumbnail image for ${showcaseProject.name}` })]);
+	});
+
 	it('styles the link buttons of every project with one shared CSS class', () => {
 		render(<ProjectsGrid />);
 

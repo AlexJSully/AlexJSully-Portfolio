@@ -18,7 +18,7 @@ The projects grid is displayed using the `ProjectsGrid` component located in [Pr
 - **Network-Aware:** Uses `isNetworkFast()` utility to conditionally enable video autoplay.
 - **Consent-Gated Video:** The hover video renders only when the visitor has allowed Embedded videos (`consent?.media`); see [Consent](../consent.md).
 - **Employer Link Icon:** The employer link carries a [`LinkIcon`](../../../src/components/link-icon/LinkIcon.tsx).
-- **Thumbnail:** Rendered with `next/image`; see [Adding Thumbnail Images](#adding-thumbnail-images).
+- **Thumbnail:** Rendered with `next/image`; see [Adding Thumbnail Images](#adding-thumbnail-images). The first showcased project's thumbnail loads at once and at high priority, because on a phone it is the Largest Contentful Paint (LCP), the largest text or image painted while the page loads. Every other thumbnail loads lazily.
 - **Hover Delay:** On a card with a video the visitor allows, the video shows once the card has been hovered, with the page not scrolling, for `DELAYS.PROJECT_HOVER_VIDEO` (1000ms). Each scroll restarts the wait, because starting the YouTube player while the page is moving makes the scroll jump. The video covers the thumbnail instead of replacing it, because removing the element under the pointer can lose the `mouseleave` event that stops the video.
 - **Memory Management:** The card cancels the pending video and removes its scroll listener when the pointer leaves and when it unmounts.
 

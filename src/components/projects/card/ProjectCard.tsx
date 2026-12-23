@@ -14,6 +14,8 @@ import { type CSSProperties, type ReactElement, memo, useCallback, useEffect, us
 
 /** Props of the project card. */
 interface ProjectCardProps {
+	/** Whether this is the first card shown, whose thumbnail is the largest thing a phone paints on load. */
+	leading?: boolean;
 	/** The project to show. */
 	project: Projects;
 	/** Whether the card is laid out; a hidden card stays in the page with `display: none`. */
@@ -39,7 +41,7 @@ function getYouTubeURL(url: string): string {
  *
  * Memoized, so hovering one card or showing the hidden ones leaves every unaffected card alone.
  */
-function ProjectCard({ project, visible, videoAllowed }: Readonly<ProjectCardProps>): ReactElement {
+function ProjectCard({ leading = false, project, visible, videoAllowed }: Readonly<ProjectCardProps>): ReactElement {
 	/** The video a hover shows, if the project has one and the visitor allows it */
 	const videoURL = videoAllowed ? project.youtubeURL : undefined;
 	/** Whether the card has been hovered long enough to show its video */
@@ -139,8 +141,9 @@ function ProjectCard({ project, visible, videoAllowed }: Readonly<ProjectCardPro
 						alt={`Thumbnail image for ${project.name}`}
 						aria-label={`Thumbnail image for ${project.name}`}
 						data-testid={`project-${project.id}-thumbnail`}
+						fetchPriority={leading ? 'high' : undefined}
 						height={480}
-						loading='lazy'
+						loading={leading ? 'eager' : 'lazy'}
 						sizes={THUMBNAIL_SIZES}
 						src={`/images/projects/${project.id}/thumbnail.webp`}
 						style={{

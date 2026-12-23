@@ -7,6 +7,9 @@ import { Button, Grid, Stack, Typography } from '@mui/material';
 import { useConsent } from '@util/consent/useConsent';
 import { ReactElement, useState } from 'react';
 
+/** The project whose card is shown first while only featured projects are. */
+const leadingProject = projects.find((project) => project.showcase);
+
 /** Creates a grid of projects. */
 export default function ProjectsGrid(): ReactElement {
 	/** Whether to view all projects [true] or only featured projects [false, default] */
@@ -61,6 +64,7 @@ export default function ProjectsGrid(): ReactElement {
 					{projects.map((project) => (
 						<ProjectCard
 							key={project.id}
+							leading={project === leadingProject}
 							project={project}
 							videoAllowed={Boolean(consent?.media)}
 							visible={viewMore || Boolean(project.showcase)}

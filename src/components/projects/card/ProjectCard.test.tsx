@@ -156,6 +156,18 @@ describe('ProjectCard', () => {
 		expect(getCard()).not.toBeVisible();
 	});
 
+	it('loads the thumbnail at once and ahead of other images only on the leading card', () => {
+		const { rerender } = render(<ProjectCard leading project={project} videoAllowed visible />);
+
+		expect(getThumbnail()).toHaveAttribute('loading', 'eager');
+		expect(getThumbnail()).toHaveAttribute('fetchpriority', 'high');
+
+		rerender(<ProjectCard project={project} videoAllowed visible />);
+
+		expect(getThumbnail()).toHaveAttribute('loading', 'lazy');
+		expect(getThumbnail()).not.toHaveAttribute('fetchpriority');
+	});
+
 	it('serves the thumbnail through the image optimizer in several widths', () => {
 		render(<ProjectCard project={project} videoAllowed visible />);
 
