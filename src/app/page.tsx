@@ -1,18 +1,11 @@
-'use client';
-
 import Banner from '@components/banner/Banner';
+import ConsoleLogo from '@components/console-logo/ConsoleLogo';
 import ProjectsGrid from '@components/projects/ProjectsGrid';
 import Publications from '@components/publications/Publications';
-import { debounceConsoleLogLogo } from '@helpers/ascii';
 import { Box } from '@mui/material';
-import { useEffect } from 'react';
 
 /** Renders the home page. */
 export default function Home() {
-	useEffect(() => {
-		debounceConsoleLogLogo();
-	}, []);
-
 	return (
 		<Box
 			component='div'
@@ -24,11 +17,13 @@ export default function Home() {
 				minWidth: '100%',
 			}}
 		>
-			<Banner aria-label='Landing banner' />
+			<Banner />
 
-			<ProjectsGrid aria-label='Grid showing projects worked on' />
+			<ProjectsGrid />
 
-			<Publications aria-label='List of scientific publications' />
+			<Publications />
+
+			<ConsoleLogo />
 		</Box>
 	);
 }

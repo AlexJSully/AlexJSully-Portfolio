@@ -6,43 +6,50 @@ This document explains how the projects grid is displayed and how to add new pro
 
 ## Projects Grid Display
 
-The projects grid is displayed using the `ProjectsGrid` component located in [ProjectsGrid.tsx](../../../src/components/projects/ProjectsGrid.tsx). This component creates a grid layout to showcase the projects, and renders one [`ProjectCard`](../../../src/components/projects/card/ProjectCard.tsx) per project.
+The projects grid is displayed using the `ProjectsGrid` component located in [ProjectsGrid.tsx](../../../src/components/projects/ProjectsGrid.tsx). It is a Server Component that renders one [`ProjectCard`](../../../src/components/projects/card/ProjectCard.tsx) per project, so the project data and the project-only icons stay out of the browser's JavaScript.
+
+Three client components hold the interactive parts, and receive server-rendered elements as props:
+
+- [`ProjectsView`](../../../src/components/projects/view/ProjectsView.tsx): the heading, the grid, and the View More button
+- [`ProjectCardFrame`](../../../src/components/projects/card/frame/ProjectCardFrame.tsx): a card's layout, thumbnail link, and hover video
+- [`ProjectLinkButton`](../../../src/components/projects/card/link-button/ProjectLinkButton.tsx): one of a card's link buttons, with its tooltip
 
 ### Key Elements
 
-- **State Management:** `ProjectsGrid` holds whether every project is shown. Each `ProjectCard` holds its own hover state and is wrapped in React's `memo`, so hovering one card re-renders that card alone.
+- **State Management:** `ProjectsView` holds whether every project is shown, and each `ProjectCardFrame` holds its own hover state. Both take their content as rendered elements, so a hover re-renders one frame but not the thumbnail, text, or links inside it.
 - **Grid Layout:** Responsive grid via MUI `Grid`/`Stack` and CSS-in-JS styles.
-- **Project Colour:** The card sets the project's `color` as the `--project-color` CSS custom property, and its styles read that property. Every card and link button therefore shares one CSS class, instead of repeating the full style once per colour in the page's HTML.
-- **Project Cards:** Thumbnail, name, title, employer, resource links. The component imports the project data from `src/data/projects.ts`.
-- **Analytics:** The component calls `logAnalyticsEvent` for user interactions (e.g., clicking a project link or viewing details).
+- **Project Colour:** `ProjectCardFrame` sets the project's `color` as the `--project-color` CSS custom property, and its styles read that property. Every card and link button therefore shares one CSS class, instead of repeating the full style once per colour in the page's HTML.
+- **Project Cards:** Thumbnail, name, title, employer, resource links. `ProjectsGrid` imports the project data from `src/data/projects.ts`.
+- **Analytics:** The client components call `logAnalyticsEvent` for user interactions (e.g., clicking a project link or viewing details).
 - **Network-Aware:** Uses `isNetworkFast()` utility to conditionally enable video autoplay.
-- **Consent-Gated Video:** The hover video renders only when the visitor has allowed Embedded videos (`consent?.media`); see [Consent](../consent.md).
+- **Consent-Gated Video:** The hover video renders only when the visitor has allowed Embedded videos (`media` in the stored consent); see [Consent](../consent.md).
 - **Employer Link Icon:** The employer link carries a [`LinkIcon`](../../../src/components/link-icon/LinkIcon.tsx).
 - **Thumbnail:** Rendered with `next/image`; see [Adding Thumbnail Images](#adding-thumbnail-images). The first showcased project's thumbnail loads at once and at high priority, because on a phone it is the Largest Contentful Paint (LCP), the largest text or image painted while the page loads. Every other thumbnail loads lazily.
 - **Hover Delay:** On a card with a video the visitor allows, the video shows once the card has been hovered, with the page not scrolling, for `DELAYS.PROJECT_HOVER_VIDEO` (1000ms). Each scroll restarts the wait, because starting the YouTube player while the page is moving makes the scroll jump. The video covers the thumbnail instead of replacing it, because removing the element under the pointer can lose the `mouseleave` event that stops the video.
-- **Memory Management:** The card cancels the pending video and removes its scroll listener when the pointer leaves and when it unmounts.
+- **Memory Management:** `ProjectCardFrame` cancels the pending video and removes its scroll listener when the pointer leaves and when it unmounts.
 
 ### Flowchart
 
 ```mermaid
 flowchart LR
     accTitle: Projects Grid Data Flow
-    accDescr: ProjectsGrid component imports projects data and maps each project to a ProjectCard, which displays a thumbnail image, name, title/employer, and action links. Includes network-aware video autoplay
+    accDescr: ProjectsGrid component imports projects data and maps each project to a ProjectCard inside ProjectsView. ProjectCard renders the thumbnail image, name, title/employer, and action links, and passes them to ProjectCardFrame, which adds the network-aware hover video
     A[ProjectsGrid Component] -->|Imports| B[Projects Data]
     B --> C[Maps Projects to Cards]
-    C --> D[ProjectCard Component]
+    C -->|Inside ProjectsView| D[ProjectCard Component]
     D --> E[Project Thumbnail]
     D --> F[Project Name]
     D --> G[Project Title - Employer]
     D --> I[Links]
     E --> J[Thumbnail Image]
     I --> K[Link Buttons]
-    D --> L[YouTube Video]
+    D -->|Passes content to| M[ProjectCardFrame Component]
+    M --> L[YouTube Video]
 ```
 
 ### Showing all projects
 
-Every project is rendered into the grid, but a card whose `showcase` is not `true` is laid out with `display: 'none'` until the reader presses "View More Projects". The heading tracks the same state, reading "Featured Projects" or "All Projects". Toggling also scrolls the grid back into view, but only when the grid title has left the viewport, so pressing the button while the heading is already on screen does not move the page.
+Every project is rendered into the grid, but a card whose `showcase` is not `true` is laid out with `display: 'none'` until the reader presses "View More Projects". `ProjectsView` states the view in the grid's `data-view` attribute, and each card's own style reads it, so switching re-renders no card. The heading tracks the same state, reading "Featured Projects" or "All Projects". Toggling also scrolls the grid back into view, but only when the grid title has left the viewport, so pressing the button while the heading is already on screen does not move the page.
 
 ## Adding a project
 
@@ -57,7 +64,7 @@ Add an object to the `projects` array in [projects.ts](../../../src/data/project
 
 The rest are optional: `description`, `employer` and `employerURL` (supply `employerURL` whenever `employer` is set, since the employer renders as a link), `publication`, `type`, `dates`, `showcase`, `objectFit` (defaults to `cover`), and `youtubeURL`.
 
-Supply `youtubeURL` as an embed URL to give the card a hover video, which plays only once the visitor allows Embedded videos. Autoplay is not part of the stored value: [ProjectCard](../../../src/components/projects/card/ProjectCard.tsx) appends `&autoplay=1` at render time, and only when [`isNetworkFast()`](../../../src/util/isNetworkFast.ts) reports a fast connection.
+Supply `youtubeURL` as an embed URL to give the card a hover video, which plays only once the visitor allows Embedded videos. Autoplay is not part of the stored value: [ProjectCardFrame](../../../src/components/projects/card/frame/ProjectCardFrame.tsx) appends `&autoplay=1` at render time, and only when [`isNetworkFast()`](../../../src/util/isNetworkFast.ts) reports a fast connection.
 
 ### Adding Thumbnail Images
 

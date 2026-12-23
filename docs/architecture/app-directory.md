@@ -25,7 +25,7 @@ The portfolio uses Next.js App Router, where file names in [src/app/](../../src/
 ```mermaid
 flowchart TD
     accTitle: App Router Component Hierarchy
-    accDescr: layout.tsx wraps all routes, provides metadata and JSON-LD structured data, and renders ThemeRegistry and ConsentedServices, which starts SpeedInsights and ServiceWorkerRegister only with consent. ThemeRegistry wraps GeneralLayout, which contains ConsentBanner, Navbar, Footer, StarsBackground, and PolicyDialogGate. page.tsx renders Banner, ProjectsGrid, and Publications
+    accDescr: layout.tsx wraps all routes, provides metadata and JSON-LD structured data, and renders ThemeRegistry and ConsentedServices, which starts SpeedInsights and ServiceWorkerRegister only with consent. ThemeRegistry wraps GeneralLayout, which contains ConsentBanner, Navbar, Footer, StarsBackground, and PolicyDialogGate. page.tsx renders Banner, ProjectsGrid, Publications, and ConsoleLogo
     Layout[layout.tsx] -->|Wraps| Page[page.tsx]
     Layout -->|Provides| Metadata[SEO & Metadata]
     Layout -->|Emits| JSONLD[JSON-LD structured data]
@@ -42,6 +42,7 @@ flowchart TD
     Page -->|Renders| Banner
     Page -->|Renders| Projects[ProjectsGrid]
     Page -->|Renders| Pubs[Publications]
+    Page -->|Renders| Logo[ConsoleLogo]
 ```
 
 The root layout wraps GeneralLayout in [ThemeRegistry](../../src/components/ThemeRegistry.tsx), so the MUI theme reaches every component while the client boundary stays at that one provider. GeneralLayout then supplies navigation, footer, background, and the consent banner for all pages.
@@ -64,11 +65,13 @@ Implementation: [src/app/layout.tsx](../../src/app/layout.tsx)
 
 ## Home Page
 
-The home page ([src/app/page.tsx](../../src/app/page.tsx)) is a client component (`'use client'`):
+The home page ([src/app/page.tsx](../../src/app/page.tsx)) is a Server Component:
 
-**Console Logo:** Debounced ASCII art logged to browser console via [ascii helper](../../src/helpers/ascii.ts).
+**Content Rendering:** Displays Banner, ProjectsGrid, and Publications components in vertical stack. All three are Server Components, so the project and publication data stay out of the browser's JavaScript. Only the parts that need state, event handlers, or browser APIs are client components: [Avatar](../../src/components/banner/Avatar.tsx), [ProjectsView](../../src/components/projects/view/ProjectsView.tsx), [ProjectCardFrame](../../src/components/projects/card/frame/ProjectCardFrame.tsx), [ProjectLinkButton](../../src/components/projects/card/link-button/ProjectLinkButton.tsx), [PublicationLink](../../src/components/publications/link/PublicationLink.tsx), and [LinkIcon](../../src/components/link-icon/LinkIcon.tsx). The privacy and cookie policy dialog is mounted by GeneralLayout, so it opens on every page.
 
-**Content Rendering:** Displays Banner, ProjectsGrid, and Publications components in vertical stack. The privacy and cookie policy dialog is mounted by GeneralLayout, so it opens on every page.
+**Console Logo:** [ConsoleLogo](../../src/components/console-logo/ConsoleLogo.tsx), a client component that renders nothing, logs debounced ASCII art to the browser console via the [ascii helper](../../src/helpers/ascii.ts).
+
+**Props to client components:** React serializes them into the page, so a Server Component passes text, plain style objects, and rendered elements, never a function. A style that several elements share is a module constant, because React sends an object used more than once a single time.
 
 Implementation: [src/app/page.tsx](../../src/app/page.tsx)
 

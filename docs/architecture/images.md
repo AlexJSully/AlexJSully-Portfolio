@@ -21,14 +21,20 @@ The [icons.tsx](../../src/images/icons.tsx) file exports wrapped icons as MUI-co
 ```typescript
 import GitHub from './icons/github.svg';
 
-function generateIconJSX(icon: ComponentType, props: SvgIconProps): ReactElement {
-	return <SvgIcon component={icon} inheritViewBox {...props} />;
+function generateIconJSX(icon: typeof GitHub, props: SvgIconProps): ReactElement {
+	const { children, ...svgProps } = icon({}).props;
+
+	return (
+		<SvgIcon {...svgProps} {...props}>
+			{children}
+		</SvgIcon>
+	);
 }
 
-export const GitHubIcon = (props: SvgIconProps): ReactElement => generateIconJSX(GitHub as ComponentType, props);
+export const GitHubIcon = (props: SvgIconProps): ReactElement => generateIconJSX(GitHub, props);
 ```
 
-This pattern allows icons to accept MUI `SvgIconProps` (color, fontSize, etc.) while preserving the SVG viewBox.
+This pattern allows icons to accept MUI `SvgIconProps` (color, fontSize, etc.) while preserving the SVG viewBox. `SvgIcon` receives the SVG's attributes and paths instead of the component, because React cannot send a function from a Server Component to a client component, which `SvgIcon` is.
 
 Components import icons from `@images/icons`:
 
@@ -45,7 +51,7 @@ The `@svgr/webpack` loader converts SVG files to React components at build time.
 - **Props Support:** Icons accept React props for styling
 - **No Runtime Parsing:** SVGs are compiled, not parsed at runtime
 
-A compiled icon is part of the page's JavaScript and, once rendered, of its HTML, so its path data is downloaded twice. Before adding an SVG, round its path coordinates to the precision its displayed size needs.
+An icon's path data is downloaded twice: once in the page's HTML, and once more in the JavaScript when a client component renders it, as the footer does, or in the data React embeds in the page when a Server Component does, as the project cards do. Before adding an SVG, round its path coordinates to the precision its displayed size needs.
 
 ## Image Formats
 

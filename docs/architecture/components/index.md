@@ -8,7 +8,7 @@ This document describes the internal architecture, relationships, and usage of m
 
 - [Navbar](./navbar.md): Top navigation bar with smooth scrolling
 - [Banner & Avatar](./avatar.md): Header section with animated profile picture
-- [ProjectsGrid](./projects.md): Displays a [ProjectCard](../../../src/components/projects/card/ProjectCard.tsx) per project in a grid
+- [ProjectsGrid](./projects.md): Displays a [ProjectCard](../../../src/components/projects/card/ProjectCard.tsx) per project in a grid, inside [ProjectsView](../../../src/components/projects/view/ProjectsView.tsx), which holds the View More state
 - [Publications](./publications.md): Lists publications with metadata
 - [Footer](./socials.md): Social media links, contact buttons, and attribution
 - [StarsBackground](./stars.md): Animated starfield background
@@ -16,6 +16,7 @@ This document describes the internal architecture, relationships, and usage of m
 - [ConsentedServices](../consent.md): Starts each optional service once its purpose is allowed
 - [PolicyDialogGate](../../../src/components/policy/gate/PolicyDialogGate.tsx): Loads the policy dialog's code once the page is idle and mounts the dialog the first time it is opened
 - [LinkIcon](../../../src/components/link-icon/LinkIcon.tsx): The mark beside a phrase link: this site's icon for a same-site link, the linked site's icon once Link icons is allowed, a generated globe otherwise. `mailto:` links and the [PanelLink](../../../src/components/panel-link/PanelLink.tsx)s that open a dialog carry none
+- [ConsoleLogo](../../../src/components/console-logo/ConsoleLogo.tsx): Prints the ASCII logo to the browser console and renders nothing
 - [PanelLink](../../../src/components/panel-link/PanelLink.tsx): A link that opens a panel, such as the policy dialog, without changing the URL
 - [PillButton](../../../src/components/pill-button/PillButton.tsx): The site's pill-shaped contained button, whose fill alone changes on hover, used by the footer, the consent banner, and GoHomeLink
 - [GoHomeLink](../../../src/components/go-home-link/GoHomeLink.tsx): The error and not-found pages' link home, which reloads the page instead when the reader is already at `/`
@@ -27,7 +28,7 @@ This document describes the internal architecture, relationships, and usage of m
 ```mermaid
 flowchart TD
     accTitle: Page Component Composition Tree
-    accDescr: Root Layout has two children: ThemeRegistry and ConsentedServices, which renders ServiceWorkerRegister and SpeedInsights once each is allowed. ThemeRegistry wraps GeneralLayout, which wraps ConsentBanner, Navbar, Main Content, and Footer. Main Content contains Banner, ProjectsGrid, Publications, PolicyDialogGate, and StarsBackground. PolicyDialogGate loads PolicyDialog. Banner contains Avatar. ProjectsGrid renders a ProjectCard per project, and Publications generates cards. Footer contains social links
+    accDescr: Root Layout has two children: ThemeRegistry and ConsentedServices, which renders ServiceWorkerRegister and SpeedInsights once each is allowed. ThemeRegistry wraps GeneralLayout, which wraps ConsentBanner, Navbar, Main Content, and Footer. Main Content contains Banner, ProjectsGrid, Publications, ConsoleLogo, PolicyDialogGate, and StarsBackground. PolicyDialogGate loads PolicyDialog. Banner contains Avatar. ProjectsGrid renders ProjectsView around a ProjectCard per project, each inside its ProjectCardFrame, and Publications generates cards. Footer contains social links
     RootLayout[Root Layout] --> ThemeRegistry
     ThemeRegistry --> GeneralLayout
     RootLayout --> ConsentedServices
@@ -41,13 +42,16 @@ flowchart TD
     Main --> Banner
     Main --> ProjectsGrid
     Main --> Publications
+    Main --> ConsoleLogo
     Main --> PolicyDialogGate
     Main --> StarsBackground
     PolicyDialogGate --> PolicyDialog
 
     Banner --> Avatar
 
-    ProjectsGrid --> ProjectCard
+    ProjectsGrid --> ProjectsView
+    ProjectsView --> ProjectCard
+    ProjectCard --> ProjectCardFrame
     Publications --> PublicationCards[Publication Cards]
     Footer --> SocialLinks[Social Links]
 ```
@@ -229,7 +233,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     accTitle: Component Data and Event Flow
-    accDescr: ProjectsGrid, Publications, and Footer import their static data directly from the data modules. These components, along with Navbar and Avatar, log events to Firebase
+    accDescr: ProjectsGrid, Publications, and Footer import their static data directly from the data modules. Footer, Navbar, Avatar, and the client components inside ProjectsGrid and Publications log events to Firebase
     Data[src/data/] -->|Import| ProjectsGrid
     Data -->|Import| Publications
     Data -->|Import| Footer

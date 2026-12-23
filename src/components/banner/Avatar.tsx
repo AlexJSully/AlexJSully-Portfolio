@@ -1,3 +1,5 @@
+'use client';
+
 import { logAnalyticsEvent } from '@configs/firebase';
 import { ANIMATIONS, DELAYS, THRESHOLDS } from '@constants/index';
 import { aaaahhhh } from '@helpers/aaaahhhh';

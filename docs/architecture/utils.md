@@ -31,7 +31,7 @@ The `isNetworkFast()` function checks the user's network connection speed using 
 
 ### Usage
 
-[`ProjectCard`](../../src/components/projects/card/ProjectCard.tsx) builds the hover-video embed URL, appending autoplay only on a fast network:
+[`ProjectCardFrame`](../../src/components/projects/card/frame/ProjectCardFrame.tsx) builds the hover-video embed URL, appending autoplay only on a fast network:
 
 ```tsx
 import { isNetworkFast } from '@util/isNetworkFast';
@@ -73,12 +73,12 @@ The slow network types are defined in [src/constants/index.ts](../../src/constan
 
 ### Integration Points
 
-- [ProjectCard](../../src/components/projects/card/ProjectCard.tsx) uses `isNetworkFast()` to decide whether to autoplay video on hover
+- [ProjectCardFrame](../../src/components/projects/card/frame/ProjectCardFrame.tsx) uses `isNetworkFast()` to decide whether to autoplay video on hover
 - The `DELAYS.PROJECT_HOVER_VIDEO` delay before showing the hover video applies to every hover and is independent of `isNetworkFast()`
 
 ## Integration & Relationships
 
-- **Used by:** [`isNetworkFast()`](../../src/util/isNetworkFast.ts) has one caller, [ProjectCard](../../src/components/projects/card/ProjectCard.tsx)
+- **Used by:** [`isNetworkFast()`](../../src/util/isNetworkFast.ts) has one caller, [ProjectCardFrame](../../src/components/projects/card/frame/ProjectCardFrame.tsx)
 - **Depends on:** [Network constants](../../src/constants/index.ts) for thresholds
 - **Testing:** every utility has a colocated test, such as [`isNetworkFast.test.ts`](../../src/util/isNetworkFast.test.ts) and [`consentStore.test.ts`](../../src/util/consent/consentStore.test.ts)
 

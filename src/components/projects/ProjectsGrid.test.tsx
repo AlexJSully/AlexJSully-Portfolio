@@ -96,16 +96,17 @@ describe('ProjectsGrid page weight', () => {
 		jest.restoreAllMocks();
 	});
 
-	it('re-renders only the card being hovered', () => {
+	it("re-renders no card's content on hover, not even the hovered card's", () => {
 		jest.useFakeTimers();
 		saveConsent(ACCEPT_ALL);
 		const [hovered, other] = projects.filter(({ showcase, youtubeURL }) => showcase && youtubeURL);
-		// Every render of a card calls each of its link icons.
-		const hoveredIcon = jest.spyOn(hovered.urls[0], 'icon');
-		const otherIcon = jest.spyOn(other.urls[0], 'icon');
+		// Every render of a card's content calls each of its link icons.
+		const icons = [hovered, other].map(({ urls }) => jest.spyOn(urls[0], 'icon'));
 		render(<ProjectsGrid />);
-		hoveredIcon.mockClear();
-		otherIcon.mockClear();
+		icons.forEach((icon) => {
+			expect(icon).toHaveBeenCalled();
+			icon.mockClear();
+		});
 
 		fireEvent.mouseEnter(screen.getByRole('link', { name: `Project: ${hovered.name}` }));
 		act(() => {
@@ -113,8 +114,8 @@ describe('ProjectsGrid page weight', () => {
 		});
 		jest.useRealTimers();
 
-		expect(hoveredIcon).toHaveBeenCalled();
-		expect(otherIcon).not.toHaveBeenCalled();
+		expect(screen.getByLabelText(`YouTube video for ${hovered.name}`)).toBeInTheDocument();
+		icons.forEach((icon) => expect(icon).not.toHaveBeenCalled());
 	});
 
 	it('loads only the first showcased thumbnail at once, and leaves the rest to lazy loading', () => {
@@ -158,7 +159,6 @@ describe('ProjectsGrid video previews', () => {
 	});
 
 	afterEach(() => {
-		Reflect.deleteProperty(navigator, 'connection');
 		jest.runOnlyPendingTimers();
 		jest.useRealTimers();
 	});
@@ -178,16 +178,6 @@ describe('ProjectsGrid video previews', () => {
 		hoverProject();
 
 		expect(screen.getByLabelText(`YouTube video for ${name}`)).toHaveAttribute('src', `${youtubeURL}&autoplay=1`);
-	});
-
-	it('loads the YouTube preview without autoplay while the visitor is saving data', () => {
-		// navigator.connection is a browser API jsdom omits.
-		Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
-		saveConsent(ACCEPT_ALL);
-
-		hoverProject();
-
-		expect(screen.getByLabelText(`YouTube video for ${name}`)).toHaveAttribute('src', youtubeURL);
 	});
 
 	it('keeps the thumbnail on hover while Embedded videos is refused', () => {

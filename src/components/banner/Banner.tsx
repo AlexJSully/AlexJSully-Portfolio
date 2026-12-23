@@ -1,5 +1,17 @@
 import Avatar from '@components/banner/Avatar';
+import profile from '@data/profile';
 import { Box, Typography } from '@mui/material';
+
+/** Style of a letter of the name, a constant because React sends an object shared by several elements to the browser once. */
+const letterSx = {
+	cursor: 'default',
+	textShadow: '1px 2px 3px #666',
+	transition: 'all 1s ease',
+	'&:hover': {
+		color: 'rgb(43, 255, 0)',
+		transition: 'all 0.5s ease',
+	},
+};
 
 /** The banner at the top of the page */
 export default function Banner() {
@@ -20,7 +32,7 @@ export default function Banner() {
 			<Avatar />
 
 			<Typography
-				aria-label='Name'
+				aria-label={profile.name}
 				component='h1'
 				sx={{
 					fontSize: 'clamp(1.5rem, 2.5rem, 2.5rem)',
@@ -43,19 +55,7 @@ export default function Banner() {
 						}}
 					>
 						{part.split('').map((char, j) => (
-							<Box
-								key={j}
-								component='span'
-								sx={{
-									cursor: 'default',
-									textShadow: '1px 2px 3px #666',
-									transition: 'all 1s ease',
-									'&:hover': {
-										color: 'rgb(43, 255, 0)',
-										transition: 'all 0.5s ease',
-									},
-								}}
-							>
+							<Box key={j} component='span' sx={letterSx}>
 								{char}
 							</Box>
 						))}
@@ -71,7 +71,7 @@ export default function Banner() {
 					textShadow: '1px 2px 3px #000',
 				}}
 			>
-				Software Developer & Bioinformatician
+				{profile.tagline}
 			</Typography>
 		</Box>
 	);
