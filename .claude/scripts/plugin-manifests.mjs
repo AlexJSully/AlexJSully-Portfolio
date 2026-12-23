@@ -1,13 +1,12 @@
 // Checks what makes a skill directory installable as an agent plugin: each skill's own plugin
 // manifest, the files a plugin may hold, and the marketplace at the repository root that lists them.
 //
-// These rules follow what VS Code, Claude Code, the Copilot CLI, and `npx skills` read and, for a skill
-// without scripts, what the Claude directory accepts, not the Agent Skills specification, so they
-// change when one of those does.
+// These rules follow what VS Code, Claude Code, the Copilot CLI, and `npx skills` read and what the
+// Claude directory accepts, not the Agent Skills specification, so they change when one of those does.
 // `check-skill-publishability.mjs` runs them and reports the result.
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
-import { inflateSync } from 'node:zlib';
+import { crc32, inflateSync } from 'node:zlib';
 import { isInside } from './file-system.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
@@ -105,8 +104,8 @@ const DIRECTORY_RESTRICTED_NAMES = [
 ];
 
 /**
- * Checks every skill's plugin manifest, then the files of each offered skill, then the marketplace
- * that lists them.
+ * Checks every skill's plugin manifest, then the files and icon of each offered skill, then the
+ * marketplace that lists them.
  *
  * @param {string[]} skills Directory names under `.claude/skills/`.
  * @param {string[]} offered The skills an installer may offer, which the marketplace must list exactly.
@@ -117,7 +116,16 @@ export function checkPlugins(skills, offered) {
 	const fail = (file, message) => failures.push({ file, message });
 	const manifests = new Map(skills.map((name) => [name, checkPluginManifest(name, fail)]));
 
-	offered.forEach((name) => checkPluginFiles(name, fail));
+	for (const name of offered) {
+		checkPluginFiles(name, fail);
+
+		const icon = iconProblem(name);
+
+		if (icon) {
+			fail(`.claude/skills/${name}/${PLUGIN_ICON}`, icon);
+		}
+	}
+
 	checkMarketplace(offered, manifests, fail);
 
 	return failures;
@@ -391,10 +399,10 @@ function hasRegularReadme(name) {
 }
 
 /**
- * Splits a PNG into its chunks, stopping where the next one does not fit in the file.
+ * Splits a PNG into its chunks, stopping at one that is cut short or does not match its checksum.
  *
  * @param {Buffer} image The file's contents, starting with {@link PNG_SIGNATURE}.
- * @returns {{ type: string, data: Buffer }[]} Every complete chunk, in order.
+ * @returns {{ type: string, data: Buffer }[]} The chunks before that point, in order.
  */
 function pngChunks(image) {
 	const chunks = [];
@@ -404,7 +412,7 @@ function pngChunks(image) {
 	while (offset + 12 <= image.length) {
 		const end = offset + 12 + image.readUInt32BE(offset);
 
-		if (end > image.length) {
+		if (end > image.length || crc32(image.subarray(offset + 4, end - 4)) !== image.readUInt32BE(end - 4)) {
 			break;
 		}
 
@@ -422,11 +430,11 @@ function pngChunks(image) {
  * Returns why a PNG's image data cannot be read, which is what a file cut short or altered holds.
  *
  * @param {{ type: string, data: Buffer }[]} chunks The chunks {@link pngChunks} returned.
- * @returns {string | null} The reason, or `null` when the data decompresses and the file is complete.
+ * @returns {string | null} The reason, or `null` when every chunk is intact and the data decompresses.
  */
 function imageDataProblem(chunks) {
 	if (chunks.at(-1)?.type !== 'IEND') {
-		return 'the file ends early';
+		return 'part of the file is missing or altered';
 	}
 
 	try {
@@ -443,15 +451,15 @@ function imageDataProblem(chunks) {
  * icon only the first time a plugin is saved or submitted, so a wrong one cannot be corrected later.
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
- * @returns {string | null} The reason, or `null` when the icon is accepted or is a symbolic link,
- *     which {@link checkPluginFiles} reports.
+ * @returns {string | null} The reason, or `null` when the icon is accepted, or when it or its folder is
+ *     a symbolic link, which {@link checkPluginFiles} reports.
  */
 function iconProblem(name) {
 	const path = join(SKILL_DIR, name, PLUGIN_ICON);
 	const folder = entryNamed(join(SKILL_DIR, name), dirname(PLUGIN_ICON));
-	const icon = folder?.isDirectory() ? entryNamed(dirname(path), basename(PLUGIN_ICON)) : folder;
+	const icon = folder?.isDirectory() ? entryNamed(dirname(path), basename(PLUGIN_ICON)) : undefined;
 
-	if (icon?.isSymbolicLink()) {
+	if (folder?.isSymbolicLink() || icon?.isSymbolicLink()) {
 		return null;
 	}
 
@@ -473,7 +481,7 @@ function iconProblem(name) {
 	const header = chunks[0];
 
 	if (header?.type !== 'IHDR' || header.data.length !== 13) {
-		return 'is damaged: it has no complete PNG header';
+		return 'is damaged: it has no intact PNG header';
 	}
 
 	const width = header.data.readUInt32BE(0);
@@ -531,12 +539,6 @@ function checkMarketplaceEntry(entry, offered, manifests, fail) {
 
 	if (!hasRegularReadme(name)) {
 		fail(label, `"${name}" has no ${PLUGIN_README} that is a regular file, so its VS Code plugin page is empty`);
-	}
-
-	const icon = iconProblem(name);
-
-	if (icon) {
-		fail(`.claude/skills/${name}/${PLUGIN_ICON}`, icon);
 	}
 
 	const manifest = manifests.get(name);
