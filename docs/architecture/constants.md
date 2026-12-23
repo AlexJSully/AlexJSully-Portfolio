@@ -13,14 +13,14 @@ Using a single source of truth for magic numbers provides:
 
 ## Module Exports
 
-The module exports four const objects, each grouping related values, plus a standalone `MAX_STARS` value:
+The module exports four const objects, each grouping related values, plus the standalone `MAX_STARS` and `POLICY_TITLE` values:
 
 ### `DELAYS`
 
 Debounce delays and timing values in milliseconds:
 
 - `CONSOLE_LOGO_DEBOUNCE` (1000ms) - Prevents duplicate ASCII logo prints in console
-- `PROJECT_HOVER_VIDEO` (1000ms) - Delay before showing video on project card hover
+- `PROJECT_HOVER_VIDEO` (1000ms) - How long a project card must be hovered, with the page not scrolling, before its video shows
 - `AVATAR_SNEEZE_DEBOUNCE` (100ms) - Debounce for avatar hover interactions
 - `STAR_ANIMATION_INITIAL` (1000ms) - Delay before [StarsBackground](../../src/components/Stars/StarsBackground.tsx) starts the forced shooting-star loop
 
@@ -59,6 +59,12 @@ Multi-stage animation durations in milliseconds:
 A standalone value (600) capping the number of stars [StarsBackground](../../src/components/Stars/StarsBackground.tsx) renders. The component derives its star count from the window width but limits it to `MAX_STARS` to bound rendering cost.
 
 **Usage:** Import to change the upper bound on rendered stars.
+
+### `POLICY_TITLE`
+
+The title of the privacy and cookie policy. [Footer](../../src/components/footer/Footer.tsx) and [ConsentBanner](../../src/components/consent/banner/ConsentBanner.tsx) are on every page and need only this title. Importing it from here keeps the policy's full text, in [policy.ts](../../src/data/policy.ts), out of the JavaScript the page first loads.
+
+**Usage:** Import to name the policy without loading its text.
 
 Implementation: [src/constants/index.ts](../../src/constants/index.ts)
 

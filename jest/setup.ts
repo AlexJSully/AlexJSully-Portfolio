@@ -8,6 +8,20 @@ if (typeof global.TextDecoder === 'undefined') {
 	global.TextDecoder = require('node:util').TextDecoder;
 }
 
+// Browser APIs jsdom omits, as stand-ins that do nothing until a test spies on them. next/link looks for
+// IntersectionObserver when its module loads, so a test file is too late to add it.
+if (typeof window !== 'undefined') {
+	window.Element.prototype.animate = () => ({ cancel: () => {} }) as Animation;
+	window.IntersectionObserver = class {
+		disconnect() {}
+		observe() {}
+		takeRecords() {
+			return [];
+		}
+		unobserve() {}
+	} as unknown as typeof IntersectionObserver;
+}
+
 // Every test starts without cookies, so a consent choice saved by one test never leaks into the next.
 afterEach(() => {
 	if (typeof document === 'undefined') {

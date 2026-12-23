@@ -1,4 +1,5 @@
 import { DELAYS, MAX_STARS } from '@constants/index';
+import { imageAAAAHHHH } from '@helpers/aaaahhhh';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import StarsBackground from './StarsBackground';
 
@@ -81,11 +82,98 @@ describe('StarsBackground', () => {
 		expect(shooting()).toHaveLength(1);
 	});
 
+	it('adds no CSS rules when it regenerates the field', () => {
+		// Steps through different values, so that no two stars share a size, place, or speed.
+		let step = 0;
+		jest.spyOn(Math, 'random').mockImplementation(() => {
+			step = (step + 0.37) % 1;
+
+			return step;
+		});
+		const countRules = (): number =>
+			Array.from(document.styleSheets).reduce((total, sheet) => total + sheet.cssRules.length, 0);
+		render(<StarsBackground />);
+		const firstStar = screen.getAllByTestId('star')[0];
+		const rulesBefore = countRules();
+
+		screen.getAllByTestId('star').forEach((star) => fireEvent.mouseEnter(star));
+		// Longer than the slowest shot, at 5 s, plus the longest wait for the next forced one, at 6.5 s.
+		act(() => {
+			jest.advanceTimersByTime(12000);
+		});
+
+		expect(firstStar).not.toBeInTheDocument();
+		expect(countRules()).toBe(rulesBefore);
+	});
+
+	it('leaves the stars alone when the aaaahhhh easter egg swaps background images', () => {
+		render(<StarsBackground />);
+
+		imageAAAAHHHH();
+
+		expect(screen.getAllByTestId('star')[0].style.backgroundImage).toBe('');
+	});
+
+	it('leaves no pending timers when unmounted while a star is shooting', () => {
+		const { unmount } = render(<StarsBackground />);
+		fireEvent.mouseEnter(screen.getAllByTestId('star')[0]);
+
+		unmount();
+
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
 	it('leaves no pending timers when unmounted before the initial star animation', () => {
 		const { unmount } = render(<StarsBackground />);
 
 		unmount();
 
 		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	describe('twinkle', () => {
+		let animate: jest.SpyInstance;
+
+		/** The twinkle started on a star. */
+		const twinkleOf = (star: HTMLElement): { cancel: jest.Mock } =>
+			animate.mock.results[animate.mock.contexts.indexOf(star)].value;
+
+		beforeEach(() => {
+			animate = jest
+				.spyOn(Element.prototype, 'animate')
+				.mockImplementation(() => ({ cancel: jest.fn() }) as unknown as Animation);
+		});
+
+		it('loops one Web Animation per star, rather than a CSS animation', () => {
+			render(<StarsBackground />);
+			const stars = screen.getAllByTestId('star');
+
+			expect(animate.mock.contexts).toEqual(stars);
+			expect(animate).toHaveBeenLastCalledWith(expect.objectContaining({ opacity: expect.any(Array) }), {
+				duration: 2500,
+				iterations: Infinity,
+			});
+			expect(getComputedStyle(stars[0]).animation).toBe('');
+		});
+
+		it('stops the twinkle of a shot star only', () => {
+			render(<StarsBackground />);
+			const [shot, untouched] = screen.getAllByTestId('star');
+
+			fireEvent.mouseEnter(shot);
+
+			expect(shot.style.animation).toContain('shootAway');
+			expect(twinkleOf(shot).cancel).toHaveBeenCalledTimes(1);
+			expect(twinkleOf(untouched).cancel).not.toHaveBeenCalled();
+		});
+
+		it('stops every twinkle on unmount', () => {
+			const { unmount } = render(<StarsBackground />);
+			const stars = screen.getAllByTestId('star');
+
+			unmount();
+
+			stars.forEach((star) => expect(twinkleOf(star).cancel).toHaveBeenCalledTimes(1));
+		});
 	});
 });

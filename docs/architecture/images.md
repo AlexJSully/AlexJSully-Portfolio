@@ -4,7 +4,7 @@ The portfolio uses two types of visual assets: raster images stored in [public/i
 
 ## Image Organization
 
-**Project Thumbnails:** Each project has a folder at `public/images/projects/{project-id}/` containing `thumbnail.webp`. The project ID must match the `id` field in [src/data/projects.ts](../../src/data/projects.ts).
+**Project Thumbnails:** Each project has a folder at `public/images/projects/{project-id}/` containing `thumbnail.webp`. The project ID must match the `id` field in [src/data/projects.ts](../../src/data/projects.ts). [ProjectCard](../../src/components/projects/card/ProjectCard.tsx) renders it through `next/image`, which sends each device a width close to what it displays.
 
 **Profile Images:** Hand-drawn profile graphics live in `public/images/drawn/`, including the default avatar and sneeze animation frames.
 
@@ -44,6 +44,8 @@ The `@svgr/webpack` loader converts SVG files to React components at build time.
 - **Tree Shaking:** Unused icons are excluded from bundles
 - **Props Support:** Icons accept React props for styling
 - **No Runtime Parsing:** SVGs are compiled, not parsed at runtime
+
+A compiled icon is part of the page's JavaScript and, once rendered, of its HTML, so its path data is downloaded twice. Before adding an SVG, round its path coordinates to the precision its displayed size needs.
 
 ## Image Formats
 

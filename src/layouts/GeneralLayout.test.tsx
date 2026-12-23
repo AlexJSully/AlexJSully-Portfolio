@@ -1,6 +1,9 @@
 import { act, render, screen } from '@testing-library/react';
 import GeneralLayout from './GeneralLayout';
 
+// Read before any test renders the layout, so it holds only what importing the layout loads.
+const modulesLoadedWithLayout = new Set(Object.keys(require.cache));
+
 describe('GeneralLayout', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
@@ -25,6 +28,11 @@ describe('GeneralLayout', () => {
 		expect(screen.getByLabelText('Footer')).toBeInTheDocument();
 		expect(screen.getByLabelText('Starry background')).toBeInTheDocument();
 		expect(screen.getByRole('region', { name: 'Your privacy choices' })).toBeInTheDocument(); // ConsentBanner
+	});
+
+	it('loads with the page without the policy text, which only the idle policy dialog needs', () => {
+		expect(modulesLoadedWithLayout.has(require.resolve('@components/footer/Footer'))).toBe(true);
+		expect(modulesLoadedWithLayout.has(require.resolve('@data/policy'))).toBe(false);
 	});
 
 	it('places the consent banner before the navbar, so keyboard users reach it first', () => {

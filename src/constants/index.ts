@@ -2,7 +2,7 @@
 export const DELAYS = {
 	/** Debounce delay for console logo */
 	CONSOLE_LOGO_DEBOUNCE: 1000,
-	/** Delay before showing project video on hover */
+	/** How long a card must be hovered, with the page not scrolling, before its video shows */
 	PROJECT_HOVER_VIDEO: 1000,
 	/** Delay for avatar sneeze debounce */
 	AVATAR_SNEEZE_DEBOUNCE: 100,
@@ -38,3 +38,6 @@ export const ANIMATIONS = {
 
 /** The maximum number of stars to render in the background */
 export const MAX_STARS = 600;
+
+/** The privacy and cookie policy's title, kept out of `@data/policy` so that naming the policy does not load its text. */
+export const POLICY_TITLE = 'Privacy & cookie policy';

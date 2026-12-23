@@ -40,6 +40,7 @@ Static data modules (everything under [`src/data/`](../../src/data/projects.ts),
 
 ## House patterns
 
+- A test sits beside its source, except [`jest/sw.test.ts`](../../jest/sw.test.ts), which tests [`public/sw.js`](../../public/sw.js), because every file in `public/` is served to visitors.
 - `render` and `screen` from `@testing-library/react`. Use `fireEvent`; `@testing-library/user-event` is not a dependency.
 - Shared setup goes in `beforeEach(() => { jest.clearAllMocks(); render(<Subject />); })`.
 - [`jest/setup.ts`](../../jest/setup.ts) clears every cookie after each test, so a test never cleans up a consent choice itself.

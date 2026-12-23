@@ -1,6 +1,7 @@
 import structuredData from '@data/structuredData';
 import { render, screen } from '@testing-library/react';
-import RootLayout from './layout';
+import sharp from 'sharp';
+import RootLayout, { metadata } from './layout';
 
 // A third-party SDK that ships only as an ES module, which Jest's CommonJS runtime cannot load.
 jest.mock('@vercel/speed-insights/next', () => ({ SpeedInsights: () => null }));
@@ -37,6 +38,14 @@ describe('RootLayout', () => {
 		const script = document.querySelector('script[type="application/ld+json"]');
 
 		expect(JSON.parse(script?.textContent ?? '')).toEqual(structuredData);
+	});
+
+	it('gives the social image the size of its file', async () => {
+		const { width, height } = await sharp('public/icon/resoc.png').metadata();
+
+		expect(metadata.openGraph?.images).toEqual([
+			expect.objectContaining({ url: expect.stringMatching(/\/icon\/resoc\.png$/), width, height }),
+		]);
 	});
 
 	it('renders the page passed in', () => {

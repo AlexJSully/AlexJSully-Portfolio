@@ -126,6 +126,22 @@ describe('Avatar', () => {
 		expect(mockLogAnalyticsEvent).toHaveBeenCalledTimes(2);
 	});
 
+	it.each([
+		{ frame: 'first', elapsed: 0 },
+		{ frame: 'second', elapsed: ANIMATIONS.SNEEZE_STAGE_1 },
+		{ frame: 'third', elapsed: ANIMATIONS.SNEEZE_STAGE_1 + ANIMATIONS.SNEEZE_STAGE_2 },
+	])('leaves no pending timers when unmounted on the $frame sneeze frame', ({ elapsed }) => {
+		const { unmount } = render(<Avatar />);
+		hover(THRESHOLDS.SNEEZE_TRIGGER_INTERVAL);
+		advance(elapsed);
+
+		expect(jest.getTimerCount()).toBe(1);
+
+		unmount();
+
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
 	it('turns the page into the aaaahhhh easter egg once it has sneezed enough times', () => {
 		render(<Avatar />);
 

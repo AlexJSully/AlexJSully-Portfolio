@@ -2,8 +2,8 @@
 
 import PanelLink from '@components/panel-link/PanelLink';
 import PillButton, { accentFillSx } from '@components/pill-button/PillButton';
+import { POLICY_TITLE } from '@constants/index';
 import { SECTION_IDS } from '@constants/routes';
-import { POLICY_TITLE } from '@data/policy';
 import { Box, Button, Stack, Typography } from '@mui/material';
 import { colors, focusRing, visuallyHiddenSx } from '@styles/tokens';
 import { ACCEPT_ALL, type ConsentChoices, ESSENTIAL_ONLY, saveConsent } from '@util/consent/consentStore';

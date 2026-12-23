@@ -3,14 +3,15 @@
 import PanelLink from '@components/panel-link/PanelLink';
 import PillButton, { accentFillSx } from '@components/pill-button/PillButton';
 import { logAnalyticsEvent } from '@configs/firebase';
+import { POLICY_TITLE } from '@constants/index';
 import { SECTION_IDS } from '@constants/routes';
-import { POLICY_TITLE } from '@data/policy';
 import profile from '@data/profile';
 import socials from '@data/socials';
 import { GitHubIcon } from '@images/icons';
 import { Button, Grid, IconButton, Stack, type SxProps, type Theme, Tooltip, Typography } from '@mui/material';
 import { colors, focusRing } from '@styles/tokens';
 import Link from 'next/link';
+import type { CSSProperties } from 'react';
 
 /** Small muted text style shared by the footer's policy and cookie-settings links. */
 const quietLinkSx: SxProps<Theme> = {
@@ -26,6 +27,19 @@ const quietLinkSx: SxProps<Theme> = {
 		textDecoration: 'underline',
 	},
 	'&:focus-visible': focusRing,
+};
+
+/** Style of a social link, coloured by the `--social-color` property each one sets, so all of them share one CSS class. */
+const socialLinkSx: SxProps<Theme> = {
+	color: 'var(--social-color)',
+	filter: 'drop-shadow(0px 2px 3px color-mix(in srgb, var(--social-color) 45%, transparent))',
+	transition: 'color .2s ease-in-out, background-color .2s ease-in-out, transform .2s ease-in-out',
+	'&:hover': {
+		backgroundColor: colors.hover,
+		color: 'var(--social-color)',
+		filter: 'drop-shadow(0px 4px 4px var(--social-color))',
+		transform: 'scale(1.1)',
+	},
 };
 
 /** Renders the footer. */
@@ -72,7 +86,7 @@ export default function Footer() {
 
 				<PillButton
 					color='secondary'
-					component={Link}
+					component='a'
 					href={profile.resumePath}
 					onClick={() => {
 						logAnalyticsEvent(`footer-resume`, {
@@ -80,7 +94,6 @@ export default function Footer() {
 							type: 'click',
 						});
 					}}
-					prefetch
 					rel='noopener noreferrer'
 					target='_blank'
 				>
@@ -130,18 +143,8 @@ export default function Footer() {
 								prefetch
 								rel='noopener noreferrer'
 								size='large'
-								sx={{
-									color: social.color ?? 'primary.main',
-									filter: `drop-shadow(0px 2px 3px color-mix(in srgb, ${social.color ?? 'primary.main'} 45%, transparent))`,
-									transition:
-										'color .2s ease-in-out, background-color .2s ease-in-out, transform .2s ease-in-out',
-									'&:hover': {
-										backgroundColor: colors.hover,
-										color: social.color ?? 'primary.main',
-										filter: `drop-shadow(0px 4px 4px ${social.color ?? 'primary.main'})`,
-										transform: 'scale(1.1)',
-									},
-								}}
+								style={{ '--social-color': social.color } as CSSProperties}
+								sx={socialLinkSx}
 								target='_blank'
 							>
 								{social.icon({})}
