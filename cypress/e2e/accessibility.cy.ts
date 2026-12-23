@@ -1,3 +1,6 @@
+/** Selector of the consent banner. */
+const BANNER = 'section[aria-label="Your privacy choices"]';
+
 /** Emulates a visitor's motion preference; an empty value restores the browser's own. */
 function setReducedMotion(value: 'reduce' | ''): void {
 	cy.then(() =>
@@ -18,6 +21,36 @@ function visitHome(): void {
 function visitHomeWithoutBanner(): void {
 	visitHome();
 	cy.contains('button', 'Essential only').click();
+}
+
+/** Tells whether an element is out of the window or touched by the consent banner. */
+function isObscured(element: HTMLElement, banner: HTMLElement): boolean {
+	const { bottom, left, right, top } = element.getBoundingClientRect();
+	const cover = banner.getBoundingClientRect();
+	const inWindow = top < element.ownerDocument.documentElement.clientHeight && bottom > 0;
+	const underBanner = top < cover.bottom && bottom > cover.top && left < cover.right && right > cover.left;
+
+	return !inWindow || underBanner;
+}
+
+/** Tells whether the consent banner, the header, and the window's edges hide every part of an element. */
+function isEntirelyHidden(element: HTMLElement, banner: HTMLElement): boolean {
+	const { bottom, left, right, top } = element.getBoundingClientRect();
+	const cover = banner.getBoundingClientRect();
+	const { documentElement } = element.ownerDocument;
+	const header = documentElement.querySelector('header');
+	const shownTop = Math.max(top, header?.getBoundingClientRect().bottom ?? 0);
+	const shownBottom = Math.min(bottom, documentElement.clientHeight);
+	const underBanner =
+		shownTop >= cover.top && shownBottom <= cover.bottom && left >= cover.left && right <= cover.right;
+
+	return shownTop >= shownBottom || underBanner;
+}
+
+/** Opens the banner's switches. */
+function openSwitches(): void {
+	cy.contains('button', 'Customize').click();
+	cy.contains('button', 'Save choices').should('exist');
 }
 
 describe('Accessibility', () => {
@@ -73,15 +106,12 @@ describe('Accessibility', () => {
 		setReducedMotion('reduce');
 		visitHome();
 
-		cy.get('section[aria-label="Your privacy choices"]').then(([banner]) => {
+		cy.get(BANNER).then(([banner]) => {
 			cy.get('main a:visible, main button:visible, footer a, footer button').should(($controls) => {
 				const hidden = $controls.toArray().filter((control) => {
 					control.focus();
-					const { bottom, top } = control.getBoundingClientRect();
-					const cover = banner.getBoundingClientRect();
-					const inViewport = top < 256 && bottom > 0;
 
-					return !inViewport || (top < cover.bottom && bottom > cover.top);
+					return isObscured(control, banner);
 				});
 
 				expect($controls).to.have.length.above(0);
@@ -90,17 +120,135 @@ describe('Accessibility', () => {
 		});
 	});
 
-	it('adds no space to the page for the consent banner', () => {
+	[
+		{ height: 400, page: '/', width: 640 },
+		{ height: 660, page: '/no-such-page', width: 1000 },
+		{ height: 844, page: '/no-such-page', width: 390 },
+	].forEach(({ height, page, width }) => {
+		it(`shows part of every focused element beside the open switches on ${page} at ${width}x${height}`, () => {
+			cy.viewport(width, height);
+			setReducedMotion('reduce');
+			cy.visit(`http://localhost:3000${page}`, { failOnStatusCode: false });
+			cy.get('[data-testid="star"]').should('exist');
+			openSwitches();
+
+			cy.get(BANNER).then(([banner]) => {
+				cy.get('main a:visible, main button:visible, footer a').each(($control) => {
+					cy.wrap($control, { log: false })
+						.focus()
+						.should(([control]) => {
+							const name = control.getAttribute('aria-label') ?? control.textContent;
+							expect(isEntirelyHidden(control, banner), `${name} entirely hidden`).to.equal(false);
+						});
+				});
+			});
+		});
+	});
+
+	it('keeps a focused footer link clear of the consent banner when the window is resized', () => {
+		// The banner starts in the page, and is fixed over it once the window is taller.
+		cy.viewport(640, 340);
+		setReducedMotion('reduce');
 		visitHome();
-		// Set once the banner has been measured.
-		cy.get('html').should('not.have.css', 'scroll-padding-bottom', 'auto');
+		cy.contains('footer a', 'Cookie settings').focus();
 
-		cy.document().then(({ documentElement }) => {
-			const heightWithBanner = documentElement.scrollHeight;
+		cy.viewport(640, 400);
+
+		cy.get(BANNER).should('have.css', 'position', 'fixed');
+		cy.get(BANNER).then(([banner]) => {
+			cy.focused().should(([link]) => {
+				expect(isObscured(link, banner), 'obscured').to.equal(false);
+			});
+		});
+	});
+
+	it('keeps a focused link clear of the consent banner when its switches load', () => {
+		cy.viewport(640, 400);
+		setReducedMotion('reduce');
+		visitHome();
+
+		// Holds back the switches' script, so the link takes focus before they make the banner taller.
+		cy.intercept('/_next/static/chunks/**', (request) => {
+			request.on('response', (response) => {
+				response.setDelay(1000);
+			});
+		});
+		cy.contains('button', 'Customize').click();
+		cy.get(BANNER).should('have.focus');
+		cy.contains('button', 'Save choices').should('not.exist');
+		cy.get('main a[aria-label^="Project name: "]').first().focus();
+		cy.contains('button', 'Save choices').should('exist');
+
+		cy.get(BANNER).then(([banner]) => {
+			cy.focused().should(([link]) => {
+				expect(link.getAttribute('aria-label')).to.match(/^Project name: /);
+				expect(isObscured(link, banner), 'obscured').to.equal(false);
+			});
+		});
+	});
+
+	it('shows the heading a navbar link goes to while the switches are open', () => {
+		cy.viewport(1000, 800);
+		setReducedMotion('reduce');
+		visitHome();
+		openSwitches();
+
+		cy.get('a[aria-label="See publications"]').focus();
+		cy.press(Cypress.Keyboard.Keys.ENTER);
+
+		cy.focused().should('have.id', 'publications');
+		cy.get(BANNER).then(([banner]) => {
+			cy.get('#publications h2').should(([heading]) => {
+				expect(isObscured(heading, banner), 'obscured').to.equal(false);
+			});
+		});
+	});
+
+	[
+		{ height: 844, width: 390 },
+		// A 1280 by 800 window zoomed to 200%.
+		{ height: 400, width: 640 },
+		{ height: 1024, width: 768 },
+	].forEach(({ height, width }) => {
+		it(`shows every focused footer link beside the consent banner at ${width}x${height}`, () => {
+			cy.viewport(width, height);
+			setReducedMotion('reduce');
+			visitHome();
+
+			cy.get(BANNER).then(([banner]) => {
+				cy.get('footer a').each(($link) => {
+					cy.wrap($link)
+						.focus()
+						.should(([link]) => {
+							expect(isObscured(link, banner), 'obscured').to.equal(false);
+						});
+				});
+			});
+
+			// The banner has moved for the last link, and still takes a click where it now is.
 			cy.contains('button', 'Essential only').click();
-			cy.get('section[aria-label="Your privacy choices"]').should('not.exist');
+			cy.get(BANNER).should('not.exist');
+		});
+	});
 
-			cy.then(() => expect(heightWithBanner).to.equal(documentElement.scrollHeight));
+	[
+		{ height: 660, width: 1000 },
+		{ height: 844, width: 390 },
+		{ height: 400, width: 640 },
+	].forEach(({ height, width }) => {
+		it(`adds no space to the page for the consent banner at ${width}x${height}`, () => {
+			cy.viewport(width, height);
+			visitHome();
+			// Set once the banner has been measured.
+			cy.get('html').should('not.have.css', 'scroll-padding-bottom', 'auto');
+
+			cy.document().then(({ documentElement }) => {
+				const heightWithBanner = documentElement.scrollHeight;
+				cy.contains('button', 'Essential only').click();
+				cy.get(BANNER).should('not.exist');
+
+				cy.then(() => expect(heightWithBanner).to.equal(documentElement.scrollHeight));
+			});
 		});
 	});
 
