@@ -62,6 +62,26 @@ All `Sentry.*` integrations are imported from `@sentry/nextjs`, and `withSentryC
 
 **Sentry wrapping.** The exported config is the bare `nextConfig` when `NEXT_PUBLIC_ENVIRONMENT` equals `development`, and `withSentryConfig(nextConfig, ...)` otherwise. Source maps upload to the organization named by `NEXT_PUBLIC_SENTRY_ORG` under the fixed project `personal-portfolio`. The wrapper's `bundleSizeOptimizations` option removes the Sentry SDK's debug statements and the Session Replay iframe, shadow DOM, and worker code from the bundles, since no `Sentry.init` call enables debug logging or adds Session Replay.
 
+### Domain redirects
+
+The site is served from one origin, `https://alexjsully.me`, which the canonical link, [`sitemap.xml`](../../public/sitemap.xml), and [`robots.ts`](../../src/app/robots.ts) name. Vercel redirects the other forms of the address before a request reaches the app:
+
+| Request                      | Redirects to                 | Set by                |
+| ---------------------------- | ---------------------------- | --------------------- |
+| `http://alexjsully.me/`      | `https://alexjsully.me/`     | Vercel, automatically |
+| `http://www.alexjsully.me/`  | `https://www.alexjsully.me/` | Vercel, automatically |
+| `https://www.alexjsully.me/` | `https://alexjsully.me/`     | Vercel domain setting |
+
+The `www` redirect is a setting of the domain in the Vercel project, not code in this repository. Set its status to 308 (permanent): a domain redirect with no status set answers 307 (temporary), and Google [does not treat a temporary redirect as a signal that its target is canonical](https://developers.google.com/search/docs/crawling-indexing/301-redirects).
+
+Google Search Console reports a URL that redirects as [Page with redirect](https://support.google.com/webmasters/answer/7440203) and does not index it. That status is expected for the three addresses above.
+
+To check a redirect's status and destination:
+
+```bash
+curl -sI https://www.alexjsully.me/
+```
+
 ## Integration & Relationships
 
 - Configs are imported by components, helpers, and backend logic for environment-specific behavior.
