@@ -7,7 +7,7 @@
 // `check-skill-publishability.mjs` runs them and reports the result.
 import { isUtf8 } from 'node:buffer';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { basename, dirname, extname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { isInside } from './file-system.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
@@ -65,8 +65,8 @@ export const SHADOWING_MARKETPLACES = [
 const ENTRY_KEYS = ['name', 'source', 'description'];
 
 /**
- * Listed skills that run bundled `scripts/`, so {@link directoryProblem} does not apply to them. A
- * script added to any other listed skill fails the check.
+ * Listed skills that run bundled `scripts/`, so {@link directoryProblem} and {@link checkImageReferences}
+ * do not apply to them. A script added to any other listed skill fails the check.
  */
 const SKILLS_WITH_SCRIPTS = ['create-pr-artifacts'];
 
@@ -74,10 +74,22 @@ const SKILLS_WITH_SCRIPTS = ['create-pr-artifacts'];
 const DIRECTORY_TEXT_TYPES = ['.md', '.txt', '.json', '.yaml', '.yml'];
 
 /**
- * The file types the Claude directory accepts in a plugin whose publisher is not Verified. `.ico` is
- * left out because the directory holds a plugin containing one for a reviewer.
+ * The image types the Claude directory accepts. `.ico` is left out because the directory holds a plugin
+ * containing one for a reviewer.
  */
-const DIRECTORY_FILE_TYPES = [...DIRECTORY_TEXT_TYPES, '.png', '.jpg', '.jpeg', '.gif', '.webp'];
+const DIRECTORY_IMAGE_TYPES = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
+
+/** The file types the Claude directory accepts in a plugin whose publisher is not Verified. */
+const DIRECTORY_FILE_TYPES = [...DIRECTORY_TEXT_TYPES, ...DIRECTORY_IMAGE_TYPES];
+
+/**
+ * Matches two globs joined by a comma in one string, such as an `applyTo` value. The Claude directory
+ * flagged a file holding one and passed files that write one glob per string.
+ */
+const JOINED_GLOBS = /\*\.\w+,[ \t]*[^\s,'"`]*\*/;
+
+/** Matches Markdown image syntax, which the Claude directory accepts in a README. */
+const MARKDOWN_IMAGE = /!\[[^\]]*\]\([^)]*\)/g;
 
 /** The size in bytes a text file must stay under, because the Claude directory holds a larger one for a reviewer. */
 const DIRECTORY_TEXT_LIMIT = 256 * 1024;
@@ -111,7 +123,10 @@ export function checkPlugins(skills, offered) {
 	const fail = (file, message) => failures.push({ file, message });
 	const manifests = new Map(skills.map((name) => [name, checkPluginManifest(name, fail)]));
 
-	offered.forEach((name) => checkPluginFiles(name, fail));
+	offered.forEach((name) => {
+		checkPluginFiles(name, fail);
+		checkImageReferences(name, fail);
+	});
 	checkMarketplace(offered, manifests, fail);
 
 	return failures;
@@ -315,6 +330,61 @@ function textProblem(path) {
 	}
 
 	return null;
+}
+
+/**
+ * Checks that no text file in a skill refers to an image the skill bundles, which the Claude directory
+ * refuses as an image the plugin's code could run. A skill in {@link SKILLS_WITH_SCRIPTS} is exempt.
+ *
+ * @param {string} name Directory name of the skill under `.claude/skills/`.
+ * @param {(file: string, message: string) => void} fail Records one failure.
+ */
+function checkImageReferences(name, fail) {
+	if (SKILLS_WITH_SCRIPTS.includes(name)) {
+		return;
+	}
+
+	const skillRoot = join(SKILL_DIR, name);
+	const files = readdirSync(skillRoot, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) => relative(skillRoot, join(entry.parentPath, entry.name)));
+	const ofType = (types) => files.filter((file) => types.includes(extname(file).toLowerCase()));
+	const images = ofType(DIRECTORY_IMAGE_TYPES).map((file) => basename(file));
+
+	if (images.length === 0) {
+		return;
+	}
+
+	// The manifest is left out because its `icon` key is where a plugin names its listing icon.
+	for (const file of ofType(DIRECTORY_TEXT_TYPES).filter((path) => path !== PLUGIN_MANIFEST)) {
+		const problem = imageReferenceProblem(skillRoot, file, images);
+
+		if (problem) {
+			fail(`.claude/skills/${name}/${file}`, problem);
+		}
+	}
+}
+
+/**
+ * Returns why the Claude directory reads a text file as referring to a bundled image.
+ *
+ * @param {string} skillRoot Absolute path of the skill directory.
+ * @param {string} file Path of the text file relative to `skillRoot`.
+ * @param {string[]} images File names of the images the skill bundles.
+ * @returns {string | null} The reason, or `null` when the file refers to none.
+ */
+function imageReferenceProblem(skillRoot, file, images) {
+	const contents = readFileSync(join(skillRoot, file), 'utf8');
+	const text = file === PLUGIN_README ? contents.replace(MARKDOWN_IMAGE, '') : contents;
+	const named = images.find((image) => text.includes(image));
+
+	if (named) {
+		return `names the bundled image ${named}, which the Claude directory refuses; describe the image instead`;
+	}
+
+	return JOINED_GLOBS.test(text)
+		? 'joins globs with commas, which the Claude directory can read as matching an image this skill bundles'
+		: null;
 }
 
 /**
