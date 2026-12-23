@@ -1,0 +1,176 @@
+'use client';
+
+import { logAnalyticsEvent } from '@configs/firebase';
+import { DELAYS } from '@constants/index';
+import { Card, CardMedia, Grid } from '@mui/material';
+import { useConsent } from '@util/consent/useConsent';
+import { isNetworkFast } from '@util/isNetworkFast';
+import { debounce } from 'lodash';
+import Link from 'next/link';
+import { type CSSProperties, type ReactElement, type ReactNode, useCallback, useEffect, useState } from 'react';
+
+interface ProjectCardFrameProps {
+	/** The card's content below the thumbnail. */
+	children: ReactNode;
+	/** The project's colour, which tints the card through the `--project-color` CSS property. */
+	color: string;
+	/** The project's ID, which names its analytics events. */
+	id: string;
+	/** The project's name. */
+	name: string;
+	/** Whether the project is featured; a card that is not is hidden while its grid's `data-view` is `featured`. */
+	showcase: boolean;
+	/** The rendered thumbnail, which the video covers. */
+	thumbnail: ReactNode;
+	/** The URL the thumbnail opens in a new tab. */
+	url: string;
+	/** The embed URL of the project's video, if it has one. */
+	youtubeURL?: string;
+}
+
+/** Returns the embed URL, playing on load only where the network is fast. */
+function getYouTubeURL(url: string): string {
+	return isNetworkFast() ? `${url}&autoplay=1` : url;
+}
+
+/**
+ * Renders the interactive shell of a project's card: its layout, the link around its thumbnail, and the video that covers
+ * the thumbnail after a hover, once the visitor allows Embedded videos.
+ *
+ * Takes the thumbnail and content as rendered elements, so a hover does not re-render them.
+ */
+export default function ProjectCardFrame({
+	children,
+	color,
+	id,
+	name,
+	showcase,
+	thumbnail,
+	url,
+	youtubeURL,
+}: Readonly<ProjectCardFrameProps>): ReactElement {
+	const consent = useConsent();
+	/** The video a hover shows, if the project has one and the visitor allows it */
+	const videoURL = consent?.media ? youtubeURL : undefined;
+	/** Whether the card has been hovered long enough to show its video */
+	const [hovered, setHovered] = useState(false);
+	/** Shows the video once neither a hover nor a scroll has called this for the delay */
+	// Scrolling restarts the wait because starting the YouTube player freezes the page long enough for a scroll to jump.
+	const [showVideoWhenStill] = useState(() => debounce(() => setHovered(true), DELAYS.PROJECT_HOVER_VIDEO));
+
+	/** Cancels a pending video and stops listening for scrolls */
+	const stopWaiting = useCallback(() => {
+		window.removeEventListener('scroll', showVideoWhenStill);
+		showVideoWhenStill.cancel();
+	}, [showVideoWhenStill]);
+
+	const handleMouseEnter = () => {
+		if (videoURL) {
+			showVideoWhenStill();
+			window.addEventListener('scroll', showVideoWhenStill, { passive: true });
+		}
+
+		logAnalyticsEvent(`project-${id}`, {
+			name: `project-${id}`,
+			type: 'hover',
+		});
+	};
+
+	const handleMouseLeave = () => {
+		stopWaiting();
+		setHovered(false);
+	};
+
+	// Stop waiting on unmount
+	useEffect(() => stopWaiting, [stopWaiting]);
+
+	return (
+		<Grid
+			onMouseEnter={handleMouseEnter}
+			onMouseLeave={handleMouseLeave}
+			sx={{
+				alignItems: 'center',
+				display: 'flex',
+				flexDirection: 'column',
+				height: '100%',
+				justifyContent: 'flex-start',
+				margin: '1rem auto auto',
+				padding: '10px',
+				transition: 'all 0.5s ease-in-out',
+				width: '100%',
+				'[data-view="featured"] > &[data-showcase="false"]': { display: 'none' },
+			}}
+			data-showcase={showcase}
+			data-testid={`project-${id}-grid`}
+			style={{ '--project-color': color } as CSSProperties}
+			size={{
+				lg: 4,
+				md: 4,
+				sm: 6,
+				xl: 3,
+				xs: 12,
+				xxl: 2,
+			}}
+		>
+			<Link
+				aria-label={`Project: ${name}`}
+				href={url}
+				onClick={() => {
+					logAnalyticsEvent(`project-${id}`, {
+						name: `project-${id}`,
+						type: 'click',
+					});
+				}}
+				prefetch
+				rel='noopener noreferrer'
+				style={{
+					display: 'flex',
+					height: '100%',
+					width: '100%',
+				}}
+				target='_blank'
+			>
+				<Card
+					sx={{
+						aspectRatio: '4/3',
+						backgroundColor: 'color-mix(in srgb, var(--project-color) 12.5%, transparent)',
+						border: '1px solid color-mix(in srgb, var(--project-color) 12.5%, transparent)',
+						borderRadius: '16px',
+						height: '100%',
+						position: 'relative',
+						transition: 'all 0.5s ease',
+						width: '100%',
+						'&:hover': {
+							backgroundColor: 'color-mix(in srgb, var(--project-color) 25%, transparent)',
+							border: '1px solid var(--project-color)',
+							transform: 'scale(1.05)',
+						},
+					}}
+				>
+					{thumbnail}
+
+					{/* Covers the thumbnail, because removing the element under the pointer can lose the `mouseleave` that stops the video. */}
+					{hovered && videoURL && (
+						<CardMedia
+							allow='autoplay; encrypted-media'
+							aria-label={`YouTube video for ${name}`}
+							component='iframe'
+							data-testid={`project-${id}-video`}
+							loading='lazy'
+							src={getYouTubeURL(videoURL)}
+							sx={{
+								height: '100%',
+								inset: 0,
+								objectFit: 'cover',
+								position: 'absolute',
+								width: '100%',
+							}}
+						/>
+					)}
+				</Card>
+			</Link>
+
+			{children}
+		</Grid>
+	);
+}

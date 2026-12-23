@@ -1,0 +1,191 @@
+import { DELAYS } from '@constants/index';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { ACCEPT_ALL, ESSENTIAL_ONLY, saveConsent } from '@util/consent/consentStore';
+import type { ComponentProps, ReactElement } from 'react';
+import ProjectCardFrame from './ProjectCardFrame';
+
+// Mock Firebase analytics so log calls can be asserted.
+jest.mock('@configs/firebase', () => ({
+	logAnalyticsEvent: jest.fn(),
+}));
+
+const youtubeURL = 'https://www.youtube-nocookie.com/embed/sample?mute=1';
+
+/** Renders the frame around a sample project's thumbnail and details, with any prop overridden. */
+function SampleFrame(props: Partial<ComponentProps<typeof ProjectCardFrame>>): ReactElement {
+	return (
+		<ProjectCardFrame
+			color='#123456'
+			id='sample'
+			name='Sample'
+			showcase
+			thumbnail={<img alt='Thumbnail image for Sample' src='/sample.webp' />}
+			url='https://example.com/'
+			youtubeURL={youtubeURL}
+			{...props}
+		>
+			<p>Sample details</p>
+		</ProjectCardFrame>
+	);
+}
+
+/** Advances the fake clock inside `act`, so the state updates its timers make are flushed. */
+function advance(ms: number): void {
+	act(() => {
+		jest.advanceTimersByTime(ms);
+	});
+}
+
+describe('ProjectCardFrame', () => {
+	const mockLogAnalyticsEvent = jest.requireMock('@configs/firebase').logAnalyticsEvent;
+
+	const getCard = (): HTMLElement => screen.getByTestId('project-sample-grid');
+	const getThumbnail = (): HTMLElement => screen.getByRole('img', { name: 'Thumbnail image for Sample' });
+	const queryVideo = (): HTMLElement | null => screen.queryByLabelText('YouTube video for Sample');
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+		jest.useFakeTimers();
+		saveConsent(ACCEPT_ALL);
+	});
+
+	afterEach(() => {
+		jest.useRealTimers();
+	});
+
+	it('plays the video only while the card stays hovered past the delay', () => {
+		render(<SampleFrame />);
+
+		fireEvent.mouseEnter(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO - 1);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+
+		advance(1);
+
+		expect(queryVideo()).toBeInTheDocument();
+
+		fireEvent.mouseLeave(getCard());
+
+		expect(queryVideo()).not.toBeInTheDocument();
+		expect(getThumbnail()).toBeInTheDocument();
+	});
+
+	it('lays the video over the thumbnail, so the element under the pointer is never removed', () => {
+		render(<SampleFrame />);
+		const thumbnail = getThumbnail();
+
+		fireEvent.mouseEnter(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).toBeInTheDocument();
+		expect(thumbnail).toBeInTheDocument();
+	});
+
+	it('plays no video when the pointer leaves before the delay', () => {
+		render(<SampleFrame />);
+
+		fireEvent.mouseEnter(getCard());
+		fireEvent.mouseLeave(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+	});
+
+	it('restarts the wait on every scroll, so no video loads while the page is moving', () => {
+		render(<SampleFrame />);
+
+		fireEvent.mouseEnter(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO - 1);
+		fireEvent.scroll(window);
+		advance(DELAYS.PROJECT_HOVER_VIDEO - 1);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+
+		advance(1);
+
+		expect(queryVideo()).toBeInTheDocument();
+	});
+
+	it('plays no video when the page scrolls after the pointer has left', () => {
+		render(<SampleFrame />);
+
+		fireEvent.mouseEnter(getCard());
+		fireEvent.mouseLeave(getCard());
+		fireEvent.scroll(window);
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+	});
+
+	it('keeps the thumbnail on hover while the video is not allowed', () => {
+		saveConsent(ESSENTIAL_ONLY);
+		render(<SampleFrame />);
+
+		fireEvent.mouseEnter(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+		expect(getThumbnail()).toBeInTheDocument();
+	});
+
+	it.each([
+		{ reason: 'videos are not allowed', consent: ESSENTIAL_ONLY, videoURL: youtubeURL },
+		{ reason: 'the project has no video', consent: ACCEPT_ALL, videoURL: undefined },
+	])('starts no wait on hover when $reason', ({ consent, videoURL }) => {
+		saveConsent(consent);
+		render(<SampleFrame youtubeURL={videoURL} />);
+
+		fireEvent.mouseEnter(getCard());
+		fireEvent.scroll(window);
+
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	it('logs a hover to analytics', () => {
+		render(<SampleFrame />);
+
+		fireEvent.mouseEnter(getCard());
+
+		expect(mockLogAnalyticsEvent).toHaveBeenCalledTimes(1);
+		expect(mockLogAnalyticsEvent).toHaveBeenCalledWith('project-sample', { name: 'project-sample', type: 'hover' });
+	});
+
+	it('leaves no pending timers when unmounted while hovered', () => {
+		const { unmount } = render(<SampleFrame />);
+		fireEvent.mouseEnter(getCard());
+
+		unmount();
+
+		expect(jest.getTimerCount()).toBe(0);
+
+		fireEvent.scroll(window);
+
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	it('links the thumbnail to the project and logs its clicks', () => {
+		render(<SampleFrame />);
+		const link = screen.getByRole('link', { name: 'Project: Sample' });
+
+		expect(link).toHaveAttribute('href', 'https://example.com/');
+		expect(link).toContainElement(getThumbnail());
+
+		fireEvent.click(link);
+
+		expect(mockLogAnalyticsEvent).toHaveBeenCalledTimes(1);
+		expect(mockLogAnalyticsEvent).toHaveBeenCalledWith('project-sample', { name: 'project-sample', type: 'click' });
+	});
+
+	it('stops the video when the visitor withdraws consent while it plays', () => {
+		render(<SampleFrame />);
+		fireEvent.mouseEnter(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).toBeInTheDocument();
+
+		act(() => saveConsent(ESSENTIAL_ONLY));
+
+		expect(queryVideo()).not.toBeInTheDocument();
+	});
+});

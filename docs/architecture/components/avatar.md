@@ -11,7 +11,7 @@ The Banner ([src/components/banner/Banner.tsx](../../../src/components/banner/Ba
 - Subtitle displaying role ("Software Developer & Bioinformatician")
 - Responsive layout using an MUI Box with `flexDirection: 'column'` for vertical alignment
 
-Banner declares no `'use client'` directive of its own and holds no state, effects, or event handlers. Its parent [page.tsx](../../../src/app/page.tsx) does declare one, so Banner is reached through a client boundary rather than sitting behind its own.
+Banner is a Server Component: it holds no state, effects, or event handlers. The heading's `aria-label` is the owner's full name, because its visible text is split into one element per letter.
 
 Implementation: [src/components/banner/Banner.tsx](../../../src/components/banner/Banner.tsx)
 

@@ -52,10 +52,12 @@ import projects from '@data/projects';
 import publications from '@data/publications';
 ```
 
-- [ProjectsGrid](../../src/components/projects/ProjectsGrid.tsx) maps over projects array to render cards
-- [Publications](../../src/components/publications/Publications.tsx) displays publication list
+- [ProjectsGrid](../../src/components/projects/ProjectsGrid.tsx) maps over projects array to render cards, on the server
+- [Publications](../../src/components/publications/Publications.tsx) displays publication list, on the server
 - [Footer](../../src/components/footer/Footer.tsx) renders social media links
 - [Root Layout](../../src/app/layout.tsx) uses keywords for SEO metadata
+
+A data module imported by a client component ships to the browser whole, including fields nothing displays. Import `projects.ts` and `publications.ts` only from Server Components and route handlers, and pass a client component the values it needs; [landing.cy.ts](../../cypress/e2e/landing.cy.ts) fails when their text reaches the page's JavaScript.
 
 No fetching, no loading states, no error handling. Data is guaranteed available at render time.
 

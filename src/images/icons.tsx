@@ -26,17 +26,26 @@ import VSCode from './icons/vscode.svg';
 import X from './icons/x.svg';
 
 /**
- * Wraps an SVG component in Material-UI's `SvgIcon` so it inherits theme colour and sizing.
+ * Renders an SVG through Material-UI's `SvgIcon` so it inherits theme colour and sizing.
  *
  * Every icon below is a one-line application of this, and each accepts the full
  * {@link SvgIconProps} set, including `color`, `fontSize`, and `sx`.
- * @param icon The SVG component to wrap
+ *
+ * Passes `SvgIcon` the SVG's own attributes and paths rather than the component, because React cannot send a function
+ * from a Server Component to a client one.
+ * @param icon The SVG component to render, which must use no hooks because it is called directly
  * @param props MUI SvgIcon props (color, fontSize, etc.)
  * @returns JSX element rendering the wrapped SVG icon
  * @see https://mui.com/material-ui/api/svg-icon/
  */
 function generateIconJSX(icon: ComponentType, props: SvgIconProps): ReactElement {
-	return <SvgIcon component={icon} inheritViewBox {...props} />;
+	const { children, ...svgProps } = (icon as () => ReactElement<SvgIconProps>)().props;
+
+	return (
+		<SvgIcon {...svgProps} {...props}>
+			{children}
+		</SvgIcon>
+	);
 }
 
 /** Renders the Bio-Analytic Resource (BAR) logo. */

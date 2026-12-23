@@ -52,7 +52,7 @@ flowchart TD
 2. Server renders root layout with metadata (SEO, OpenGraph, PWA manifest)
 3. Child components (e.g. ProjectsGrid, Publications) import static data from [src/data/](../../src/data/projects.ts); the root layout imports SEO keywords
 4. Components receive type-safe data and render to HTML
-5. Browser receives HTML and hydrates React components
+5. Browser receives HTML and hydrates the client components
 6. [ConsentedServices](../../src/components/consent/services/ConsentedServices.tsx) starts Firebase analytics once the visitor allows Analytics and registers the service worker once they allow Offline access (see [Consent](./consent.md))
 7. With Analytics allowed, user interactions trigger analytics events
 

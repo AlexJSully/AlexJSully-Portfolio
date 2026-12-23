@@ -54,6 +54,35 @@ describe('Landing Page', () => {
 		});
 	});
 
+	it('keeps project and publication data out of the JavaScript it loads', () => {
+		/** Text from the data modules that the page does not show: a project's description and the end of an abstract. */
+		const dataOnlyText = [
+			'Verily Me provides patients with personalized health recommendations',
+			'powered by machine learning and artificial intelligence',
+		];
+
+		// The Markdown home page carries both, so this fails when the text is edited and the check below would pass on nothing.
+		cy.request('http://localhost:3000/index.md')
+			.its('body')
+			.should('include', dataOnlyText[0])
+			.and('include', dataOnlyText[1]);
+
+		cy.visit('http://localhost:3000');
+		waitForHydratedIdle();
+		cy.document().then((doc) => {
+			const scripts = Array.from(doc.scripts, ({ src }) => src).filter((src) => src.includes('/_next/static/'));
+
+			expect(scripts).to.not.be.empty;
+			scripts.forEach((src) => {
+				cy.request({ log: false, url: src }).then(({ body }) => {
+					dataOnlyText.forEach((text) => {
+						expect(String(body).includes(text), `"${text}" in ${src}`).to.equal(false);
+					});
+				});
+			});
+		});
+	});
+
 	it('asks for consent before storing or sending anything optional', () => {
 		cy.intercept(TRACKERS, { statusCode: 204 }).as('tracker');
 		cy.visit('http://localhost:3000');
