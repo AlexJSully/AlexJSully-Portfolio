@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
 	ALPHA_FIELDS,
 	ALPHA_MANIFEST,
+	ALPHA_PLUGIN,
 	ALPHA_README,
 	ALPHA_SKILL,
 	BETA_FIELDS,
@@ -263,7 +264,7 @@ describe('skill checks', () => {
 		const description = 'Pairs with alpha.prompt.md.';
 		const entry = { name: 'alpha', source: './.claude/skills/alpha', description };
 
-		fixture.write(ALPHA_MANIFEST, { name: 'alpha', description });
+		fixture.write(ALPHA_MANIFEST, { ...ALPHA_PLUGIN, description });
 		fixture.write(MARKETPLACE, marketplace({ plugins: [entry] }));
 
 		fixture.assertFailsOnce('.claude-plugin/plugin.json: names a prompt file');

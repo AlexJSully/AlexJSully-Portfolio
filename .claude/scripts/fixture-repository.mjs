@@ -25,6 +25,11 @@ function entryFor(name) {
 	return { name, source: `./.claude/skills/${name}`, description: `${name} plugin.` };
 }
 
+/** Returns the plugin manifest the fixture skill named `name` passes every rule with. */
+function manifestFor(name) {
+	return { name, description: entryFor(name).description, author: { name: 'Fixture' } };
+}
+
 /** The frontmatter of `alpha`, the fixture's installable skill, for a case to override one key of. */
 export const ALPHA_FIELDS = passingFields('alpha');
 
@@ -33,6 +38,9 @@ export const BETA_FIELDS = { ...passingFields('beta'), metadata: INTERNAL_METADA
 
 /** The description `alpha` carries in both its manifest and its marketplace entry. */
 export const ALPHA_DESCRIPTION = entryFor('alpha').description;
+
+/** The plugin manifest of `alpha`, for a case to override one key of. */
+export const ALPHA_PLUGIN = manifestFor('alpha');
 
 /** Repository-relative path of the SKILL.md for `alpha`. */
 export const ALPHA_SKILL = '.claude/skills/alpha/SKILL.md';
@@ -189,14 +197,12 @@ export function createFixtureRepository() {
 	const write = (path, contents) => writeFile(root, path, contents);
 
 	const addOfferedSkill = (name, fields = {}) => {
-		const entry = entryFor(name);
-
 		write(`.claude/skills/${name}/SKILL.md`, skillFile({ ...passingFields(name), ...fields }));
 		write(`.claude/skills/${name}/LICENSE.txt`, 'MIT');
 		write(`.claude/skills/${name}/README.md`, `# ${name}\n`);
 		write(`.claude/skills/${name}/.claude-plugin/icon.png`, pngFile(512, 512));
-		write(`.claude/skills/${name}/.claude-plugin/plugin.json`, { name, description: entry.description });
-		offered.push(entry);
+		write(`.claude/skills/${name}/.claude-plugin/plugin.json`, manifestFor(name));
+		offered.push(entryFor(name));
 		write(MARKETPLACE, marketplace({ plugins: offered }));
 	};
 
