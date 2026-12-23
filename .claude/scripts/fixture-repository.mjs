@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 
 /** The scripts copied into every fixture, the first being the entry point the checker runs from. */
 const SCRIPTS = ['check-skill-publishability.mjs', 'plugin-manifests.mjs', 'file-system.mjs'];
@@ -42,6 +43,9 @@ export const ALPHA_MANIFEST = '.claude/skills/alpha/.claude-plugin/plugin.json';
 /** Repository-relative path of `alpha`'s README, the page VS Code shows for the plugin. */
 export const ALPHA_README = '.claude/skills/alpha/README.md';
 
+/** Repository-relative path of `alpha`'s icon. */
+export const ALPHA_ICON = '.claude/skills/alpha/.claude-plugin/icon.png';
+
 /** Repository-relative path of the marketplace. */
 export const MARKETPLACE = '.claude-plugin/marketplace.json';
 
@@ -50,11 +54,12 @@ export const MARKETPLACE = '.claude-plugin/marketplace.json';
  *
  * @typedef {object} FixtureRepository
  * @property {string} root Absolute path of the temporary directory holding the repository.
- * @property {(path: string, contents: string | object) => void} write Writes `contents` to the
- *     repository-relative `path`, creating its directory. Anything but a string is written as JSON.
+ * @property {(path: string, contents: string | Buffer | object) => void} write Writes `contents` to
+ *     the repository-relative `path`, creating its directory. Anything but a string or a buffer is
+ *     written as JSON.
  * @property {(name: string, fields?: Record<string, string | undefined>) => void} addOfferedSkill
- *     Adds a skill that passes every rule an offered skill meets, with a licence, a README, a plugin
- *     manifest, and a marketplace entry, and with `fields` overriding its frontmatter.
+ *     Adds a skill that passes every rule an offered skill meets, with a licence, a README, an icon, a
+ *     plugin manifest, and a marketplace entry, and with `fields` overriding its frontmatter.
  * @property {(name: string, fields?: Record<string, string | undefined>) => void} addInternalSkill
  *     Adds an internal skill with a licence, and with `fields` overriding its frontmatter.
  * @property {() => { status: number | null, output: string }} check Runs the checker and returns its
@@ -91,10 +96,51 @@ export function marketplace(overrides = {}) {
 	return { name: 'fixture', owner: { name: 'Fixture' }, plugins: [entryFor('alpha')], ...overrides };
 }
 
-/** Writes `contents` to `path` under `root`, creating its directory, and anything but a string as JSON. */
+/** Returns one PNG chunk: the length of `data`, `type`, `data`, and a checksum of the last two. */
+function pngChunk(type, data) {
+	const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+	const chunk = Buffer.alloc(body.length + 8);
+
+	chunk.writeUInt32BE(data.length, 0);
+	body.copy(chunk, 4);
+	chunk.writeUInt32BE(crc32(body), body.length + 4);
+
+	return chunk;
+}
+
+/**
+ * Returns a black greyscale PNG.
+ *
+ * @param {number} width Width in pixels.
+ * @param {number} height Height in pixels.
+ * @param {number} [bytes] Length to pad the file to with a chunk that decoders skip.
+ * @returns {Buffer} The file's contents.
+ */
+export function pngFile(width, height, bytes) {
+	const header = Buffer.alloc(13);
+
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
+	header[8] = 8; // Bits per pixel. The zeros after it mean greyscale, not interlaced.
+
+	const start = Buffer.concat([
+		Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
+		pngChunk('IHDR', header),
+		// Each row is one filter byte, then one byte per pixel.
+		pngChunk('IDAT', deflateSync(Buffer.alloc((width + 1) * height))),
+	]);
+	const end = pngChunk('IEND', Buffer.alloc(0));
+	const padding = bytes ? pngChunk('paDd', Buffer.alloc(bytes - start.length - end.length - 12)) : Buffer.alloc(0);
+
+	return Buffer.concat([start, padding, end]);
+}
+
+/** Writes `contents` to `path` under `root`, creating its directory, and anything but a string or a buffer as JSON. */
 function writeFile(root, path, contents) {
+	const isRaw = typeof contents === 'string' || Buffer.isBuffer(contents);
+
 	mkdirSync(dirname(join(root, path)), { recursive: true });
-	writeFileSync(join(root, path), typeof contents === 'string' ? contents : JSON.stringify(contents));
+	writeFileSync(join(root, path), isRaw ? contents : JSON.stringify(contents));
 }
 
 /** Runs the checker copied into `root` and returns its exit status and everything it printed. */
@@ -148,6 +194,7 @@ export function createFixtureRepository() {
 		write(`.claude/skills/${name}/SKILL.md`, skillFile({ ...passingFields(name), ...fields }));
 		write(`.claude/skills/${name}/LICENSE.txt`, 'MIT');
 		write(`.claude/skills/${name}/README.md`, `# ${name}\n`);
+		write(`.claude/skills/${name}/.claude-plugin/icon.png`, pngFile(512, 512));
 		write(`.claude/skills/${name}/.claude-plugin/plugin.json`, { name, description: entry.description });
 		offered.push(entry);
 		write(MARKETPLACE, marketplace({ plugins: offered }));

@@ -1,12 +1,12 @@
 // Checks what makes a skill directory installable as an agent plugin: each skill's own plugin
 // manifest, the files a plugin may hold, and the marketplace at the repository root that lists them.
 //
-// These rules follow what VS Code, Claude Code, the Copilot CLI, and `npx skills` read and, for a skill
-// without scripts, what the Claude directory accepts, not the Agent Skills specification, so they
-// change when one of those does.
+// These rules follow what VS Code, Claude Code, the Copilot CLI, and `npx skills` read and what the
+// Claude directory accepts, not the Agent Skills specification, so they change when one of those does.
 // `check-skill-publishability.mjs` runs them and reports the result.
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
+import { crc32, inflateSync } from 'node:zlib';
 import { isInside } from './file-system.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
@@ -37,6 +37,18 @@ const COMPETING_PLUGIN_MANIFESTS = [
  * It has no fallback to `SKILL.md` or to the description, so a plugin without one shows an empty page.
  */
 const PLUGIN_README = 'README.md';
+
+/** The image the Claude directory lists a plugin with, found at this path without an `icon` key in the manifest. */
+const PLUGIN_ICON = join('.claude-plugin', 'icon.png');
+
+/** The shortest and longest side, in pixels, the Claude directory accepts for an icon. */
+const ICON_SIDE = { min: 512, max: 2048 };
+
+/** The size in bytes an icon must stay under, which the Claude directory gives as 2 MB. */
+const ICON_BYTES_LIMIT = 2_000_000;
+
+/** The signature every PNG opens with, before its first chunk. */
+const PNG_SIGNATURE = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1');
 
 /**
  * The catalogue that offers each skill as a plugin. It sits at the repository root because VS Code
@@ -92,8 +104,8 @@ const DIRECTORY_RESTRICTED_NAMES = [
 ];
 
 /**
- * Checks every skill's plugin manifest, then the files of each offered skill, then the marketplace
- * that lists them.
+ * Checks every skill's plugin manifest, then the files and icon of each offered skill, then the
+ * marketplace that lists them.
  *
  * @param {string[]} skills Directory names under `.claude/skills/`.
  * @param {string[]} offered The skills an installer may offer, which the marketplace must list exactly.
@@ -104,7 +116,16 @@ export function checkPlugins(skills, offered) {
 	const fail = (file, message) => failures.push({ file, message });
 	const manifests = new Map(skills.map((name) => [name, checkPluginManifest(name, fail)]));
 
-	offered.forEach((name) => checkPluginFiles(name, fail));
+	for (const name of offered) {
+		checkPluginFiles(name, fail);
+
+		const icon = iconProblem(name);
+
+		if (icon) {
+			fail(`.claude/skills/${name}/${PLUGIN_ICON}`, icon);
+		}
+	}
+
 	checkMarketplace(offered, manifests, fail);
 
 	return failures;
@@ -349,22 +370,130 @@ function checkMarketplace(offered, manifests, fail) {
 }
 
 /**
- * Returns whether a skill directory holds a {@link PLUGIN_README} that is a regular file, under
- * exactly that name.
+ * Returns the entry of a folder under exactly the given name, without following a symbolic link.
  *
  * The name is matched against the listing rather than tested with `existsSync`, because a
  * case-insensitive file system also finds `readme.md`, which GitHub does not serve under the name
- * VS Code requests. The entry is not followed if it is a symbolic link: GitHub serves a link as the
- * text of the path it points to, which VS Code can show before install and which `gh skill`
- * installs in the file's place.
+ * VS Code requests.
+ *
+ * @param {string} folder Absolute path of the folder.
+ * @param {string} name Name of the entry, in the case it must have.
+ * @returns {import('node:fs').Dirent | undefined} The entry, or `undefined` when there is none.
+ */
+function entryNamed(folder, name) {
+	return readdirSync(folder, { withFileTypes: true }).find((entry) => entry.name === name);
+}
+
+/**
+ * Returns whether a skill directory holds a {@link PLUGIN_README} that is a regular file, under
+ * exactly that name.
+ *
+ * The entry is not followed if it is a symbolic link: GitHub serves a link as the text of the path it
+ * points to, which VS Code can show before install and which `gh skill` installs in the file's place.
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @returns {boolean} True when the README is a regular file.
  */
 function hasRegularReadme(name) {
-	const entries = readdirSync(join(SKILL_DIR, name), { withFileTypes: true });
+	return entryNamed(join(SKILL_DIR, name), PLUGIN_README)?.isFile() ?? false;
+}
 
-	return entries.find((entry) => entry.name === PLUGIN_README)?.isFile() ?? false;
+/**
+ * Splits a PNG into its chunks, stopping at one that is cut short or does not match its checksum.
+ *
+ * @param {Buffer} image The file's contents, starting with {@link PNG_SIGNATURE}.
+ * @returns {{ type: string, data: Buffer }[]} The chunks before that point, in order.
+ */
+function pngChunks(image) {
+	const chunks = [];
+	let offset = PNG_SIGNATURE.length;
+
+	// Around its data, a chunk holds a 4-byte length, a 4-byte type, and a 4-byte checksum.
+	while (offset + 12 <= image.length) {
+		const end = offset + 12 + image.readUInt32BE(offset);
+
+		if (end > image.length || crc32(image.subarray(offset + 4, end - 4)) !== image.readUInt32BE(end - 4)) {
+			break;
+		}
+
+		chunks.push({
+			type: image.toString('latin1', offset + 4, offset + 8),
+			data: image.subarray(offset + 8, end - 4),
+		});
+		offset = end;
+	}
+
+	return chunks;
+}
+
+/**
+ * Returns why a PNG's image data cannot be read, which is what a file cut short or altered holds.
+ *
+ * @param {{ type: string, data: Buffer }[]} chunks The chunks {@link pngChunks} returned.
+ * @returns {string | null} The reason, or `null` when every chunk is intact and the data decompresses.
+ */
+function imageDataProblem(chunks) {
+	if (chunks.at(-1)?.type !== 'IEND') {
+		return 'part of the file is missing or altered';
+	}
+
+	try {
+		inflateSync(Buffer.concat(chunks.filter(({ type }) => type === 'IDAT').map(({ data }) => data)));
+	} catch (error) {
+		return error.message;
+	}
+
+	return null;
+}
+
+/**
+ * Returns why the Claude directory would refuse a skill's {@link PLUGIN_ICON}. The directory takes the
+ * icon only the first time a plugin is saved or submitted, so a wrong one cannot be corrected later.
+ *
+ * @param {string} name Directory name of the skill under `.claude/skills/`.
+ * @returns {string | null} The reason, or `null` when the icon is accepted, or when it or its folder is
+ *     a symbolic link, which {@link checkPluginFiles} reports.
+ */
+function iconProblem(name) {
+	const path = join(SKILL_DIR, name, PLUGIN_ICON);
+	const folder = entryNamed(join(SKILL_DIR, name), dirname(PLUGIN_ICON));
+	const icon = folder?.isDirectory() ? entryNamed(dirname(path), basename(PLUGIN_ICON)) : undefined;
+
+	if (folder?.isSymbolicLink() || icon?.isSymbolicLink()) {
+		return null;
+	}
+
+	if (!icon?.isFile()) {
+		return 'is missing, so the Claude directory lists the plugin without an icon';
+	}
+
+	const image = readFileSync(path);
+
+	if (!image.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
+		return 'is not a PNG';
+	}
+
+	if (image.length >= ICON_BYTES_LIMIT) {
+		return `is ${image.length} bytes; the Claude directory needs fewer than ${ICON_BYTES_LIMIT}`;
+	}
+
+	const chunks = pngChunks(image);
+	const header = chunks[0];
+
+	if (header?.type !== 'IHDR' || header.data.length !== 13) {
+		return 'is damaged: it has no intact PNG header';
+	}
+
+	const width = header.data.readUInt32BE(0);
+	const height = header.data.readUInt32BE(4);
+
+	if (width !== height || width < ICON_SIDE.min || width > ICON_SIDE.max) {
+		return `is ${width} by ${height} pixels; the Claude directory needs a square of ${ICON_SIDE.min} to ${ICON_SIDE.max}`;
+	}
+
+	const problem = imageDataProblem(chunks);
+
+	return problem && `is damaged: ${problem}`;
 }
 
 /**
