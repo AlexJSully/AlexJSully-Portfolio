@@ -7,24 +7,38 @@ export type BannerSide = 'bottom' | 'top';
 export const BANNER_GAP = 16;
 
 /**
- * Returns the control outside the banner that has keyboard focus, or `null`. A page section focused only as a scroll
- * target is not a control.
+ * Returns the control outside the banner that has keyboard focus, or `null`, as while the banner is inert. A page
+ * section focused only as a scroll target is not a control.
  */
 function focusedControl(banner: HTMLElement): HTMLElement | null {
 	const focused = document.activeElement;
-	if (!(focused instanceof HTMLElement) || focused.tabIndex < 0 || banner.contains(focused)) {
+	if (
+		banner.hasAttribute('inert') ||
+		!(focused instanceof HTMLElement) ||
+		focused.tabIndex < 0 ||
+		banner.contains(focused)
+	) {
 		return null;
 	}
 
 	return focused.matches(':focus-visible') ? focused : null;
 }
 
-/** Tells whether the banner, at the bottom of the window, covers an element even with the page scrolled to its end. */
-function isOutOfReach(element: HTMLElement, banner: HTMLElement): boolean {
+/** Returns the top while the banner, at the bottom, would cover an element even with the page scrolled to its end. */
+function sideClearOf(element: HTMLElement, banner: HTMLElement): BannerSide {
 	const { bottom, left } = element.getBoundingClientRect();
 	const roomBelow = document.documentElement.scrollHeight - window.scrollY - bottom;
+	const outOfReach = left < banner.getBoundingClientRect().right && roomBelow < banner.offsetHeight + 2 * BANNER_GAP;
 
-	return left < banner.getBoundingClientRect().right && roomBelow < banner.offsetHeight + 2 * BANNER_GAP;
+	return outOfReach ? 'top' : 'bottom';
+}
+
+/** Tells whether the banner, where it now is, covers any part of an element. */
+function isCovered(element: HTMLElement, banner: HTMLElement): boolean {
+	const { bottom, left, right, top } = element.getBoundingClientRect();
+	const cover = banner.getBoundingClientRect();
+
+	return top < cover.bottom && bottom > cover.top && left < cover.right && right > cover.left;
 }
 
 /**
@@ -46,14 +60,10 @@ export function useBannerSide(bannerRef: RefObject<HTMLElement | null>, fixed: b
 
 		const makeWay = () => {
 			const banner = bannerRef.current;
-			if (banner === null || banner.hasAttribute('inert')) {
-				return;
-			}
-
 			// The banner holds still under a mouse press, on itself or on the page, which would otherwise miss its target.
-			const control = focusedControl(banner);
-			if (control !== null) {
-				setSide(isOutOfReach(control, banner) ? 'top' : 'bottom');
+			const control = banner && focusedControl(banner);
+			if (banner && control) {
+				setSide(sideClearOf(control, banner));
 			}
 		};
 		makeWay();
@@ -84,9 +94,20 @@ export function useBannerSide(bannerRef: RefObject<HTMLElement | null>, fixed: b
 			}
 		};
 		keepClear();
-		const observer = new ResizeObserver(keepClear);
+
+		// The browser scrolls to a control only when it takes focus, not when the banner later grows over it.
+		const uncover = () => {
+			keepClear();
+			const covered = focusedControl(banner);
+			if (covered !== null && isCovered(covered, banner)) {
+				setSide(sideClearOf(covered, banner));
+				covered.scrollIntoView({ block: 'nearest' });
+			}
+		};
+		const observer = new ResizeObserver(uncover);
 		observer.observe(banner);
 		observer.observe(document.body);
+		window.addEventListener('resize', uncover);
 
 		// The browser's own scroll to the focused element allows for the banner's other side, so it is stopped first: a
 		// smooth one would otherwise run on whenever the element is already clear.
@@ -98,6 +119,7 @@ export function useBannerSide(bannerRef: RefObject<HTMLElement | null>, fixed: b
 
 		return () => {
 			observer.disconnect();
+			window.removeEventListener('resize', uncover);
 			style.removeProperty('--page-height');
 			style.scrollPaddingTop = '';
 			style.scrollPaddingBottom = '';

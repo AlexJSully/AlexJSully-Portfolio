@@ -173,6 +173,40 @@ describe('useBannerSide', () => {
 		expect(document.documentElement.style.scrollPaddingBottom).toBe('332px');
 	});
 
+	it.each([
+		['the banner grows', () => reportResize()],
+		['the window is resized', () => window.dispatchEvent(new Event('resize'))],
+	])('scrolls a focused link clear when %s over it', (_change, resize) => {
+		renderBannerSide();
+		focus('Early link');
+		place(screen.getByText('Early link'), { bottom: 700, left: 40 });
+
+		act(resize);
+
+		expect(scrollIntoView.mock.contexts).toEqual([screen.getByText('Early link')]);
+		expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+	});
+
+	it('moves the banner up when it grows over a link that cannot scroll clear', () => {
+		const { result } = renderBannerSide();
+		focus('Link beside the banner');
+		place(screen.getByText('Link beside the banner'), { bottom: 700, left: 40 });
+		jest.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(720);
+
+		act(reportResize);
+
+		expect(result.current).toBe('top');
+	});
+
+	it('does not scroll back to a focused link that the banner does not cover', () => {
+		renderBannerSide();
+		focus('Early link');
+
+		act(reportResize);
+
+		expect(scrollIntoView).not.toHaveBeenCalled();
+	});
+
 	it('gives the stylesheet the page height while the banner is fixed', () => {
 		const { style } = document.documentElement;
 		const { rerender } = renderBannerSide();

@@ -137,7 +137,8 @@ describe('Accessibility', () => {
 					cy.wrap($control, { log: false })
 						.focus()
 						.should(([control]) => {
-							expect(isEntirelyHidden(control, banner), 'entirely hidden').to.equal(false);
+							const name = control.getAttribute('aria-label') ?? control.textContent;
+							expect(isEntirelyHidden(control, banner), `${name} entirely hidden`).to.equal(false);
 						});
 				});
 			});
@@ -156,6 +157,31 @@ describe('Accessibility', () => {
 		cy.get(BANNER).should('have.css', 'position', 'fixed');
 		cy.get(BANNER).then(([banner]) => {
 			cy.focused().should(([link]) => {
+				expect(isObscured(link, banner), 'obscured').to.equal(false);
+			});
+		});
+	});
+
+	it('keeps a focused link clear of the consent banner when its switches load', () => {
+		cy.viewport(640, 400);
+		setReducedMotion('reduce');
+		visitHome();
+
+		// Holds back the switches' script, so the link takes focus before they make the banner taller.
+		cy.intercept('/_next/static/chunks/**', (request) => {
+			request.on('response', (response) => {
+				response.setDelay(1000);
+			});
+		});
+		cy.contains('button', 'Customize').click();
+		cy.get(BANNER).should('have.focus');
+		cy.contains('button', 'Save choices').should('not.exist');
+		cy.get('main a[aria-label^="Project name: "]').first().focus();
+		cy.contains('button', 'Save choices').should('exist');
+
+		cy.get(BANNER).then(([banner]) => {
+			cy.focused().should(([link]) => {
+				expect(link.getAttribute('aria-label')).to.match(/^Project name: /);
 				expect(isObscured(link, banner), 'obscured').to.equal(false);
 			});
 		});
