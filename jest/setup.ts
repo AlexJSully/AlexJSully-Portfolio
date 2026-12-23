@@ -20,6 +20,13 @@ if (typeof window !== 'undefined') {
 		}
 		unobserve() {}
 	} as unknown as typeof IntersectionObserver;
+	window.matchMedia = (media) =>
+		({
+			addEventListener: () => {},
+			matches: false,
+			media,
+			removeEventListener: () => {},
+		}) as unknown as MediaQueryList;
 }
 
 // Every test starts without cookies, so a consent choice saved by one test never leaks into the next.

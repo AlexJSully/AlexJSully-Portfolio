@@ -2,6 +2,7 @@
 
 import { logAnalyticsEvent } from '@configs/firebase';
 import { Button, Grid, Stack, Typography } from '@mui/material';
+import { focusRing } from '@styles/tokens';
 import { type ReactElement, type ReactNode, useState } from 'react';
 
 interface ProjectsViewProps {
@@ -22,7 +23,7 @@ function scrollToProjectsGrid(): void {
 	const isTitleInView = top >= 0 && bottom <= window.innerHeight;
 
 	if (!isTitleInView) {
-		projectsGrid.scrollIntoView({ behavior: 'smooth' });
+		projectsGrid.scrollIntoView();
 	}
 }
 
@@ -37,7 +38,9 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 
 	return (
 		<Stack
+			aria-labelledby='projects-grid-title'
 			className='projects-grid'
+			component='section'
 			direction='column'
 			id='projects-grid'
 			sx={{
@@ -49,6 +52,8 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 					xxl: '2560px',
 				},
 				zIndex: 1,
+				// Drawn inside the section, which spans the viewport.
+				'&:focus-visible': { ...focusRing, outlineOffset: '-2px' },
 			}}
 		>
 			<Typography

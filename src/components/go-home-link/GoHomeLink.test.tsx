@@ -39,14 +39,11 @@ describe('GoHomeLink', () => {
 		jest.restoreAllMocks();
 	});
 
-	it('renders its label in a link named "Go home" to the home page', () => {
+	it('links to the home page under its visible label', () => {
 		mockUsePathname.mockReturnValue('/some-path');
 		render(<GoHomeLink>Go back home!</GoHomeLink>);
 
-		const link = screen.getByRole('link', { name: 'Go home' });
-
-		expect(link).toHaveAttribute('href', '/');
-		expect(link).toHaveTextContent('Go back home!');
+		expect(screen.getByRole('link', { name: 'Go back home!' })).toHaveAttribute('href', '/');
 		expect(screen.queryByRole('button')).not.toBeInTheDocument();
 	});
 
@@ -54,7 +51,7 @@ describe('GoHomeLink', () => {
 		mockUsePathname.mockReturnValue('/');
 		render(<GoHomeLink>Go Home</GoHomeLink>);
 
-		fireEvent.click(screen.getByRole('link', { name: 'Go home' }));
+		fireEvent.click(screen.getByRole('link', { name: 'Go Home' }));
 
 		expect(consoleError).toHaveBeenCalledWith(reloadReport);
 	});
@@ -63,7 +60,7 @@ describe('GoHomeLink', () => {
 		mockUsePathname.mockReturnValue('/some-path');
 		render(<GoHomeLink>Go Home</GoHomeLink>);
 
-		fireEvent.click(screen.getByRole('link', { name: 'Go home' }));
+		fireEvent.click(screen.getByRole('link', { name: 'Go Home' }));
 
 		expect(consoleError).not.toHaveBeenCalledWith(reloadReport);
 	});

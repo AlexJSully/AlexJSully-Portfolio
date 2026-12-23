@@ -1,7 +1,14 @@
 * {
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
-	scroll-behavior: smooth;
+}
+
+html {
+	/* The space the fixed header needs: its 64px, plus room for a focus ring. */
+	--header-clearance: 72px;
+
+	/* Keeps a scrolled-to or focused element clear of the header. */
+	scroll-padding-top: var(--header-clearance);
 }
 
 body {
@@ -12,8 +19,22 @@ body {
 	font-family: 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', sans-serif;
 	margin: 0;
 	overflow-x: hidden;
-	scroll-behavior: smooth;
 	width: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	* {
+		scroll-behavior: smooth;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
 }
 
 /* CSS keyframe animation for shooting stars away */

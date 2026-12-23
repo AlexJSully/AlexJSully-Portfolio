@@ -13,6 +13,7 @@ describe('ConsentBanner', () => {
 			closePanel('privacy');
 		});
 		window.history.replaceState(null, '', '/');
+		jest.restoreAllMocks();
 	});
 
 	it('asks an undecided visitor, linking to the policy', () => {
@@ -45,6 +46,18 @@ describe('ConsentBanner', () => {
 				getComputedStyle(essential).getPropertyValue(property),
 			);
 		});
+	});
+
+	it.each([
+		{ height: 'short', matches: true, position: 'relative' },
+		{ height: 'tall', matches: false, position: 'fixed' },
+	])('takes position $position on a $height viewport', ({ matches, position }) => {
+		const matchMedia = window.matchMedia;
+		jest.spyOn(window, 'matchMedia').mockImplementation((query) => ({ ...matchMedia(query), matches }));
+
+		render(<ConsentBanner />);
+
+		expect(screen.getByRole('region', REGION)).toHaveStyle({ position });
 	});
 
 	it('records nothing when Escape is pressed', () => {

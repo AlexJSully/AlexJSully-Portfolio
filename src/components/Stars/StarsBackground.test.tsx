@@ -167,6 +167,24 @@ describe('StarsBackground', () => {
 			expect(twinkleOf(untouched).cancel).not.toHaveBeenCalled();
 		});
 
+		it('holds every star still for a visitor who prefers reduced motion', () => {
+			const matchMedia = window.matchMedia;
+			jest.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+				...matchMedia(query),
+				matches: query === '(prefers-reduced-motion: reduce)',
+			}));
+
+			render(<StarsBackground />);
+			const stars = screen.getAllByTestId('star');
+			fireEvent.mouseEnter(stars[0]);
+			act(() => {
+				jest.advanceTimersByTime(DELAYS.STAR_ANIMATION_INITIAL);
+			});
+
+			expect(animate).not.toHaveBeenCalled();
+			expect(stars.filter((star) => star.style.animation !== '')).toHaveLength(0);
+		});
+
 		it('stops every twinkle on unmount', () => {
 			const { unmount } = render(<StarsBackground />);
 			const stars = screen.getAllByTestId('star');

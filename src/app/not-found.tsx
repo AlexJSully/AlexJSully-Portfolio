@@ -1,14 +1,14 @@
-'use client';
-
 import GoHomeLink from '@components/go-home-link/GoHomeLink';
-import { Box, Stack, Typography } from '@mui/material';
-import { usePathname } from 'next/navigation';
-import { ReactElement } from 'react';
+import RequestedPath from '@components/requested-path/RequestedPath';
+import { Stack, Typography } from '@mui/material';
+import type { Metadata } from 'next';
+import type { ReactElement } from 'react';
+
+/** Title of the 404 page. */
+export const metadata: Metadata = { title: 'Page not found' };
 
 /** Renders a 404 not found page. */
 export default function NotFound(): ReactElement {
-	const pathname = usePathname();
-
 	return (
 		<Stack
 			direction='column'
@@ -39,7 +39,6 @@ export default function NotFound(): ReactElement {
 			</Typography>
 
 			<Typography
-				component='h1'
 				sx={{
 					fontSize: 'clamp(1.5rem, 2rem, 2rem)',
 					fontWeight: 'bold',
@@ -50,21 +49,13 @@ export default function NotFound(): ReactElement {
 			</Typography>
 
 			<Typography
-				component='h2'
 				sx={{
 					fontSize: 'clamp(1rem, 1.5rem, 1.5rem)',
 					fontWeight: 'bold',
 					textAlign: 'center',
 				}}
 			>
-				<Box
-					component='span'
-					sx={{
-						color: '#25fd00',
-					}}
-				>
-					{pathname}
-				</Box>
+				<RequestedPath />
 				?! What is that?!
 			</Typography>
 

@@ -18,8 +18,10 @@ describe('NotFound', () => {
 		mockUsePathname.mockReturnValue('/some-path');
 		render(<NotFound />);
 
-		expect(screen.getByRole('heading', { name: /page not found/i })).toHaveTextContent('404');
-		expect(screen.getByRole('link', { name: /go home/i })).toHaveAttribute('href', '/');
+		// The only heading, so the page has one title.
+		expect(screen.getByRole('heading')).toHaveAccessibleName('Page not found');
+		expect(screen.getByRole('heading')).toHaveTextContent('404');
+		expect(screen.getByRole('link', { name: 'Go back home!' })).toHaveAttribute('href', '/');
 		expect(screen.getByText('/some-path')).toBeInTheDocument();
 	});
 });

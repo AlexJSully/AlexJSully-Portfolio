@@ -25,7 +25,7 @@ describe('GeneralLayout', () => {
 
 		expect(screen.getByText('Hello')).toBeInTheDocument();
 		expect(screen.getByRole('banner')).toBeInTheDocument(); // Navbar
-		expect(screen.getByLabelText('Footer')).toBeInTheDocument();
+		expect(screen.getByRole('contentinfo')).toBeInTheDocument(); // Footer
 		expect(screen.getByLabelText('Starry background')).toBeInTheDocument();
 		expect(screen.getByRole('region', { name: 'Your privacy choices' })).toBeInTheDocument(); // ConsentBanner
 	});

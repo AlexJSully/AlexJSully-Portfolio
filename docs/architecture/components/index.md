@@ -20,6 +20,7 @@ This document describes the internal architecture, relationships, and usage of m
 - [PanelLink](../../../src/components/panel-link/PanelLink.tsx): A link that opens a panel, such as the policy dialog, without changing the URL
 - [PillButton](../../../src/components/pill-button/PillButton.tsx): The site's pill-shaped contained button, whose fill alone changes on hover, used by the footer, the consent banner, and GoHomeLink
 - [GoHomeLink](../../../src/components/go-home-link/GoHomeLink.tsx): The error and not-found pages' link home, which reloads the page instead when the reader is already at `/`
+- [RequestedPath](../../../src/components/requested-path/RequestedPath.tsx): The path of the current URL, shown on the not-found page
 - [ServiceWorkerRegister](../service-worker.md): PWA service worker registration
 - [ThemeRegistry](#themeregistry): Client boundary supplying the MUI theme to every component below it
 
@@ -66,7 +67,7 @@ Top navigation bar with smooth scrolling to page sections.
 
 **Features:**
 
-- Smooth scroll navigation
+- Scrolls to a section and moves focus to it
 - Firebase Analytics tracking
 - Responsive design
 - Path-aware behavior
@@ -143,7 +144,7 @@ Animated starfield background with twinkling stars.
 **Features:**
 
 - Dynamic star generation (10 to maxStars/2, capped at 600)
-- CSS animations for twinkling
+- Twinkling and shooting stars, held still for a visitor who prefers reduced motion
 - Fixed position background
 - Performance optimized
 

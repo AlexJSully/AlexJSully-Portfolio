@@ -39,7 +39,7 @@
 		"@emotion/styled": "^11.14.1",
 		"@mui/icons-material": "^9.6.0",
 		"@mui/material": "^9.6.0",
-		"@sentry/nextjs": "^11.24.0",
+		"@sentry/nextjs": "^11.25.0",
 		"@vercel/speed-insights": "^2.1.1",
 		"firebase": "^13.4.0",
 		"lodash": "^4.18.1",

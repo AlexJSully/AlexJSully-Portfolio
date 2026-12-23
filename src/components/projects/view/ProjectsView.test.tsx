@@ -64,6 +64,10 @@ describe('ProjectsView', () => {
 		expect(screen.getByText('Other card')).not.toBeVisible();
 	});
 
+	it('is a region named by its heading', () => {
+		expect(screen.getByRole('region', { name: 'Featured Projects' })).toHaveAttribute('id', 'projects-grid');
+	});
+
 	it('re-renders no card when the view switches', () => {
 		onCardsRender.mockClear();
 
@@ -89,6 +93,8 @@ describe('ProjectsView', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'View More Projects' }));
 
 		expect(scrollIntoView).toHaveBeenCalledTimes(1);
+		// Without a behaviour of its own, the scroll follows the stylesheet, which drops smooth scrolling for reduced motion.
+		expect(scrollIntoView).toHaveBeenCalledWith();
 		expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById('projects-grid'));
 	});
 

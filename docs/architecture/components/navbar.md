@@ -30,7 +30,7 @@ flowchart LR
 
 ### 1. Smooth Scrolling Navigation
 
-The navbar uses smooth scrolling to navigate to page sections:
+On the home page, each section link calls `goToSection()`, which moves focus to the section and scrolls to it, so the next Tab press continues from there. After a key press, the section shows the site's focus ring:
 
 ```typescript
 onClick={(e) => {
@@ -41,10 +41,12 @@ onClick={(e) => {
 
 	if (pathname === '/') {
 		e.preventDefault();
-		document.getElementById('projects-grid')?.scrollIntoView({ behavior: 'smooth' });
+		goToSection('projects-grid');
 	}
 }};
 ```
+
+The scroll is smooth through `scroll-behavior` in [globals.scss](../../../src/styles/globals.scss), which leaves it out for a visitor who prefers reduced motion. The same file sets `scroll-padding-top`, which stops a section or a focused element from landing under the fixed navbar.
 
 ### 2. Analytics Integration
 
@@ -90,11 +92,11 @@ Uses Next.js `usePathname` hook to determine behavior:
 ```typescript
 const pathname = usePathname();
 
-// On home page, prevent default and smooth scroll
+// On home page, prevent default and scroll
 // On other pages, navigate to home first
 if (pathname === '/') {
 	e.preventDefault();
-	document.getElementById('content')?.scrollIntoView({ behavior: 'smooth' });
+	document.getElementById('content')?.scrollIntoView();
 }
 ```
 
@@ -143,7 +145,7 @@ sequenceDiagram
     accTitle: Navbar Navigation Interaction Sequence
     accDescr {
         User clicks Projects, then Socials. For each click, Navbar logs an event to Analytics and checks pathname with
-        Router. On the home page, Navbar asks DOM for the matching section and DOM scrolls to it smoothly. On another
+        Router. On the home page, Navbar asks DOM for the matching section, moves focus to it, and scrolls to it. On another
         page, Navbar navigates Router to the matching home-page hash and Router scrolls DOM to that section.
     }
     participant User
@@ -158,7 +160,7 @@ sequenceDiagram
 
     alt On Home Page
         Navbar->>DOM: getElementById('projects-grid')
-        DOM->>DOM: scrollIntoView({behavior: 'smooth'})
+        Navbar->>DOM: Focus the section and scroll to it
     else On Other Page
         Navbar->>Router: Navigate to /#projects-grid
         Router->>DOM: Scroll to section
@@ -170,7 +172,7 @@ sequenceDiagram
 
     alt On Home Page
         Navbar->>DOM: getElementById('socials')
-        DOM->>DOM: scrollIntoView({behavior: 'smooth'})
+        Navbar->>DOM: Focus the section and scroll to it
     else On Other Page
         Navbar->>Router: Navigate to /#socials
         Router->>DOM: Scroll to section
@@ -182,8 +184,8 @@ sequenceDiagram
 1. **ARIA Labels:** All links have descriptive `aria-label` attributes
 2. **Tooltips:** Visual feedback for icon buttons
 3. **Keyboard Navigation:** Fully keyboard accessible
-4. **Focus Management:** Proper focus indicators
-5. **Semantic HTML:** Uses proper `<Link>` and `<IconButton>` components
+4. **Focus Management:** A section link moves focus to its section, through [`focusWithoutTabStop()`](../../../src/util/focusWithoutTabStop.ts)
+5. **Semantic HTML:** The toolbar is a `<nav>` named "Main", holding `<Link>` and `<IconButton>` components
 
 ## Styling
 
@@ -206,7 +208,9 @@ Test file: [`src/components/navbar/Navbar.test.tsx`](../../../src/components/nav
 **Test Coverage:**
 
 - The navigation links render with their accessible names
-- On the homepage, each link logs its analytics event and smooth-scrolls to its section
+- On the homepage, each link logs its analytics event and scrolls to its section
+- On the homepage, each section link moves focus to its section
+- The links sit in the navigation landmark
 - Off the homepage, the Home link logs its analytics event without calling `scrollIntoView`
 
 ## Usage Example

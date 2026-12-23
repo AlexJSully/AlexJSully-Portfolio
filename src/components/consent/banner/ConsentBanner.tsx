@@ -4,7 +4,7 @@ import PanelLink from '@components/panel-link/PanelLink';
 import PillButton, { accentFillSx } from '@components/pill-button/PillButton';
 import { POLICY_TITLE } from '@constants/index';
 import { SECTION_IDS } from '@constants/routes';
-import { Box, Button, Stack, Typography } from '@mui/material';
+import { Box, Button, Stack, Typography, useMediaQuery } from '@mui/material';
 import { colors, focusRing, visuallyHiddenSx } from '@styles/tokens';
 import { ACCEPT_ALL, type ConsentChoices, ESSENTIAL_ONLY, saveConsent } from '@util/consent/consentStore';
 import { useConsent } from '@util/consent/useConsent';
@@ -41,6 +41,24 @@ const choiceSx = {
 	minHeight: { xs: 44, sm: 'auto' },
 };
 
+/** Position of the banner fixed to the bottom of the viewport. */
+const fixedSx = {
+	bottom: 'calc(16px + env(safe-area-inset-bottom))',
+	left: 16,
+	maxHeight: 'calc(100dvh - 32px)',
+	position: 'fixed',
+	right: { xs: 16, sm: 'auto' },
+	zIndex: 'snackbar',
+};
+
+/** Position of the banner at the top of the page, below the fixed header and painted above the starfield. */
+const inFlowSx = {
+	marginInline: '16px',
+	marginTop: 'var(--header-clearance)',
+	position: 'relative',
+	zIndex: 1,
+};
+
 /** Message announced once a choice is stored. */
 const SAVED_MESSAGE = 'Choices saved.';
 
@@ -51,7 +69,8 @@ const SAVED_MESSAGE = 'Choices saved.';
  * "Essential only" and "Accept all" share one style so neither is favoured, and a click elsewhere chooses nothing.
  * Focus returns to where it came from when the banner closes, and a status region that outlives the banner announces
  * each saved choice. While the policy dialog is open the banner is hidden and inert rather than removed, so the
- * dialog can return focus to the banner's policy link when it closes.
+ * dialog can return focus to the banner's policy link when it closes. On a viewport too short to show the page around
+ * it, as at 400% zoom, the banner sits at the top of the page and scrolls with it.
  */
 export default function ConsentBanner(): ReactElement {
 	const consent = useConsent();
@@ -65,6 +84,7 @@ export default function ConsentBanner(): ReactElement {
 	/** Whether the "Cookie settings" link opened the banner. */
 	const settingsOpen = usePanelOpen(SECTION_IDS.cookieSettings);
 	const policyOpen = usePanelOpen(SECTION_IDS.policy);
+	const inFlow = useMediaQuery('(max-height: 360px)', { noSsr: true });
 
 	const undecided = consent === null;
 	const visible = undecided || settingsOpen;
@@ -79,10 +99,11 @@ export default function ConsentBanner(): ReactElement {
 		}
 	}, [showControls, settingsOpen]);
 
-	// While the banner is up, the page reserves scroll space beneath it so a focused element is never hidden behind it.
+	// While the banner is fixed over the page, focusing an element scrolls it clear of the banner, as far as the page can
+	// scroll.
 	useEffect(() => {
 		const region = regionRef.current;
-		if (!visible || region === null || typeof ResizeObserver === 'undefined') {
+		if (!visible || inFlow || region === null || typeof ResizeObserver === 'undefined') {
 			return undefined;
 		}
 
@@ -95,7 +116,7 @@ export default function ConsentBanner(): ReactElement {
 			observer.disconnect();
 			document.documentElement.style.scrollPaddingBottom = '';
 		};
-	}, [visible]);
+	}, [inFlow, visible]);
 
 	/**
 	 * Returns focus to where it came from, or to the main content when that is unknown, gone, or the page body, which
@@ -164,19 +185,14 @@ export default function ConsentBanner(): ReactElement {
 						backgroundColor: 'background.paper',
 						border: `1px solid ${colors.border}`,
 						borderRadius: '16px',
-						bottom: 'calc(16px + env(safe-area-inset-bottom))',
 						boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
-						left: 16,
-						maxHeight: 'calc(100dvh - 32px)',
 						maxWidth: { sm: 400 },
 						outline: 'none',
 						overflowY: 'auto',
 						overscrollBehavior: 'contain',
 						padding: 2,
-						position: 'fixed',
-						right: { xs: 16, sm: 'auto' },
 						visibility: policyOpen ? 'hidden' : 'visible',
-						zIndex: 'snackbar',
+						...(inFlow ? inFlowSx : fixedSx),
 					}}
 					tabIndex={-1}
 				>

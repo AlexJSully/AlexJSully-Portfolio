@@ -3,10 +3,23 @@
 import { logAnalyticsEvent } from '@configs/firebase';
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import { AppBar, IconButton, Toolbar, Tooltip, Typography } from '@mui/material';
+import { focusWithoutTabStop } from '@util/focusWithoutTabStop';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { MouseEvent } from 'react';
+
+/** Scrolls to a section of the page and moves focus to it, so the next Tab continues from there. */
+function goToSection(id: string): void {
+	const section = document.getElementById(id);
+	if (section === null) {
+		return;
+	}
+
+	// The focus does not scroll, which leaves the scroll below to the stylesheet's `scroll-behavior`.
+	focusWithoutTabStop(section, { preventScroll: true });
+	section.scrollIntoView();
+}
 
 /** General navbar for the site. */
 export default function Navbar() {
@@ -20,6 +33,8 @@ export default function Navbar() {
 			}}
 		>
 			<Toolbar
+				aria-label='Main'
+				component='nav'
 				sx={{
 					fontSize: '1.25rem',
 					height: '2rem',
@@ -42,7 +57,7 @@ export default function Navbar() {
 
 							if (pathname === '/') {
 								e.preventDefault();
-								document.getElementById('content')?.scrollIntoView({ behavior: 'smooth' });
+								document.getElementById('content')?.scrollIntoView();
 							}
 						}}
 						sx={{
@@ -69,7 +84,7 @@ export default function Navbar() {
 
 						if (pathname === '/') {
 							e.preventDefault();
-							document.getElementById('projects-grid')?.scrollIntoView({ behavior: 'smooth' });
+							goToSection('projects-grid');
 						}
 					}}
 					style={{
@@ -94,7 +109,7 @@ export default function Navbar() {
 
 						if (pathname === '/') {
 							e.preventDefault();
-							document.getElementById('publications')?.scrollIntoView({ behavior: 'smooth' });
+							goToSection('publications');
 						}
 					}}
 					style={{
@@ -119,7 +134,7 @@ export default function Navbar() {
 
 						if (pathname === '/') {
 							e.preventDefault();
-							document.getElementById('socials')?.scrollIntoView({ behavior: 'smooth' });
+							goToSection('socials');
 						}
 					}}
 					style={{

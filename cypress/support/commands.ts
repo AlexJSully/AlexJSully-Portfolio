@@ -12,7 +12,8 @@ declare global {
 }
 
 /**
- * Injects `cypress-axe` and runs an accessibility check over the whole page with axe's default rules.
+ * Injects `cypress-axe` and runs an accessibility check over the whole page with axe's default rules, plus the
+ * `target-size` rule (WCAG 2.2 AA), which axe leaves off by default.
  *
  * The violation callback sends each violation's rule, impact, and element selectors to the
  * `logA11yViolations` task, which prints them in the terminal so a failure names the offending
@@ -20,7 +21,7 @@ declare global {
  */
 Cypress.Commands.add('a11yCheck', () => {
 	cy.injectAxe();
-	cy.checkA11y(undefined, undefined, (violations) => {
+	cy.checkA11y(undefined, { rules: { 'target-size': { enabled: true } } }, (violations) => {
 		cy.task(
 			'logA11yViolations',
 			violations.map(({ id, impact, help, nodes }) => ({

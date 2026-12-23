@@ -57,7 +57,7 @@ The root layout wraps GeneralLayout in [ThemeRegistry](../../src/components/Them
 
 **GeneralLayout:** Wraps children with [GeneralLayout](../../src/layouts/GeneralLayout.tsx) which provides navigation, footer, stars background, and the consent banner.
 
-**Global Styles:** Imports [globals.scss](../../src/styles/globals.scss) for application-wide CSS.
+**Global Styles:** Imports [globals.scss](../../src/styles/globals.scss) for application-wide CSS. It scrolls smoothly except for a visitor who prefers reduced motion, for whom it also turns off every CSS animation and transition, and it reserves scroll space for the fixed navbar.
 
 **Consented services:** Renders [ConsentedServices](../../src/components/consent/services/ConsentedServices.tsx), which starts Firebase and Vercel Speed Insights once the visitor allows Analytics and registers the service worker once they allow Offline access. See [Consent](./consent.md).
 
@@ -89,11 +89,11 @@ Implementation: [src/app/page.tsx](../../src/app/page.tsx)
 
 **Global Error** ([src/app/global-error.tsx](../../src/app/global-error.tsx)) - Catches errors in root layout, including its own `<html>` and `<body>` tags and [ThemeRegistry](../../src/components/ThemeRegistry.tsx) since layout errors prevent normal rendering. It reports the error through `captureError()` from [src/configs/sentry.ts](../../src/configs/sentry.ts).
 
-The two differ in where the error goes: only the global boundary reports to Sentry, because a failure in the root layout is the one the application cannot otherwise surface. A report is sent only once the visitor has allowed Analytics. Both are client components that accept an `error` prop. Both, and the not-found page, render [`GoHomeLink`](../../src/components/go-home-link/GoHomeLink.tsx), a "Go Home" link that reloads the page instead of navigating when the reader is already at `/`.
+The two differ in where the error goes: only the global boundary reports to Sentry, because a failure in the root layout is the one the application cannot otherwise surface. A report is sent only once the visitor has allowed Analytics. Both are client components that accept an `error` prop. Both, and the not-found page, render [`GoHomeLink`](../../src/components/go-home-link/GoHomeLink.tsx), a link home that reloads the page instead of navigating when the reader is already at `/`.
 
 ## 404
 
-**Not Found** ([src/app/not-found.tsx](../../src/app/not-found.tsx)) - Custom 404 page displaying pathname and navigation button back to home.
+**Not Found** ([src/app/not-found.tsx](../../src/app/not-found.tsx)) - Custom 404 page displaying pathname and navigation button back to home. It is a Server Component, so that it can export its own page title; the pathname, which only the browser knows, comes from the client component [`RequestedPath`](../../src/components/requested-path/RequestedPath.tsx).
 
 There is no `loading.tsx`. The home page is static, and a loading boundary would stream its content into a hidden container after the footer, out of reach of readers without JavaScript.
 

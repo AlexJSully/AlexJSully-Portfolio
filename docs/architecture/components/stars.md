@@ -102,6 +102,10 @@ flowchart TD
     InitialWait --> Timeout
 ```
 
+### 5. Reduced Motion
+
+For a visitor whose system asks for reduced motion (`prefers-reduced-motion: reduce`), the stars are drawn but hold still: no twinkle starts, no automatic shot is scheduled, and hovering a star does nothing. The component reads the setting with MUI's `useMediaQuery` and draws a new field when it changes.
+
 ## Rendering Flow
 
 ```mermaid

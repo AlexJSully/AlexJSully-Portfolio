@@ -79,7 +79,9 @@ export default function ProjectCard({ leading = false, project }: Readonly<Proje
 			youtubeURL={project.youtubeURL}
 		>
 			<Link aria-label={`Project name: ${project.name}`} href={project.url} prefetch style={plainLinkStyle}>
-				<Typography sx={nameSx}>{project.name}</Typography>
+				<Typography component='h3' sx={nameSx}>
+					{project.name}
+				</Typography>
 			</Link>
 
 			<Typography sx={roleSx}>

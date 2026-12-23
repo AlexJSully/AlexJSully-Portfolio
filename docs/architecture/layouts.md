@@ -19,7 +19,7 @@ Layouts define the structure and composition of pages and sections, ensuring con
 
 The GeneralLayout component wraps all page content and provides a consistent structure:
 
-1. **ConsentBanner:** The consent choices, first in the document so keyboard and screen-reader users reach them before the page; it is fixed to the viewport, so its place in the document does not move it on screen
+1. **ConsentBanner:** The consent choices, first in the document so keyboard and screen-reader users reach them before the page; it is fixed to the viewport, except on one 360px tall or less, where it sits at the top of the page
 2. **Navbar:** Fixed navigation bar with site-wide links
 3. **Main Content Area:** The `<main>` element is a flex item of the root `<div id='content'>` (a `display: flex` column) that grows to fill the remaining vertical space (`flex: '1 0 auto'`); it holds the page-specific children, the **StarsBackground** (animated starfield), and **PolicyDialogGate**, which loads the privacy and cookie policy dialog the first time it is opened. It carries `id='main-content'` (`MAIN_CONTENT_ID` in [`routes.ts`](../../src/constants/routes.ts)) so the consent banner can hand focus back to the page when it closes; the banner makes it focusable only while it holds focus
 4. **Footer:** Global footer with social links
