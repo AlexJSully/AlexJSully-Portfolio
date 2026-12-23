@@ -175,6 +175,8 @@ describe('ProjectCardFrame', () => {
 		advance(DELAYS.PROJECT_HOVER_VIDEO);
 
 		expect(queryVideo()).toBeInTheDocument();
+		// Escape pressed inside the player would never reach the page.
+		expect(queryVideo()).toHaveAttribute('tabindex', '-1');
 
 		act(() => screen.getByRole('button', { name: 'In the card' }).focus());
 		advance(0);

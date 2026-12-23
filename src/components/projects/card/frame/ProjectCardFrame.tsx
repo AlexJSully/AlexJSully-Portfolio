@@ -219,6 +219,8 @@ export default function ProjectCardFrame({
 								position: 'absolute',
 								width: '100%',
 							}}
+							// Keeps the keyboard out of the player, whose key presses, Escape among them, never reach this page.
+							tabIndex={-1}
 						/>
 					)}
 				</Card>

@@ -30,7 +30,7 @@ flowchart LR
 
 ### 1. Smooth Scrolling Navigation
 
-On the home page, each section link calls `goToSection()`, which moves focus to the section and scrolls to it, so the next Tab press continues from there:
+On the home page, each section link calls `goToSection()`, which moves focus to the section and scrolls to it, so the next Tab press continues from there. After a key press, the section shows the site's focus ring:
 
 ```typescript
 onClick={(e) => {

@@ -62,8 +62,8 @@ export default function Publications() {
 				},
 				marginTop: '3rem',
 				marginBottom: '2rem',
-				outline: 'none',
 				zIndex: 1,
+				'&:focus-visible': focusRing,
 			}}
 		>
 			<Typography

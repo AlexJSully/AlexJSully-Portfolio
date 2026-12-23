@@ -26,7 +26,7 @@ Three client components hold the interactive parts, and receive server-rendered 
 - **Employer Link Icon:** The employer link carries a [`LinkIcon`](../../../src/components/link-icon/LinkIcon.tsx).
 - **Thumbnail:** Rendered with `next/image`; see [Adding Thumbnail Images](#adding-thumbnail-images). The first showcased project's thumbnail loads at once and at high priority, because on a phone it is the Largest Contentful Paint (LCP), the largest text or image painted while the page loads. Every other thumbnail loads lazily.
 - **Preview Delay:** On a card with a video the visitor allows, the video shows once the card has been hovered or has held keyboard focus, with the page not scrolling, for `DELAYS.PROJECT_HOVER_VIDEO` (1000ms). Each scroll restarts the wait, because starting the YouTube player while the page is moving makes the scroll jump. The video covers the thumbnail instead of replacing it, because removing the element under the pointer can lose the `mouseleave` event that stops the video.
-- **Closing the Video:** The card returns to its thumbnail when the pointer leaves, when focus moves out of the card, or on Escape.
+- **Closing the Video:** The card returns to its thumbnail when the pointer leaves, when focus moves out of the card, or on Escape. The video is not a tab stop, because key presses inside the player, Escape among them, never reach the page.
 - **Memory Management:** `ProjectCardFrame` cancels the pending video and removes its scroll listener when the preview closes and when it unmounts.
 - **Headings:** The section is named by its `h2`, and each project name is an `h3` below it.
 

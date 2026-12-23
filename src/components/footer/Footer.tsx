@@ -111,7 +111,7 @@ export default function Footer() {
 					justifyContent: 'center',
 					margin: 'auto',
 					maxWidth: 'min(480px, 90vw)',
-					outline: 'none',
+					'&:focus-visible': focusRing,
 				}}
 			>
 				{socials.map((social) => (

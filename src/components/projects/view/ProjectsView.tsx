@@ -2,6 +2,7 @@
 
 import { logAnalyticsEvent } from '@configs/firebase';
 import { Button, Grid, Stack, Typography } from '@mui/material';
+import { focusRing } from '@styles/tokens';
 import { type ReactElement, type ReactNode, useState } from 'react';
 
 interface ProjectsViewProps {
@@ -50,8 +51,9 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 					xs: '1920px',
 					xxl: '2560px',
 				},
-				outline: 'none',
 				zIndex: 1,
+				// Drawn inside the section, which spans the viewport.
+				'&:focus-visible': { ...focusRing, outlineOffset: '-2px' },
 			}}
 		>
 			<Typography

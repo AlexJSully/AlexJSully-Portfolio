@@ -95,6 +95,38 @@ describe('Accessibility', () => {
 		});
 	});
 
+	it('keeps the keyboard out of a project video, where Escape would not reach the page', () => {
+		cy.intercept('https://www.youtube-nocookie.com/**', {
+			body: '<!doctype html><html lang="en"><title>Video</title><button>Play</button></html>',
+			headers: { 'content-type': 'text/html' },
+		});
+		// Embedded videos only.
+		cy.setCookie('cookie-consent', `v2.a0.m1.o0.l0.t${Math.floor(Date.now() / 1000)}`);
+		visitHome();
+
+		cy.get('a[aria-label="Project: Verily Me"]').focus();
+		cy.get('iframe[aria-label="YouTube video for Verily Me"]').should('be.visible');
+		cy.press(Cypress.Keyboard.Keys.TAB);
+
+		cy.focused().should('have.attr', 'aria-label', 'Project name: Verily Me').type('{esc}');
+		cy.get('iframe').should('not.exist');
+	});
+
+	it('shows where focus went after a navbar link', () => {
+		visitHome();
+		cy.contains('button', 'Essential only').click();
+
+		[
+			{ id: 'projects-grid', link: 'See projects' },
+			{ id: 'publications', link: 'See publications' },
+			{ id: 'socials', link: 'See socials' },
+		].forEach(({ id, link }) => {
+			cy.get(`a[aria-label="${link}"]`).focus();
+			cy.press(Cypress.Keyboard.Keys.ENTER);
+			cy.focused().should('have.id', id).and('have.css', 'outline-style', 'solid');
+		});
+	});
+
 	it('moves nothing on its own for a visitor who prefers reduced motion', () => {
 		setReducedMotion('reduce');
 		visitHome();
