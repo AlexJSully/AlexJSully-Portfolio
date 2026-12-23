@@ -1,4 +1,8 @@
 {
 	"name": "create-pr-artifacts",
-	"description": "Builds separate, interactive GitHub pull request artifacts, from visual diffs and code tours to architecture, performance, and a demo video, and publishes them after the user agrees."
+	"description": "Builds separate, interactive GitHub pull request artifacts, from visual diffs and code tours to architecture, performance, and a demo video, and publishes them after the user agrees.",
+	"author": {
+		"name": "Alexander Sullivan",
+		"url": "https://github.com/AlexJSully"
+	}
 }

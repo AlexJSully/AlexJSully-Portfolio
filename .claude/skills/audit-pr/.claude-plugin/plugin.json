@@ -1,4 +1,8 @@
 {
 	"name": "audit-pr",
-	"description": "Reviews a pull request or working-branch diff across triaged categories and returns one report whose findings quote the changed line and show the corrected code."
+	"description": "Reviews a pull request or working-branch diff across triaged categories and returns one report whose findings quote the changed line and show the corrected code.",
+	"author": {
+		"name": "Alexander Sullivan",
+		"url": "https://github.com/AlexJSully"
+	}
 }

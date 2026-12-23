@@ -202,6 +202,10 @@ function checkPluginManifest(name, fail) {
 		fail(label, 'sets a version, which pins Claude Code marketplace installs until someone bumps it');
 	}
 
+	if (typeof manifest.author?.name !== 'string' || manifest.author.name === '') {
+		fail(label, 'has no `author.name`, so the Claude directory warns that the plugin has no author');
+	}
+
 	if (Object.hasOwn(manifest, 'agents')) {
 		checkAgentPaths(name, manifest.agents, label, fail);
 	}

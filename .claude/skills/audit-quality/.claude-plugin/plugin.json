@@ -1,4 +1,8 @@
 {
 	"name": "audit-quality",
-	"description": "Audits code for architecture, security, privacy, testing, dependency, supply chain, and cost issues, returning one report whose findings carry file and symbol evidence and show each fix as code."
+	"description": "Audits code for architecture, security, privacy, testing, dependency, supply chain, and cost issues, returning one report whose findings carry file and symbol evidence and show each fix as code.",
+	"author": {
+		"name": "Alexander Sullivan",
+		"url": "https://github.com/AlexJSully"
+	}
 }

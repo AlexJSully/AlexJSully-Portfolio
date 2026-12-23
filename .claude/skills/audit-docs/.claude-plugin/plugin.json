@@ -1,4 +1,8 @@
 {
 	"name": "audit-docs",
-	"description": "Audits and updates a project's documentation, both its Markdown pages and the comments in its code, so they match the current code, grounding every claim in a file opened this run."
+	"description": "Audits and updates a project's documentation, both its Markdown pages and the comments in its code, so they match the current code, grounding every claim in a file opened this run.",
+	"author": {
+		"name": "Alexander Sullivan",
+		"url": "https://github.com/AlexJSully"
+	}
 }

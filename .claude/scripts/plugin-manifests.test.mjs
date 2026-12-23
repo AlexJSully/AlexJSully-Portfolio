@@ -10,6 +10,7 @@ import {
 	ALPHA_DESCRIPTION,
 	ALPHA_ICON,
 	ALPHA_MANIFEST,
+	ALPHA_PLUGIN,
 	ALPHA_README,
 	MARKETPLACE,
 	createFixtureRepository,
@@ -41,6 +42,11 @@ describe('plugin manifest checks', () => {
 	for (const { label, manifest, message } of [
 		{ label: 'a version', manifest: { version: '1.0.0' }, message: 'sets a version' },
 		{ label: 'a name unlike its directory', manifest: { name: 'other' }, message: 'does not match the directory' },
+		{ label: 'no author', manifest: { author: undefined }, message: 'has no `author.name`' },
+		{ label: 'an author that is a string', manifest: { author: 'Fixture' }, message: 'has no `author.name`' },
+		{ label: 'an author with no name', manifest: { author: {} }, message: 'has no `author.name`' },
+		{ label: 'an empty author name', manifest: { author: { name: '' } }, message: 'has no `author.name`' },
+		{ label: 'a non-string author name', manifest: { author: { name: 7 } }, message: 'has no `author.name`' },
 		{ label: 'a non-string agents entry', manifest: { agents: [7] }, message: 'declares agent 7;' },
 		{
 			label: 'an agents path without "./"',
@@ -59,7 +65,7 @@ describe('plugin manifest checks', () => {
 		},
 	]) {
 		it(`reports a manifest carrying ${label}`, () => {
-			fixture.write(ALPHA_MANIFEST, { name: 'alpha', description: ALPHA_DESCRIPTION, ...manifest });
+			fixture.write(ALPHA_MANIFEST, { ...ALPHA_PLUGIN, ...manifest });
 
 			fixture.assertFailsOnce(message);
 		});
@@ -70,13 +76,13 @@ describe('plugin manifest checks', () => {
 			join(fixture.root, '.claude/skills/beta'),
 			join(fixture.root, '.claude/skills/alpha/agents/escape'),
 		);
-		fixture.write(ALPHA_MANIFEST, { name: 'alpha', description: ALPHA_DESCRIPTION, agents: './agents/escape' });
+		fixture.write(ALPHA_MANIFEST, { ...ALPHA_PLUGIN, agents: './agents/escape' });
 
 		fixture.assertFailsOnce('outside the skill', 'agents/escape: is a symbolic link');
 	});
 
 	it('accepts an agents path pointing at a directory inside the skill', () => {
-		fixture.write(ALPHA_MANIFEST, { name: 'alpha', description: ALPHA_DESCRIPTION, agents: './agents' });
+		fixture.write(ALPHA_MANIFEST, { ...ALPHA_PLUGIN, agents: './agents' });
 
 		assert.equal(fixture.check().status, 0);
 	});
