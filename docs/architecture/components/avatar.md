@@ -50,7 +50,7 @@ This pattern keeps the component performant by limiting state updates to what af
 
 ### Memory Management
 
-The component debounces hover interactions using `lodash.debounce` and cancels the debounce function on unmount via `useEffect` cleanup. This prevents memory leaks from pending callbacks after component removal.
+The component debounces hover interactions using `lodash.debounce` and cancels the debounce function on unmount via `useEffect` cleanup. The same cleanup clears `sneezeTimeout`, which holds the timeout that shows the next sneeze frame. This prevents memory leaks from pending callbacks after component removal.
 
 ### Accessibility
 

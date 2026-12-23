@@ -6,29 +6,31 @@ This document explains how the projects grid is displayed and how to add new pro
 
 ## Projects Grid Display
 
-The projects grid is displayed using the `ProjectsGrid` component located in [ProjectsGrid.tsx](../../../src/components/projects/ProjectsGrid.tsx). This component creates a grid layout to showcase the projects.
+The projects grid is displayed using the `ProjectsGrid` component located in [ProjectsGrid.tsx](../../../src/components/projects/ProjectsGrid.tsx). This component creates a grid layout to showcase the projects, and renders one [`ProjectCard`](../../../src/components/projects/card/ProjectCard.tsx) per project.
 
 ### Key Elements
 
-- **State Management:** Uses React `useState` and local component state to manage view toggles and UI interactions.
+- **State Management:** `ProjectsGrid` holds whether every project is shown. Each `ProjectCard` holds its own hover state and is wrapped in React's `memo`, so hovering one card re-renders that card alone.
 - **Grid Layout:** Responsive grid via MUI `Grid`/`Stack` and CSS-in-JS styles.
+- **Project Colour:** The card sets the project's `color` as the `--project-color` CSS custom property, and its styles read that property. Every card and link button therefore shares one CSS class, instead of repeating the full style once per colour in the page's HTML.
 - **Project Cards:** Thumbnail, name, title, employer, resource links. The component imports the project data from `src/data/projects.ts`.
 - **Analytics:** The component calls `logAnalyticsEvent` for user interactions (e.g., clicking a project link or viewing details).
 - **Network-Aware:** Uses `isNetworkFast()` utility to conditionally enable video autoplay.
 - **Consent-Gated Video:** The hover video renders only when the visitor has allowed Embedded videos (`consent?.media`); see [Consent](../consent.md).
 - **Employer Link Icon:** The employer link carries a [`LinkIcon`](../../../src/components/link-icon/LinkIcon.tsx).
-- **Hover Delay:** Uses `DELAYS.PROJECT_HOVER_VIDEO` (1000ms) before showing videos on hover.
-- **Memory Management:** Cleans up timeout on component unmount to prevent memory leaks.
+- **Thumbnail:** Rendered with `next/image`; see [Adding Thumbnail Images](#adding-thumbnail-images).
+- **Hover Delay:** The video shows once the card has been hovered, with the page not scrolling, for `DELAYS.PROJECT_HOVER_VIDEO` (1000ms). Each scroll restarts the wait, because starting the YouTube player while the page is moving makes the scroll jump.
+- **Memory Management:** The card cancels the pending video and removes its scroll listener when the pointer leaves and when it unmounts.
 
 ### Flowchart
 
 ```mermaid
 flowchart LR
     accTitle: Projects Grid Data Flow
-    accDescr: ProjectsGrid component imports projects data, maps to grid items, displays project cards with thumbnail image, name, title/employer, and action links. Includes network-aware video autoplay
+    accDescr: ProjectsGrid component imports projects data and maps each project to a ProjectCard, which displays a thumbnail image, name, title/employer, and action links. Includes network-aware video autoplay
     A[ProjectsGrid Component] -->|Imports| B[Projects Data]
-    B --> C[Maps Projects to Grid Items]
-    C --> D[Displays Project Cards]
+    B --> C[Maps Projects to Cards]
+    C --> D[ProjectCard Component]
     D --> E[Project Thumbnail]
     D --> F[Project Name]
     D --> G[Project Title - Employer]
@@ -55,14 +57,16 @@ Add an object to the `projects` array in [projects.ts](../../../src/data/project
 
 The rest are optional: `description`, `employer` and `employerURL` (supply `employerURL` whenever `employer` is set, since the employer renders as a link), `publication`, `type`, `dates`, `showcase`, `objectFit` (defaults to `cover`), and `youtubeURL`.
 
-Supply `youtubeURL` as an embed URL to give the card a hover video, which plays only once the visitor allows Embedded videos. Autoplay is not part of the stored value: [ProjectsGrid](../../../src/components/projects/ProjectsGrid.tsx) appends `&autoplay=1` at render time, and only when [`isNetworkFast()`](../../../src/util/isNetworkFast.ts) reports a fast connection.
+Supply `youtubeURL` as an embed URL to give the card a hover video, which plays only once the visitor allows Embedded videos. Autoplay is not part of the stored value: [ProjectCard](../../../src/components/projects/card/ProjectCard.tsx) appends `&autoplay=1` at render time, and only when [`isNetworkFast()`](../../../src/util/isNetworkFast.ts) reports a fast connection.
 
 ### Adding Thumbnail Images
 
 The card builds its image path from the project ID, as `/images/projects/{id}/thumbnail.webp`, so the directory name and the file name are both fixed by the code rather than configurable:
 
 1. **Create a new directory** under the projects image directory, named exactly the project's `id`.
-2. **Add the thumbnail image** to that directory, named `thumbnail.webp`.
+2. **Add the thumbnail image** to that directory, named `thumbnail.webp` and at most 1280 pixels wide, which [ProjectsGrid.test.tsx](../../../src/components/projects/ProjectsGrid.test.tsx) checks.
+
+`next/image` serves the file in several widths, and `THUMBNAIL_SIZES` in [ProjectCard.tsx](../../../src/components/projects/card/ProjectCard.tsx) tells the browser which one each breakpoint needs. It asks for one and a half times the card's own width, because a thumbnail wider than the card's 4:3 frame is scaled up to fill it and then cropped. Update it when the grid's column counts or `maxWidth` change.
 
 A mismatched directory name produces a card with a broken image and no error, since nothing validates the path at build time.
 

@@ -17,9 +17,10 @@ import {
 	iOSIcon,
 } from '@images/icons';
 import { SvgIconProps } from '@mui/material';
+import type { CSSProperties } from 'react';
 
 /** Project data */
-interface Projects {
+export interface Projects {
 	/** The name of the project. */
 	name: string;
 	/** The unique identifier for the project (ex. associated with the image file name). */
@@ -61,7 +62,7 @@ interface Projects {
 	/** Whether to showcase the project (if hidden behind show more button or not) */
 	showcase?: boolean;
 	/** The object fit for the project image (defaults to cover if nothing provided). */
-	objectFit?: string;
+	objectFit?: CSSProperties['objectFit'];
 	/** The YouTube URL for the project. */
 	youtubeURL?: string;
 }

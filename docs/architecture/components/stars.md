@@ -34,7 +34,7 @@ const maxStars = Math.min(screenWidth, MAX_STARS);
 const numberOfStars = Math.floor(Math.random() * (maxStars / 2)) + 10;
 ```
 
-Each star is a `Box` with random size, position, and a `twinkle` animation; the full generation loop lives in `createStars()` in [`StarsBackground.tsx`](../../../src/components/Stars/StarsBackground.tsx).
+Each star is a `div` with a random size, position, and twinkle duration; the full generation loop lives in `createStars()` in [`StarsBackground.tsx`](../../../src/components/Stars/StarsBackground.tsx).
 
 **Star Count:** Based on window width (10 to maxStars/2, where maxStars is the screen width capped at 600)
 
@@ -46,15 +46,15 @@ Each star has:
 - **Size:** Random size between 1-6px
 - **Animation:** Infinite twinkling with random duration (0-5 seconds)
 - **Opacity:** Semi-transparent at 0.5 for a softer appearance
-- **Background:** White with 50% opacity (`#ffffff50`)
+- **Background:** White at about 31% opacity (`#ffffff50`)
+
+The values that differ per star go in its inline `style`. The values all stars share are in `starSx`, which the sky container applies once through its own `sx`. Emotion (the library behind `sx`) inserts a CSS rule for each distinct `sx` value and keeps it for the life of the page, so an `sx` per star would add rules every time the field regenerates.
 
 ### 3. Twinkle Animation
 
-Stars twinkle using CSS animations applied through the `sx` prop. Each star receives:
+`startTwinkle()` runs each star's twinkle through the [Web Animations API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Animations_API), the browser's interface for animating an element from JavaScript. React calls it when it mounts the star, with a random duration (`Math.random() * 5` seconds) and infinite iterations. `TWINKLE_KEYFRAMES` steps opacity from 0.5 at both ends up to 1 at the midpoint, so a star fades in and out rather than blinking.
 
-- **animation:** `twinkle` with a random duration (`Math.random() * 5` seconds) and `ease-in-out` timing, set to `infinite`
-
-The `twinkle` keyframes live in [globals.scss](../../../src/styles/globals.scss), which also defines the `shootAway` keyframes the shooting-star handler applies. `twinkle` steps opacity from 0.5 at both ends up to 1 at the midpoint, so a star fades in and out rather than blinking. Because the component names both animations as strings, renaming either keyframe in the stylesheet silently stops the effect.
+The twinkle is not a CSS animation because React listens for `animationiteration`, the event a looping CSS animation fires on every repeat. With that listener present, Chrome wakes the page's main thread for the whole field on every frame, even while nobody is using the page. A Web Animation fires no such event.
 
 ### 4. Shooting Stars
 
@@ -65,17 +65,20 @@ const handleStarAnimation = (e: React.MouseEvent<HTMLElement> | { target: HTMLEl
 	const target = e.target as HTMLElement;
 	const shootingStarSpeed = Math.random() * 4 + 1;
 
+	twinklesRef.current.get(target)?.cancel();
 	target.style.animation = `shootAway ${shootingStarSpeed}s forwards`;
 	target.style.background = '#fff90050';
 	target.style.transform = `scale(${Math.random() * 2 + 1})`;
 
-	setTimeout(() => {
-		if (target) {
-			target.setAttribute('data-star-used', 'true');
-		}
+	const spentTimeout = setTimeout(() => {
+		spentTimeoutsRef.current.delete(spentTimeout);
+		target.setAttribute('data-star-used', 'true');
 	}, shootingStarSpeed * 1000);
+	spentTimeoutsRef.current.add(spentTimeout);
 };
 ```
+
+The twinkle is cancelled first because it would otherwise override the opacity that `shootAway` animates. The `shootAway` keyframes live in [globals.scss](../../../src/styles/globals.scss). The component names them as a string, so renaming them in the stylesheet silently stops the effect.
 
 **Automatic Shooting Stars:**
 
@@ -106,21 +109,21 @@ sequenceDiagram
     accTitle: StarsBackground Mount and Rendering Sequence
     accDescr {
         Component mounts and asks State to calculate a count from the capped viewport width and generate star properties.
-        State returns the star array to Component. Component renders the star elements in DOM, DOM applies CSS animations,
-        and CSS animates the stars in DOM.
+        State returns the star array to Component. Component renders the star elements in DOM and starts a twinkle on each
+        one through the Web Animations API, which animates the stars in DOM.
     }
     participant Component
     participant State
     participant DOM
-    participant CSS
+    participant Animations as Web Animations API
 
     Component->>Component: Mount
     Component->>State: Calculate 10 plus a random value below half the capped width
     Component->>State: Generate star properties
     State-->>Component: Update stars array
     Component->>DOM: Render star elements
-    DOM->>CSS: Apply animations
-    CSS->>DOM: Animate stars
+    Component->>Animations: Start a twinkle on each star
+    Animations->>DOM: Animate star opacity
 ```
 
 ## Accessibility
@@ -131,7 +134,7 @@ The component uses proper ARIA attributes for screen readers:
 - `aria-label='Starry background'` - Descriptive label for assistive technologies
 - `component='div'` - Renders as a div element
 - `role='img'` - Identifies as an image for screen readers
-- `sx` prop contains styling with spread operator for dynamic styles
+- `sx` prop contains the container's styling and the styles its stars share
 
 **Note:** Unlike decorative backgrounds that use `aria-hidden='true'`, this component uses `role='img'` with an `aria-label` because it's a significant visual element of the user experience.
 
@@ -139,10 +142,10 @@ The component uses proper ARIA attributes for screen readers:
 
 1. **Fixed Position:** Uses `position: fixed` to avoid reflow
 2. **Controlled Overflow:** `overflow: hidden` prevents scrollbars
-3. **GPU Acceleration:** CSS animations use GPU when possible
+3. **Idle Main Thread:** The twinkle animates only opacity and fires no iteration events, so the browser runs it without waking the page's main thread
 4. **Single Generation:** Stars generated once on mount, not on every render
 5. **Dynamic Count:** Star count based on viewport width for responsive performance
-6. **Memory Cleanup:** Every forced-animation timeout, including the first one `createStars()` schedules, is held in `forceAnimationTimeoutRef`, which the effect clears on unmount
+6. **Memory Cleanup:** Every forced-animation timeout, including the first one `createStars()` schedules, is held in `forceAnimationTimeoutRef`, which the effect clears on unmount. The timeouts that mark shot stars spent are held in `spentTimeoutsRef` and cleared the same way, and each star's twinkle is cancelled when React removes the star
 7. **Fade Effect:** Uses MUI Fade component for smooth appearance
 8. **Analytics Throttling:** First hover tracked, subsequent hovers don't spam analytics
 
@@ -152,11 +155,16 @@ The component uses proper ARIA attributes for screen readers:
 useEffect(() => {
 	createStars();
 
-	// Cleanup timeout on unmount to prevent memory leaks
+	const spentTimeouts = spentTimeoutsRef.current;
+
+	// Cleanup timeouts on unmount to prevent memory leaks
 	return () => {
 		if (forceAnimationTimeoutRef.current) {
 			clearTimeout(forceAnimationTimeoutRef.current);
 		}
+
+		spentTimeouts.forEach((timeout) => clearTimeout(timeout));
+		spentTimeouts.clear();
 	};
 }, []);
 ```
@@ -175,7 +183,10 @@ Test file: [`src/components/Stars/StarsBackground.test.tsx`](../../../src/compon
 - The generated count uses the viewport width capped at `MAX_STARS`, with `Math.random` held fixed
 - Hovering stars logs the `stars-triggered` analytics event once, however many are hovered
 - Once every star is spent, the field regenerates with fresh stars and the forced shooting resumes
-- Unmounting before the first forced shooting star leaves no pending timer
+- Regenerating the field adds no CSS rules
+- The aaaahhhh easter egg leaves unshot stars without a background image
+- Each star runs one Web Animation, cancelled when the star is shot or unmounted
+- Unmounting leaves no pending timer, whether before the first forced shooting star or while a star is shooting
 
 ## Customization
 
@@ -186,7 +197,7 @@ To customize the background:
 3. **Animation Speed:** Change `Math.random() * 5` for twinkle duration
 4. **Shooting Star Speed:** Adjust `Math.random() * 4 + 1` in `handleStarAnimation`
 5. **Background Color:** Inherited from global `body` background (`#131518`)
-6. **Star Color:** Modify `background: '#ffffff50'` in `starStyles`
+6. **Star Color:** Modify `background: '#ffffff50'` in `starSx`
 7. **Auto-trigger Threshold:** Change `THRESHOLDS.MIN_STARS_FOR_ANIMATION` in [src/constants/index.ts](../../../src/constants/index.ts) to control how small the unused pool may get before the field regenerates
 8. **Initial Trigger Delay:** Change `DELAYS.STAR_ANIMATION_INITIAL` in [src/constants/index.ts](../../../src/constants/index.ts) to control the pause between the first render and the first forced shooting star
 9. **Star Cap:** Change `MAX_STARS` in [src/constants/index.ts](../../../src/constants/index.ts) to raise or lower the 600-pixel width cap used to generate the random star count

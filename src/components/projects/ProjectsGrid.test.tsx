@@ -3,6 +3,7 @@ import { DELAYS } from '@constants/index';
 import projects from '@data/projects';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { ACCEPT_ALL, ESSENTIAL_ONLY, saveConsent } from '@util/consent/consentStore';
+import sharp from 'sharp';
 import ProjectsGrid from './ProjectsGrid';
 
 // Mock Firebase analytics so log calls can be asserted.
@@ -87,6 +88,48 @@ describe('ProjectsGrid', () => {
 		expect(cardLink(hiddenProject.name)).not.toBeVisible();
 		expect(screen.getByRole('heading', { name: /featured projects/i })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: /view more projects/i })).toBeInTheDocument();
+	});
+});
+
+describe('ProjectsGrid page weight', () => {
+	afterEach(() => {
+		jest.restoreAllMocks();
+	});
+
+	it('re-renders only the card being hovered', () => {
+		jest.useFakeTimers();
+		const [hovered, other] = projects.filter(({ showcase }) => showcase);
+		// Every render of a card calls each of its link icons.
+		const hoveredIcon = jest.spyOn(hovered.urls[0], 'icon');
+		const otherIcon = jest.spyOn(other.urls[0], 'icon');
+		render(<ProjectsGrid />);
+		hoveredIcon.mockClear();
+		otherIcon.mockClear();
+
+		fireEvent.mouseEnter(screen.getByRole('link', { name: `Project: ${hovered.name}` }));
+		act(() => {
+			jest.advanceTimersByTime(DELAYS.PROJECT_HOVER_VIDEO);
+		});
+		jest.useRealTimers();
+
+		expect(hoveredIcon).toHaveBeenCalled();
+		expect(otherIcon).not.toHaveBeenCalled();
+	});
+
+	it('styles the link buttons of every project with one shared CSS class', () => {
+		render(<ProjectsGrid />);
+
+		const buttons = projects.flatMap(({ name, urls }) =>
+			urls.map(({ text }) => screen.getByRole('link', { name: `${text} (${name})`, hidden: true })),
+		);
+
+		expect(new Set(buttons.map((button) => button.className)).size).toBe(1);
+	});
+
+	it.each(projects)('keeps the $id thumbnail file at most 1280 pixels wide', async ({ id }) => {
+		const { width } = await sharp(`public/images/projects/${id}/thumbnail.webp`).metadata();
+
+		expect(width).toBeLessThanOrEqual(1280);
 	});
 });
 

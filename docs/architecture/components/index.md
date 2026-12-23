@@ -8,7 +8,7 @@ This document describes the internal architecture, relationships, and usage of m
 
 - [Navbar](./navbar.md): Top navigation bar with smooth scrolling
 - [Banner & Avatar](./avatar.md): Header section with animated profile picture
-- [ProjectsGrid](./projects.md): Displays project cards in a grid
+- [ProjectsGrid](./projects.md): Displays a [ProjectCard](../../../src/components/projects/card/ProjectCard.tsx) per project in a grid
 - [Publications](./publications.md): Lists publications with metadata
 - [Footer](./socials.md): Social media links, contact buttons, and attribution
 - [StarsBackground](./stars.md): Animated starfield background
@@ -27,7 +27,7 @@ This document describes the internal architecture, relationships, and usage of m
 ```mermaid
 flowchart TD
     accTitle: Page Component Composition Tree
-    accDescr: Root Layout has two children: ThemeRegistry and ConsentedServices, which renders ServiceWorkerRegister and SpeedInsights once each is allowed. ThemeRegistry wraps GeneralLayout, which wraps ConsentBanner, Navbar, Main Content, and Footer. Main Content contains Banner, ProjectsGrid, Publications, PolicyDialogGate, and StarsBackground. PolicyDialogGate loads PolicyDialog. Banner contains Avatar. ProjectsGrid and Publications generate cards. Footer contains social links
+    accDescr: Root Layout has two children: ThemeRegistry and ConsentedServices, which renders ServiceWorkerRegister and SpeedInsights once each is allowed. ThemeRegistry wraps GeneralLayout, which wraps ConsentBanner, Navbar, Main Content, and Footer. Main Content contains Banner, ProjectsGrid, Publications, PolicyDialogGate, and StarsBackground. PolicyDialogGate loads PolicyDialog. Banner contains Avatar. ProjectsGrid renders a ProjectCard per project, and Publications generates cards. Footer contains social links
     RootLayout[Root Layout] --> ThemeRegistry
     ThemeRegistry --> GeneralLayout
     RootLayout --> ConsentedServices
@@ -47,7 +47,7 @@ flowchart TD
 
     Banner --> Avatar
 
-    ProjectsGrid --> ProjectCards[Project Cards]
+    ProjectsGrid --> ProjectCard
     Publications --> PublicationCards[Publication Cards]
     Footer --> SocialLinks[Social Links]
 ```
@@ -86,7 +86,7 @@ Header section with animated profile picture featuring a sneeze animation and Ea
 
 ### ProjectsGrid
 
-**Location:** [`src/components/projects/ProjectsGrid.tsx`](../../../src/components/projects/ProjectsGrid.tsx)
+**Location:** [`src/components/projects/ProjectsGrid.tsx`](../../../src/components/projects/ProjectsGrid.tsx), [`ProjectCard.tsx`](../../../src/components/projects/card/ProjectCard.tsx)
 
 Displays project cards in a responsive grid layout.
 

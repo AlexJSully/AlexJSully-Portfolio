@@ -13,6 +13,8 @@ export default function Avatar() {
 	const totalSneeze = useRef(0);
 	/** Whether or not the profile pic is sneezing */
 	const sneezing = useRef(false);
+	/** The timeout that shows the next sneeze frame */
+	const sneezeTimeout = useRef<NodeJS.Timeout | null>(null);
 
 	/** The sneeze images to be rendered */
 	const imageList = {
@@ -45,13 +47,13 @@ export default function Avatar() {
 
 				setImage(imageList[`sneeze_1`]);
 
-				setTimeout(() => {
+				sneezeTimeout.current = setTimeout(() => {
 					setImage(imageList[`sneeze_2`]);
 
-					setTimeout(() => {
+					sneezeTimeout.current = setTimeout(() => {
 						setImage(imageList[`sneeze_3`]);
 
-						setTimeout(() => {
+						sneezeTimeout.current = setTimeout(() => {
 							setImage(imageList[`default`]);
 
 							sneezing.current = false;
@@ -71,10 +73,14 @@ export default function Avatar() {
 	// Created once: a fresh debounce per render would let each sneeze frame's re-render cancel a hover still pending.
 	const [debounceSneeze] = useState(() => debounce(handleTriggerSneeze, DELAYS.AVATAR_SNEEZE_DEBOUNCE));
 
-	// Cleanup debounce on unmount
+	// Cleanup the debounce and any sneeze in progress on unmount
 	useEffect(() => {
 		return () => {
 			debounceSneeze.cancel();
+
+			if (sneezeTimeout.current) {
+				clearTimeout(sneezeTimeout.current);
+			}
 		};
 	}, [debounceSneeze]);
 

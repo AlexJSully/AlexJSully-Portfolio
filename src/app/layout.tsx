@@ -48,8 +48,8 @@ export const metadata: Metadata = {
 		images: [
 			{
 				url: absoluteUrl('/icon/resoc.png'),
-				width: 1529,
-				height: 1021,
+				width: 1200,
+				height: 630,
 				alt: metadataValues.title,
 			},
 		],

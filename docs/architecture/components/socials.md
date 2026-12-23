@@ -49,7 +49,7 @@ To add new social media links, update the `socials` array in [socials.ts](../../
     }
     ```
 
-The `icon` value is the component itself, not an element: [Footer](../../../src/components/footer/Footer.tsx) invokes it as `social.icon({})`, so pass an export from [icons.tsx](../../../src/images/icons.tsx) such as `GitHubIcon`. The `color` value tints the icon and its drop shadow on hover, falling back to the theme's `primary.main` when absent, and `name` does triple duty as the tooltip text, the accessible label, and the suffix of the analytics event, which is built as `` `footer-${social.name.toLowerCase()}` `` and therefore keeps any spaces in the name.
+The `icon` value is the component itself, not an element: [Footer](../../../src/components/footer/Footer.tsx) invokes it as `social.icon({})`, so pass an export from [icons.tsx](../../../src/images/icons.tsx) such as `GitHubIcon`. The `color` value tints the icon and its drop shadow; the footer passes it as the `--social-color` CSS custom property, so every link shares one CSS class. The `name` value does triple duty as the tooltip text, the accessible label, and the suffix of the analytics event, which is built as `` `footer-${social.name.toLowerCase()}` `` and therefore keeps any spaces in the name.
 
 ## Related Documentation
 

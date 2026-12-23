@@ -1,3 +1,4 @@
+import { POLICY_TITLE } from '@constants/index';
 import profile from '@data/profile';
 import { CONSENT_COOKIE, CONSENT_MAX_AGE_DAYS } from '@util/consent/consentStore';
 
@@ -61,9 +62,6 @@ const EMAIL_LINK = `[${profile.email}](mailto:${profile.email})`;
 
 /** Retention shared by every item stored on the device until consent is withdrawn or site data is cleared. */
 const UNTIL_WITHDRAWN = 'Until you withdraw consent or clear site data';
-
-/** The policy's title, exported alone so the banner and footer can name it without loading the whole policy. */
-export const POLICY_TITLE = 'Privacy & cookie policy';
 
 /**
  * The combined privacy and cookie policy, rendered in the policy dialog and in the Markdown representation of the site.
