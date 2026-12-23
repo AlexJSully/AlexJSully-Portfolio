@@ -3,6 +3,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { MAX_HTML_BYTES, cleanOutput, pageProblems, privateValueProblems, redact } from './guard.mjs';
 
 // Each fake credential is assembled here so that no secret scanner reads this file as a leak.
@@ -29,13 +30,13 @@ describe('redact', () => {
 	}
 
 	it('replaces a private key whole', () => {
-		const key = ['-----BEGIN RSA PRIVATE KEY-----', 'MIIabc', '-----END RSA PRIVATE KEY-----'].join('\n');
+		const key = [`-----BEGIN RSA ${'PRIVATE'} KEY-----`, 'MIIabc', `-----END RSA ${'PRIVATE'} KEY-----`].join('\n');
 
 		assert.equal(redact(`${key}\nnext`).text, '[REDACTED]\nnext');
 	});
 
 	it('replaces an assigned secret and keeps its name', () => {
-		assert.equal(redact('const apiKey = "0123456789abcdef";').text, 'const apiKey = "[REDACTED]";');
+		assert.equal(redact(`const apiKey = "${FAKE_SECRET}";`).text, 'const apiKey = "[REDACTED]";');
 	});
 
 	it('keeps code that names a secret without holding one', () => {
@@ -178,7 +179,7 @@ describe('pageProblems', () => {
 		['an outside font', '<style>@import "https://x.example/a.css";</style>', /from its styles/],
 		['an outside background', '<p style="background:url(//x.example/a.png)">', /from its styles/],
 		['a private value', '<p>jo@company.io</p>', /contains an email address/],
-		['a secret in escaped quotes', '<p>apiKey = &quot;0123456789abcdef&quot;</p>', /contains a secret value/],
+		['a secret in escaped quotes', `<p>apiKey = &quot;${FAKE_SECRET}&quot;</p>`, /contains a secret value/],
 		['too many bytes', 'x'.repeat(MAX_HTML_BYTES + 1), /over the limit/],
 	]) {
 		it(`reports ${label}`, () => {

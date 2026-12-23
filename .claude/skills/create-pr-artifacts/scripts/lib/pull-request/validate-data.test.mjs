@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { ARTIFACTS, blankForms, validateData } from './validate-data.mjs';
 
 const CONTEXT = {
@@ -177,7 +178,7 @@ describe('validateData', () => {
 		],
 		[
 			'a secret in quotes',
-			{ performance: { note: 'It sets apiKey = "0123456789abcdef".', timing: [] } },
+			{ performance: { note: `It sets apiKey = "${FAKE_SECRET}".`, timing: [] } },
 			/data: contains a secret value/,
 		],
 		[
