@@ -5,6 +5,7 @@
 // without scripts, what the Claude directory accepts, not the Agent Skills specification, so they
 // change when one of those does.
 // `check-skill-publishability.mjs` runs them and reports the result.
+import { isUtf8 } from 'node:buffer';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { isInside } from './file-system.mjs';
@@ -69,11 +70,17 @@ const ENTRY_KEYS = ['name', 'source', 'description'];
  */
 const SKILLS_WITH_SCRIPTS = ['create-pr-artifacts'];
 
+/** The {@link DIRECTORY_FILE_TYPES} whose contents {@link textProblem} checks. */
+const DIRECTORY_TEXT_TYPES = ['.md', '.txt', '.json', '.yaml', '.yml'];
+
 /**
  * The file types the Claude directory accepts in a plugin whose publisher is not Verified. `.ico` is
  * left out because the directory holds a plugin containing one for a reviewer.
  */
-const DIRECTORY_FILE_TYPES = ['.md', '.txt', '.json', '.yaml', '.yml', '.png', '.jpg', '.jpeg', '.gif', '.webp'];
+const DIRECTORY_FILE_TYPES = [...DIRECTORY_TEXT_TYPES, '.png', '.jpg', '.jpeg', '.gif', '.webp'];
+
+/** The size in bytes a text file must stay under, because the Claude directory holds a larger one for a reviewer. */
+const DIRECTORY_TEXT_LIMIT = 256 * 1024;
 
 /**
  * Files of an accepted type that the Claude directory still restricts: agent instructions and package
@@ -246,7 +253,7 @@ function checkPluginFiles(name, fail, file = '') {
 
 	const problem = stats.isSymbolicLink()
 		? 'is a symbolic link, which `gh skill` installs as the text of its path; commit a regular file'
-		: (nestingProblem(file) ?? (SKILLS_WITH_SCRIPTS.includes(name) ? null : directoryProblem(file)));
+		: (nestingProblem(file) ?? (SKILLS_WITH_SCRIPTS.includes(name) ? null : directoryProblem(name, file)));
 
 	if (problem) {
 		fail(`.claude/skills/${name}/${file}`, problem);
@@ -271,16 +278,40 @@ function nestingProblem(file) {
 /**
  * Returns why a file does not belong in a plugin submitted to the Claude directory.
  *
+ * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @param {string} file Path of the file relative to the plugin root.
  * @returns {string | null} The reason, or `null` when the file may stay.
  */
-function directoryProblem(file) {
+function directoryProblem(name, file) {
+	const type = extname(file).toLowerCase();
+
 	if (DIRECTORY_RESTRICTED_NAMES.includes(basename(file))) {
 		return `the Claude directory restricts a file named ${basename(file)}`;
 	}
 
-	if (!DIRECTORY_FILE_TYPES.includes(extname(file).toLowerCase())) {
+	if (!DIRECTORY_FILE_TYPES.includes(type)) {
 		return `is not a file type the Claude directory accepts (${DIRECTORY_FILE_TYPES.join(', ')})`;
+	}
+
+	return DIRECTORY_TEXT_TYPES.includes(type) ? textProblem(join(SKILL_DIR, name, file)) : null;
+}
+
+/**
+ * Returns why the Claude directory could not read a text file in full.
+ *
+ * @param {string} path Absolute path of the file.
+ * @returns {string | null} The reason, or `null` when the file is readable.
+ */
+function textProblem(path) {
+	const contents = readFileSync(path);
+
+	if (contents.length >= DIRECTORY_TEXT_LIMIT) {
+		return `is ${contents.length} bytes; the Claude directory accepts a text file under ${DIRECTORY_TEXT_LIMIT}`;
+	}
+
+	// A NUL byte is valid UTF-8, and it marks a file as binary.
+	if (!isUtf8(contents) || contents.includes(0)) {
+		return 'is not UTF-8 text, so the Claude directory cannot read it';
 	}
 
 	return null;
