@@ -75,9 +75,9 @@ The card builds its image path from the project ID, as `/images/projects/{id}/th
 1. **Create a new directory** under the projects image directory, named exactly the project's `id`.
 2. **Add the thumbnail image** to that directory, named `thumbnail.webp` and at most 1280 pixels wide, which [ProjectsGrid.test.tsx](../../../src/components/projects/ProjectsGrid.test.tsx) checks.
 
-`next/image` serves the file in several widths, and `THUMBNAIL_SIZES` in [ProjectCard.tsx](../../../src/components/projects/card/ProjectCard.tsx) tells the browser which one each breakpoint needs. It asks for one and a half times the card's own width, because a thumbnail wider than the card's 4:3 frame is scaled up to fill it and then cropped. Update it when the grid's column counts or `maxWidth` change.
+`next/image` serves the file in several widths, and `getThumbnailSizes()` in [ProjectCard.tsx](../../../src/components/projects/card/ProjectCard.tsx) tells the browser which one each breakpoint needs. It asks for the card's own width, held in `CARD_WIDTHS`. A thumbnail wider than the card's 4:3 frame is scaled up to fill it and then cropped, so the function asks for proportionally more, unless `objectFit` is `contain`, which shows the whole thumbnail inside the frame. The home page reads each thumbnail's shape from its file at build time, through [getThumbnailRatios.ts](../../../src/util/getThumbnailRatios.ts). Update `CARD_WIDTHS` when the grid's column counts or `maxWidth` change.
 
-A mismatched directory name produces a card with a broken image. The build does not report it, but [ProjectsGrid.test.tsx](../../../src/components/projects/ProjectsGrid.test.tsx) fails, since it opens every project's thumbnail.
+A missing thumbnail or a mismatched directory name fails the build, since `getThumbnailRatios()` opens every project's thumbnail.
 
 ## Related Docs
 

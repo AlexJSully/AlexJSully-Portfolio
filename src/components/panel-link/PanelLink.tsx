@@ -2,6 +2,7 @@
 
 import { ROUTES } from '@constants/routes';
 import { Box, type SxProps, type Theme } from '@mui/material';
+import { isModifiedClick } from '@util/isModifiedClick';
 import { openPanel } from '@util/panelState';
 import type { ReactElement, ReactNode } from 'react';
 
@@ -36,7 +37,7 @@ export default function PanelLink({
 			href={href}
 			onClick={(event) => {
 				// A modified click opens the href in a new tab or window, so leave it to the browser.
-				if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+				if (isModifiedClick(event)) {
 					return;
 				}
 				event.preventDefault();

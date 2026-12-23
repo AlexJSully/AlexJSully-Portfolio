@@ -32,29 +32,19 @@ flowchart LR
 
 On the home page, each section link calls `goToSection()`, which moves focus to the section and scrolls to it, so the next Tab press continues from there. After a key press, the section shows the site's focus ring:
 
-```typescript
-onClick={(e) => {
-	logAnalyticsEvent('navbar_projects', {
-		name: 'navbar_projects',
-		type: 'click',
-	});
-
-	if (pathname === '/') {
-		e.preventDefault();
-		goToSection('projects-grid');
-	}
-}};
+```tsx
+onClick={(event: MouseEvent) => handleClick(event, 'navbar_projects', () => goToSection('projects-grid'))}
 ```
 
 The scroll is smooth through `scroll-behavior` in [globals.scss](../../../src/styles/globals.scss), which leaves it out for a visitor who prefers reduced motion. The same file sets `scroll-padding-top`, which stops a section or a focused element from landing under the fixed navbar.
 
 ### 2. Analytics Integration
 
-Each navigation action is logged using Firebase Analytics:
+`handleClick()` logs each navigation action using Firebase Analytics:
 
 ```typescript
-logAnalyticsEvent('navbar_home', {
-	name: 'navbar_home',
+logAnalyticsEvent(eventName, {
+	name: eventName,
 	type: 'click',
 });
 ```
@@ -87,18 +77,20 @@ Both components use the MUI `sx` prop for styling with these properties.
 
 ### 4. Path-aware Behavior
 
-Uses Next.js `usePathname` hook to determine behavior:
+Uses Next.js `usePathname` hook to determine behavior. On the home page, `handleClick()` stops the navigation and goes to the target instead. On other pages, the link navigates to the home page first:
 
 ```typescript
-const pathname = usePathname();
+const isHome = usePathname() === '/';
 
-// On home page, prevent default and scroll
-// On other pages, navigate to home first
-if (pathname === '/') {
-	e.preventDefault();
-	document.getElementById('content')?.scrollIntoView();
+if (isHome && !isModifiedClick(event)) {
+	event.preventDefault();
+	goToTarget();
 }
 ```
+
+A click with a modifier key held, such as Cmd or Ctrl, is left to the browser on every page, so it can open a new tab.
+
+Prefetching is off on the home page, because every navbar link points to the home page and Next.js would download it a second time. On other pages the links keep the default prefetching.
 
 ## Navigation Items
 
@@ -212,6 +204,8 @@ Test file: [`src/components/navbar/Navbar.test.tsx`](../../../src/components/nav
 - On the homepage, each section link moves focus to its section
 - The links sit in the navigation landmark
 - Off the homepage, the Home link logs its analytics event without calling `scrollIntoView`
+- On the homepage, a modified click on any link is left to the browser
+- The links prefetch off the homepage and not on it
 
 ## Usage Example
 

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Navbar from './Navbar';
 
@@ -11,6 +12,15 @@ jest.mock('@configs/firebase', () => ({
 jest.mock('next/navigation', () => ({
 	usePathname: jest.fn(),
 }));
+
+// Framework behaviour the test renderer cannot supply: next/link prefetches only in a production build, so the real link
+// is wrapped to record the props it receives.
+jest.mock('next/link', () => {
+	const { createElement } = jest.requireActual('react');
+	const { default: ActualLink } = jest.requireActual('next/link');
+
+	return { __esModule: true, default: jest.fn((props) => createElement(ActualLink, props)) };
+});
 
 /** Renders the navbar beside the page sections its links scroll to. */
 function renderWithTargets() {
@@ -92,6 +102,36 @@ describe('Navbar', () => {
 			expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById(targetId));
 		},
 	);
+
+	it.each([{ label: 'Home' }, { label: 'See projects' }, { label: 'See publications' }, { label: 'See socials' }])(
+		'leaves a modified click on "$label" to the browser, so it can open a new tab',
+		({ label }) => {
+			mockUsePathname.mockReturnValue('/');
+			renderWithTargets();
+
+			const notPrevented = fireEvent.click(screen.getByRole('link', { name: label }), { metaKey: true });
+
+			expect(notPrevented).toBe(true);
+			expect(scrollIntoView).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each([
+		{ expected: false, pathname: '/', reason: 'the page is already loaded' },
+		{ expected: true, pathname: '/other-page', reason: 'the links lead to another page' },
+	])('sets prefetching to $expected on $pathname, where $reason', ({ expected, pathname }) => {
+		mockUsePathname.mockReturnValue(pathname);
+		renderWithTargets();
+
+		const prefetching = jest.mocked(Link).mock.calls.map(([{ href, prefetch }]) => [href, prefetch !== false]);
+
+		expect(Object.fromEntries(prefetching)).toEqual({
+			'/': expected,
+			'/#projects-grid': expected,
+			'/#publications': expected,
+			'/#socials': expected,
+		});
+	});
 
 	it('logs the click without scrolling when not on the homepage', () => {
 		mockUsePathname.mockReturnValue('/other-page');

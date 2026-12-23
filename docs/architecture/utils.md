@@ -20,6 +20,8 @@ Utils provide general-purpose functions for network checks, cookie consent, and 
 - [`runWhenIdle.ts`](../../src/util/runWhenIdle.ts) - Runs work once the browser is idle, falling back to the next macrotask where `requestIdleCallback` is missing
 - [`focusMainContent.ts`](../../src/util/focusMainContent.ts) - Moves focus to the `<main>` element when a closing overlay has nowhere better to return it, used by the consent banner and the policy dialog
 - [`focusWithoutTabStop.ts`](../../src/util/focusWithoutTabStop.ts) - Moves focus to an element that is not a control, such as a page section, without leaving a tab stop on it, used by the navbar and `focusMainContent()`
+- [`isModifiedClick.ts`](../../src/util/isModifiedClick.ts) - Tells whether a modifier key was held during a click, so the navbar and [`PanelLink`](../../src/components/panel-link/PanelLink.tsx) leave a click that opens a new tab to the browser
+- [`getThumbnailRatios.ts`](../../src/util/getThumbnailRatios.ts) - Reads each project thumbnail's width over its height from the file on the server, so [`ProjectCard`](../../src/components/projects/card/ProjectCard.tsx) asks for the width it shows
 - [`absoluteUrl.ts`](../../src/util/absoluteUrl.ts) - Resolves a site path against the canonical site URL from [`profile.ts`](../../src/data/profile.ts)
 - [`negotiateContentType.ts`](../../src/util/negotiateContentType.ts) - Chooses HTML, Markdown, or 406 from an `Accept` header
 - [`markdown/`](../../src/util/markdown/homeMarkdown.ts) - Builds the Markdown home page, the policy, the Markdown 404 body, and `llms.txt` from the data modules, and wraps Markdown in a response with the negotiation headers

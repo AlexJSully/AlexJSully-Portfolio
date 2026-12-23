@@ -56,7 +56,7 @@ The component debounces hover interactions using `lodash.debounce` and cancels t
 
 The avatar uses Next.js `Image` component with:
 
-- `priority` flag for above-the-fold loading
+- `loading='eager'` and `fetchPriority='high'`, because on a desktop screen it is the Largest Contentful Paint (LCP), the largest text or image painted while the page loads
 - `alt` text describing the image
 - `aria-label` for screen readers
 - Explicit width/height for layout stability
