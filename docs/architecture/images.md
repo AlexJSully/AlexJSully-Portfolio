@@ -55,7 +55,7 @@ An icon's path data is downloaded twice: once in the page's HTML, and once more 
 
 ## Image Formats
 
-**WebP Preferred:** Project thumbnails use WebP format for smaller file sizes. PNG and JPG are supported but less efficient.
+**WebP Thumbnails:** Project thumbnails use WebP format for smaller file sizes. The file must be named `thumbnail.webp`, and a project folder without one fails the build.
 
 **SVG for Icons:** Scalable vectors ensure crisp rendering at any size without multiple asset files.
 

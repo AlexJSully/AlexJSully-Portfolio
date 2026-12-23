@@ -20,23 +20,24 @@ interface ProjectCardProps {
 /** Width over height of the frame a card shows its thumbnail in. */
 const FRAME_RATIO = 4 / 3;
 
-/** The card's width at each of the grid's breakpoints, as the parts of a `sizes` entry. */
-const CARD_WIDTHS = [
-	{ condition: '(min-width: 2560px) ', unit: 'px', width: 362 },
-	{ condition: '(min-width: 1536px) ', unit: 'vw', width: 18 },
-	{ condition: '(min-width: 900px) ', unit: 'vw', width: 24 },
-	{ condition: '(min-width: 600px) ', unit: 'vw', width: 36 },
-	{ condition: '', unit: 'vw', width: 87 },
-];
-
 /**
- * Returns the `sizes` of a project's thumbnail: the card's width, or more for a thumbnail that is wider than the frame
- * and scaled up to fill it. Widths are whole numbers, the only ones `next/image` reads from a `vw` length.
+ * Returns the `sizes` of a project's thumbnail: the card's width at each of the grid's breakpoints, or more for a
+ * thumbnail that is wider than the frame and scaled up to fill it. Widths are whole numbers, the only ones `next/image`
+ * reads from a `vw` length.
  */
 function getThumbnailSizes(objectFit: Projects['objectFit'], thumbnailRatio: number): string {
 	const scale = objectFit === 'contain' ? 1 : Math.max(1, thumbnailRatio / FRAME_RATIO);
+	const scaled = (cardWidth: number) => Math.ceil(cardWidth * scale);
 
-	return CARD_WIDTHS.map(({ condition, unit, width }) => `${condition}${Math.ceil(width * scale)}${unit}`).join(', ');
+	return [
+		`(min-width: 2560px) ${scaled(362)}px`,
+		// The section stops growing at 1920px, until the 2560px breakpoint widens it.
+		`(min-width: 1920px) ${scaled(338)}px`,
+		`(min-width: 1536px) ${scaled(18)}vw`,
+		`(min-width: 900px) ${scaled(24)}vw`,
+		`(min-width: 600px) ${scaled(36)}vw`,
+		`${scaled(87)}vw`,
+	].join(', ');
 }
 
 // The styles every card repeats are constants, because React sends an object shared by several elements to the browser

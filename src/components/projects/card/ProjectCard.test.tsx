@@ -55,6 +55,12 @@ describe('ProjectCard', () => {
 		expect(getThumbnail()).toHaveAttribute('sizes', expect.stringContaining(`(min-width: 900px) ${expected},`));
 	});
 
+	it('asks for a fixed width from 1920 pixels, where the grid stops growing with the screen', () => {
+		render(<ProjectCard project={project} thumbnailRatio={1} />);
+
+		expect(getThumbnail()).toHaveAttribute('sizes', expect.stringContaining('(min-width: 1920px) 338px,'));
+	});
+
 	it('links the name to the project and the employer to its own site', () => {
 		render(
 			<ProjectCard
