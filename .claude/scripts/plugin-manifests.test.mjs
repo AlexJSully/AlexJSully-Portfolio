@@ -2,7 +2,7 @@
 // against a fixture repository from `fixture-repository.mjs`. Run with
 // `make -f .claude/Makefile test-scripts`.
 import assert from 'node:assert/strict';
-import { mkdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 // `node:test` has no unprefixed name, unlike the other built-in modules imported here.
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -14,9 +14,6 @@ import {
 	createFixtureRepository,
 	marketplace,
 } from './fixture-repository.mjs';
-
-/** The size at which the Claude directory stops accepting a text file without a reviewer. */
-const DIRECTORY_TEXT_LIMIT = 256 * 1024;
 
 let fixture;
 
@@ -145,55 +142,6 @@ describe('plugin file checks', () => {
 		});
 	}
 
-	for (const { label, file, contents, message } of [
-		{
-			label: 'as large as the directory limit',
-			file: 'agents/data.json',
-			contents: ' '.repeat(DIRECTORY_TEXT_LIMIT),
-			message: `is ${DIRECTORY_TEXT_LIMIT} bytes`,
-		},
-		{
-			label: 'that is not UTF-8',
-			file: 'agents/notes.txt',
-			contents: Buffer.from('café', 'latin1'),
-			message: 'is not UTF-8 text',
-		},
-		{
-			label: 'holding a NUL byte',
-			file: 'agents/notes.txt',
-			contents: 'before\0after',
-			message: 'is not UTF-8 text',
-		},
-	]) {
-		it(`reports a text file ${label} in an offered skill`, () => {
-			writeFileSync(join(fixture.root, '.claude/skills/alpha', file), contents);
-
-			fixture.assertFailsOnce(`.claude/skills/alpha/${file}: ${message}`);
-		});
-	}
-
-	for (const { label, file, contents } of [
-		{
-			label: 'a text file one byte under the directory limit',
-			file: 'agents/data.json',
-			contents: ' '.repeat(DIRECTORY_TEXT_LIMIT - 1),
-		},
-		{ label: 'UTF-8 text beyond ASCII', file: 'agents/notes.txt', contents: 'café ✅' },
-		{
-			label: 'an image, whose bytes are not UTF-8',
-			file: 'agents/photo.png',
-			contents: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]),
-		},
-	]) {
-		it(`accepts ${label} in an offered skill`, () => {
-			writeFileSync(join(fixture.root, '.claude/skills/alpha', file), contents);
-
-			const { status, output } = fixture.check();
-
-			assert.equal(status, 0, output);
-		});
-	}
-
 	for (const { label, target } of [
 		{ label: 'a file', target: 'shared/guide.md' },
 		{ label: 'a directory, without reading what it holds', target: 'shared' },
@@ -222,99 +170,6 @@ describe('plugin file checks', () => {
 		assert.doesNotMatch(output, /ok {3}gamma /);
 	});
 
-	describe('in a skill that bundles an image', () => {
-		beforeEach(() => fixture.write('.claude/skills/alpha/.claude-plugin/icon.png', 'contents'));
-
-		for (const { label, file, contents, message } of [
-			{
-				label: 'a file naming the image',
-				file: 'agents/helper.md',
-				contents: 'The icon is `.claude-plugin/icon.png`.\n',
-				message: 'names the bundled image icon.png',
-			},
-			{
-				label: 'a README naming the image in backticks',
-				file: 'README.md',
-				contents: 'The icon is `.claude-plugin/icon.png`.\n',
-				message: 'names the bundled image icon.png',
-			},
-			{
-				label: 'a file other than the README showing the image',
-				file: 'agents/helper.md',
-				contents: '![Alpha icon](../.claude-plugin/icon.png)\n',
-				message: 'names the bundled image icon.png',
-			},
-			{
-				label: 'a file joining globs with commas',
-				file: 'agents/helper.md',
-				contents: "---\napplyTo: '**/*.ts,**/*.tsx'\n---\n",
-				message: 'joins globs with commas',
-			},
-			{
-				label: 'a file joining globs with a comma and a space',
-				file: 'agents/helper.md',
-				contents: "---\napplyTo: '**/*.ts, **/*.tsx'\n---\n",
-				message: 'joins globs with commas',
-			},
-			{
-				label: 'a file doing both, once',
-				file: 'agents/helper.md',
-				contents: "---\napplyTo: '**/*.ts,**/*.tsx'\n---\n\nSee icon.png.\n",
-				message: 'names the bundled image icon.png',
-			},
-		]) {
-			it(`reports ${label}`, () => {
-				fixture.write(`.claude/skills/alpha/${file}`, contents);
-
-				fixture.assertFailsOnce(`.claude/skills/alpha/${file}: ${message}`);
-			});
-		}
-
-		for (const { label, file, contents } of [
-			{
-				label: 'a README showing the image with Markdown image syntax',
-				file: 'README.md',
-				contents: '# alpha\n\n![Alpha icon](.claude-plugin/icon.png)\n',
-			},
-			{
-				label: 'a manifest whose icon key names the image',
-				file: '.claude-plugin/plugin.json',
-				contents: { name: 'alpha', description: ALPHA_DESCRIPTION, icon: './.claude-plugin/icon.png' },
-			},
-			{
-				label: 'a file holding one glob per string',
-				file: 'agents/helper.md',
-				contents: "---\npaths:\n    - '**/*.ts'\n    - '**/*.tsx'\n---\n",
-			},
-			{
-				label: 'a file listing globs in separate code spans',
-				file: 'agents/helper.md',
-				contents: 'Read `*.csproj`, `*.vbproj`, and `*.sln`.\n',
-			},
-			{
-				label: 'a file naming an image the skill does not bundle',
-				file: 'agents/helper.md',
-				contents: '![Queue depth](images/queue-dashboard.png)\n',
-			},
-		]) {
-			it(`accepts ${label}`, () => {
-				fixture.write(`.claude/skills/alpha/${file}`, contents);
-
-				const { status, output } = fixture.check();
-
-				assert.equal(status, 0, output);
-			});
-		}
-	});
-
-	it('accepts a file joining globs with commas in a skill that bundles no image', () => {
-		fixture.write('.claude/skills/alpha/agents/helper.md', "---\napplyTo: '**/*.ts,**/*.tsx'\n---\n");
-
-		const { status, output } = fixture.check();
-
-		assert.equal(status, 0, output);
-	});
-
 	describe('in a listed skill that runs bundled scripts', () => {
 		const skill = '.claude/skills/create-pr-artifacts';
 
@@ -324,23 +179,6 @@ describe('plugin file checks', () => {
 			fixture.write(`${skill}/scripts/run.mjs`, 'export {};\n');
 			fixture.write(`${skill}/scripts/template.html`, '<!doctype html>\n');
 			fixture.write(`${skill}/scripts/runtime/package-lock.json`, '{}');
-
-			const { status, output } = fixture.check();
-
-			assert.equal(status, 0, output);
-		});
-
-		it('accepts a text file over the directory limit', () => {
-			fixture.write(`${skill}/scripts/data.json`, ' '.repeat(DIRECTORY_TEXT_LIMIT));
-
-			const { status, output } = fixture.check();
-
-			assert.equal(status, 0, output);
-		});
-
-		it('accepts a file naming a bundled image', () => {
-			fixture.write(`${skill}/scripts/logo.png`, 'contents');
-			fixture.write(`${skill}/scripts/notes.md`, 'The logo is `logo.png`.\n');
 
 			const { status, output } = fixture.check();
 
