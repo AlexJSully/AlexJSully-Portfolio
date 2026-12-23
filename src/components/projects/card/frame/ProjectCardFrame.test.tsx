@@ -24,7 +24,7 @@ function SampleFrame(props: Partial<ComponentProps<typeof ProjectCardFrame>>): R
 			youtubeURL={youtubeURL}
 			{...props}
 		>
-			<p>Sample details</p>
+			{props.children ?? <p>Sample details</p>}
 		</ProjectCardFrame>
 	);
 }
@@ -159,6 +159,42 @@ describe('ProjectCardFrame', () => {
 		fireEvent.scroll(window);
 
 		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	it('plays the video while keyboard focus stays in the card past the delay', () => {
+		render(
+			<>
+				<SampleFrame>
+					<button type='button'>In the card</button>
+				</SampleFrame>
+				<button type='button'>After the card</button>
+			</>,
+		);
+
+		act(() => screen.getByRole('link', { name: 'Project: Sample' }).focus());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).toBeInTheDocument();
+
+		act(() => screen.getByRole('button', { name: 'In the card' }).focus());
+		advance(0);
+
+		expect(queryVideo()).toBeInTheDocument();
+
+		act(() => screen.getByRole('button', { name: 'After the card' }).focus());
+		advance(0);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+	});
+
+	it('returns to the thumbnail on Escape, without moving the pointer', () => {
+		render(<SampleFrame />);
+		fireEvent.mouseEnter(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		fireEvent.keyDown(document.body, { key: 'Escape' });
+
+		expect(queryVideo()).not.toBeInTheDocument();
 	});
 
 	it('logs a hover to analytics', () => {

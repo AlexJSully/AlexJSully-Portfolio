@@ -20,7 +20,7 @@ The module exports four const objects, each grouping related values, plus the st
 Debounce delays and timing values in milliseconds:
 
 - `CONSOLE_LOGO_DEBOUNCE` (1000ms) - Prevents duplicate ASCII logo prints in console
-- `PROJECT_HOVER_VIDEO` (1000ms) - How long a project card must be hovered, with the page not scrolling, before its video shows
+- `PROJECT_HOVER_VIDEO` (1000ms) - How long a project card must be hovered or hold keyboard focus, with the page not scrolling, before its video shows
 - `AVATAR_SNEEZE_DEBOUNCE` (100ms) - Debounce for avatar hover interactions
 - `STAR_ANIMATION_INITIAL` (1000ms) - Delay before [StarsBackground](../../src/components/Stars/StarsBackground.tsx) starts the forced shooting-star loop
 

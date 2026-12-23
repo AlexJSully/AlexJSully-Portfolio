@@ -43,6 +43,6 @@ describe('Error', () => {
 	it('links back to the home page', () => {
 		render(<ErrorPage error={segmentError} />);
 
-		expect(screen.getByRole('link', { name: 'Go home' })).toHaveAttribute('href', '/');
+		expect(screen.getByRole('link', { name: 'Go Home' })).toHaveAttribute('href', '/');
 	});
 });

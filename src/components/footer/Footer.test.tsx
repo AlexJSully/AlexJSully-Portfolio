@@ -71,7 +71,7 @@ describe('Footer', () => {
 	});
 
 	it('is the #contact target that /contact redirects to', () => {
-		expect(screen.getByLabelText('Footer')).toHaveAttribute('id', 'contact');
+		expect(document.getElementById('contact')).toContainElement(screen.getByRole('link', { name: 'Email me' }));
 	});
 
 	it('links the email and resume buttons to the profile', () => {

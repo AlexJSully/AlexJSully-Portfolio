@@ -22,6 +22,7 @@ describe('StarsBackground', () => {
 		});
 		jest.useRealTimers();
 		jest.restoreAllMocks();
+		Reflect.deleteProperty(window, 'matchMedia');
 	});
 
 	it('logs analytics once on the first star hover, however many stars are hovered', () => {
@@ -165,6 +166,25 @@ describe('StarsBackground', () => {
 			expect(shot.style.animation).toContain('shootAway');
 			expect(twinkleOf(shot).cancel).toHaveBeenCalledTimes(1);
 			expect(twinkleOf(untouched).cancel).not.toHaveBeenCalled();
+		});
+
+		it('holds every star still for a visitor who prefers reduced motion', () => {
+			// matchMedia is a browser API jsdom omits.
+			window.matchMedia = jest.fn((query: string) => ({
+				addEventListener: jest.fn(),
+				matches: query === '(prefers-reduced-motion: reduce)',
+				removeEventListener: jest.fn(),
+			})) as unknown as typeof window.matchMedia;
+
+			render(<StarsBackground />);
+			const stars = screen.getAllByTestId('star');
+			fireEvent.mouseEnter(stars[0]);
+			act(() => {
+				jest.advanceTimersByTime(DELAYS.STAR_ANIMATION_INITIAL);
+			});
+
+			expect(animate).not.toHaveBeenCalled();
+			expect(stars.filter((star) => star.style.animation !== '')).toHaveLength(0);
 		});
 
 		it('stops every twinkle on unmount', () => {

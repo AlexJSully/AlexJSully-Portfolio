@@ -109,7 +109,7 @@ Static data lives in `src/data/`:
 Centralized constants in `src/constants/index.ts` with `as const` for type safety:
 
 ```typescript
-DELAYS.PROJECT_HOVER_VIDEO; // 1000ms before video plays on hover
+DELAYS.PROJECT_HOVER_VIDEO; // 1000ms of hover or keyboard focus before video plays
 THRESHOLDS.SNEEZE_TRIGGER_INTERVAL; // Easter egg triggers
 NETWORK.SLOW_NETWORK_TYPES; // Network performance checks
 ```

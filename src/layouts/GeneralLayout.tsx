@@ -20,7 +20,6 @@ export default function GeneralLayout({ children }: Readonly<GeneralLayoutProps>
 				display: 'flex',
 				flexDirection: 'column',
 				minHeight: '100vh',
-				scrollBehavior: 'smooth',
 			}}
 		>
 			{/* First in the document, so keyboard and screen-reader users reach the consent choices before the page. */}

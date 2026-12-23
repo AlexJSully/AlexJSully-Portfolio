@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { usePathname } from 'next/navigation';
 import Navbar from './Navbar';
 
@@ -52,6 +52,26 @@ describe('Navbar', () => {
 		expect(screen.getByAltText('Logo')).toBeInTheDocument();
 	});
 
+	it('groups the links in a navigation landmark', () => {
+		mockUsePathname.mockReturnValue('/');
+		renderWithTargets();
+
+		expect(within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link')).toHaveLength(4);
+	});
+
+	it.each([
+		{ label: 'See projects', targetId: 'projects-grid' },
+		{ label: 'See publications', targetId: 'publications' },
+		{ label: 'See socials', targetId: 'socials' },
+	])('moves focus to #$targetId when "$label" is clicked on the homepage', ({ label, targetId }) => {
+		mockUsePathname.mockReturnValue('/');
+		renderWithTargets();
+
+		fireEvent.click(screen.getByRole('link', { name: label }));
+
+		expect(document.getElementById(targetId)).toHaveFocus();
+	});
+
 	it.each([
 		{ label: 'Home', event: 'navbar_home', targetId: 'content' },
 		{ label: 'See projects', event: 'navbar_projects', targetId: 'projects-grid' },
@@ -67,7 +87,8 @@ describe('Navbar', () => {
 
 			expect(mockLogAnalyticsEvent).toHaveBeenCalledWith(event, { name: event, type: 'click' });
 			expect(scrollIntoView).toHaveBeenCalledTimes(1);
-			expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth' });
+			// Without a behaviour of its own, the scroll follows the stylesheet, which drops smooth scrolling for reduced motion.
+			expect(scrollIntoView).toHaveBeenCalledWith();
 			expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById(targetId));
 		},
 	);

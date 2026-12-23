@@ -16,7 +16,6 @@ export default function GoHomeLink({ children }: Readonly<GoHomeLinkProps>): Rea
 
 	return (
 		<PillButton
-			aria-label='Go home'
 			component={Link}
 			href='/'
 			onClick={() => {

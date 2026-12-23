@@ -1,7 +1,11 @@
 * {
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
-	scroll-behavior: smooth;
+}
+
+/* Keeps a scrolled-to or focused element clear of the fixed header: its 64px, plus room for a focus ring. */
+html {
+	scroll-padding-top: 72px;
 }
 
 body {
@@ -12,8 +16,22 @@ body {
 	font-family: 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', sans-serif;
 	margin: 0;
 	overflow-x: hidden;
-	scroll-behavior: smooth;
 	width: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	* {
+		scroll-behavior: smooth;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
 }
 
 /* CSS keyframe animation for shooting stars away */

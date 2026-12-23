@@ -9,6 +9,7 @@ import { debounce } from 'lodash';
 import Link from 'next/link';
 import {
 	type CSSProperties,
+	type FocusEvent,
 	type ReactElement,
 	type ReactNode,
 	useCallback,
@@ -43,9 +44,9 @@ function getYouTubeURL(url: string): string {
 
 /**
  * Renders the interactive shell of a project's card: its layout, the link around its thumbnail, and the video that covers
- * the thumbnail after a hover, once the visitor allows Embedded videos.
+ * the thumbnail after a hover or keyboard focus, once the visitor allows Embedded videos. Escape closes the video.
  *
- * Takes the thumbnail and content as rendered elements, so a hover does not re-render them.
+ * Takes the thumbnail and content as rendered elements, so showing the video does not re-render them.
  */
 export default function ProjectCardFrame({
 	children,
@@ -63,13 +64,13 @@ export default function ProjectCardFrame({
 		() => readConsent()?.media === true,
 		() => false,
 	);
-	/** The video a hover shows, if the project has one and the visitor allows it */
+	/** The video the card shows, if the project has one and the visitor allows it */
 	const videoURL = videoAllowed ? youtubeURL : undefined;
-	/** Whether the card has been hovered long enough to show its video */
-	const [hovered, setHovered] = useState(false);
-	/** Shows the video once neither a hover nor a scroll has called this for the delay */
+	/** Whether the card has been hovered or focused long enough to show its video */
+	const [previewing, setPreviewing] = useState(false);
+	/** Shows the video once no hover, focus, or scroll has called this for the delay */
 	// Scrolling restarts the wait because starting the YouTube player freezes the page long enough for a scroll to jump.
-	const [showVideoWhenStill] = useState(() => debounce(() => setHovered(true), DELAYS.PROJECT_HOVER_VIDEO));
+	const [showVideoWhenStill] = useState(() => debounce(() => setPreviewing(true), DELAYS.PROJECT_HOVER_VIDEO));
 
 	/** Cancels a pending video and stops listening for scrolls */
 	const stopWaiting = useCallback(() => {
@@ -77,11 +78,22 @@ export default function ProjectCardFrame({
 		showVideoWhenStill.cancel();
 	}, [showVideoWhenStill]);
 
-	const handleMouseEnter = () => {
+	/** Starts the wait for the video, if there is one to show */
+	const startWaiting = () => {
 		if (videoURL) {
 			showVideoWhenStill();
 			window.addEventListener('scroll', showVideoWhenStill, { passive: true });
 		}
+	};
+
+	/** Returns the card to its thumbnail, whether its video is pending or showing */
+	const stopPreview = useCallback(() => {
+		stopWaiting();
+		setPreviewing(false);
+	}, [stopWaiting]);
+
+	const handleMouseEnter = () => {
+		startWaiting();
 
 		logAnalyticsEvent(`project-${id}`, {
 			name: `project-${id}`,
@@ -89,18 +101,47 @@ export default function ProjectCardFrame({
 		});
 	};
 
-	const handleMouseLeave = () => {
-		stopWaiting();
-		setHovered(false);
+	const handleFocus = ({ target }: FocusEvent<HTMLElement>) => {
+		// A click also focuses a link, and the pointer making it has already started the wait.
+		if (target.matches(':focus-visible')) {
+			startWaiting();
+		}
+	};
+
+	const handleBlur = ({ currentTarget }: FocusEvent<HTMLElement>) => {
+		// Read once focus has settled, because focus entering the video's frame reports no related target.
+		setTimeout(() => {
+			if (!currentTarget.contains(document.activeElement)) {
+				stopPreview();
+			}
+		});
 	};
 
 	// Stop waiting on unmount
 	useEffect(() => stopWaiting, [stopWaiting]);
 
+	// Escape closes the video wherever focus is, since a hover moves none into the card.
+	useEffect(() => {
+		if (!previewing) {
+			return undefined;
+		}
+
+		const closeOnEscape = ({ key }: KeyboardEvent) => {
+			if (key === 'Escape') {
+				stopPreview();
+			}
+		};
+		document.addEventListener('keydown', closeOnEscape);
+
+		return () => document.removeEventListener('keydown', closeOnEscape);
+	}, [previewing, stopPreview]);
+
 	return (
 		<Grid
+			onBlur={handleBlur}
+			onFocus={handleFocus}
 			onMouseEnter={handleMouseEnter}
-			onMouseLeave={handleMouseLeave}
+			onMouseLeave={stopPreview}
 			sx={{
 				alignItems: 'center',
 				display: 'flex',
@@ -163,7 +204,7 @@ export default function ProjectCardFrame({
 					{thumbnail}
 
 					{/* Covers the thumbnail, because removing the element under the pointer can lose the `mouseleave` that stops the video. */}
-					{hovered && videoURL && (
+					{previewing && videoURL && (
 						<CardMedia
 							allow='autoplay; encrypted-media'
 							aria-label={`YouTube video for ${name}`}

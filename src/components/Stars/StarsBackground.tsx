@@ -2,7 +2,7 @@
 
 import { logAnalyticsEvent } from '@configs/firebase';
 import { DELAYS, MAX_STARS, THRESHOLDS } from '@constants/index';
-import { Box, Fade } from '@mui/material';
+import { Box, Fade, useMediaQuery } from '@mui/material';
 import { ReactElement, useEffect, useRef, useState } from 'react';
 
 /** One twinkle, brightening to the midpoint and back; `easing` applies between each pair of steps. */
@@ -22,7 +22,8 @@ const starSx = {
 };
 
 /**
- * Renders a fixed starry background whose stars twinkle and occasionally shoot.
+ * Renders a fixed starry background whose stars twinkle and occasionally shoot, or hold still for a visitor who prefers
+ * reduced motion.
  *
  * Returns `null` until the first client render, since star placement depends on `window`.
  */
@@ -31,6 +32,8 @@ export default function StarsBackground(): ReactElement | null {
 
 	const [stars, setStars] = useState<ReactElement[] | null>(null);
 	const [fade, setFade] = useState(false);
+	// The stars only render in the browser, so the query is read on the first render rather than after it.
+	const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)', { noSsr: true });
 	// A ref, because each star's hover handler is created once on mount and would otherwise read that render's value forever.
 	const starsTriggeredRef = useRef(false);
 
@@ -133,9 +136,13 @@ export default function StarsBackground(): ReactElement | null {
 			starsArray.push(
 				<div
 					key={`star-${generationRef.current}-${i}`}
-					ref={(star) => (star ? startTwinkle(star, twinkleDuration) : undefined)}
+					ref={(star) => (star && !reducedMotion ? startTwinkle(star, twinkleDuration) : undefined)}
 					data-testid='star'
 					onMouseEnter={(e) => {
+						if (reducedMotion) {
+							return;
+						}
+
 						if (!starsTriggeredRef.current) {
 							starsTriggeredRef.current = true;
 							logAnalyticsEvent('stars-triggered', {
@@ -154,9 +161,11 @@ export default function StarsBackground(): ReactElement | null {
 		setStars(starsArray);
 		setFade(true);
 
-		forceAnimationTimeoutRef.current = setTimeout(() => {
-			handleForceStarAnimation();
-		}, DELAYS.STAR_ANIMATION_INITIAL);
+		if (!reducedMotion) {
+			forceAnimationTimeoutRef.current = setTimeout(() => {
+				handleForceStarAnimation();
+			}, DELAYS.STAR_ANIMATION_INITIAL);
+		}
 	};
 
 	useEffect(() => {
@@ -174,7 +183,7 @@ export default function StarsBackground(): ReactElement | null {
 			spentTimeouts.forEach((timeout) => clearTimeout(timeout));
 			spentTimeouts.clear();
 		};
-	}, []);
+	}, [reducedMotion]);
 
 	return (
 		stars && (

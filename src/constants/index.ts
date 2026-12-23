@@ -2,7 +2,7 @@
 export const DELAYS = {
 	/** Debounce delay for console logo */
 	CONSOLE_LOGO_DEBOUNCE: 1000,
-	/** How long a card must be hovered, with the page not scrolling, before its video shows */
+	/** How long a card must be hovered or hold keyboard focus, with the page not scrolling, before its video shows */
 	PROJECT_HOVER_VIDEO: 1000,
 	/** Delay for avatar sneeze debounce */
 	AVATAR_SNEEZE_DEBOUNCE: 100,

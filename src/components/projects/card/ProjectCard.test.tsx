@@ -52,6 +52,12 @@ describe('ProjectCard', () => {
 		expect(screen.getByRole('link', { name: 'Employer: Acme' })).toHaveAttribute('href', 'https://acme.example/');
 	});
 
+	it('heads the card with the project name, one level below the projects heading', () => {
+		render(<ProjectCard project={project} />);
+
+		expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Sample');
+	});
+
 	it('names no employer when the project has none', () => {
 		render(<ProjectCard project={project} />);
 

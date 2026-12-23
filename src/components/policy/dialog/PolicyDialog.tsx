@@ -56,9 +56,10 @@ export default function PolicyDialog(): ReactElement {
 				},
 			}}
 		>
-			{/* The heading and the close button are siblings, so the button's label never joins the dialog's name. */}
+			{/* The bar has an ID of its own, since MUI otherwise gives it the heading's and the close button's label joins the dialog's name. */}
 			<DialogTitle
 				component='div'
+				id={`${titleId}-bar`}
 				sx={{ alignItems: 'center', display: 'flex', gap: 2, justifyContent: 'space-between' }}
 			>
 				<Typography

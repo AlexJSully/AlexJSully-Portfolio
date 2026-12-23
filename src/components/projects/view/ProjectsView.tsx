@@ -22,7 +22,7 @@ function scrollToProjectsGrid(): void {
 	const isTitleInView = top >= 0 && bottom <= window.innerHeight;
 
 	if (!isTitleInView) {
-		projectsGrid.scrollIntoView({ behavior: 'smooth' });
+		projectsGrid.scrollIntoView();
 	}
 }
 
@@ -37,7 +37,9 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 
 	return (
 		<Stack
+			aria-labelledby='projects-grid-title'
 			className='projects-grid'
+			component='section'
 			direction='column'
 			id='projects-grid'
 			sx={{
@@ -48,6 +50,7 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 					xs: '1920px',
 					xxl: '2560px',
 				},
+				outline: 'none',
 				zIndex: 1,
 			}}
 		>

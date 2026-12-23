@@ -27,6 +27,16 @@ describe('PolicyDialog', () => {
 		});
 	});
 
+	it('is named by its heading alone, leaving out the close button beside it', async () => {
+		window.history.replaceState(null, '', '/#privacy');
+		render(<PolicyDialog />);
+
+		const titleId = (await screen.findByRole('dialog')).getAttribute('aria-labelledby');
+		const named = Array.from(document.querySelectorAll('[id]')).filter(({ id }) => id === titleId);
+
+		expect(named).toEqual([screen.getByRole('heading', { level: 2, name: policy.title })]);
+	});
+
 	it('stays closed when the URL has no #privacy fragment', () => {
 		render(<PolicyDialog />);
 

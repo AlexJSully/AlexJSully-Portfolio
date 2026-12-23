@@ -19,6 +19,7 @@ Utils provide general-purpose functions for network checks, cookie consent, and 
 - [`panelState.ts`](../../src/util/panelState.ts) - Opens and closes panels such as the policy dialog, either on request without changing the URL or from a redirect's fragment
 - [`runWhenIdle.ts`](../../src/util/runWhenIdle.ts) - Runs work once the browser is idle, falling back to the next macrotask where `requestIdleCallback` is missing
 - [`focusMainContent.ts`](../../src/util/focusMainContent.ts) - Moves focus to the `<main>` element when a closing overlay has nowhere better to return it, used by the consent banner and the policy dialog
+- [`focusWithoutTabStop.ts`](../../src/util/focusWithoutTabStop.ts) - Moves focus to an element that is not a control, such as a page section, without leaving a tab stop on it, used by the navbar and `focusMainContent()`
 - [`absoluteUrl.ts`](../../src/util/absoluteUrl.ts) - Resolves a site path against the canonical site URL from [`profile.ts`](../../src/data/profile.ts)
 - [`negotiateContentType.ts`](../../src/util/negotiateContentType.ts) - Chooses HTML, Markdown, or 406 from an `Accept` header
 - [`markdown/`](../../src/util/markdown/homeMarkdown.ts) - Builds the Markdown home page, the policy, the Markdown 404 body, and `llms.txt` from the data modules, and wraps Markdown in a response with the negotiation headers
@@ -73,8 +74,8 @@ The slow network types are defined in [src/constants/index.ts](../../src/constan
 
 ### Integration Points
 
-- [ProjectCardFrame](../../src/components/projects/card/frame/ProjectCardFrame.tsx) uses `isNetworkFast()` to decide whether to autoplay video on hover
-- The `DELAYS.PROJECT_HOVER_VIDEO` delay before showing the hover video applies to every hover and is independent of `isNetworkFast()`
+- [ProjectCardFrame](../../src/components/projects/card/frame/ProjectCardFrame.tsx) uses `isNetworkFast()` to decide whether to autoplay a card's video
+- The `DELAYS.PROJECT_HOVER_VIDEO` delay before showing the hover video applies to every hover and keyboard focus and is independent of `isNetworkFast()`
 
 ## Integration & Relationships
 

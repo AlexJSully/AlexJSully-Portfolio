@@ -57,7 +57,7 @@ function GlobalError({ error }: GlobalErrorProps): ReactElement {
 						</Typography>
 
 						<Typography
-							component='h2'
+							component='div'
 							sx={{
 								fontSize: 'clamp(1rem, 1.5rem, 1.5rem)',
 								fontWeight: 'bold',

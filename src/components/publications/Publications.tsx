@@ -49,6 +49,7 @@ export default function Publications() {
 		<Stack
 			aria-label='Publications'
 			className='publications'
+			component='section'
 			direction='column'
 			id='publications'
 			spacing={2}
@@ -61,6 +62,7 @@ export default function Publications() {
 				},
 				marginTop: '3rem',
 				marginBottom: '2rem',
+				outline: 'none',
 				zIndex: 1,
 			}}
 		>
@@ -80,7 +82,7 @@ export default function Publications() {
 					 * The title link stretches over the whole card, so clicking anywhere opens the paper. Links
 					 * cannot nest, so the card is not itself a link, and the DOI link sits above the stretched one.
 					 */}
-					<Typography component='h2' sx={titleSx} variant='h5'>
+					<Typography component='h3' sx={titleSx} variant='h5'>
 						<PublicationLink aria-label={`View ${title} on ${journal}`} doi={doi} sx={titleLinkSx}>
 							{title}
 						</PublicationLink>

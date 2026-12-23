@@ -17,8 +17,9 @@ describe('Publications', () => {
 	});
 
 	it('renders the Publications section and featured publications', () => {
-		expect(screen.getByLabelText('Publications')).toBeInTheDocument();
-		expect(screen.getByText('Featured Publications')).toBeInTheDocument();
+		expect(screen.getByRole('region', { name: 'Publications' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Featured Publications');
+		expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(publications.length);
 
 		expect(screen.getAllByRole('article')).toHaveLength(publications.length);
 	});

@@ -16,7 +16,7 @@ Three client components hold the interactive parts, and receive server-rendered 
 
 ### Key Elements
 
-- **State Management:** `ProjectsView` holds whether every project is shown, and each `ProjectCardFrame` holds its own hover state. Both take their content as rendered elements, so a hover re-renders one frame but not the thumbnail, text, or links inside it.
+- **State Management:** `ProjectsView` holds whether every project is shown, and each `ProjectCardFrame` holds whether its video shows. Both take their content as rendered elements, so showing the video re-renders one frame but not the thumbnail, text, or links inside it.
 - **Grid Layout:** Responsive grid via MUI `Grid`/`Stack` and CSS-in-JS styles.
 - **Project Colour:** `ProjectCardFrame` sets the project's `color` as the `--project-color` CSS custom property, and its styles read that property. Every card and link button therefore shares one CSS class, instead of repeating the full style once per colour in the page's HTML.
 - **Project Cards:** Thumbnail, name, title, employer, resource links. `ProjectsGrid` imports the project data from `src/data/projects.ts`.
@@ -25,8 +25,10 @@ Three client components hold the interactive parts, and receive server-rendered 
 - **Consent-Gated Video:** The hover video renders only when the visitor has allowed Embedded videos (`media` in the stored consent); see [Consent](../consent.md).
 - **Employer Link Icon:** The employer link carries a [`LinkIcon`](../../../src/components/link-icon/LinkIcon.tsx).
 - **Thumbnail:** Rendered with `next/image`; see [Adding Thumbnail Images](#adding-thumbnail-images). The first showcased project's thumbnail loads at once and at high priority, because on a phone it is the Largest Contentful Paint (LCP), the largest text or image painted while the page loads. Every other thumbnail loads lazily.
-- **Hover Delay:** On a card with a video the visitor allows, the video shows once the card has been hovered, with the page not scrolling, for `DELAYS.PROJECT_HOVER_VIDEO` (1000ms). Each scroll restarts the wait, because starting the YouTube player while the page is moving makes the scroll jump. The video covers the thumbnail instead of replacing it, because removing the element under the pointer can lose the `mouseleave` event that stops the video.
-- **Memory Management:** `ProjectCardFrame` cancels the pending video and removes its scroll listener when the pointer leaves and when it unmounts.
+- **Preview Delay:** On a card with a video the visitor allows, the video shows once the card has been hovered or has held keyboard focus, with the page not scrolling, for `DELAYS.PROJECT_HOVER_VIDEO` (1000ms). Each scroll restarts the wait, because starting the YouTube player while the page is moving makes the scroll jump. The video covers the thumbnail instead of replacing it, because removing the element under the pointer can lose the `mouseleave` event that stops the video.
+- **Closing the Video:** The card returns to its thumbnail when the pointer leaves, when focus moves out of the card, or on Escape.
+- **Memory Management:** `ProjectCardFrame` cancels the pending video and removes its scroll listener when the preview closes and when it unmounts.
+- **Headings:** The section is named by its `h2`, and each project name is an `h3` below it.
 
 ### Flowchart
 

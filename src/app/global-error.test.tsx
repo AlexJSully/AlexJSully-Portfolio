@@ -42,12 +42,20 @@ describe('GlobalError', () => {
 	it('links back to the home page', () => {
 		render(<GlobalError error={new Error('root layout failed')} />);
 
-		expect(screen.getByRole('link', { name: 'Go home' })).toHaveAttribute('href', '/');
+		expect(screen.getByRole('link', { name: 'Go Home' })).toHaveAttribute('href', '/');
+	});
+
+	it('nests no heading inside another', () => {
+		render(<GlobalError error={new Error('root layout failed')} />);
+
+		screen.getAllByRole('heading').forEach((heading) => {
+			expect(heading.parentElement?.closest('h1, h2, h3')).toBeNull();
+		});
 	});
 
 	it('draws the site focus ring on the focused home link', async () => {
 		render(<GlobalError error={new Error('root layout failed')} />);
-		const link = screen.getByRole('link', { name: 'Go home' });
+		const link = screen.getByRole('link', { name: 'Go Home' });
 
 		// Async, because the link's ripple updates state after the focus event.
 		await act(async () => link.focus());

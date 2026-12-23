@@ -46,7 +46,6 @@ const socialLinkSx: SxProps<Theme> = {
 export default function Footer() {
 	return (
 		<Stack
-			aria-label='Footer'
 			direction='column'
 			id={SECTION_IDS.contact}
 			spacing={2}
@@ -112,6 +111,7 @@ export default function Footer() {
 					justifyContent: 'center',
 					margin: 'auto',
 					maxWidth: 'min(480px, 90vw)',
+					outline: 'none',
 				}}
 			>
 				{socials.map((social) => (
