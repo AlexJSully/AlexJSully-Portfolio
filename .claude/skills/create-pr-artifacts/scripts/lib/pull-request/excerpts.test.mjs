@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { MAX_EXCERPT_LINES, changedLines, excerptOf, lineCount } from './excerpts.mjs';
 
 describe('changedLines', () => {
@@ -35,7 +36,7 @@ describe('excerptOf', () => {
 	});
 
 	it('replaces a secret in the code', () => {
-		const { rows } = excerptOf('password = "0123456789abcdef"', [1, 1], new Set());
+		const { rows } = excerptOf(`password = "${FAKE_SECRET}"`, [1, 1], new Set());
 
 		assert.equal(rows[0].text, 'password = "[REDACTED]"');
 	});

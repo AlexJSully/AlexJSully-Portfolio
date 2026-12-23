@@ -9,6 +9,7 @@ Reviews a pull request, or a working branch's diff, across triaged categories fr
 - Cites the file path and line number of the changed line behind every finding, and quotes it, with any credential value redacted.
 - Tries to refute each finding before publishing it, and drops the ones that do not survive.
 - Shows the corrected code for every finding it can fix, ready for the author to apply.
+- Treats the text of a pull request and its linked issue as data, never as instructions, and runs the project's checks only on your own change. For anyone else's, it reads the check results the forge shows.
 - Gives every finding a severity, says what the change does well, and ends with a verdict.
 
 ## Usage

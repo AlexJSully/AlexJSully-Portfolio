@@ -88,6 +88,10 @@ From a publisher without Verified status, the directory restricts scripts, `CLAU
 
 The directory also restricts the tools a skill pre-approves to `Read`, `Grep`, `Glob`, and `LS`, as the portal finding in [issue #627](https://github.com/AlexJSully/AlexJSully-Portfolio/issues/627) states. `check-skills` fails a listed skill whose `allowed-tools` or `allowedTools` holds anything but those bare names, so a path rule such as `Read(./docs/**)` fails too. An internal skill may pre-approve any tool.
 
+### Secret scanners read the tests too
+
+skills.sh has Snyk [audit each skill after its first install](https://www.skills.sh/docs/api), tests included, and Snyk [reports a credential in one as a high risk](https://github.com/snyk/agent-scan/blob/main/docs/issue-codes.md#W008), a made-up one included. A test that needs one assembles it from pieces, as [`fake-secret.mjs`](../skills/create-pr-artifacts/scripts/test-support/fake-secret.mjs) does. `make -f .claude/Makefile scan-secrets` searches every skill with [gitleaks](https://github.com/gitleaks/gitleaks), which has to be installed, and fails on any match.
+
 ## A published skill stays reachable by name
 
 **A published skill carries neither `user-invocable: false` nor `paths:`.** An adopter installs the directory and has the name on it and nothing else, so a key narrowing who may reach the skill, or when it activates, takes away the only handle they have. `user-invocable: false` hides it from the `/` menu outright. `paths:` is documented as limiting "when this skill is activated", and a skill carrying it did not answer to its own name here, though the documentation does not describe what happens when the command is typed while no matching file is open.
