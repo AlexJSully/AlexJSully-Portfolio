@@ -1,3 +1,6 @@
+/** Selector of the consent banner. */
+const BANNER = 'section[aria-label="Your privacy choices"]';
+
 /** Emulates a visitor's motion preference; an empty value restores the browser's own. */
 function setReducedMotion(value: 'reduce' | ''): void {
 	cy.then(() =>
@@ -18,6 +21,16 @@ function visitHome(): void {
 function visitHomeWithoutBanner(): void {
 	visitHome();
 	cy.contains('button', 'Essential only').click();
+}
+
+/** Tells whether an element is out of the window or touched by the consent banner. */
+function isObscured(element: HTMLElement, banner: HTMLElement): boolean {
+	const { bottom, left, right, top } = element.getBoundingClientRect();
+	const cover = banner.getBoundingClientRect();
+	const inWindow = top < element.ownerDocument.documentElement.clientHeight && bottom > 0;
+	const underBanner = top < cover.bottom && bottom > cover.top && left < cover.right && right > cover.left;
+
+	return !inWindow || underBanner;
 }
 
 describe('Accessibility', () => {
@@ -67,40 +80,79 @@ describe('Accessibility', () => {
 		});
 	});
 
-	it('hides no focused element behind the consent banner at 400% zoom', () => {
-		// A 1280 by 1024 window zoomed to 400%.
-		cy.viewport(320, 256);
-		setReducedMotion('reduce');
-		visitHome();
+	[
+		{ height: 256, state: 'at 400% zoom', width: 320 },
+		{ customize: true, height: 400, state: 'with its switches open in a short window', width: 640 },
+	].forEach(({ customize, height, state, width }) => {
+		it(`hides no focused element behind the consent banner ${state}`, () => {
+			cy.viewport(width, height);
+			setReducedMotion('reduce');
+			visitHome();
+			if (customize) {
+				cy.contains('button', 'Customize').click();
+				cy.contains('button', 'Save choices').should('exist');
+			}
 
-		cy.get('section[aria-label="Your privacy choices"]').then(([banner]) => {
-			cy.get('main a:visible, main button:visible, footer a, footer button').should(($controls) => {
-				const hidden = $controls.toArray().filter((control) => {
-					control.focus();
-					const { bottom, top } = control.getBoundingClientRect();
-					const cover = banner.getBoundingClientRect();
-					const inViewport = top < 256 && bottom > 0;
+			cy.get(BANNER).then(([banner]) => {
+				cy.get('main a:visible, main button:visible, footer a, footer button').should(($controls) => {
+					const hidden = $controls.toArray().filter((control) => {
+						control.focus();
 
-					return !inViewport || (top < cover.bottom && bottom > cover.top);
+						return isObscured(control, banner);
+					});
+
+					expect($controls).to.have.length.above(0);
+					expect(hidden.map((control) => control.textContent)).to.deep.equal([]);
 				});
-
-				expect($controls).to.have.length.above(0);
-				expect(hidden.map((control) => control.textContent)).to.deep.equal([]);
 			});
 		});
 	});
 
-	it('adds no space to the page for the consent banner', () => {
-		visitHome();
-		// Set once the banner has been measured.
-		cy.get('html').should('not.have.css', 'scroll-padding-bottom', 'auto');
+	[
+		{ height: 844, width: 390 },
+		// A 1280 by 800 window zoomed to 200%.
+		{ height: 400, width: 640 },
+		{ height: 1024, width: 768 },
+	].forEach(({ height, width }) => {
+		it(`shows every focused footer link beside the consent banner at ${width}x${height}`, () => {
+			cy.viewport(width, height);
+			setReducedMotion('reduce');
+			visitHome();
 
-		cy.document().then(({ documentElement }) => {
-			const heightWithBanner = documentElement.scrollHeight;
+			cy.get(BANNER).then(([banner]) => {
+				cy.get('footer a').each(($link) => {
+					cy.wrap($link)
+						.focus()
+						.should(([link]) => {
+							expect(isObscured(link, banner), 'obscured').to.equal(false);
+						});
+				});
+			});
+
+			// The banner has moved for the last link, and still takes a click where it now is.
 			cy.contains('button', 'Essential only').click();
-			cy.get('section[aria-label="Your privacy choices"]').should('not.exist');
+			cy.get(BANNER).should('not.exist');
+		});
+	});
 
-			cy.then(() => expect(heightWithBanner).to.equal(documentElement.scrollHeight));
+	[
+		{ height: 660, width: 1000 },
+		{ height: 844, width: 390 },
+		{ height: 400, width: 640 },
+	].forEach(({ height, width }) => {
+		it(`adds no space to the page for the consent banner at ${width}x${height}`, () => {
+			cy.viewport(width, height);
+			visitHome();
+			// Set once the banner has been measured.
+			cy.get('html').should('not.have.css', 'scroll-padding-bottom', 'auto');
+
+			cy.document().then(({ documentElement }) => {
+				const heightWithBanner = documentElement.scrollHeight;
+				cy.contains('button', 'Essential only').click();
+				cy.get(BANNER).should('not.exist');
+
+				cy.then(() => expect(heightWithBanner).to.equal(documentElement.scrollHeight));
+			});
 		});
 	});
 

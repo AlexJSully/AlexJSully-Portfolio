@@ -7,6 +7,7 @@ import { SECTION_IDS } from '@constants/routes';
 import { Box, Button, Stack, Typography, useMediaQuery } from '@mui/material';
 import { colors, focusRing, visuallyHiddenSx } from '@styles/tokens';
 import { ACCEPT_ALL, type ConsentChoices, ESSENTIAL_ONLY, saveConsent } from '@util/consent/consentStore';
+import { type BannerSide, useBannerSide } from '@util/consent/useBannerSide';
 import { useConsent } from '@util/consent/useConsent';
 import { focusMainContent } from '@util/focusMainContent';
 import { closePanel, usePanelOpen } from '@util/panelState';
@@ -41,14 +42,32 @@ const choiceSx = {
 	minHeight: { xs: 44, sm: 'auto' },
 };
 
-/** Position of the banner fixed to the bottom of the viewport. */
+/** Media query for a viewport too short to show the page around the fixed banner. */
+const TOO_SHORT = '(max-height: 360px)';
+
+/** Media query for a viewport too short to show the page around the fixed banner's switches, which wrap on phones. */
+const TOO_SHORT_FOR_SWITCHES = '(max-height: 640px), (max-width: 599.95px) and (max-height: 760px)';
+
+/** Placement shared by both ends of the viewport the banner can be fixed to. */
 const fixedSx = {
-	bottom: 'calc(16px + env(safe-area-inset-bottom))',
 	left: 16,
-	maxHeight: 'calc(100dvh - 32px)',
 	position: 'fixed',
 	right: { xs: 16, sm: 'auto' },
 	zIndex: 'snackbar',
+};
+
+/** Position of the banner at each end of the viewport, the top one below the fixed header. */
+const sideSx: Record<BannerSide, object> = {
+	bottom: {
+		...fixedSx,
+		bottom: 'calc(16px + env(safe-area-inset-bottom))',
+		maxHeight: 'calc(100dvh - 32px)',
+	},
+	top: {
+		...fixedSx,
+		maxHeight: 'calc(100dvh - var(--header-clearance) - 16px)',
+		top: 'var(--header-clearance)',
+	},
 };
 
 /** Position of the banner at the top of the page, below the fixed header and painted above the starfield. */
@@ -70,7 +89,8 @@ const SAVED_MESSAGE = 'Choices saved.';
  * Focus returns to where it came from when the banner closes, and a status region that outlives the banner announces
  * each saved choice. While the policy dialog is open the banner is hidden and inert rather than removed, so the
  * dialog can return focus to the banner's policy link when it closes. On a viewport too short to show the page around
- * it, as at 400% zoom, the banner sits at the top of the page and scrolls with it.
+ * it, as at 400% zoom, the banner sits at the top of the page and scrolls with it. Elsewhere it is fixed to the end of
+ * the viewport that {@link useBannerSide} chooses.
  */
 export default function ConsentBanner(): ReactElement {
 	const consent = useConsent();
@@ -84,11 +104,11 @@ export default function ConsentBanner(): ReactElement {
 	/** Whether the "Cookie settings" link opened the banner. */
 	const settingsOpen = usePanelOpen(SECTION_IDS.cookieSettings);
 	const policyOpen = usePanelOpen(SECTION_IDS.policy);
-	const inFlow = useMediaQuery('(max-height: 360px)', { noSsr: true });
 
 	const undecided = consent === null;
 	const visible = undecided || settingsOpen;
 	const showControls = customizing || settingsOpen;
+	const inFlow = useMediaQuery(showControls ? TOO_SHORT_FOR_SWITCHES : TOO_SHORT, { noSsr: true });
 
 	useEffect(() => {
 		if (showControls) {
@@ -99,24 +119,9 @@ export default function ConsentBanner(): ReactElement {
 		}
 	}, [showControls, settingsOpen]);
 
-	// While the banner is fixed over the page, focusing an element scrolls it clear of the banner, as far as the page can
-	// scroll.
-	useEffect(() => {
-		const region = regionRef.current;
-		if (!visible || inFlow || region === null || typeof ResizeObserver === 'undefined') {
-			return undefined;
-		}
-
-		const observer = new ResizeObserver(() => {
-			document.documentElement.style.scrollPaddingBottom = `${region.offsetHeight + 32}px`;
-		});
-		observer.observe(region);
-
-		return () => {
-			observer.disconnect();
-			document.documentElement.style.scrollPaddingBottom = '';
-		};
-	}, [inFlow, visible]);
+	// After the effect above, which moves focus into a banner that has just opened, so the page is not scrolled for the
+	// element that opened it.
+	const side = useBannerSide(regionRef, visible && !inFlow);
 
 	/**
 	 * Returns focus to where it came from, or to the main content when that is unknown, gone, or the page body, which
@@ -186,13 +191,15 @@ export default function ConsentBanner(): ReactElement {
 						border: `1px solid ${colors.border}`,
 						borderRadius: '16px',
 						boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
-						maxWidth: { sm: 400 },
+						// Counts the padding and border in the width and height limits.
+						boxSizing: 'border-box',
+						maxWidth: { sm: 434 },
 						outline: 'none',
 						overflowY: 'auto',
 						overscrollBehavior: 'contain',
 						padding: 2,
 						visibility: policyOpen ? 'hidden' : 'visible',
-						...(inFlow ? inFlowSx : fixedSx),
+						...(inFlow ? inFlowSx : sideSx[side]),
 					}}
 					tabIndex={-1}
 				>

@@ -13,7 +13,7 @@ Utils provide general-purpose functions for network checks, cookie consent, and 
 ### Available Utilities
 
 - [`isNetworkFast.ts`](../../src/util/isNetworkFast.ts) - Detects network speed to decide whether to autoplay project preview videos
-- [`consent/`](../../src/util/consent/consentStore.ts) - Stores the visitor's consent choices, reads them in React, and clears what a refused purpose stored; see [Consent](./consent.md)
+- [`consent/`](../../src/util/consent/consentStore.ts) - Stores the visitor's consent choices, reads them in React, clears what a refused purpose stored, and chooses which end of the window the banner sits at; see [Consent](./consent.md) and [Consent Banner](./components/consent-banner.md)
 - [`locationHash.ts`](../../src/util/locationHash.ts) - Reads the URL fragment in React and clears it
 - [`linkIcon.ts`](../../src/util/linkIcon.ts) - Chooses the mark for a link and builds the generated globe, so [`LinkIcon`](../../src/components/link-icon/LinkIcon.tsx) stays a thin renderer
 - [`panelState.ts`](../../src/util/panelState.ts) - Opens and closes panels such as the policy dialog, either on request without changing the URL or from a redirect's fragment
