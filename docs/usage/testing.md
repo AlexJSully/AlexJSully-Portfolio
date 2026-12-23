@@ -8,7 +8,7 @@ Implementation: [cypress.config.ts](../../cypress.config.ts), [jest.config.js](.
 
 ## Testing Setup
 
-Two runners cover different layers. Jest exercises individual components and functions from test files colocated beside their source, and Cypress drives the running site end to end. They compile under separate TypeScript programs, which is why [`npm run tsc`](../../package.json) type-checks the root `tsconfig.json` and `cypress/tsconfig.json` in sequence.
+Two runners cover different layers. Jest exercises individual components and functions from test files colocated beside their source, and Cypress drives the running site end to end. They compile under separate TypeScript programs, which is why [`npm run tsc`](../../package.json) type-checks the root `tsconfig.json` and `cypress/tsconfig.json` in sequence. The service worker's Jest test is not beside its source: it is in [jest/sw.test.ts](../../jest/sw.test.ts), because every file in `public/` is served to visitors.
 
 ### Key Elements
 

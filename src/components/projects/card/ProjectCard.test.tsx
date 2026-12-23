@@ -59,6 +59,17 @@ describe('ProjectCard', () => {
 		expect(getThumbnail()).toBeInTheDocument();
 	});
 
+	it('lays the video over the thumbnail, so the element under the pointer is never removed', () => {
+		render(<ProjectCard project={project} videoAllowed visible />);
+		const thumbnail = getThumbnail();
+
+		fireEvent.mouseEnter(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).toBeInTheDocument();
+		expect(thumbnail).toBeInTheDocument();
+	});
+
 	it('plays no video when the pointer leaves before the delay', () => {
 		render(<ProjectCard project={project} videoAllowed visible />);
 
@@ -103,6 +114,18 @@ describe('ProjectCard', () => {
 
 		expect(queryVideo()).not.toBeInTheDocument();
 		expect(getThumbnail()).toBeInTheDocument();
+	});
+
+	it.each([
+		{ reason: 'videos are not allowed', videoAllowed: false, youtubeURL: project.youtubeURL },
+		{ reason: 'the project has no video', videoAllowed: true, youtubeURL: undefined },
+	])('starts no wait on hover when $reason', ({ videoAllowed, youtubeURL }) => {
+		render(<ProjectCard project={{ ...project, youtubeURL }} videoAllowed={videoAllowed} visible />);
+
+		fireEvent.mouseEnter(getCard());
+		fireEvent.scroll(window);
+
+		expect(jest.getTimerCount()).toBe(0);
 	});
 
 	it('logs a hover to analytics', () => {

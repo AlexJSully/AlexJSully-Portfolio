@@ -98,7 +98,8 @@ describe('ProjectsGrid page weight', () => {
 
 	it('re-renders only the card being hovered', () => {
 		jest.useFakeTimers();
-		const [hovered, other] = projects.filter(({ showcase }) => showcase);
+		saveConsent(ACCEPT_ALL);
+		const [hovered, other] = projects.filter(({ showcase, youtubeURL }) => showcase && youtubeURL);
 		// Every render of a card calls each of its link icons.
 		const hoveredIcon = jest.spyOn(hovered.urls[0], 'icon');
 		const otherIcon = jest.spyOn(other.urls[0], 'icon');

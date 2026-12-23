@@ -64,12 +64,9 @@ function startWorker(fetch: (_request: { url: string }) => Promise<Response>) {
 
 	const caches = {
 		open: async (name: string) => stores.get(name),
-		// Searches every cache in the order the caches were created, unless one is named.
-		match: async (request: string | { url: string }, options?: { cacheName?: string }) =>
-			[...stores]
-				.filter(([name]) => !options?.cacheName || name === options.cacheName)
-				.map(([, cache]) => cache.entries.get(toUrl(request)))
-				.find(Boolean),
+		// Searches every cache in the order the caches were created.
+		match: async (request: string | { url: string }) =>
+			[...stores.values()].map((cache) => cache.entries.get(toUrl(request))).find(Boolean),
 	};
 
 	runInNewContext(source, {

@@ -19,7 +19,7 @@ The projects grid is displayed using the `ProjectsGrid` component located in [Pr
 - **Consent-Gated Video:** The hover video renders only when the visitor has allowed Embedded videos (`consent?.media`); see [Consent](../consent.md).
 - **Employer Link Icon:** The employer link carries a [`LinkIcon`](../../../src/components/link-icon/LinkIcon.tsx).
 - **Thumbnail:** Rendered with `next/image`; see [Adding Thumbnail Images](#adding-thumbnail-images).
-- **Hover Delay:** The video shows once the card has been hovered, with the page not scrolling, for `DELAYS.PROJECT_HOVER_VIDEO` (1000ms). Each scroll restarts the wait, because starting the YouTube player while the page is moving makes the scroll jump.
+- **Hover Delay:** On a card with a video the visitor allows, the video shows once the card has been hovered, with the page not scrolling, for `DELAYS.PROJECT_HOVER_VIDEO` (1000ms). Each scroll restarts the wait, because starting the YouTube player while the page is moving makes the scroll jump. The video covers the thumbnail instead of replacing it, because removing the element under the pointer can lose the `mouseleave` event that stops the video.
 - **Memory Management:** The card cancels the pending video and removes its scroll listener when the pointer leaves and when it unmounts.
 
 ### Flowchart
@@ -68,7 +68,7 @@ The card builds its image path from the project ID, as `/images/projects/{id}/th
 
 `next/image` serves the file in several widths, and `THUMBNAIL_SIZES` in [ProjectCard.tsx](../../../src/components/projects/card/ProjectCard.tsx) tells the browser which one each breakpoint needs. It asks for one and a half times the card's own width, because a thumbnail wider than the card's 4:3 frame is scaled up to fill it and then cropped. Update it when the grid's column counts or `maxWidth` change.
 
-A mismatched directory name produces a card with a broken image and no error, since nothing validates the path at build time.
+A mismatched directory name produces a card with a broken image. The build does not report it, but [ProjectsGrid.test.tsx](../../../src/components/projects/ProjectsGrid.test.tsx) fails, since it opens every project's thumbnail.
 
 ## Related Docs
 

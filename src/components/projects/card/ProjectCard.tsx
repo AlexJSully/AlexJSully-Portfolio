@@ -35,11 +35,13 @@ function getYouTubeURL(url: string): string {
 }
 
 /**
- * Renders one project's card: its thumbnail, or its video after a hover, then its name, role, and links.
+ * Renders one project's card: its thumbnail, covered by its video after a hover, then its name, role, and links.
  *
  * Memoized, so hovering one card or showing the hidden ones leaves every unaffected card alone.
  */
 function ProjectCard({ project, visible, videoAllowed }: Readonly<ProjectCardProps>): ReactElement {
+	/** The video a hover shows, if the project has one and the visitor allows it */
+	const videoURL = videoAllowed ? project.youtubeURL : undefined;
 	/** Whether the card has been hovered long enough to show its video */
 	const [hovered, setHovered] = useState(false);
 	/** Shows the video once neither a hover nor a scroll has called this for the delay */
@@ -53,8 +55,10 @@ function ProjectCard({ project, visible, videoAllowed }: Readonly<ProjectCardPro
 	}, [showVideoWhenStill]);
 
 	const handleMouseEnter = () => {
-		showVideoWhenStill();
-		window.addEventListener('scroll', showVideoWhenStill, { passive: true });
+		if (videoURL) {
+			showVideoWhenStill();
+			window.addEventListener('scroll', showVideoWhenStill, { passive: true });
+		}
 
 		logAnalyticsEvent(`project-${project.id}`, {
 			name: `project-${project.id}`,
@@ -121,6 +125,7 @@ function ProjectCard({ project, visible, videoAllowed }: Readonly<ProjectCardPro
 						border: '1px solid color-mix(in srgb, var(--project-color) 12.5%, transparent)',
 						borderRadius: '16px',
 						height: '100%',
+						position: 'relative',
 						transition: 'all 0.5s ease',
 						width: '100%',
 						'&:hover': {
@@ -130,36 +135,39 @@ function ProjectCard({ project, visible, videoAllowed }: Readonly<ProjectCardPro
 						},
 					}}
 				>
-					{hovered && project.youtubeURL && videoAllowed ? (
+					<Image
+						alt={`Thumbnail image for ${project.name}`}
+						aria-label={`Thumbnail image for ${project.name}`}
+						data-testid={`project-${project.id}-thumbnail`}
+						height={480}
+						loading='lazy'
+						sizes={THUMBNAIL_SIZES}
+						src={`/images/projects/${project.id}/thumbnail.webp`}
+						style={{
+							display: 'block',
+							height: '100%',
+							objectFit: project.objectFit ?? 'cover',
+							width: '100%',
+						}}
+						width={640}
+					/>
+
+					{/* Covers the thumbnail, because removing the element under the pointer can lose the `mouseleave` that stops the video. */}
+					{hovered && videoURL && (
 						<CardMedia
 							allow='autoplay; encrypted-media'
 							aria-label={`YouTube video for ${project.name}`}
 							component='iframe'
 							data-testid={`project-${project.id}-video`}
 							loading='lazy'
-							src={getYouTubeURL(project.youtubeURL)}
+							src={getYouTubeURL(videoURL)}
 							sx={{
 								height: '100%',
+								inset: 0,
 								objectFit: 'cover',
+								position: 'absolute',
 								width: '100%',
 							}}
-						/>
-					) : (
-						<Image
-							alt={`Thumbnail image for ${project.name}`}
-							aria-label={`Thumbnail image for ${project.name}`}
-							data-testid={`project-${project.id}-thumbnail`}
-							height={480}
-							loading='lazy'
-							sizes={THUMBNAIL_SIZES}
-							src={`/images/projects/${project.id}/thumbnail.webp`}
-							style={{
-								display: 'block',
-								height: '100%',
-								objectFit: project.objectFit ?? 'cover',
-								width: '100%',
-							}}
-							width={640}
 						/>
 					)}
 				</Card>

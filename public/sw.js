@@ -46,20 +46,18 @@ self.addEventListener('activate', (event) => {
  */
 async function store(request, response) {
     const { pathname, search } = new URL(request.url);
+    const isCoreAsset = PRECACHE_URLS.includes(pathname + search);
 
-    if (PRECACHE_URLS.includes(pathname + search)) {
-        const precache = await caches.open(CACHE_NAME);
-        await precache.put(request, response);
+    const cache = await caches.open(isCoreAsset ? CACHE_NAME : RUNTIME_CACHE);
+    await cache.put(request, response);
+
+    if (isCoreAsset) {
         return;
     }
 
-    const cache = await caches.open(RUNTIME_CACHE);
-    await cache.put(request, response);
-
     // Cache keys are listed in the order they were last stored.
     const keys = await cache.keys();
-    const surplus = keys.slice(0, Math.max(0, keys.length - RUNTIME_CACHE_LIMIT));
-    await Promise.all(surplus.map((key) => cache.delete(key)));
+    await Promise.all(keys.slice(0, -RUNTIME_CACHE_LIMIT).map((key) => cache.delete(key)));
 }
 
 /** Fetches the event's request, and keeps the worker alive while a successful response is stored. */

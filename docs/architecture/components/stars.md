@@ -54,7 +54,7 @@ The values that differ per star go in its inline `style`. The values all stars s
 
 `startTwinkle()` runs each star's twinkle through the [Web Animations API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Animations_API), the browser's interface for animating an element from JavaScript. React calls it when it mounts the star, with a random duration (`Math.random() * 5` seconds) and infinite iterations. `TWINKLE_KEYFRAMES` steps opacity from 0.5 at both ends up to 1 at the midpoint, so a star fades in and out rather than blinking.
 
-The twinkle is not a CSS animation because React listens for `animationiteration`, the event a looping CSS animation fires on every repeat. With that listener present, Chrome wakes the page's main thread for the whole field on every frame, even while nobody is using the page. A Web Animation fires no such event.
+The twinkle is not a CSS animation because React listens for `animationiteration`, the event a looping CSS animation fires on every repeat. With that listener present, Chrome wakes the page's main thread each time any star's animation repeats, even while nobody is using the page. A Web Animation fires no such event.
 
 ### 4. Shooting Stars
 

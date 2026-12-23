@@ -130,61 +130,50 @@ describe('StarsBackground', () => {
 
 		expect(jest.getTimerCount()).toBe(0);
 	});
-});
 
-describe('StarsBackground twinkle', () => {
-	let animate: jest.SpyInstance;
+	describe('twinkle', () => {
+		let animate: jest.SpyInstance;
 
-	/** The twinkle started on a star. */
-	const twinkleOf = (star: HTMLElement): { cancel: jest.Mock } =>
-		animate.mock.results[animate.mock.contexts.indexOf(star)].value;
+		/** The twinkle started on a star. */
+		const twinkleOf = (star: HTMLElement): { cancel: jest.Mock } =>
+			animate.mock.results[animate.mock.contexts.indexOf(star)].value;
 
-	beforeEach(() => {
-		jest.useFakeTimers();
-		jest.spyOn(Math, 'random').mockReturnValue(0.5);
-		// jsdom omits the Web Animations API.
-		animate = jest
-			.spyOn(Element.prototype, 'animate')
-			.mockImplementation(() => ({ cancel: jest.fn() }) as unknown as Animation);
-	});
-
-	afterEach(() => {
-		act(() => {
-			jest.runOnlyPendingTimers();
+		beforeEach(() => {
+			animate = jest
+				.spyOn(Element.prototype, 'animate')
+				.mockImplementation(() => ({ cancel: jest.fn() }) as unknown as Animation);
 		});
-		jest.useRealTimers();
-		jest.restoreAllMocks();
-	});
 
-	it('loops one Web Animation per star, rather than a CSS animation', () => {
-		render(<StarsBackground />);
-		const stars = screen.getAllByTestId('star');
+		it('loops one Web Animation per star, rather than a CSS animation', () => {
+			render(<StarsBackground />);
+			const stars = screen.getAllByTestId('star');
 
-		expect(animate.mock.contexts).toEqual(stars);
-		expect(animate).toHaveBeenLastCalledWith(expect.objectContaining({ opacity: expect.any(Array) }), {
-			duration: 2500,
-			iterations: Infinity,
+			expect(animate.mock.contexts).toEqual(stars);
+			expect(animate).toHaveBeenLastCalledWith(expect.objectContaining({ opacity: expect.any(Array) }), {
+				duration: 2500,
+				iterations: Infinity,
+			});
+			expect(getComputedStyle(stars[0]).animation).toBe('');
 		});
-		expect(getComputedStyle(stars[0]).animation).toBe('');
-	});
 
-	it('stops the twinkle of a shot star only', () => {
-		render(<StarsBackground />);
-		const [shot, untouched] = screen.getAllByTestId('star');
+		it('stops the twinkle of a shot star only', () => {
+			render(<StarsBackground />);
+			const [shot, untouched] = screen.getAllByTestId('star');
 
-		fireEvent.mouseEnter(shot);
+			fireEvent.mouseEnter(shot);
 
-		expect(shot.style.animation).toContain('shootAway');
-		expect(twinkleOf(shot).cancel).toHaveBeenCalledTimes(1);
-		expect(twinkleOf(untouched).cancel).not.toHaveBeenCalled();
-	});
+			expect(shot.style.animation).toContain('shootAway');
+			expect(twinkleOf(shot).cancel).toHaveBeenCalledTimes(1);
+			expect(twinkleOf(untouched).cancel).not.toHaveBeenCalled();
+		});
 
-	it('stops every twinkle on unmount', () => {
-		const { unmount } = render(<StarsBackground />);
-		const stars = screen.getAllByTestId('star');
+		it('stops every twinkle on unmount', () => {
+			const { unmount } = render(<StarsBackground />);
+			const stars = screen.getAllByTestId('star');
 
-		unmount();
+			unmount();
 
-		stars.forEach((star) => expect(twinkleOf(star).cancel).toHaveBeenCalledTimes(1));
+			stars.forEach((star) => expect(twinkleOf(star).cancel).toHaveBeenCalledTimes(1));
+		});
 	});
 });
