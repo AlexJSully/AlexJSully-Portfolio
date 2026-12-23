@@ -4,6 +4,7 @@ import { logAnalyticsEvent } from '@configs/firebase';
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import { AppBar, IconButton, Toolbar, Tooltip, Typography } from '@mui/material';
 import { focusWithoutTabStop } from '@util/focusWithoutTabStop';
+import { isModifiedClick } from '@util/isModifiedClick';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -23,7 +24,22 @@ function goToSection(id: string): void {
 
 /** General navbar for the site. */
 export default function Navbar() {
-	const pathname = usePathname();
+	const isHome = usePathname() === '/';
+	/** Off on the home page, which these links would otherwise download a second time */
+	const prefetch = isHome ? false : 'auto';
+
+	/** Logs a link's click and, on the home page, goes to its section instead of following it */
+	const handleClick = (event: MouseEvent, eventName: string, goToTarget: () => void) => {
+		logAnalyticsEvent(eventName, {
+			name: eventName,
+			type: 'click',
+		});
+
+		if (isHome && !isModifiedClick(event)) {
+			event.preventDefault();
+			goToTarget();
+		}
+	};
 
 	return (
 		<AppBar
@@ -49,17 +65,12 @@ export default function Navbar() {
 						aria-label='Home'
 						component={Link}
 						href='/'
-						onClick={(e: MouseEvent) => {
-							logAnalyticsEvent('navbar_home', {
-								name: 'navbar_home',
-								type: 'click',
-							});
-
-							if (pathname === '/') {
-								e.preventDefault();
-								document.getElementById('content')?.scrollIntoView();
-							}
-						}}
+						onClick={(event: MouseEvent) =>
+							handleClick(event, 'navbar_home', () =>
+								document.getElementById('content')?.scrollIntoView(),
+							)
+						}
+						prefetch={prefetch}
 						sx={{
 							color: 'white',
 							// A faint dark hover tint, since the dark palette's default is a light tint.
@@ -76,17 +87,10 @@ export default function Navbar() {
 				<Link
 					aria-label='See projects'
 					href='/#projects-grid'
-					onClick={(e) => {
-						logAnalyticsEvent('navbar_projects', {
-							name: 'navbar_projects',
-							type: 'click',
-						});
-
-						if (pathname === '/') {
-							e.preventDefault();
-							goToSection('projects-grid');
-						}
-					}}
+					onClick={(event: MouseEvent) =>
+						handleClick(event, 'navbar_projects', () => goToSection('projects-grid'))
+					}
+					prefetch={prefetch}
 					style={{
 						color: 'inherit',
 						textDecoration: 'none',
@@ -101,17 +105,10 @@ export default function Navbar() {
 				<Link
 					aria-label='See publications'
 					href='/#publications'
-					onClick={(e) => {
-						logAnalyticsEvent('navbar_publications', {
-							name: 'navbar_publications',
-							type: 'click',
-						});
-
-						if (pathname === '/') {
-							e.preventDefault();
-							goToSection('publications');
-						}
-					}}
+					onClick={(event: MouseEvent) =>
+						handleClick(event, 'navbar_publications', () => goToSection('publications'))
+					}
+					prefetch={prefetch}
 					style={{
 						color: 'inherit',
 						textDecoration: 'none',
@@ -126,17 +123,8 @@ export default function Navbar() {
 				<Link
 					aria-label='See socials'
 					href='/#socials'
-					onClick={(e) => {
-						logAnalyticsEvent('navbar_socials', {
-							name: 'navbar_socials',
-							type: 'click',
-						});
-
-						if (pathname === '/') {
-							e.preventDefault();
-							goToSection('socials');
-						}
-					}}
+					onClick={(event: MouseEvent) => handleClick(event, 'navbar_socials', () => goToSection('socials'))}
+					prefetch={prefetch}
 					style={{
 						color: 'inherit',
 						textDecoration: 'none',

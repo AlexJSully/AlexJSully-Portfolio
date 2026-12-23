@@ -18,6 +18,9 @@ if (!showcaseProject || !hiddenProject) {
 	throw new Error('ProjectsGrid tests need one showcase project and one project behind View More.');
 }
 
+/** A ratio for every project, all square. */
+const thumbnailRatios = Object.fromEntries(projects.map(({ id }) => [id, 1]));
+
 describe('ProjectsGrid', () => {
 	const mockLogAnalyticsEvent = jest.requireMock('@configs/firebase').logAnalyticsEvent;
 
@@ -28,7 +31,7 @@ describe('ProjectsGrid', () => {
 	beforeEach(() => {
 		jest.clearAllMocks();
 
-		render(<ProjectsGrid />);
+		render(<ProjectsGrid thumbnailRatios={thumbnailRatios} />);
 	});
 
 	it('renders the ProjectsGrid title', () => {
@@ -102,7 +105,7 @@ describe('ProjectsGrid page weight', () => {
 		const [hovered, other] = projects.filter(({ showcase, youtubeURL }) => showcase && youtubeURL);
 		// Every render of a card's content calls each of its link icons.
 		const icons = [hovered, other].map(({ urls }) => jest.spyOn(urls[0], 'icon'));
-		render(<ProjectsGrid />);
+		render(<ProjectsGrid thumbnailRatios={thumbnailRatios} />);
 		icons.forEach((icon) => {
 			expect(icon).toHaveBeenCalled();
 			icon.mockClear();
@@ -119,7 +122,7 @@ describe('ProjectsGrid page weight', () => {
 	});
 
 	it('loads only the first showcased thumbnail at once, and leaves the rest to lazy loading', () => {
-		render(<ProjectsGrid />);
+		render(<ProjectsGrid thumbnailRatios={thumbnailRatios} />);
 
 		const eager = screen
 			.getAllByRole('img', { name: /^Thumbnail image for/, hidden: true })
@@ -129,7 +132,7 @@ describe('ProjectsGrid page weight', () => {
 	});
 
 	it('styles the link buttons of every project with one shared CSS class', () => {
-		render(<ProjectsGrid />);
+		render(<ProjectsGrid thumbnailRatios={thumbnailRatios} />);
 
 		const buttons = projects.flatMap(({ name, urls }) =>
 			urls.map(({ text }) => screen.getByRole('link', { name: `${text} (${name})`, hidden: true })),
@@ -142,6 +145,16 @@ describe('ProjectsGrid page weight', () => {
 		const { width } = await sharp(`public/images/projects/${id}/thumbnail.webp`).metadata();
 
 		expect(width).toBeLessThanOrEqual(1280);
+	});
+
+	it('asks for each thumbnail at the width its own shape needs', () => {
+		const [square, wide] = projects.filter(({ objectFit }) => objectFit !== 'contain');
+		render(<ProjectsGrid thumbnailRatios={{ ...thumbnailRatios, [square.id]: 1, [wide.id]: 2 }} />);
+		const sizesOf = ({ name }: typeof wide) =>
+			screen.getByRole('img', { name: `Thumbnail image for ${name}`, hidden: true }).getAttribute('sizes');
+
+		expect(sizesOf(square)).toContain('(min-width: 900px) 24vw,');
+		expect(sizesOf(wide)).toContain('(min-width: 900px) 36vw,');
 	});
 });
 
@@ -165,7 +178,7 @@ describe('ProjectsGrid video previews', () => {
 
 	/** Hovers the project card long enough for its preview to load. */
 	function hoverProject() {
-		render(<ProjectsGrid />);
+		render(<ProjectsGrid thumbnailRatios={thumbnailRatios} />);
 		fireEvent.mouseEnter(screen.getByRole('link', { name: `Project: ${name}` }));
 		act(() => {
 			jest.advanceTimersByTime(DELAYS.PROJECT_HOVER_VIDEO);
@@ -225,7 +238,7 @@ describe('ProjectsGrid responsive columns', () => {
 
 		const { container } = render(
 			<ThemeRegistry>
-				<ProjectsGrid />
+				<ProjectsGrid thumbnailRatios={thumbnailRatios} />
 			</ThemeRegistry>,
 		);
 

@@ -91,10 +91,11 @@ export default function Avatar() {
 			alt='Alexander Sullivan head drawn and stylized'
 			aria-label='Profile Picture for Alexander Sullivan'
 			data-testid='profile_pic'
+			fetchPriority='high'
 			height={500}
+			loading='eager'
 			onClick={debounceSneeze}
 			onMouseEnter={debounceSneeze}
-			priority
 			src={image}
 			style={{
 				borderRadius: '50%',

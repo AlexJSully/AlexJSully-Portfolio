@@ -13,14 +13,32 @@ interface ProjectCardProps {
 	leading?: boolean;
 	/** The project to show. */
 	project: Projects;
+	/** The thumbnail file's width over its height. */
+	thumbnailRatio: number;
 }
 
+/** Width over height of the frame a card shows its thumbnail in. */
+const FRAME_RATIO = 4 / 3;
+
 /**
- * Thumbnail width at each of the grid's breakpoints: one and a half times the card's own width, because a thumbnail wider
- * than the card's 4:3 frame is scaled up to fill it and then cropped.
+ * Returns the `sizes` of a project's thumbnail: the card's width at each of the grid's breakpoints, or more for a
+ * thumbnail that is wider than the frame and scaled up to fill it. Widths are whole numbers, the only ones `next/image`
+ * reads from a `vw` length.
  */
-const THUMBNAIL_SIZES =
-	'(min-width: 2560px) 543px, (min-width: 1536px) 27vw, (min-width: 900px) 36vw, (min-width: 600px) 53vw, 130vw';
+function getThumbnailSizes(objectFit: Projects['objectFit'], thumbnailRatio: number): string {
+	const scale = objectFit === 'contain' ? 1 : Math.max(1, thumbnailRatio / FRAME_RATIO);
+	const scaled = (cardWidth: number) => Math.ceil(cardWidth * scale);
+
+	return [
+		`(min-width: 2560px) ${scaled(362)}px`,
+		// The section stops growing at 1920px, until the 2560px breakpoint widens it.
+		`(min-width: 1920px) ${scaled(338)}px`,
+		`(min-width: 1536px) ${scaled(18)}vw`,
+		`(min-width: 900px) ${scaled(24)}vw`,
+		`(min-width: 600px) ${scaled(36)}vw`,
+		`${scaled(87)}vw`,
+	].join(', ');
+}
 
 // The styles every card repeats are constants, because React sends an object shared by several elements to the browser
 // once, and an object created per card once per card.
@@ -49,7 +67,11 @@ const linksSx = {
 };
 
 /** Renders one project's card: its thumbnail, then its name, role, and links. */
-export default function ProjectCard({ leading = false, project }: Readonly<ProjectCardProps>): ReactElement {
+export default function ProjectCard({
+	leading = false,
+	project,
+	thumbnailRatio,
+}: Readonly<ProjectCardProps>): ReactElement {
 	return (
 		<ProjectCardFrame
 			color={project.color}
@@ -64,7 +86,7 @@ export default function ProjectCard({ leading = false, project }: Readonly<Proje
 					fetchPriority={leading ? 'high' : undefined}
 					height={480}
 					loading={leading ? 'eager' : 'lazy'}
-					sizes={THUMBNAIL_SIZES}
+					sizes={getThumbnailSizes(project.objectFit, thumbnailRatio)}
 					src={`/images/projects/${project.id}/thumbnail.webp`}
 					style={{
 						display: 'block',

@@ -3,9 +3,12 @@ import ConsoleLogo from '@components/console-logo/ConsoleLogo';
 import ProjectsGrid from '@components/projects/ProjectsGrid';
 import Publications from '@components/publications/Publications';
 import { Box } from '@mui/material';
+import { getThumbnailRatios } from '@util/getThumbnailRatios';
 
 /** Renders the home page. */
-export default function Home() {
+export default async function Home() {
+	const thumbnailRatios = await getThumbnailRatios();
+
 	return (
 		<Box
 			component='div'
@@ -19,7 +22,7 @@ export default function Home() {
 		>
 			<Banner />
 
-			<ProjectsGrid />
+			<ProjectsGrid thumbnailRatios={thumbnailRatios} />
 
 			<Publications />
 

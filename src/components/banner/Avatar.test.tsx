@@ -59,6 +59,13 @@ describe('Avatar', () => {
 		expect(getAvatar()).toHaveAttribute('alt', 'Alexander Sullivan head drawn and stylized');
 	});
 
+	it('loads at once and ahead of other images, as the largest thing a desktop screen paints', () => {
+		render(<Avatar />);
+
+		expect(getAvatar()).toHaveAttribute('loading', 'eager');
+		expect(getAvatar()).toHaveAttribute('fetchpriority', 'high');
+	});
+
 	it('steps through the sneeze frames and back once hovered enough times', () => {
 		render(<Avatar />);
 
