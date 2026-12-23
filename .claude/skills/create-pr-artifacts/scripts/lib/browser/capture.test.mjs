@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 import { after, before, describe, it } from 'node:test';
-import { openBrowser } from './browser.mjs';
-import { captureState, describeStep, describeStored, dragPath, followSteps } from './capture.mjs';
+import { openTestBrowser, serve } from '../../test-support/browser.mjs';
+import { captureState, describeStep, describeStored, dragPath, followSteps, visit } from './capture.mjs';
 
 const PAGE = `<!doctype html><title>t</title><style>body{margin:0}button{position:absolute;left:0;top:0;width:200px;height:100px}</style>
 	<button aria-label="Show contact" onclick="document.querySelector('p').textContent='Write to jo@company.io'">Show</button><p style="margin-top:120px"></p>
@@ -12,13 +11,27 @@ const PAGE = `<!doctype html><title>t</title><style>body{margin:0}button{positio
 	<output style="position:absolute;top:720px"></output><script>document.querySelector('output').textContent = localStorage.getItem('seen')</script>
 	<div id="far" style="position:absolute;top:9000px;width:9px;height:2000px"></div>`;
 
+/** Pages that answer otherwise, by address. The late one loads another page as soon as it is watched for scrolling. */
+const ANSWERS = {
+	'/late': [
+		200,
+		`<script>const add = document.addEventListener;
+			document.addEventListener = function (type, ...rest) { if (type === 'scroll') location.href = '/'; add.call(this, type, ...rest); };</script>`,
+	],
+	'/restless': [
+		200,
+		`<script>const add = document.addEventListener;
+			document.addEventListener = function (type, ...rest) { if (type === 'scroll') location.reload(); add.call(this, type, ...rest); };</script>`,
+	],
+	'/broken': [500, 'Something went wrong'],
+};
+
 describe('dragPath', () => {
 	let browser;
 	let page;
 
 	before(async () => {
-		browser = await openBrowser();
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		browser = await openTestBrowser();
 		page = await browser.newPage();
 		await page.setContent(
 			'<style>body{margin:0}*{position:absolute;margin:0}</style><input type="range" min="10" max="20" value="12" style="left:0;top:0;width:200px;height:20px"><div style="left:100px;top:100px;width:400px;height:200px"></div><p style="left:600px;top:100px;width:100px;height:100px"></p>',
@@ -69,7 +82,7 @@ describe('dragPath', () => {
 
 describe('followSteps', () => {
 	it('says whether an element is missing or hidden when a step cannot use it', async () => {
-		const browser = await openBrowser();
+		const browser = await openTestBrowser();
 
 		try {
 			const page = await browser.newPage();
@@ -117,20 +130,55 @@ describe('describeStored', () => {
 
 describe('captureState', () => {
 	let browser;
-	let server;
+	let site;
 	let origin;
 
 	before(async () => {
-		browser = await openBrowser();
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
-		server = createServer((request, response) => response.setHeader('content-type', 'text/html').end(PAGE));
-		await new Promise((done) => server.listen(0, '127.0.0.1', done));
-		origin = `http://localhost:${server.address().port}`;
+		browser = await openTestBrowser();
+		site = await serve((request, response) => {
+			const [status, body] = ANSWERS[request.url] ?? [200, PAGE];
+
+			response.writeHead(status, { 'content-type': 'text/html' }).end(body);
+		});
+		origin = site.url;
 	});
 
-	after(async () => {
-		await browser?.close();
-		server?.close();
+	after(() => Promise.all([browser?.close(), site?.stop()]));
+
+	it('loads a page again when only the part of its address after the hash differs', async () => {
+		const page = await browser.newPage();
+
+		try {
+			assert.equal(await visit(page, `${origin}/#/a`), 200);
+			await page.evaluate(() => (globalThis.wasHere = true));
+			assert.equal(await visit(page, `${origin}/#/b`), 200);
+			assert.deepEqual(await page.evaluate(() => [location.hash, globalThis.wasHere]), ['#/b', undefined]);
+		} finally {
+			await page.close();
+		}
+	});
+
+	it('waits for the page that another one goes on to, and gives up on one that never stays', async () => {
+		const {
+			status,
+			describe: name,
+			close,
+		} = await captureState(browser, origin, { path: '/late', steps: [] }, 'desktop');
+
+		assert.equal(status, 200);
+		assert.deepEqual(await name([{ x: 0, y: 0, width: 100, height: 90 }]), ['button "Show contact"']);
+		await close();
+		await assert.rejects(
+			captureState(browser, origin, { path: '/restless', steps: [] }, 'desktop'),
+			/^CliError: `\/restless` did not load: it kept loading another page/,
+		);
+	});
+
+	it('returns the status that the page answered with', async () => {
+		const { status, close } = await captureState(browser, origin, { path: '/broken', steps: [] }, 'desktop');
+
+		assert.equal(status, 500);
+		await close();
 	});
 
 	it('follows the steps, covers email addresses, and names the element at a point', async () => {

@@ -22,6 +22,28 @@ const saved = createRun({
 	headSha: 'b',
 });
 
+const WITHOUT_SCRIPTS = process.platform === 'win32' && 'Windows does not run a shell script as `gh`';
+
+/** Runs `collect` with a `gh` that is signed in and answers with these cases of a shell script. */
+async function collectWith(cases) {
+	const bin = mkdtempSync(join(tmpdir(), 'gh-'));
+
+	writeFileSync(
+		join(bin, 'gh'),
+		`#!/bin/sh\ncase "$*" in auth*) ;; extension*) echo github/gh-pr-artifact ;; ${cases} esac\n`,
+		{ mode: 0o755 },
+	);
+
+	try {
+		return await runProcess(process.execPath, [CLI, 'collect', '7', '--repo', 'o/r'], {
+			env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` },
+			timeoutMs: 30_000,
+		});
+	} finally {
+		rmSync(bin, { recursive: true, force: true });
+	}
+}
+
 after(() => rmSync(saved.dir, { recursive: true, force: true }));
 
 describe('create-pr-artifacts', () => {
@@ -55,28 +77,39 @@ describe('create-pr-artifacts', () => {
 		});
 	}
 
-	it('exits when GitHub refuses, leaving no browser open', { skip: process.platform === 'win32' }, async () => {
-		const bin = mkdtempSync(join(tmpdir(), 'gh-'));
+	it('says what GitHub refused', { skip: WITHOUT_SCRIPTS }, async () => {
+		const { status, stderr, timedOut } = await collectWith('*) echo refused >&2; exit 1 ;;');
 
-		writeFileSync(
-			join(bin, 'gh'),
-			'#!/bin/sh\ncase "$1" in auth) ;; extension) echo github/gh-pr-artifact ;; *) echo refused >&2; exit 1 ;; esac\n',
-			{ mode: 0o755 },
+		assert.equal(timedOut, false);
+		assert.equal(status, 1);
+		assert.match(stderr, /Could not read .*: refused/);
+	});
+
+	it('exits after it opened the browser to check it', { skip: WITHOUT_SCRIPTS }, async () => {
+		const view = {
+			title: 'x',
+			author: { login: 'robin' },
+			state: 'OPEN',
+			url: 'https://github.com/o/r/pull/7',
+			baseRefName: 'main',
+			baseRefOid: 'a',
+			headRefOid: 'b',
+			isCrossRepository: false,
+		};
+		const files = [[{ filename: 'a.html', status: 'modified', additions: 1, deletions: 0, patch: '+a' }]];
+		const { status, stdout, timedOut } = await collectWith(
+			`*"pr view"*) echo '${JSON.stringify(view)}' ;; *"/files?"*) echo '${JSON.stringify(files)}' ;;
+			*"api user"*) echo sam ;; *"repo view"*) echo '{"viewerPermission":"READ"}' ;; *compare*) echo a ;; *trees*) echo a.html ;;`,
 		);
 
-		try {
-			const { status, stderr, timedOut } = await runProcess(
-				process.execPath,
-				[CLI, 'collect', '7', '--repo', 'o/r'],
-				{ env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` }, timeoutMs: 30_000 },
-			);
+		assert.equal(timedOut, false);
+		assert.equal(status, 0);
+		assert.match(stdout, /- visual-diff: could apply/);
+		assert.ok(!stdout.includes('browser is not installed'), 'run `create-pr-artifacts.mjs setup --yes` first');
 
-			assert.equal(timedOut, false);
-			assert.equal(status, 1);
-			assert.match(stderr, /Could not read .*: refused/);
-		} finally {
-			rmSync(bin, { recursive: true, force: true });
-		}
+		const [, dir] = /Run folder: (.+)/.exec(stdout);
+
+		rmSync(dir, { recursive: true, force: true });
 	});
 
 	it('builds from a run folder and saves the results', async () => {

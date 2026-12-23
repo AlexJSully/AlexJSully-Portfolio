@@ -1,6 +1,7 @@
 // Starts what the artifacts that run the application share: the browser, and a site for each commit.
 import { CliError } from '../core/cli-error.mjs';
 import { clock } from '../core/run-state.mjs';
+import { SIDES } from '../project/workspace.mjs';
 
 /**
  * What the live artifacts share.
@@ -17,8 +18,8 @@ import { clock } from '../core/run-state.mjs';
  *
  * @param {Record<string, any>} run The run, with the application's final settings.
  * @param {Record<string, any>} services The browser, and how both commits are prepared and served.
- * @returns {{ get: () => Promise<Live>, stop: () => Promise<void> }} `get` throws a `CliError` when the code may
- *     not run, the browser is missing, or a commit did not build.
+ * @returns {{ get: (needed?: string[]) => Promise<Live>, stop: () => Promise<void> }} `get` throws a `CliError` when the
+ *     code may not run, the browser is missing, or one of the `needed` commits, by default both, did not build.
  */
 export function createLive(run, services) {
 	const sites = new Map();
@@ -39,12 +40,12 @@ export function createLive(run, services) {
 	};
 
 	return {
-		async get() {
+		async get(needed = SIDES) {
 			shared ??= start();
 
 			const browser = await shared;
 			const sides = await services.ensurePrepared(run);
-			const failed = Object.values(sides).find(({ state }) => state === 'failed');
+			const failed = needed.map((side) => sides[side]).find(({ state }) => state === 'failed');
 
 			if (failed) {
 				throw new CliError(failed.reason);

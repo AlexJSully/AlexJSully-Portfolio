@@ -1,7 +1,6 @@
-// Makes one video of filmed clips. It plans every frame first: the camera moves to what is used or changes, a large
-// pointer shows what is pressed, dead time is cut, and scenes slide into each other. Then a page draws the frames one by
-// one, as fast as it can and without dropping any.
+// Makes one video of filmed clips. It plans every frame first, and then a page draws them one by one without dropping any.
 import { openPage } from './browser.mjs';
+import { ease } from './film-steps.mjs';
 import { findChanges, measureStillness } from './measure-motion.mjs';
 import { toWebm } from './webm.mjs';
 
@@ -49,12 +48,10 @@ const TWO = {
 	],
 };
 
-/** Starts and ends slowly. */
-const ease = (part) => (part < 0.5 ? 4 * part ** 3 : 1 - (-2 * part + 2) ** 3 / 2);
 const mix = (from, to, part) => from + (to - from) * part;
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value));
 
-/** Returns the last entry that is not after `at`. */
+/** Returns the index of the last entry that is not after `at`, or -1. */
 function latest(entries, at) {
 	let [low, high] = [0, entries.length];
 
@@ -143,8 +140,7 @@ function stillShows(view, box, closer, shape) {
 
 /**
  * Plans where the camera looks. For each step it shows what the step acts on together with what changes because of it,
- * and it stays where it is when that is in view already. A column of the page is shown in its whole width, so that no
- * text is cut. After a step that changes the whole page, the camera moves to what goes on changing, such as playback.
+ * and it stays where it is when that is in view already.
  *
  * @param {Pick<import('./record-scenes.mjs').Clip, 'size' | 'length' | 'log' | 'follow'>} clip The clip.
  * @param {import('./measure-motion.mjs').Change[]} changes What changes in it.
@@ -177,6 +173,7 @@ export function planCamera({ size, length, log, follow }, changes, shape) {
 	for (const [index, { at, box, column }] of log.steps.entries()) {
 		const until = log.steps[index + 1]?.at ?? length;
 		const caused = changes.filter((change) => change.at >= at && change.at < until);
+		// A column of the page is shown in its whole width, so that no text is cut.
 		const isNarrow = box && column && column.width < size.width * NEARLY_ALL;
 		const beside = isNarrow ? [{ ...column, y: box.y, height: box.height }] : [];
 
@@ -184,6 +181,7 @@ export function planCamera({ size, length, log, follow }, changes, shape) {
 
 		const later = caused.filter((change) => change.at > at + EFFECT_MS);
 
+		// After a step that changes the whole page, the camera moves to what goes on changing, such as playback.
 		if (views.at(-1).width === size.width && later.length > 0) {
 			look(later[0].at, later, null);
 		}
@@ -501,11 +499,12 @@ async function drawFrames({ frames, stage, sources, pointer, bitrate, keyFrameMs
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {import('./record-scenes.mjs').Clip[][]} scenes The scenes in order, each with one clip, or two side by side.
+ * @param {number} [bitrate] Quality of the video, in bits per second.
  * @returns {Promise<{ webm: Buffer, seconds: number, ends: number[], cut: boolean, stillness: import('./measure-motion.mjs').Stillness, unused: string[] }>}
  *     The video, its length, when each scene ends, whether dead time was cut, how much of it stands still, and the titles
  *     of the scenes with a page on which nothing changes.
  */
-export async function makeVideo(browser, scenes) {
+export async function makeVideo(browser, scenes, bitrate = BITRATE) {
 	const stage = scenes[0].length > 1 ? TWO : ONE;
 	const clips = scenes.flat();
 	const sources = clips.map(({ frames }, clip) => frames.map((_, frame) => `http://localhost/${clip}/${frame}`));
@@ -542,7 +541,7 @@ export async function makeVideo(browser, scenes) {
 			stage,
 			sources,
 			pointer: POINTER,
-			bitrate: BITRATE,
+			bitrate,
 			keyFrameMs: KEY_FRAME_MS,
 		});
 		const webm = toWebm(

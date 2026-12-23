@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural, renderPage, shortSha } from './page.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural, renderPage } from './page.mjs';
 
 const PR = {
 	repo: 'octo/app',
@@ -53,7 +53,7 @@ describe('renderPage', () => {
 
 	it('names the commits and the limits', () => {
 		assert.match(html, new RegExp(`compare/${PR.baseSha}\\.\\.\\.${PR.headSha}`));
-		assert.ok(html.includes(`main@${shortSha(PR.baseSha)}`));
+		assert.ok(html.includes(`main@${PR.baseSha.slice(0, 7)}`));
 		assert.match(html, /What this does not show[\s\S]*<code>skipped<\/code>/);
 	});
 

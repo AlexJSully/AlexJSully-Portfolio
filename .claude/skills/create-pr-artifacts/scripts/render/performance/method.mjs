@@ -3,8 +3,8 @@ import { posix } from 'node:path';
 import { escapeHtml, fileUrl, inlineCode, plural } from '../page.mjs';
 import { formatBytes } from './figures.mjs';
 
-/** Characters that only a shell understands, so that a command holding one has to go through a shell. */
-const SHELL_SYNTAX = /[;&|<>$`'"*?()]/;
+/** What only a shell understands, so that a command holding it has to go through one: a variable set first, or a character. */
+const SHELL_SYNTAX = /^\s*\w+=|[;&|<>$`'"*?()]/;
 
 /** Port in the commands that repeat a measurement. */
 const PORT = 8080;

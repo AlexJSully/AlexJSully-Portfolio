@@ -127,6 +127,27 @@ describe('prepareSide', () => {
 		assert.equal(stdout.trim(), `${join(state.dir, 'head')},${join(state.dir, 'home')}`);
 	});
 
+	it('keeps the waiting period of the user for new packages in an install', async () => {
+		const name = 'npm_config_min_release_age';
+		const before = process.env[name];
+		const install = `node -p "'waits ' + process.env.${name}"`;
+		const { state, download } = await setUp('waiting', { 'app/a.txt': '' }, { install });
+
+		process.env[name] = '9';
+
+		try {
+			assert.equal((await prepareSide(state, 'head', download)).state, 'ready');
+		} finally {
+			if (before === undefined) {
+				delete process.env[name];
+			} else {
+				process.env[name] = before;
+			}
+		}
+
+		assert.match(readFileSync(join(state.dir, 'logs/head-install.log'), 'utf8'), /^waits 9$/m);
+	});
+
 	it('records a failed build with the end of its output', async () => {
 		const { state, download } = await setUp(
 			'failed',
@@ -137,7 +158,7 @@ describe('prepareSide', () => {
 
 		assert.equal(status.state, 'failed');
 		assert.match(status.reason, /failed in `app` of the base commit/);
-		assert.match(status.reason, /no such module|Node\.js/);
+		assert.match(status.reason, /^Error: no such module$/m);
 	});
 
 	it('shows the error itself when the tool printed it on standard output, before other text', async () => {
@@ -175,6 +196,23 @@ describe('prepareSide', () => {
 		}
 	});
 
+	it('runs no such script of another project in the commit', async () => {
+		const files = {
+			'app/package.json': '{}',
+			'web/package.json': JSON.stringify({ scripts: { ship: 'touch ran; vercel deploy' } }),
+			'node_modules/tool/package.json': JSON.stringify({ scripts: { build: 'npm publish' } }),
+		};
+		const outward = await setUp('outward-elsewhere', files, { build: 'npm --prefix ../web run ship' });
+		const status = await prepareSide(outward.state, 'head', outward.download);
+
+		assert.match(status.reason, /the script `ship` of the head commit acts outside this computer/);
+		assert.ok(!existsSync(join(outward.state.dir, 'head/web/ran')));
+
+		const local = await setUp('local-elsewhere', files, { build: 'npm --prefix ../web run build --if-present' });
+
+		assert.equal((await prepareSide(local.state, 'head', local.download)).state, 'ready');
+	});
+
 	it('says when a commit does not have the application', async () => {
 		const { state, download } = await setUp('absent', { 'README.md': '' }, {});
 
@@ -186,14 +224,19 @@ describe('ensurePrepared', () => {
 	it('prepares again only when the commands change, and never downloads twice', async () => {
 		const { state, download, downloads } = await setUp('again', { 'app/a.txt': '' }, {});
 
+		const left = join(state.dir, 'head/app/left');
+
 		await ensurePrepared(state, download);
+		writeFileSync(left, '');
 		await ensurePrepared(state, download);
+		assert.ok(existsSync(left), 'the same commands do not unpack the commit again');
 		state.app = { ...state.app, build: 'node --version' };
 
 		const statuses = await ensurePrepared(state, download);
 
 		assert.deepEqual(downloads.sort(), ['b', 'h']);
 		assert.ok('build' in statuses.head.ms);
+		assert.ok(!existsSync(left));
 	});
 
 	it('returns a failure of another process once, then tries again', async () => {
@@ -406,6 +449,7 @@ describe('serveFolder', () => {
 		try {
 			assert.equal(await (await fetch(`${site.url}/docs/`)).text(), 'docs');
 			assert.equal(await (await fetch(`${site.url}/about`)).text(), 'about');
+			assert.equal((await fetch(`${site.url}/docs?a=1`)).url, `${site.url}/docs/?a=1`);
 			assert.equal((await fetch(`${site.url}/%2e%2e%2fprivate.txt`)).status, 404);
 			assert.equal((await fetch(`${site.url}/linked.txt`)).status, 404);
 			assert.equal((await fetch(`${site.url}/100%.png`)).status, 404);

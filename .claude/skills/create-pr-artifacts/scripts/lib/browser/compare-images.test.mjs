@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openBrowser } from './browser.mjs';
+import { openTestBrowser } from '../../test-support/browser.mjs';
 import {
 	choosePins,
 	countDifferences,
@@ -68,8 +68,7 @@ describe('image work in the browser', () => {
 	let marked;
 
 	before(async () => {
-		browser = await openBrowser();
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		browser = await openTestBrowser();
 		page = await browser.newPage({ viewport: { width: 160, height: 80 } });
 		await page.setContent('<body style="margin:0;background:#fff">');
 		plain = await page.screenshot();
@@ -103,6 +102,27 @@ describe('image work in the browser', () => {
 			{ size: 'mobile', ...view },
 		]);
 
-		assert.deepEqual([...sheet.subarray(0, 2)], [0xff, 0xd8]);
+		const outlines = await page.evaluate(
+			async (source) => {
+				const picture = await createImageBitmap(await (await fetch(source)).blob());
+				const context = new OffscreenCanvas(picture.width, picture.height).getContext('2d');
+
+				context.drawImage(picture, 0, 0);
+
+				const { data } = context.getImageData(0, 0, picture.width, picture.height);
+				const rows = new Set();
+
+				for (let index = 0; index < data.length; index += 4) {
+					if (data[index] > 180 && data[index + 1] < 80 && data[index + 2] < 90) {
+						rows.add(Math.floor(index / 4 / picture.width));
+					}
+				}
+
+				return [...rows].filter((row, index, all) => index === 0 || row - all[index - 1] > 20).length;
+			},
+			`data:image/jpeg;base64,${sheet.toString('base64')}`,
+		);
+
+		assert.equal(outlines, 2, 'one outlined region for each size');
 	});
 });

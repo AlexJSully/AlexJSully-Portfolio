@@ -56,8 +56,7 @@ function coverPage(report) {
 	};
 
 	/**
-	 * Covers the addresses in neighbouring texts, which an address can be split over. Each part keeps its length. The
-	 * items of a row are read one by one before they are read together, so that a label beside an address stays.
+	 * Covers the addresses in neighbouring texts, which an address can be split over. Each part keeps its length.
 	 */
 	const coverTexts = (texts) => {
 		const whole = texts.map(({ data }) => data).join('');
@@ -79,6 +78,7 @@ function coverPage(report) {
 		}
 	};
 
+	// The items of a row are read one by one before they are read together, so that a label beside an address stays.
 	const coverRun = (items) => {
 		items.forEach(coverTexts);
 		coverTexts(items.flat());

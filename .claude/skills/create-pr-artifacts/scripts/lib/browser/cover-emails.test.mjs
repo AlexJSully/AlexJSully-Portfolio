@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openBrowser, openPage } from './browser.mjs';
+import { openTestBrowser } from '../../test-support/browser.mjs';
+import { openPage } from './browser.mjs';
 import { coverEmails } from './cover-emails.mjs';
 
 const ADDRESS = 'jo@company.io';
@@ -29,8 +30,7 @@ describe('coverEmails', () => {
 	let browser;
 
 	before(async () => {
-		browser = await openBrowser();
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		browser = await openTestBrowser();
 	});
 
 	after(() => browser.close());

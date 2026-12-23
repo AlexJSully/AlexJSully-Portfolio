@@ -256,6 +256,16 @@ describe('validateData', () => {
 			/may only install, build, serve or run/,
 		],
 		[
+			'a command that deletes',
+			{ performance: { note: 'x', timing: [{ name: 'x', command: 'rm -rf dist', ...METHOD }] } },
+			/may only install, build, serve or run/,
+		],
+		[
+			'a build that leaves this computer',
+			{ app: { build: 'npm run deploy' } },
+			/app\.build: may only install, build/,
+		],
+		[
 			'a command whose name starts with publish',
 			{ performance: { note: 'x', timing: [{ name: 'x', command: 'npm run publishAll', ...METHOD }] } },
 			/may only install, build, serve or run/,

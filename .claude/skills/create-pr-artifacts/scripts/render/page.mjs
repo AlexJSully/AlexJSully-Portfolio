@@ -1,5 +1,6 @@
 // The shell every HTML artifact shares: GitHub's light and dark colours, the heading, and the footer.
 // GitHub shows a page in a frame without scripts or network, so controls are CSS or inline handlers.
+import { shortSha } from '../lib/core/short-sha.mjs';
 import { describeOrigin } from './origin.mjs';
 
 /**
@@ -31,13 +32,8 @@ export function inlineCode(text) {
 }
 
 /** Returns a count with its noun, for example `1 file` or `2 files`. */
-export function plural(count, noun, many = `${noun}s`) {
-	return `${count.toLocaleString('en-CA')} ${count === 1 ? noun : many}`;
-}
-
-/** Returns the short form of a commit SHA. */
-export function shortSha(sha) {
-	return sha.slice(0, 7);
+export function plural(count, noun) {
+	return `${count.toLocaleString('en-CA')} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 /**

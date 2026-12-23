@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { openBrowser } from './browser.mjs';
-import { drawFrames, recordCommand, replayTimes, toPublishedVideo } from './record-demo.mjs';
+import { openTestBrowser } from '../../test-support/browser.mjs';
+import { run } from '../core/processes.mjs';
+import { MAX_VIDEO_BYTES, drawFrames, recordCommand, replayTimes, toPublishedVideo } from './record-demo.mjs';
+
+const NEVER = () => assert.fail('a small video is not made again');
 
 let dir;
 
@@ -79,27 +82,60 @@ describe('replayTimes', () => {
 	});
 });
 
-describe('drawFrames and toPublishedVideo', () => {
-	it('draws frames of a video, and converts it for publishing where it can', async () => {
-		const browser = await openBrowser();
+describe('toPublishedVideo', () => {
+	it('makes a WebM video again that is too large to publish, and refuses it when it still is', async () => {
+		const webm = join(dir, 'large.webm');
+		const write = (bytes) => writeFileSync(webm, Buffer.alloc(bytes));
+		const shrink = async () => write(1000);
 
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		write(MAX_VIDEO_BYTES);
+		assert.equal((await toPublishedVideo(webm, dir, shrink)).file, webm);
+
+		write(MAX_VIDEO_BYTES);
+		await assert.rejects(
+			toPublishedVideo(webm, dir, async () => {}),
+			/the demo is 10000000 bytes, over the limit/,
+		);
+	});
+});
+
+describe('drawFrames and toPublishedVideo', () => {
+	it('draws every frame it is asked for, and converts the video where `ffmpeg` can', async () => {
+		const browser = await openTestBrowser();
 
 		try {
 			const page = await browser.newPage();
 			const webm = join(dir, 'page.webm');
 
 			await page.screencast.start({ path: webm, size: { width: 320, height: 200 } });
-			await page.setContent('<h1>Hello</h1>');
+			await page.setContent('<body style="background:lime">');
 			await page.waitForTimeout(500);
 			await page.screencast.stop();
 
 			const jpeg = await drawFrames(browser, webm, [0.1, 0.2]);
-			const { file, note } = await toPublishedVideo(webm, dir);
+			const { file, note } = await toPublishedVideo(webm, dir, NEVER);
 
-			assert.deepEqual([...jpeg.subarray(0, 2)], [0xff, 0xd8]);
+			const colours = await page.evaluate(
+				async (source) => {
+					const picture = await createImageBitmap(await (await fetch(source)).blob());
+					const context = new OffscreenCanvas(picture.width, picture.height).getContext('2d');
+
+					context.drawImage(picture, 0, 0);
+
+					return [0.25, 0.75].map((part) => [
+						...context.getImageData(picture.width * part, 200, 1, 1).data.slice(0, 3),
+					]);
+				},
+				`data:image/jpeg;base64,${jpeg.toString('base64')}`,
+			);
+			const canConvert = (await run('ffmpeg', ['-hide_banner', '-encoders'])).stdout.includes('libx264');
+
+			assert.ok(
+				colours.every(([red, green, blue]) => green > 180 && red < 80 && blue < 80),
+				JSON.stringify(colours),
+			);
 			assert.ok(statSync(file).size > 500);
-			assert.equal(file.endsWith('.mp4'), note === null);
+			assert.deepEqual([file.endsWith('.mp4'), note === null], [canConvert, canConvert]);
 		} finally {
 			await browser.close();
 		}

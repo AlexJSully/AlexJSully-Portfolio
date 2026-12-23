@@ -13,7 +13,7 @@ import {
 	measureFolder,
 	measurePageLoad,
 } from '../measure/measure-sizes.mjs';
-import { SIDES, isolatedEnv, requireLocal, servedFolder, servesPage, sideDir } from '../project/workspace.mjs';
+import { SIDES, appDir, isolatedEnv, requireLocal, servedFolder, servesPage, sideDir } from '../project/workspace.mjs';
 
 /** The most lines and characters of a command's output on a page. */
 const MAX_OUTPUT_LINES = 12;
@@ -42,10 +42,11 @@ async function measureOrNote(notes, missing, measure) {
 
 /** Measures what the main page downloads, then how fast it is and how much memory it holds. */
 async function measureWebsite({ browser, urlOf }, { path, steps = [] }, notes) {
-	const origins = await measureOrNote(notes, 'No page was measured', async () => ({
-		base: await urlOf('base'),
-		head: await urlOf('head'),
-	}));
+	const origins = await measureOrNote(notes, 'No page was measured', async () => {
+		const [base, head] = await Promise.all(SIDES.map(urlOf));
+
+		return { base, head };
+	});
 
 	if (!origins) {
 		return { origins, pageLoad: null, pageRuns: [] };
@@ -60,7 +61,7 @@ async function measureWebsite({ browser, urlOf }, { path, steps = [] }, notes) {
 			)
 		: [];
 
-	return { origins, pageLoad: load && { path, steps, ...load }, pageRuns: pageRuns ?? [] };
+	return { origins, pageLoad: load && { path, ...load }, pageRuns: pageRuns ?? [] };
 }
 
 /** Shortens what a command printed and removes private values and this computer's folders. */
@@ -112,63 +113,58 @@ function pageMethodOf(run, { path, steps = [], ...page }, series) {
 	);
 }
 
+/** Measures a request, and describes how. */
+async function timeRequest(run, item, origins, mayContinue) {
+	const series = await measureRequest(item, origins, mayContinue);
+	const rest = { kind: 'request', target: item.request };
+
+	return { series, method: methodOf(run, { ...item, perRun: requestRun(item.request) }, series, rest) };
+}
+
+/** Measures a command, and describes how. */
+async function timeCommand(run, item, mayContinue) {
+	const { app, dir } = run;
+	const env = isolatedEnv(dir, app.env);
+	const sides = Object.fromEntries(SIDES.map((side) => [side, { cwd: appDir(run, side), env }]));
+
+	SIDES.forEach((side) => requireLocal(item.command, dir, side, app.dir));
+
+	const { series, output } = await measureCommand(item, sides, mayContinue);
+	const shown = Object.fromEntries(SIDES.map((side) => [side, outputFor(output[side], sides[side].cwd, dir)]));
+
+	return { series, method: methodOf(run, item, series, { kind: 'command', target: item.command, output: shown }) };
+}
+
 /** Measures each command and request, noting any that could not be measured. */
 async function measureTimings({ run, mayContinue }, timing, origins, notes) {
-	const { app, dir } = run;
+	const timings = [];
 	const methods = [];
-	const sides = Object.fromEntries(
-		SIDES.map((side) => [side, { cwd: join(sideDir(dir, side), app.dir), env: isolatedEnv(dir, app.env) }]),
-	);
-	const measured = [];
 
 	for (const item of timing) {
 		const missing = `"${item.name}" was not measured`;
 
 		if (item.request && !origins) {
 			notes.push(`${missing}, because the project started no server.`);
-		} else {
-			const result = await measureOrNote(notes, missing, async () => {
-				if (item.request) {
-					return { series: await measureRequest(item, origins, mayContinue), output: null };
-				}
+			continue;
+		}
 
-				SIDES.forEach((side) => requireLocal(item.command, sides[side].cwd, side));
+		const result = await measureOrNote(notes, missing, () =>
+			item.request ? timeRequest(run, item, origins, mayContinue) : timeCommand(run, item, mayContinue),
+		);
 
-				return measureCommand(item, sides, mayContinue);
-			});
+		if (!result) {
+			continue;
+		}
 
-			if (!result) {
-				continue;
-			}
+		timings.push(...result.series);
+		methods.push(result.method);
 
-			const { series, output } = result;
-
-			measured.push(...series);
-			methods.push(
-				item.request
-					? methodOf(run, { ...item, perRun: requestRun(item.request) }, series, {
-							kind: 'request',
-							target: item.request,
-						})
-					: methodOf(run, item, series, {
-							kind: 'command',
-							target: item.command,
-							output: {
-								base: outputFor(output.base, sides.base.cwd, dir),
-								head: outputFor(output.head, sides.head.cwd, dir),
-							},
-						}),
-			);
-
-			if (item.command && !series.some(({ name, around }) => name === 'Peak memory' && around !== undefined)) {
-				notes.push(
-					`The peak memory of "${item.name}" was not measured, because this computer does not report it.`,
-				);
-			}
+		if (item.command && !result.series.some(({ name, around }) => name === 'Peak memory' && around !== undefined)) {
+			notes.push(`The peak memory of "${item.name}" was not measured, because this computer does not report it.`);
 		}
 	}
 
-	return { timings: measured, methods };
+	return { timings, methods };
 }
 
 /** Says what one run of a request does. */
@@ -195,16 +191,14 @@ export async function buildPerformance(live, { note, files = [], page, timing = 
 	const { run } = live;
 	const { app } = run;
 	const target = page ?? { path: app.path, ...FIRST_PAGE };
-	const root = (side) => join(sideDir(run.dir, side), app.dir);
-	const outputs = SIDES.map((side) => findOutput(root(side), app));
+	const outputs = SIDES.map((side) => findOutput(appDir(run, side), app));
 	const notes = [];
 	let built = null;
 
 	if (outputs.every((folder) => folder !== null)) {
 		built = {
 			folder: outputs[1],
-			command: app.build,
-			...(await onBothSides((side) => measureFolder(join(root(side), outputs[SIDES.indexOf(side)])))),
+			...(await onBothSides((side) => measureFolder(join(appDir(run, side), outputs[SIDES.indexOf(side)])))),
 		};
 	} else if (app.kind !== 'none') {
 		notes.push('No folder of built files was found, so the size of the whole build is not here.');
@@ -215,7 +209,7 @@ export async function buildPerformance(live, { note, files = [], page, timing = 
 		: { origins: null, pageLoad: null, pageRuns: [] };
 	const { timings, methods } = await measureTimings(live, timing, origins, notes);
 	const tools = await describeTools([app.build, app.start, ...timing.map(({ command }) => command)], {
-		cwd: root('head'),
+		cwd: appDir(run, 'head'),
 		env: isolatedEnv(run.dir, app.env),
 	});
 	const browser = website.pageLoad ? [`headless Chromium ${live.browser.version()}`] : [];

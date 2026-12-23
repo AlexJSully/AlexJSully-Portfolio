@@ -2,9 +2,10 @@
 // changed, and what the pages printed and requested.
 import { describeStep, describeStored } from '../lib/browser/capture.mjs';
 import { choosePins } from '../lib/browser/compare-images.mjs';
+import { shortSha } from '../lib/core/short-sha.mjs';
 import { kindOf } from '../lib/pull-request/applicability.mjs';
 import { compareStyle, renderChoices, renderComparison, renderModes } from './compare.mjs';
-import { escapeHtml, inlineCode, plural, renderPage, shortSha } from './page.mjs';
+import { escapeHtml, inlineCode, plural, renderPage } from './page.mjs';
 
 /** Limits that keep a page with many requests readable. */
 const MAX_LOG_ROWS = 25;
@@ -198,6 +199,14 @@ function limitsOf({ title, views }) {
 		limits.push(
 			`${title}: the base commit could not do \`${stuck.title}\`, so its screenshot shows the page before that step.`,
 		);
+	}
+
+	for (const side of ['base', 'head']) {
+		const error = views.map((view) => view.sides[side].status).find((status) => status >= 400);
+
+		if (error) {
+			limits.push(`${title}: the page answered with status ${error} on ${side}, and its screenshot shows that.`);
+		}
 	}
 
 	for (const { size, regions, unstable } of views) {

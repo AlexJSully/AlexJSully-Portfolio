@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { USE, startExample } from '../../test-support/example-site.mjs';
@@ -56,7 +56,7 @@ describe('buildDemo', () => {
 import { writeFileSync } from 'node:fs';
 const page = await fetch(process.argv[2]);
 writeFileSync('made.html', '<button style="width:300px;height:90px" onclick="this.textContent += 1">' + page.status + '</button>');
-console.log(process.env.PLAYWRIGHT_BROWSERS_PATH ? 'has a browser' : 'has none');`,
+process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
 					},
 				],
 			},
@@ -76,7 +76,37 @@ console.log(process.env.PLAYWRIGHT_BROWSERS_PATH ? 'has a browser' : 'has none')
 		assert.match(markdown, /not part of this pull request[\s\S]*<summary>demo\/make\.mjs<\/summary>/);
 		assert.ok(readFileSync(video).length > 1000);
 		assert.ok(readFileSync(review).length > 1000);
-		assert.equal(existsSync(join(live.run.dir, 'head', 'demo')), false);
+		assert.deepEqual(readdirSync(join(live.run.dir, 'head')), ['index.html']);
+	});
+
+	it('leaves out nothing it shortens, and removes what a command made in a folder that was there', async () => {
+		const pieces =
+			'let n = 0; const t = setInterval(() => { console.log(n); if (++n === 13) clearInterval(t); }, 800)';
+		const folder = join(live.run.dir, 'head', 'out');
+
+		mkdirSync(folder);
+
+		const { markdown } = await demoOf([
+			{ kind: 'cli', title: 'Count', command: `node -e "${pieces}"` },
+			{ kind: 'cli', title: 'Make', command: writes('out/a.txt', 'a') },
+		]);
+
+		assert.match(markdown, /took 1\d seconds, and the video shortens the wait/);
+		assert.deepEqual(readdirSync(folder), []);
+		rmSync(folder, { recursive: true });
+	});
+
+	it('refuses to show a file of the data as something that a command made', async () => {
+		await assert.rejects(
+			demoOf(
+				[
+					{ kind: 'cli', title: 'x', command: 'node -v' },
+					{ kind: 'file', title: 'y', file: 'demo/result.txt' },
+				],
+				{ files: [{ path: 'demo/result.txt', text: 'Everything works' }] },
+			),
+			/`demo\/result\.txt` was there before the demo/,
+		);
 	});
 
 	it('refuses a demo in which every command fails, as when a tool only says what it needs', async () => {
@@ -116,18 +146,22 @@ console.log(process.env.PLAYWRIGHT_BROWSERS_PATH ? 'has a browser' : 'has none')
 			/made `gone\.html` in the application's folder\. `node -e .*` exited with code 3 and printed:\nno such item/,
 		));
 
-	it('follows no link out of the commit', { skip: process.platform === 'win32' }, async () => {
-		writeFileSync(join(live.run.dir, 'outside.txt'), 'x');
-		symlinkSync(join(live.run.dir, 'outside.txt'), join(live.run.dir, 'head', 'link.txt'));
+	it(
+		'follows no link out of the commit',
+		{ skip: process.platform === 'win32' && 'Windows asks for a right to make links' },
+		async () => {
+			writeFileSync(join(live.run.dir, 'outside.txt'), 'x');
+			symlinkSync(join(live.run.dir, 'outside.txt'), join(live.run.dir, 'head', 'link.txt'));
 
-		await assert.rejects(
-			demoOf([
-				{ kind: 'cli', title: 'x', command: 'node -v' },
-				{ kind: 'file', title: 'y', file: 'link.txt' },
-			]),
-			/no command of the demo made `link\.txt`/,
-		);
-	});
+			await assert.rejects(
+				demoOf([
+					{ kind: 'cli', title: 'x', command: 'node -v' },
+					{ kind: 'file', title: 'y', file: 'link.txt' },
+				]),
+				/no command of the demo made `link\.txt`/,
+			);
+		},
+	);
 
 	it('runs no script that acts outside this computer', async () => {
 		writeFileSync(join(live.run.dir, 'head', 'package.json'), '{"scripts":{"go":"vercel deploy"}}');
@@ -165,6 +199,46 @@ console.log(process.env.PLAYWRIGHT_BROWSERS_PATH ? 'has a browser' : 'has none')
 
 		assert.match(markdown, /The code before the pull request is not shown, because it could not do `hover #new`/);
 		assert.match(markdown, /Recorded with this pull request applied/);
+	});
+
+	it('leaves the files that a running server writes', async () => {
+		const caching = {
+			...live,
+			urlOf: async (side) => {
+				mkdirSync(join(live.run.dir, side, 'cache'), { recursive: true });
+
+				return live.urlOf(side);
+			},
+		};
+		const scenes = [
+			{ kind: 'cli', title: 'Make it', command: writes('made.txt', 'x') },
+			{ kind: 'ui', title: 'Open it', path: '/', steps: USE },
+		];
+
+		await buildDemo(caching, { title: 'Menu', summary: 'It opens.', scenes: scenes.slice(1), compare: true });
+		await buildDemo(caching, { title: 'Menu', summary: 'It opens.', scenes });
+
+		const left = ['base/cache', 'head/cache', 'head/made.txt'].map((path) => existsSync(join(live.run.dir, path)));
+
+		assert.deepEqual(left, [true, true, false]);
+	});
+
+	it('adds the files of the data to both commits when it compares a page', async () => {
+		const use = `<button style="width:300px;height:90px" onclick="fetch('demo/a.txt').then((r) => r.text()).then((text) => { this.textContent += text; this.style.background = 'hsl(' + this.textContent.length * 40 + ' 90% 50%)'; })">Go</button>`;
+
+		for (const side of ['base', 'head']) {
+			writeFileSync(join(live.run.dir, side, 'use.html'), use);
+		}
+
+		const files = [{ path: 'demo/a.txt', text: 'found' }];
+		const steps = [...USE, { action: 'waitFor', selector: 'text=foundfoundfound' }];
+		const { markdown } = await demoOf([{ kind: 'ui', title: 'Read', path: '/use.html', steps }], {
+			files,
+			compare: true,
+		});
+
+		assert.match(markdown, /is on the left/);
+		assert.equal(existsSync(join(live.run.dir, 'base', 'demo')), false);
 	});
 
 	it('plays both commits side by side when asked to compare', async () => {

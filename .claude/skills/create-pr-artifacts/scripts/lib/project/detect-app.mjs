@@ -27,12 +27,32 @@ const SERVER_COMMAND =
 const NOT_SERVING =
 	/\b(?:next|nuxt|nuxi|vite|astro|gatsby|react-scripts|parcel|rsbuild)\s+(?:build|lint|test|check)\b/g;
 
-/** A script of the same project that a script runs. */
-const CALLED_SCRIPT = /\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?(?:--?[\w-]+\s+)*([\w:.-]+)/g;
+/** A program that runs the scripts of a `package.json`. */
+const RUNNER = String.raw`(?<![\w-])(?:(?:npm|pnpm|yarn|bun)(?:\.cmd)?(?:@[\w.^~-]+)?(?![\w.-])|node\s(?:[^;&|()\n]*\s)?--run(?![\w-]))`;
+const RUNNER_CALL = new RegExp(`^${RUNNER}(.*)$`, 's');
 
-/** The names of an install, and the project's own scripts that it runs. */
-const INSTALLS = ['install', 'ci', 'i'];
+/** Where one command of a line ends and the next can start. */
+const COMMAND_END = new RegExp(`[;&|()\\n]+|(?=${RUNNER})`);
+
+/** The arguments that a script gets, which name no script. */
+const SCRIPT_ARGUMENTS = /(\srun(?:-script)?\s+(?!-)\S.*?)\s--\s.*$/s;
+
+/** What makes a runner look for a script in another folder than the one it runs in. */
+const ELSEWHERE =
+	/(?:^|\s)(?:--(?:workspaces?|prefix|dir|cwd|filter|filter-prod|recursive)(?![\w-])|-(?:ws|[wCFr])(?![\w-])|workspaces?(?=\s))/;
+const CHANGES_FOLDER = /(?:^|[\s;&|(])(?:cd|pushd)\s/;
+
+/** Names of an install, the project's own scripts that it runs, and short names of commands that run scripts. */
+const INSTALLS = ['install', 'ci', 'i', 'add', 'clean-install'];
 const INSTALL_HOOKS = ['install', 'prepublish', 'prepare'];
+const SHORT_NAMES = new Map([
+	['t', ['test']],
+	['tst', ['test']],
+	['it', ['install', 'test']],
+	['install-test', ['install', 'test']],
+	['cit', ['ci', 'test']],
+	['restart', ['stop', 'start']],
+]);
 
 /** Packages that a project depends on to answer requests. */
 const SERVER_PACKAGES = [
@@ -66,8 +86,8 @@ const PROJECT_FILE =
 	/^(?:go\.mod|Cargo\.toml|pyproject\.toml|setup\.py|requirements\.txt|pom\.xml|build\.gradle(?:\.kts)?|Gemfile|composer\.json|Package\.swift|mix\.exs|pubspec\.yaml|CMakeLists\.txt|Makefile|.+\.(?:csproj|fsproj|sln))$/;
 
 /**
- * How to run one application. Every path is relative to the repository root, and every command runs
- * in `dir` except `install`, which runs in `installDir`.
+ * How to run one application. `dir` and `installDir` are relative to the repository root. Every command runs in `dir`
+ * except `install`, which runs in `installDir`.
  *
  * @typedef {object} App
  * @property {'node' | 'static' | 'none'} kind A Node.js project, plain files, or neither.
@@ -79,7 +99,7 @@ const PROJECT_FILE =
  * @property {string | null} [unproven] Command that is never run, because nothing shows that it serves a page.
  * @property {string | null} [refused] Build that is never run, because it acts outside this computer.
  * @property {string | null} outputDir Folder of built files, inside `dir`, when it is not a usual one.
- * @property {string} path Address of the first page.
+ * @property {string} path Address of the first page on its site, such as `/`.
  * @property {Record<string, string>} env Extra environment variables, holding fake values only.
  */
 
@@ -119,12 +139,10 @@ function folderOf(path) {
 
 /** Returns a folder and each folder above it, up to the root, which is `''`. */
 function foldersAbove(folder) {
-	const folders = [folder === '.' ? '' : folder];
+	const folders = [folder];
 
 	while (folders.at(-1) !== '') {
-		const parent = posix.dirname(folders.at(-1));
-
-		folders.push(parent === '.' ? '' : parent);
+		folders.push(folderOf(folders.at(-1)));
 	}
 
 	return folders;
@@ -137,14 +155,14 @@ function foldersAbove(folder) {
  * @param {string[]} input.paths Every file of the head commit.
  * @param {string[]} input.changed Changed files, those that can affect a page first.
  * @param {(path: string) => Promise<string | null>} input.readFile Reads a file of the head commit.
- * @returns {Promise<App | null>} The application, or `null` when nothing can be served.
+ * @returns {Promise<App | null>} The application, or `null` when there is nothing to serve or build.
  */
 export async function detectApp({ paths, changed, readFile }) {
 	const present = new Set(paths);
 	const candidates = new Map();
 
 	for (const path of changed) {
-		const folder = foldersAbove(posix.dirname(path)).find((dir) => present.has(posix.join(dir, 'package.json')));
+		const folder = foldersAbove(folderOf(path)).find((dir) => present.has(posix.join(dir, 'package.json')));
 
 		if (folder !== undefined) {
 			candidates.set(folder, (candidates.get(folder) ?? 0) + 1);
@@ -164,21 +182,67 @@ export async function detectApp({ paths, changed, readFile }) {
 	return staticApp(changed, present);
 }
 
-/** Returns whether a script, a hook around it, or a script it runs acts outside this computer. */
-function actsOutside(name, scripts, seen = new Set()) {
-	if (seen.has(name)) {
-		return false;
+/**
+ * Splits a line into its commands. Every word after a program that runs scripts can name one, because the options
+ * before the name differ between programs and can take a value.
+ *
+ * @returns {{ text: string, names: string[], isElsewhere: boolean }[]} The commands, with the scripts each can run.
+ */
+function splitCommands(line) {
+	const changesFolder = CHANGES_FOLDER.test(line);
+
+	return line
+		.replaceAll('\\\n', ' ')
+		.split(COMMAND_END)
+		.map((text) => {
+			const call = RUNNER_CALL.exec(text)?.[1].replace(SCRIPT_ARGUMENTS, '$1');
+
+			if (call === undefined) {
+				return { text, names: [], isElsewhere: false };
+			}
+
+			const words = call
+				.replace(/["'`]/g, '')
+				.split(/[\s=]+/)
+				.filter((word) => word && !word.startsWith('-'));
+			const hooks = call.includes('--ignore-scripts') ? [] : INSTALL_HOOKS;
+			const names = (words.length > 0 ? words : ['install'])
+				.flatMap((word) => [word, ...(SHORT_NAMES.get(word) ?? [])])
+				.flatMap((word) => (INSTALLS.includes(word) ? hooks : word));
+
+			return { text, names, isElsewhere: changesFolder || ELSEWHERE.test(call) };
+		});
+}
+
+/**
+ * Finds a script that a line would run and that acts outside this computer, also through its hooks or the scripts it
+ * runs. Reads the other projects only for a command that can run a script of theirs.
+ */
+function findOutward(line, project, others, seen = new Map()) {
+	const isOutward = (name, scripts) =>
+		[`pre${name}`, name, `post${name}`]
+			.map((script) => (Object.hasOwn(scripts, script) ? scripts[script] : ''))
+			.some((text) => OUTWARD_COMMAND.test(text) || findOutward(text, scripts, others, seen) !== null);
+
+	for (const { names, isElsewhere } of splitCommands(line)) {
+		for (const scripts of isElsewhere ? [project, ...others()] : [project]) {
+			const done = seen.get(scripts) ?? new Set();
+
+			seen.set(scripts, done);
+
+			for (const name of names) {
+				if (!done.has(name)) {
+					done.add(name);
+
+					if (isOutward(name, scripts)) {
+						return name;
+					}
+				}
+			}
+		}
 	}
 
-	seen.add(name);
-
-	return [`pre${name}`, name, `post${name}`]
-		.map((script) => scripts[script] ?? '')
-		.some(
-			(text) =>
-				OUTWARD_COMMAND.test(text) ||
-				[...text.matchAll(CALLED_SCRIPT)].some(([, script]) => actsOutside(script, scripts, seen)),
-		);
+	return null;
 }
 
 /**
@@ -187,35 +251,38 @@ function actsOutside(name, scripts, seen = new Set()) {
  *
  * @param {string} command Command line.
  * @param {string | null} manifest Text of the `package.json` where it runs, or `null` when there is none.
+ * @param {() => string[]} [readOthers] Reads every other `package.json`, for a command that runs scripts elsewhere.
  * @returns {string | null} Name of the script, or `null` when there is none.
  */
-export function outwardScript(command, manifest) {
-	const scripts = parseManifest(manifest).scripts ?? {};
-	const hooks = command.includes('--ignore-scripts') ? [] : INSTALL_HOOKS;
-	const names = [...command.matchAll(CALLED_SCRIPT)].flatMap(([, name]) => (INSTALLS.includes(name) ? hooks : name));
+export function outwardScript(command, manifest, readOthers = () => []) {
+	const scriptsOf = (text) => parseManifest(text).scripts ?? {};
+	let others;
 
-	return names.find((name) => actsOutside(name, scripts)) ?? null;
+	return findOutward(command, scriptsOf(manifest), () => (others ??= readOthers().map(scriptsOf)));
+}
+
+/** Returns whether a script of the project acts outside this computer. */
+function actsOutside(name, scripts) {
+	return findOutward(`npm run ${name}`, scripts, () => []) !== null;
 }
 
 /** Returns whether a script serves a page, following the scripts it runs. A tool's own `start` can act for real. */
 function servesPages(name, scripts, dependencies, seen = []) {
-	const called = [];
-	const text = (scripts[name] ?? '').replace(NOT_SERVING, '').replace(CALLED_SCRIPT, (call, script) => {
-		if (!scripts[script]) {
-			return call;
-		}
-
-		called.push(script);
-
-		return '';
-	});
+	const commands = splitCommands((scripts[name] ?? '').replace(NOT_SERVING, '')).map(({ text, names }) => ({
+		text,
+		called: names.filter((script) => Object.hasOwn(scripts, script)),
+	}));
+	const text = commands.map((command) => (command.called.length > 0 ? '' : command.text)).join(' ; ');
 
 	return (
 		SERVER_COMMAND.test(text) ||
 		SERVER_PACKAGES.some((name) => Object.hasOwn(dependencies, name)) ||
-		called.some(
-			(script) => !seen.includes(script) && servesPages(script, scripts, dependencies, [...seen, name, script]),
-		)
+		commands
+			.flatMap(({ called }) => called)
+			.some(
+				(script) =>
+					!seen.includes(script) && servesPages(script, scripts, dependencies, [...seen, name, script]),
+			)
 	);
 }
 
@@ -264,6 +331,7 @@ async function nodeApp(dir, present, readFile) {
 	}
 
 	return {
+		...NO_APP,
 		kind: 'node',
 		dir,
 		installDir: installDir ?? dir,
@@ -272,9 +340,6 @@ async function nodeApp(dir, present, readFile) {
 		start: serve ? `${runner} ${serve}` : null,
 		refused: isRefused ? build : null,
 		unproven: !serve && named.length > 0 ? `${runner} ${named[0]}` : null,
-		outputDir: null,
-		path: '/',
-		env: {},
 	};
 }
 
@@ -283,7 +348,7 @@ function staticApp(changed, present) {
 	const page =
 		changed.find((path) => /\.html?$/.test(path) && present.has(path)) ??
 		changed
-			.flatMap((path) => foldersAbove(posix.dirname(path)))
+			.flatMap((path) => foldersAbove(folderOf(path)))
 			.map((folder) => posix.join(folder, 'index.html'))
 			.find((path) => present.has(path));
 
@@ -291,18 +356,7 @@ function staticApp(changed, present) {
 		return null;
 	}
 
-	const folder = posix.dirname(page);
 	const file = posix.basename(page);
 
-	return {
-		kind: 'static',
-		dir: folder === '.' ? '' : folder,
-		installDir: '',
-		install: null,
-		build: null,
-		start: null,
-		outputDir: null,
-		path: file === 'index.html' ? '/' : `/${file}`,
-		env: {},
-	};
+	return { ...NO_APP, kind: 'static', dir: folderOf(page), path: file === 'index.html' ? '/' : `/${file}` };
 }

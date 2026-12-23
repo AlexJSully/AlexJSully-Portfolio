@@ -23,10 +23,10 @@ describe('formatBytes, formatMs and formatChange', () => {
 		assert.equal(formatMs(0.01234), '0.0123 ms');
 		assert.equal(formatMs(120.4), '120 ms');
 		assert.equal(formatMs(1500), '1.50 s');
-		assert.equal(formatChange(1000, 1500, formatBytes), '+500 B (+50.0%)');
-		assert.equal(formatChange(1500, 1000, formatBytes), '−500 B (−33.3%)');
-		assert.equal(formatChange(0, 10, formatBytes), '+10 B');
-		assert.equal(formatChange(5, 5, formatBytes), 'no change');
+		assert.equal(formatChange(1000, 1500), '+500 B (+50.0%)');
+		assert.equal(formatChange(1500, 1000), '−500 B (−33.3%)');
+		assert.equal(formatChange(0, 10), '+10 B');
+		assert.equal(formatChange(5, 5), 'no change');
 	});
 });
 

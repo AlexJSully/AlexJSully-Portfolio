@@ -122,6 +122,12 @@ describe('renderRepeat', () => {
 		assert.ok(text.includes(String.raw`-l sh -c 'a && b '\''c'\'''`));
 	});
 
+	it('runs a command that sets a variable first through a shell', () => {
+		const text = textOf(renderRepeat(PR, APP, [{ ...METHOD, target: 'MODE=fast ./bench' }], [], NONE));
+
+		assert.ok(text.includes(`-l sh -c 'MODE=fast ./bench'`));
+	});
+
 	it('serves the folder that was measured when no command serves the page', () => {
 		const page = { ...METHOD, kind: 'page', target: '/' };
 		const text = textOf(renderRepeat(PR, APP, [page], [], { built: 'dist', served: 'dist' }));

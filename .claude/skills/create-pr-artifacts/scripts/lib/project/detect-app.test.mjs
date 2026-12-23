@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { completeApp, detectApp, findProject } from './detect-app.mjs';
+import { completeApp, detectApp, findProject, outwardScript } from './detect-app.mjs';
 
 /** Detects the application in a repository given as a map of paths to contents. */
 function detect(files, changed) {
@@ -136,6 +136,79 @@ describe('detectApp', () => {
 
 	it('returns null when there is nothing to serve', async () => {
 		assert.equal(await detect({ 'src/lib.rs': '' }, ['src/lib.rs']), null);
+	});
+});
+
+describe('outwardScript', () => {
+	const own = manifest({ ship: 'vercel deploy', test: 'npm run ship', build: 'vite build', preview: 'npm run ship' });
+	const workspace = manifest({ release: 'npm publish', build: 'tsc' });
+
+	for (const command of [
+		'npm run ship',
+		'npm --silent run ship',
+		'npm --prefix . run ship',
+		'npm run --workspace web ship',
+		'npm run -- ship',
+		'npm run "ship"',
+		'npm t',
+		'pnpm --filter web ship',
+		'pnpm -r run ship',
+		'yarn workspace web ship',
+		'yarn workspaces foreach -A run ship',
+		'node --run ship',
+		'node --run=ship',
+		'/usr/local/bin/npm run ship',
+		'npm run build -- --mode x && npm run ship',
+		'concurrently "npm run build -- -w" "npm run ship"',
+	]) {
+		it(`finds the script that \`${command}\` runs`, () => {
+			assert.match(outwardScript(command, own) ?? 'none', /^(?:ship|test)$/);
+		});
+	}
+
+	for (const command of [
+		'npm run build',
+		'npm run build -- --mode preview',
+		'npm-run-all build',
+		'node ship',
+		'npm run constructor',
+	]) {
+		it(`allows \`${command}\``, () => {
+			assert.equal(outwardScript(command, own), null);
+		});
+	}
+
+	for (const command of ['npm run release -w web', 'pnpm -C web release', 'cd web && npm run release']) {
+		it(`looks for the script of \`${command}\` in the other projects`, () => {
+			assert.equal(
+				outwardScript(command, own, () => [workspace]),
+				'release',
+			);
+		});
+	}
+
+	it('follows a script into another project', () => {
+		const root = manifest({ build: 'npm run release --workspaces' });
+
+		assert.equal(
+			outwardScript('npm run build', root, () => [workspace]),
+			'build',
+		);
+	});
+
+	it('leaves the other projects alone when a command runs only this one', () => {
+		const others = () => assert.fail('the other projects were read');
+
+		assert.equal(outwardScript('npm run build -- --dir web', own, others), null);
+	});
+
+	it('checks the hooks of an install, unless it is told to run none', () => {
+		const hooked = manifest({ prepare: 'npm run ship', ship: 'gh release create' });
+
+		assert.equal(outwardScript('npm ci', hooked), 'prepare');
+		assert.equal(outwardScript('yarn', hooked), 'prepare');
+		assert.equal(outwardScript('npm ci --ignore-scripts', hooked), null);
+		assert.equal(outwardScript('npm ci --ignore-scripts && npm install', hooked), 'prepare');
 	});
 });
 

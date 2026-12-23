@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { openBrowser, openPage } from '../lib/browser/browser.mjs';
+import { openPage } from '../lib/browser/browser.mjs';
 import { pageProblems } from '../lib/core/guard.mjs';
+import { openTestBrowser } from '../test-support/browser.mjs';
 import { renderCodeTour } from './code-tour.mjs';
 
 const PR = {
@@ -69,7 +70,7 @@ describe('renderCodeTour', () => {
 	});
 
 	it('moves the keyboard focus to the stop that its button opens', async () => {
-		const browser = await openBrowser();
+		const browser = await openTestBrowser();
 		const { page } = await openPage(browser, { viewport: { width: 900, height: 700 } });
 
 		await page.setContent(html);
@@ -85,9 +86,7 @@ describe('renderCodeTour', () => {
 	});
 
 	it('counts reviewed stops, and opens a closed stop from its button', async () => {
-		const browser = await openBrowser();
-
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		const browser = await openTestBrowser();
 
 		const { page } = await openPage(browser, { viewport: { width: 900, height: 700 } });
 		const progress = () =>

@@ -1,4 +1,4 @@
-// Decides from the changed files alone which artifacts could apply to a pull request.
+// Decides which artifacts could apply to a pull request, from its files, its application, and what the user said.
 
 /** A code tour is made above either limit, counting only files a person reviews. */
 const TOUR_FILES = 5;
@@ -50,6 +50,9 @@ const KINDS = [
 	['config', /\.(?:json|ya?ml|toml|ini|cfg|conf|properties|xml)$/],
 ];
 
+/** Artifacts that run the pull request's code. */
+export const NEEDS_CODE = ['visual-diff', 'performance', 'demo'];
+
 /** Kinds a person does not review line by line. */
 export const NOT_REVIEWED = ['lockfile', 'generated', 'asset'];
 
@@ -90,7 +93,7 @@ function isUsable(path) {
  * @param {import('./github.mjs').ChangedFile[]} files The changed files.
  * @param {{ app: object | null, choice?: import('./choice.mjs').Choice }} context The application found in the
  *     repository, and what the user said, which goes before what the files say.
- * @returns {Record<string, Verdict>} One verdict per artifact, in the order a run builds them.
+ * @returns {Record<string, Verdict>} One verdict per artifact.
  */
 export function assess(files, { app, choice = { asked: [], ruledOut: [] } }) {
 	return Object.fromEntries(
@@ -109,7 +112,7 @@ export function assess(files, { app, choice = { asked: [], ruledOut: [] } }) {
 	);
 }
 
-/** Decides from the changed files alone. */
+/** Decides from the changed files and the application, before what the user said. */
 function assessFiles(files, app) {
 	const changed = files.map((file) => ({ ...file, kind: kindOf(file.path) }));
 	const of = (...kinds) => changed.filter(({ kind }) => kinds.includes(kind));

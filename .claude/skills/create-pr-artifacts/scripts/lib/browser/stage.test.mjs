@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openBrowser, openPage } from './browser.mjs';
+import { openTestBrowser } from '../../test-support/browser.mjs';
+import { openPage } from './browser.mjs';
 import { film } from './record-scenes.mjs';
 import { cutIdle, makeVideo, planCamera, planFilm } from './stage.mjs';
 
@@ -128,32 +129,34 @@ describe('makeVideo', () => {
 	let browser;
 
 	before(async () => {
-		browser = await openBrowser();
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		browser = await openTestBrowser();
 	});
 
 	after(() => browser?.close());
 
-	it('makes a video that a browser can play and seek in, and measures how much of it moves', async () => {
+	/** Films a page that turns into one colour. */
+	async function filmColour(colour) {
 		const { page, close } = await openPage(browser, { viewport: SIZE, motion: true });
 
 		await page.setContent('<h1>Before</h1>');
 
 		const clip = await film(page, { title: 'x', follow: true }, () =>
-			page.evaluate(() => {
-				document.body.style.background = 'red';
-			}),
+			page.evaluate((shown) => {
+				document.body.style.background = shown;
+			}, colour),
 		);
 
 		await close();
 
-		const { webm, seconds, stillness, unused } = await makeVideo(browser, [[clip]]);
+		return clip;
+	}
 
-		assert.deepEqual(unused, []);
-
+	/** Opens a video near its end, and returns its length, its size, and the colour at each of some points. */
+	async function play(webm, points) {
 		const player = await browser.newPage();
-		const played = await player.evaluate(
-			async (source) => {
+
+		return player.evaluate(
+			async ({ source, points }) => {
 				const video = document.createElement('video');
 				const happens = (name) => new Promise((done) => video.addEventListener(name, done, { once: true }));
 				const loaded = happens('loadeddata');
@@ -166,24 +169,47 @@ describe('makeVideo', () => {
 				video.currentTime = video.duration - 0.1;
 				await moved;
 
-				const canvas = document.createElement('canvas');
+				const context = new OffscreenCanvas(video.videoWidth, video.videoHeight).getContext('2d');
 
-				canvas.width = video.videoWidth;
-				canvas.height = video.videoHeight;
-				canvas.getContext('2d').drawImage(video, 0, 0);
+				context.drawImage(video, 0, 0);
 
 				return {
 					duration: video.duration,
 					size: [video.videoWidth, video.videoHeight],
-					centre: [...canvas.getContext('2d').getImageData(640, 400, 1, 1).data],
+					colours: points.map((point) => {
+						const [red, green] = context.getImageData(...point, 1, 1).data;
+
+						return red > 200 && green < 60 ? 'red' : green > 200 && red < 60 ? 'lime' : `${red},${green}`;
+					}),
 				};
 			},
-			`data:video/webm;base64,${webm.toString('base64')}`,
+			{ source: `data:video/webm;base64,${webm.toString('base64')}`, points },
 		);
+	}
+
+	it('makes a video that a browser can play and seek in, and measures how much of it moves', async () => {
+		const clip = await filmColour('red');
+
+		const { webm, seconds, stillness, unused } = await makeVideo(browser, [[clip]]);
+
+		assert.deepEqual(unused, []);
+
+		const played = await play(webm, [[640, 400]]);
 
 		assert.deepEqual(played.size, [1280, 800]);
 		assert.ok(Math.abs(played.duration - seconds) < 0.1);
-		assert.ok(played.centre[0] > 200 && played.centre[1] < 60, `${played.centre}`);
+		assert.equal(played.colours[0], 'red');
 		assert.equal(stillness.longest, 0);
+	});
+
+	it('shows two clips side by side', async () => {
+		const { webm } = await makeVideo(browser, [[await filmColour('red'), await filmColour('lime')]]);
+		const { size, colours } = await play(webm, [
+			[490, 430],
+			[1470, 430],
+		]);
+
+		assert.deepEqual(size, [1960, 760]);
+		assert.deepEqual(colours, ['red', 'lime']);
 	});
 });

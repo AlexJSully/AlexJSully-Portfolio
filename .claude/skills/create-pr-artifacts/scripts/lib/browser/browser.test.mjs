@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { browserEnv, browserFolder, openBrowser, openPage } from './browser.mjs';
+import { openTestBrowser, serve } from '../../test-support/browser.mjs';
+import { browserEnv, browserFolder, openPage } from './browser.mjs';
 import { visit } from './capture.mjs';
 
 const VIEWPORT = { width: 400, height: 300 };
@@ -32,9 +32,8 @@ describe('the headless browser', () => {
 	let origin;
 
 	before(async () => {
-		browser = await openBrowser();
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
-		server = createServer((request, response) => {
+		browser = await openTestBrowser();
+		server = await serve((request, response) => {
 			if (request.url === '/') {
 				response.setHeader('content-type', 'text/html');
 				response.end(`<h1>Page</h1><img src="/missing.png"><img src="https://tracker.example.com/pixel.png">
@@ -43,13 +42,11 @@ describe('the headless browser', () => {
 				response.writeHead(404).end();
 			}
 		});
-		await new Promise((done) => server.listen(0, '127.0.0.1', done));
-		origin = `http://localhost:${server.address().port}`;
+		origin = server.url;
 	});
 
 	after(async () => {
-		await browser?.close();
-		server?.close();
+		await Promise.all([browser?.close(), server?.stop()]);
 	});
 
 	it('gives every page load the same random numbers', async () => {

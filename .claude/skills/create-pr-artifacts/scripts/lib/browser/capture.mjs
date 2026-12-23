@@ -22,6 +22,10 @@ const QUIET_TIMEOUT_MS = 3000;
 /** How long nothing may scroll before a page counts as still, and the longest to wait for that. */
 const STILL = { quietMs: 150, limitMs: 3000 };
 
+/** What the browser says when the page it was asked about has been replaced, and how often a page may do that. */
+const REPLACED = /context was destroyed|because of a navigation|Cannot find context/i;
+const MOST_REPLACED = 5;
+
 /** How long the page may take to finish painting after the last step. */
 const PAINT_MS = 250;
 
@@ -55,10 +59,10 @@ const DRAG_MOVES = 8;
 
 /**
  * Finds where a drag starts and what it passes. With one point, it starts at the thumb of a slider or at the centre of
- * any other element. A value that holds no points is the selector of the element to drop on.
+ * any other element.
  *
  * @param {import('playwright-core').Page} page The page.
- * @param {Step} step The step.
+ * @param {Step} step The step. Its value holds the points, or the selector of the element to drop on.
  * @returns {Promise<{ x: number, y: number }[]>} At least two points of the page's visible part.
  */
 export async function dragPath(page, { selector, value }) {
@@ -169,7 +173,9 @@ export async function visit(page, url) {
 	page.setDefaultTimeout(STEP_TIMEOUT_MS);
 
 	try {
-		const response = await page.goto(url, { waitUntil: 'load', timeout: LOAD_LIMIT_MS });
+		const options = { waitUntil: 'load', timeout: LOAD_LIMIT_MS };
+		// The browser stays on a page, and returns no answer, when only the part after the hash differs.
+		const response = (await page.goto(url, options)) ?? (await page.reload(options));
 
 		await settle(page);
 
@@ -180,11 +186,32 @@ export async function visit(page, url) {
 }
 
 /**
- * Waits for a page's requests to settle and its scrolling to end, each up to a limit, and for its fonts.
+ * Waits for a page's requests to settle and its scrolling to end, each up to a limit, and for its fonts. Starts again
+ * when the page goes on to another one.
  *
  * @param {import('playwright-core').Page} page The page.
+ * @throws {CliError} When it never stays on one page.
  */
 export async function settle(page) {
+	for (let replaced = 0; replaced < MOST_REPLACED; replaced += 1) {
+		try {
+			await waitUntilStill(page);
+
+			return;
+		} catch (error) {
+			if (!REPLACED.test(error.message)) {
+				throw error;
+			}
+
+			await page.waitForLoadState('load');
+		}
+	}
+
+	throw new CliError('it kept loading another page');
+}
+
+/** Waits once for what {@link settle} waits for. */
+async function waitUntilStill(page) {
 	await Promise.race([page.waitForLoadState('networkidle'), page.waitForTimeout(QUIET_TIMEOUT_MS)]);
 	await page.evaluate(() => document.fonts.ready.then(() => undefined));
 	await page.evaluate(
@@ -260,9 +287,37 @@ export async function followSteps(page, steps, visible = {}) {
 }
 
 /**
+ * Returns the step that failed, if any.
+ *
+ * @param {Awaited<ReturnType<typeof followSteps>>} results What happened at each step.
+ * @returns {{ title: string, actual?: string } | undefined} The step.
+ */
+export function failedStep(results) {
+	return results.find(({ status }) => status === 'failed');
+}
+
+/**
+ * Requires that head could do every step.
+ *
+ * @param {Awaited<ReturnType<typeof followSteps>>} results What happened at each step.
+ * @param {string} [where] The size of the page, where that matters.
+ * @throws {CliError} When a step failed, which the error's `step` describes.
+ */
+export function requireSteps(results, where = '') {
+	const failed = failedStep(results);
+
+	if (failed) {
+		throw Object.assign(new CliError(`head could not do \`${failed.title}\`${where}: ${failed.actual}`), {
+			step: failed.title,
+		});
+	}
+}
+
+/**
  * A screenshot and what the page did on the way to it.
  *
  * @typedef {object} Capture
+ * @property {number} status Status of the page's answer.
  * @property {Buffer} png The screenshot.
  * @property {Awaited<ReturnType<typeof followSteps>>} steps What happened at each step.
  * @property {import('./browser.mjs').PageLog} log Console problems, requests, and blocked hosts.
@@ -289,7 +344,7 @@ export async function captureState(browser, origin, state, size) {
 	});
 
 	try {
-		await visit(page, `${origin}${state.path}`);
+		const status = await visit(page, `${origin}${state.path}`);
 
 		const steps = await followSteps(
 			page,
@@ -307,7 +362,7 @@ export async function captureState(browser, origin, state, size) {
 		const describe = async (regions) =>
 			(await page.evaluate(nameElements, regions)).map((name) => redact(name).text);
 
-		return { png, steps, log, emails: countEmails(), close, describe };
+		return { status, png, steps, log, emails: countEmails(), close, describe };
 	} catch (error) {
 		await close();
 

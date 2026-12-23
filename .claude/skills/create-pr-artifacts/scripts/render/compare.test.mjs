@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { openBrowser, openPage } from '../lib/browser/browser.mjs';
+import { openPage } from '../lib/browser/browser.mjs';
+import { openTestBrowser } from '../test-support/browser.mjs';
 import { compareStyle, renderChoices, renderComparison, renderModes } from './compare.mjs';
 
 /** A picture with an image in it, because a browser tries to drag an image that is pulled. */
@@ -28,8 +29,7 @@ describe('renderComparison', () => {
 	}
 
 	before(async () => {
-		browser = await openBrowser();
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		browser = await openTestBrowser();
 	});
 
 	beforeEach(open);

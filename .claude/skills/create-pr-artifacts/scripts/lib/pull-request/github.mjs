@@ -1,11 +1,13 @@
 // Reads a pull request through the signed-in `gh` command line. Nothing here changes GitHub.
 import { statSync } from 'node:fs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
+import { redact } from '../core/guard.mjs';
 import { run } from '../core/processes.mjs';
+import { shortSha } from '../core/short-sha.mjs';
 
 const MIN_NODE_MAJOR = 22;
 
-/** GitHub's extension for the Artifacts tab, and the command that installs it. */
+/** GitHub's extension for the Artifacts tab. */
 const EXTENSION = 'github/gh-pr-artifact';
 
 /**
@@ -13,12 +15,12 @@ const EXTENSION = 'github/gh-pr-artifact';
  *
  * @callback Gh
  * @param {string[]} args Arguments.
- * @param {{ stdoutFile?: string }} [options] Where to write binary output.
+ * @param {{ stdoutFile?: string, cwd?: string }} [options] Where to write binary output, and the folder to run in.
  * @returns {Promise<import('../core/processes.mjs').RunResult>} The result.
  */
 
 /** @type {Gh} */
-const runGh = (args, options) => run('gh', args, options);
+export const runGh = (args, options) => run('gh', args, options);
 
 /**
  * Checks that everything a run needs is installed and signed in, naming the command that fixes each
@@ -106,7 +108,7 @@ async function read(gh, args, what) {
  * Returns the first line of an error that is not one of the hints `gh` prints, with the address it gives for
  * authorizing single sign-on.
  */
-function firstLine(stderr) {
+export function firstLine(stderr) {
 	const lines = stderr.split('\n').filter((line) => line.trim() && !line.startsWith('hint:'));
 	const signOn = lines.slice(1).find((line) => /\/sso\b/.test(line));
 
@@ -126,7 +128,8 @@ function firstLine(stderr) {
 
 /**
  * Reads everything a run needs to know about a pull request. The base is the merge base rather than
- * the tip of the target branch, so a comparison shows this pull request's changes and no one else's.
+ * the tip of the target branch, so a comparison shows this pull request's changes and no one else's. Private values in
+ * the title and the description are replaced.
  *
  * @param {string} repo `owner/name`.
  * @param {number} number Pull request number.
@@ -135,7 +138,7 @@ function firstLine(stderr) {
  */
 export async function fetchPullRequest(repo, number, gh = runGh) {
 	const fields =
-		'title,body,author,state,url,baseRefName,baseRefOid,headRefName,headRefOid,headRepositoryOwner,isCrossRepository,additions,deletions';
+		'title,body,author,state,url,baseRefName,baseRefOid,headRefOid,headRepositoryOwner,isCrossRepository';
 	const [viewText, filesText, viewer, repository] = await Promise.all([
 		read(gh, ['pr', 'view', String(number), '--repo', repo, '--json', fields], `pull request ${repo}#${number}`),
 		read(
@@ -157,8 +160,8 @@ export async function fetchPullRequest(repo, number, gh = runGh) {
 		repo,
 		number,
 		url: view.url,
-		title: view.title,
-		body: view.body,
+		title: redact(view.title).text,
+		body: redact(view.body ?? '').text,
 		state: view.state,
 		author: view.author.login,
 		// A workflow's token has no user, so nothing is known about who is asking.
@@ -169,7 +172,6 @@ export async function fetchPullRequest(repo, number, gh = runGh) {
 		headOwner: view.headRepositoryOwner?.login ?? null,
 		baseRef: view.baseRefName,
 		baseSha: mergeBase.trim(),
-		headRef: view.headRefName,
 		headSha: view.headRefOid,
 		files: JSON.parse(filesText)
 			.flat()
@@ -252,6 +254,6 @@ export async function downloadArchive(repo, sha, file, gh = runGh) {
 	const result = await gh(['api', `repos/${repo}/tarball/${sha}`], { stdoutFile: file });
 
 	if (result.status !== 0 || statSync(file).size === 0) {
-		throw new CliError(`Could not download ${repo} at ${sha.slice(0, 7)}: ${firstLine(result.stderr)}`);
+		throw new CliError(`Could not download ${repo} at ${shortSha(sha)}: ${firstLine(result.stderr)}`);
 	}
 }

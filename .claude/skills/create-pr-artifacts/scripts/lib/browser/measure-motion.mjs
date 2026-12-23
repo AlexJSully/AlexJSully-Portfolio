@@ -109,7 +109,7 @@ export function findChanges(page, frames, size) {
 
 /**
  * Measures the stretches in which nothing on a page changes. The pointer and the camera do not count, because
- * they move over a still page as well. A new scene counts once.
+ * they move over a still page as well.
  *
  * @param {number[]} times When something changed, in order, in milliseconds.
  * @param {number} length Length of the video, in milliseconds.

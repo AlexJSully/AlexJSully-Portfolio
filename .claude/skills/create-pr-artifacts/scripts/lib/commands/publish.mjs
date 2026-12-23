@@ -3,11 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { pageProblems, privateValueProblems } from '../core/guard.mjs';
-import { run as runProcess } from '../core/processes.mjs';
-import { currentHead } from '../pull-request/github.mjs';
-
-/** Runs `gh` in the folder of finished files, where an attachment's relative path resolves. */
-const runGh = (args, options) => runProcess('gh', args, options);
+import { shortSha } from '../core/short-sha.mjs';
+import { currentHead, firstLine, runGh } from '../pull-request/github.mjs';
 
 /** Reads the line that `gh pr-artifact publish` prints for one artifact. */
 function parseOutcome(stdout) {
@@ -23,13 +20,14 @@ async function publishOne(run, name, { file, video }, gh) {
 	const type = file.endsWith('.html') ? ['--type', 'embedded_html'] : ['--type', 'generic'];
 	const attach = video ? ['--attach', basename(video)] : [];
 	const args = ['pr-artifact', 'publish', String(run.number), ...target, ...source, ...type, ...attach];
+	// An attachment's path is relative to the folder of finished files.
 	const { status: exitCode, stdout, stderr } = await gh(args, { cwd: join(run.dir, 'out') });
 	const outcome = parseOutcome(stdout);
 
 	if (exitCode !== 0) {
 		const saved = outcome.number ? ` GitHub saved artifact ${outcome.number} without everything in it.` : '';
 
-		throw new CliError(`${outcome.reason || stderr.trim().split('\n')[0] || 'gh gave no reason'}.${saved}`);
+		throw new CliError(`${outcome.reason || firstLine(stderr)}.${saved}`);
 	}
 
 	const view = await gh([
@@ -45,7 +43,7 @@ async function publishOne(run, name, { file, video }, gh) {
 
 	if (view.status !== 0) {
 		throw new CliError(
-			`it was ${outcome.status} as artifact ${outcome.number}, but could not be read back: ${view.stderr.trim().split('\n')[0]}`,
+			`it was ${outcome.status} as artifact ${outcome.number}, but could not be read back: ${firstLine(view.stderr)}`,
 		);
 	}
 
@@ -77,7 +75,7 @@ function checkAgain(name, { file, video }) {
  *
  * @param {Record<string, any>} run The run.
  * @param {{ yes?: boolean, only?: string[] }} options Whether the user agreed, and to which artifacts when not to all.
- * @param {(args: string[], options?: { cwd?: string }) => Promise<import('../core/processes.mjs').RunResult>} [gh] Runs `gh`.
+ * @param {import('../pull-request/github.mjs').Gh} [gh] Runs `gh`.
  * @returns {Promise<{ name: string, url?: string, status: string, problem?: string }[]>} What happened to each.
  */
 export async function publish(run, { yes = false, only }, gh = runGh) {
@@ -110,7 +108,7 @@ export async function publish(run, { yes = false, only }, gh = runGh) {
 
 	if (head !== run.headSha) {
 		throw new CliError(
-			`The pull request moved from ${run.headSha.slice(0, 7)} to ${head.slice(0, 7)}, so these artifacts are out of date. Start again with \`collect\`.`,
+			`The pull request moved from ${shortSha(run.headSha)} to ${shortSha(head)}, so these artifacts are out of date. Start again with \`collect\`.`,
 			EXIT.headMoved,
 		);
 	}

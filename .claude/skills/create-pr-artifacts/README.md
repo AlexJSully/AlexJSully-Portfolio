@@ -47,7 +47,7 @@ Run it again after each push, because GitHub shows the artifacts of the current 
 ## What it does on your computer
 
 - It downloads both commits from GitHub into a temporary folder, and never touches your checkout.
-- It installs, builds, and starts the project there, without your tokens or home folder in its environment. This is not a sandbox: the project's code runs as you, so it can read your files and saved credentials and use the network. For a pull request by someone else, or from someone else's fork, it asks you first.
+- It installs, builds, and starts the project there, without your tokens or home folder in its environment. This is not a sandbox: the project's code runs as you, so it can read your files, your saved credentials, and the environment variables of programs you are running, and it can use the network. For a pull request by someone else, or from someone else's fork, it asks you first.
 - It starts a project only with a command that serves a page, so a command-line tool is not run unless the agent picks one of its commands to time or to show.
 - A demo runs the project's commands in the downloaded copy, without your sign-ins. Files that only the demo needs are added there while it runs.
 - The browser it uses reaches only your own computer. The project's own server can still reach the network.

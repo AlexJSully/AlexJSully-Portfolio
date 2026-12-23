@@ -22,7 +22,15 @@ const MAX_PINS = 6;
  * @returns {Promise<{ columns: number, rows: number, width: number, height: number, counts: number[] }>}
  *     The number of differing pixels per square, row by row.
  */
-export function countDifferences(page, first, second) {
+export async function countDifferences(page, first, second) {
+	if (first.equals(second)) {
+		// Every PNG has its size at these places in its header.
+		const [width, height] = [first.readUInt32BE(16), first.readUInt32BE(20)];
+		const [columns, rows] = [Math.ceil(width / CELL), Math.ceil(height / CELL)];
+
+		return { columns, rows, width, height, counts: new Array(columns * rows).fill(0) };
+	}
+
 	return page.evaluate(
 		async ({ images, cell, tolerance }) => {
 			const [a, b] = await Promise.all(

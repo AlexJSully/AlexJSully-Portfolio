@@ -47,6 +47,7 @@ export const KIND_NAMES = {
 /** Returns the words that say how the pull request affects a box. */
 const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
 
+/** Style of the diagram and of its description as text. */
 export const DIAGRAM_STYLE = `
 .diagram{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--inset);padding:12px}
 .drawing{display:block;margin:auto;height:auto;font:13px system-ui,sans-serif}
@@ -333,8 +334,8 @@ function drawBox(face, { x, y, width, height }) {
 }
 
 /**
- * Returns how far along its arrow an edge's words go. On an arrow that leads down that is where the arrows
- * beside it are apart. On one that leads right the words fill the gap between the boxes, so they stay half way.
+ * Returns how far along its arrow an edge's words go: half way on an arrow that leads right, where they fill the gap
+ * between the boxes, and where the arrows beside it are apart on one that leads down.
  */
 function wordsAt({ from, to }, edges, direction) {
 	const fansOut = edges.filter((edge) => edge.from === from).length > 1;

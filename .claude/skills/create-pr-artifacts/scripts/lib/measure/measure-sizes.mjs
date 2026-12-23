@@ -1,4 +1,4 @@
-// Measures the size of what each commit ships. Every size in the performance artifact comes from here.
+// Measures the size of what each commit ships, and names the machine and the tools that measurements ran on.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { arch, cpus, platform } from 'node:os';
 import { extname, join, relative, sep } from 'node:path';
@@ -43,7 +43,7 @@ const TOOLS = {
 	bun: ['Bun', '--version'],
 };
 
-/** Size of one or more files, as stored and as a server sends them compressed. */
+/** Size of a file, as stored and as a server sends it compressed. */
 const sizeOf = (bytes) => ({ raw: bytes.length, gzip: gzipSync(bytes, { level: 9 }).length });
 
 /** Returns the display group of a file. */
@@ -151,6 +151,19 @@ export function findOutput(appDir, app) {
 	return [app.outputDir, ...OUTPUT_DIRS].filter(Boolean).find((folder) => existsSync(join(appDir, folder))) ?? null;
 }
 
+/** Reads what one request downloaded, or why it could not be read. Returns null for an answer without a file. */
+async function readDownload(request) {
+	const about = { type: request.resourceType(), pathname: new URL(request.url()).pathname };
+
+	try {
+		const response = await request.response();
+
+		return response?.ok() ? { ...about, body: await response.body() } : null;
+	} catch (error) {
+		return { ...about, error };
+	}
+}
+
 /**
  * Opens a page and adds up everything it downloads from this computer.
  *
@@ -159,16 +172,16 @@ export function findOutput(appDir, app) {
  * @param {string} path Page to open.
  * @returns {Promise<{ groups: Record<string, { raw: number, gzip: number }>, requests: number }>}
  *     Totals per group and the number of files.
- * @throws {CliError} When the page answers with an error.
+ * @throws {CliError} When the page answers with an error, or when the size of a file cannot be read.
  */
 export async function measurePageLoad(browser, origin, path) {
 	const { page, close } = await openPage(browser, { viewport: VIEWPORTS.desktop });
-	const finished = [];
+	const downloads = [];
 
-	// A stream that stays open never finishes, and waiting for its body would never end.
+	// A stream that stays open never finishes, and the browser drops a body once the page goes on to another one.
 	page.on('requestfinished', (request) => {
 		if (request.url().startsWith('http')) {
-			finished.push(request);
+			downloads.push(readDownload(request));
 		}
 	});
 
@@ -179,24 +192,20 @@ export async function measurePageLoad(browser, origin, path) {
 			throw new CliError(`\`${path}\` answered with status ${status}`);
 		}
 
-		const responses = await Promise.all(finished.map((request) => request.response()));
-		const loaded = responses.filter((response) => response?.ok());
-		const bodies = await Promise.all(
-			loaded.map(async (response) => ({
-				type: response.request().resourceType(),
-				url: response.url(),
-				body: await response.body(),
-			})),
-		);
+		const loaded = (await Promise.all(downloads)).filter((download) => download !== null);
 		const groups = {};
 
-		for (const { type, url, body } of bodies) {
-			const group = type === 'document' ? 'HTML' : groupOf(new URL(url).pathname);
+		for (const { type, pathname, body, error } of loaded) {
+			if (error) {
+				throw new CliError(`the size of \`${pathname}\` could not be read: ${error.message.split('\n')[0]}`);
+			}
+
+			const group = type === 'document' ? 'HTML' : groupOf(pathname);
 
 			groups[group] = add(groups[group], sizeOf(body));
 		}
 
-		return { groups, requests: bodies.length };
+		return { groups, requests: loaded.length };
 	} finally {
 		await close();
 	}

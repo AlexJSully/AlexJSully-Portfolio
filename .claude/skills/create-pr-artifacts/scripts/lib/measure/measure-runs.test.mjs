@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { openBrowser } from '../browser/browser.mjs';
+import { openTestBrowser, serve } from '../../test-support/browser.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { measureCommand, measurePage, measureRequest, median, onCommit } from './measure-runs.mjs';
 
@@ -21,7 +20,7 @@ const page = (count) => `<!doctype html><h1>Hello</h1>
 before(async () => {
 	root = mkdtempSync(join(tmpdir(), 'runs-'));
 	writeFileSync(join(root, 'hold.js'), 'Buffer.alloc(Number(process.env.HOLD), 1); console.log(process.env.HOLD);');
-	server = createServer((request, response) => {
+	server = await serve((request, response) => {
 		if (request.url === '/missing') {
 			response.writeHead(404).end();
 		} else if (request.url === '/slow') {
@@ -31,12 +30,11 @@ before(async () => {
 			response.end(page(request.url === '/head/' ? 300_000 : 1));
 		}
 	});
-	await new Promise((done) => server.listen(0, '127.0.0.1', done));
-	origin = `http://localhost:${server.address().port}`;
+	origin = server.url;
 });
 
 after(async () => {
-	await new Promise((done) => server.close(done));
+	await server?.stop();
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -65,23 +63,26 @@ describe('onCommit', () => {
 describe('measureCommand', () => {
 	const side = (hold) => ({ cwd: root, env: { ...process.env, HOLD: String(hold) } });
 
-	it('measures the time and, on macOS and Linux, the peak memory', async (test) => {
-		const timing = { name: 'Hold', command: 'node hold.js' };
-		const sides = { base: side(1), head: side(200 * MEGABYTE) };
-		const { series, output } = await measureCommand(timing, sides, () => false);
-		const [time, memory] = series;
+	const timing = { name: 'Hold', command: 'node hold.js' };
+	const sides = { base: side(1), head: side(200 * MEGABYTE) };
+	const withoutTime = !existsSync('/usr/bin/time') && 'this computer has no /usr/bin/time, which reports memory';
+
+	it('measures the time, and keeps what the command printed', async () => {
+		const {
+			series: [time],
+			output,
+		} = await measureCommand(timing, sides, () => false);
 
 		assert.deepEqual(output, { base: '1\n', head: `${200 * MEGABYTE}\n` });
 		assert.deepEqual([time.group, time.name], ['Hold', 'Time']);
 		assert.equal(time.base.length, 3);
 		assert.equal(time.head.length, 3);
+	});
 
-		if (!memory) {
-			test.diagnostic('this computer does not report peak memory');
-
-			return;
-		}
-
+	it('measures the peak memory', { skip: withoutTime }, async () => {
+		const {
+			series: [, memory],
+		} = await measureCommand(timing, sides, () => false);
 		const growth = median(memory.head) - median(memory.base);
 
 		assert.equal(memory.unit, 'bytes');
@@ -154,8 +155,7 @@ describe('measurePage', () => {
 	let browser;
 
 	before(async () => {
-		browser = await openBrowser();
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		browser = await openTestBrowser();
 	});
 
 	after(() => browser.close());

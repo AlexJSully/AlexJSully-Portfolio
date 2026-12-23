@@ -1,5 +1,5 @@
 // Says how an artifact was made: by which skill, with which AI model, and from what.
-import { shortSha } from './page.mjs';
+import { shortSha } from '../lib/core/short-sha.mjs';
 
 const SOURCE = 'https://github.com/AlexJSully/AlexJSully-Portfolio';
 const SKILL = `${SOURCE}/tree/main/.claude/skills/create-pr-artifacts`;

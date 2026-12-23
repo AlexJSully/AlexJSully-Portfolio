@@ -8,6 +8,8 @@ import { run, start } from './processes.mjs';
 
 const NODE = process.execPath;
 
+const WITHOUT_SHELL = process.platform === 'win32' && 'Windows has no `sleep` and no signals between processes';
+
 /** Resolves once `ready` returns true, and fails the test after five seconds. */
 async function until(ready) {
 	const deadline = Date.now() + 5000;
@@ -72,12 +74,13 @@ describe('run', () => {
 		const result = await run(NODE, ['-e', 'setInterval(() => {}, 1000)'], { timeoutMs: 200 });
 
 		assert.equal(result.timedOut, true);
+		assert.ok(result.ms < 5000, `${result.ms} ms`);
 		assert.notEqual(result.status, 0);
 	});
 });
 
 describe('run, with a program that leaves something running', () => {
-	it('stops what was left, and returns', { skip: process.platform === 'win32' }, async () => {
+	it('stops what was left, and returns', { skip: WITHOUT_SHELL }, async () => {
 		const { status, stdout } = await run('sleep 60 & echo $!', [], { shell: true });
 
 		assert.equal(status, 0);
@@ -86,12 +89,19 @@ describe('run, with a program that leaves something running', () => {
 });
 
 describe('start', () => {
-	it('is stopped when this process is', { skip: process.platform === 'win32' }, async () => {
+	it('is stopped when this process is', { skip: WITHOUT_SHELL }, async () => {
 		const module = join(import.meta.dirname, 'processes.mjs');
 		const script = `import { start } from ${JSON.stringify(module)};
-			start('echo $$; exec sleep 60', { cwd: '/', env: process.env });
-			const child = start('sleep 60 & echo child $!; wait', { cwd: '/', env: process.env });
-			const timer = setInterval(() => /child/.test(child.output()) && (console.log(child.output()), clearInterval(timer), setInterval(() => {}, 1000)), 20);`;
+			const both = ['echo first $$; exec sleep 60', 'sleep 60 & echo child $!; wait'].map((line) => start(line, { cwd: '/', env: process.env }));
+			const timer = setInterval(() => {
+				const printed = both.map((server) => server.output()).join('');
+
+				if (/first/.test(printed) && /child/.test(printed)) {
+					console.log(printed);
+					clearInterval(timer);
+					setInterval(() => {}, 1000);
+				}
+			}, 20);`;
 		const parent = spawn(NODE, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
 		let output = '';
 
@@ -99,8 +109,12 @@ describe('start', () => {
 			output += text;
 		});
 		await until(() => /child \d+/.test(output));
+
+		const pids = [...output.matchAll(/(?:first|child) (\d+)/g)].map(([, pid]) => Number(pid));
+
+		assert.equal(pids.length, 2);
 		parent.kill('SIGTERM');
-		await until(() => isGone(Number(/child (\d+)/.exec(output)[1])));
+		await until(() => pids.every(isGone) && parent.exitCode !== null);
 		assert.equal(parent.exitCode, 143);
 	});
 

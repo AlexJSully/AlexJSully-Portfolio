@@ -109,7 +109,7 @@ export const FORM_RULES = [
 	'To show keyboard focus on an element: focus it, press Shift+Tab, then press Tab.',
 ];
 
-/** Names of the artifacts, in the order they are built. */
+/** Names of the artifacts. */
 export const ARTIFACTS = Object.keys(FORMS);
 
 /**

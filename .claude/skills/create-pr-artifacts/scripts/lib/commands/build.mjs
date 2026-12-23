@@ -14,8 +14,8 @@ import { CliError, EXIT } from '../core/cli-error.mjs';
 import { pageProblems, privateValueProblems } from '../core/guard.mjs';
 import { clock, saveRun } from '../core/run-state.mjs';
 import { completeApp } from '../project/detect-app.mjs';
-import { ensurePrepared, serveSide } from '../project/workspace.mjs';
-import { NOT_REVIEWED, kindOf } from '../pull-request/applicability.mjs';
+import { SIDES, ensurePrepared, serveSide } from '../project/workspace.mjs';
+import { NEEDS_CODE, NOT_REVIEWED, kindOf } from '../pull-request/applicability.mjs';
 import { changedLines, excerptOf } from '../pull-request/excerpts.mjs';
 import { readFileAt } from '../pull-request/github.mjs';
 import { validateData } from '../pull-request/validate-data.mjs';
@@ -100,30 +100,17 @@ async function buildCodeTour(run, data, getFile) {
 
 /** Lists the artifacts to build, those that need no running application first. The others name its settings. */
 function plan(run, data, getFile, live) {
-	const steps = [];
-	const add = (name, form, make, app = null) => steps.push({ name, form, make, app });
+	const makers = {
+		'code-tour': (form) => buildCodeTour(run, form, getFile),
+		architecture: (form) => ({ html: renderArchitecture(run, form) }),
+		'visual-diff': async (form) => buildVisualDiff(await live.get(), form),
+		performance: async (form) => buildPerformance(await live.get(), form),
+		demo: async (form) => buildDemo(await live.get(form.compare ? SIDES : ['head']), form),
+	};
 
-	if (data['code-tour']) {
-		add('code-tour', data['code-tour'], (form) => buildCodeTour(run, form, getFile));
-	}
-
-	if (data.architecture) {
-		add('architecture', data.architecture, (form) => ({ html: renderArchitecture(run, form) }));
-	}
-
-	if (data['visual-diff']) {
-		add('visual-diff', data['visual-diff'], async (form) => buildVisualDiff(await live.get(), form), run.app);
-	}
-
-	if (data.performance) {
-		add('performance', data.performance, async (form) => buildPerformance(await live.get(), form), run.app);
-	}
-
-	if (data.demo) {
-		add('demo', data.demo, async (form) => buildDemo(await live.get(), form), run.app);
-	}
-
-	return steps;
+	return Object.entries(makers)
+		.filter(([name]) => data[name])
+		.map(([name, make]) => ({ name, make, form: data[name], app: NEEDS_CODE.includes(name) ? run.app : null }));
 }
 
 /** Writes an artifact after checking that it may be published. */
@@ -190,7 +177,6 @@ export async function build(run, { proceed = false }, report, services = {}) {
 				.update(JSON.stringify([step.form, step.app, madeWith, run.headSha]))
 				.digest('hex');
 			const earlier = run.results[step.name];
-
 			const isKept = [earlier?.file, earlier?.video].every((file) => !file || existsSync(file));
 
 			if (earlier?.status === 'ready' && earlier.key === key && isKept) {
@@ -208,6 +194,9 @@ export async function build(run, { proceed = false }, report, services = {}) {
 			}
 
 			results[step.name] = { ...(await attempt(settings, step)), key };
+			// A build that is stopped halfway keeps what is done.
+			run.results = { ...run.results, ...results };
+			saveRun(run);
 		}
 	} finally {
 		await live.stop();

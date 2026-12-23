@@ -33,7 +33,7 @@ beforeEach(() => {
 afterEach(() => rmSync(run.dir, { recursive: true, force: true }));
 
 /** Answers `gh`, recording each publish. */
-function fakeGh({ head = HEAD, commit = HEAD, publishResult } = {}) {
+function fakeGh({ head = HEAD, commit = HEAD, publishResult, viewResult } = {}) {
 	const published = [];
 	const gh = async (args, options) => {
 		const ok = (stdout) => ({ status: 0, stdout, stderr: '' });
@@ -43,7 +43,10 @@ function fakeGh({ head = HEAD, commit = HEAD, publishResult } = {}) {
 		}
 
 		if (args[1] === 'view') {
-			return ok(JSON.stringify({ url: `https://github.com/o/r/pull/7/artifacts/${args[3]}`, commitOid: commit }));
+			return (
+				viewResult ??
+				ok(JSON.stringify({ url: `https://github.com/o/r/pull/7/artifacts/${args[3]}`, commitOid: commit }))
+			);
 		}
 
 		published.push({ args: args.join(' '), cwd: options.cwd });
@@ -89,6 +92,7 @@ describe('publish', () => {
 
 		await publish(run, { yes: true, only: ['demo'] }, gh);
 		assert.equal(published.length, 1);
+		assert.match(published[0].args, /--name demo /);
 		await assert.rejects(
 			publish(run, { yes: true, only: ['performance'] }, gh),
 			/Not ready to publish: performance/,
@@ -119,6 +123,14 @@ describe('publish', () => {
 
 		assert.equal(outcomes.length, 2);
 		assert.match(outcomes[1].problem, /upload failed\. GitHub saved artifact 4 without everything in it/);
+	});
+
+	it('says that an artifact was published when it cannot be read back', async () => {
+		const viewResult = { status: 1, stdout: '', stderr: 'hint: wait\nHTTP 502\n' };
+		const [outcome] = await publish(run, { yes: true }, fakeGh({ viewResult }).gh);
+
+		assert.equal(outcome.status, 'failed');
+		assert.equal(outcome.problem, 'it was created as artifact 1, but could not be read back: HTTP 502');
 	});
 
 	it('reports an artifact that is tied to another commit', async () => {

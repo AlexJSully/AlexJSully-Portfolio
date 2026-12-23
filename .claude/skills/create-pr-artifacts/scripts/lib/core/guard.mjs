@@ -35,6 +35,17 @@ const ASSIGNED_SECRET =
 	/((?:api[_-]?key|secret|passw(?:or)?d|access[_-]?token|auth[_-]?token)["'\]]?\s*[:=]\s*)(["'])[^\s"'$<>{}]{12,}\2/gi;
 
 /**
+ * A secret that a program prints without quotes, such as `DB_PASSWORD=...` or `token: ...`. After a colon or a space it
+ * counts only with a digit in it, so that a sentence does not.
+ */
+const PRINTED_SECRET =
+	/((?:(?:api|access|private|secret)[_-]?key|secret|passw(?:or)?d|passphrase|token(?!s)|credential)(?![_-]?(?:file|path|ur[il]|endpoint|name|type|length|count|expir))[\w-]{0,40}["'\]]?(?:=|[^\S\n]*[:=][^\S\n]*(?=\S*\d))["']?)(?!["'$]|\[REDACTED|(?:true|false|null|undefined|none)\b)[^\s"'<>]{6,}/gi;
+
+/** The credential of an HTTP `Authorization` header. */
+const AUTHORIZATION =
+	/\b(authorization["']?[^\S\n]*[:=][^\S\n]*["']?(?:(?:basic|bearer|digest|token)[^\S\n]+)?)(?!\[REDACTED)[^\s"'<>]{6,}/gi;
+
+/**
  * An email address, also as a URL writes it. The lookbehind and the 64-character limit (RFC 5321) keep the search linear on a
  * long unbroken string.
  */
@@ -168,6 +179,14 @@ export function cleanOutput(text, folders, home = homedir(), machine = ownMachin
 	const kinds = new Set(found);
 
 	result = clean;
+
+	for (const pattern of [PRINTED_SECRET, AUTHORIZATION]) {
+		result = result.replace(pattern, (_, name) => {
+			kinds.add('a secret value');
+
+			return `${name}${REDACTED}`;
+		});
+	}
 
 	for (const [kind, pattern] of own) {
 		result = result.replace(pattern, () => {

@@ -42,13 +42,13 @@ export function cacheDir(env = process.env, platform = process.platform) {
  * Creates a run in a new temporary folder and saves its state there.
  *
  * @param {Record<string, any>} state What `collect` learned about the pull request.
- * @returns {Record<string, any>} The state, with `dir` and `startedAt` added.
+ * @returns {Record<string, any>} The state, with `dir` and the clock's `workedMs` and `lastActiveAt` added.
  */
 export function createRun(state) {
 	const [owner, name] = state.repo.split('/');
 	const prefix = `create-pr-artifacts-${owner}-${name}-${state.number}-`;
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-	const run = { ...state, dir, startedAt: Date.now(), workedMs: 0, lastActiveAt: Date.now() };
+	const run = { ...state, dir, workedMs: 0, lastActiveAt: Date.now() };
 
 	for (const folder of ['logs', 'media', 'out', 'review']) {
 		mkdirSync(join(dir, folder));

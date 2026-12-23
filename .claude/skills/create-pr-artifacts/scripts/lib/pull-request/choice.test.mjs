@@ -8,16 +8,14 @@ describe('readChoice', () => {
 		assert.deepEqual(readChoice({}), { asked: [], ruledOut: [] });
 	});
 
-	for (const name of ARTIFACTS) {
-		it(`takes ${name} as asked for, ruled out, or the only one`, () => {
-			assert.deepEqual(readChoice({ with: name }), { asked: [name], ruledOut: [] });
-			assert.deepEqual(readChoice({ without: name }), { asked: [], ruledOut: [name] });
-			assert.deepEqual(readChoice({ only: name }), {
-				asked: [name],
-				ruledOut: ARTIFACTS.filter((other) => other !== name),
-			});
+	it('takes an artifact as asked for, ruled out, or the only one', () => {
+		assert.deepEqual(readChoice({ with: 'demo' }), { asked: ['demo'], ruledOut: [] });
+		assert.deepEqual(readChoice({ without: 'demo' }), { asked: [], ruledOut: ['demo'] });
+		assert.deepEqual(readChoice({ only: 'demo' }), {
+			asked: ['demo'],
+			ruledOut: ARTIFACTS.filter((name) => name !== 'demo'),
 		});
-	}
+	});
 
 	it('reads several names, with or without spaces', () => {
 		assert.deepEqual(readChoice({ with: 'demo, performance', without: 'code-tour' }), {

@@ -50,8 +50,8 @@ export function formatRange(values, format) {
 	return low === high ? low : `${low} to ${high}`;
 }
 
-/** Describes a change as an amount and a share, for example `+1.2 kB (+3.4%)`. */
-export function formatChange(base, head, format) {
+/** Describes a change in size as an amount and a share, for example `+1.2 kB (+3.4%)`. */
+export function formatChange(base, head) {
 	const change = head - base;
 
 	if (change === 0) {
@@ -61,13 +61,13 @@ export function formatChange(base, head, format) {
 	const sign = change > 0 ? '+' : '−';
 	const share = base > 0 ? ` (${sign}${((Math.abs(change) / base) * 100).toFixed(1)}%)` : '';
 
-	return `${sign}${format(Math.abs(change))}${share}`;
+	return `${sign}${formatBytes(Math.abs(change))}${share}`;
 }
 
 /**
  * Returns whether every run of one commit is above every run of the other.
  *
- * @param {import('../lib/measure/measure-runs.mjs').Series} series The runs.
+ * @param {import('../../lib/measure/measure-runs.mjs').Series} series The runs.
  * @returns {boolean} `false` when the two ranges touch, which supports no claim.
  */
 export function isClear({ base, head }) {

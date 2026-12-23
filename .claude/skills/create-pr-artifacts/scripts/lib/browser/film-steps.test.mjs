@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openBrowser, openPage } from './browser.mjs';
+import { openTestBrowser } from '../../test-support/browser.mjs';
+import { openPage } from './browser.mjs';
 import { followVisibly } from './film-steps.mjs';
 
 const PAGE = `<!doctype html><style>body{margin:0;height:4000px}*{position:absolute;margin:0}</style>
@@ -23,8 +24,7 @@ describe('followVisibly', () => {
 	let close;
 
 	before(async () => {
-		browser = await openBrowser();
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		browser = await openTestBrowser();
 		({ page, close } = await openPage(browser, { viewport: { width: 800, height: 600 }, motion: true }));
 	});
 

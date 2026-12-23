@@ -1,7 +1,8 @@
 // Renders how the parts connect before and after the change, in the same viewer as the screenshots.
+import { shortSha } from '../lib/core/short-sha.mjs';
 import { compareStyle, renderComparison, renderModes } from './compare.mjs';
 import { DIAGRAM_STYLE, KIND_NAMES, drawBeforeAndAfter, markReplacements, renderAsText } from './diagram.mjs';
-import { escapeHtml, inlineCode, renderPage, shortSha } from './page.mjs';
+import { escapeHtml, inlineCode, renderPage } from './page.mjs';
 
 /** Space around and between two diagrams side by side, in pixels. */
 const SPLIT_SPACE = 60;

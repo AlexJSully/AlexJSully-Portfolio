@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openBrowser } from './browser.mjs';
+import { openTestBrowser } from '../../test-support/browser.mjs';
 import { findChanges, measureStillness, slideshowProblem } from './measure-motion.mjs';
 
 const every = (step, length) => Array.from({ length: length / step }, (_, index) => index * step);
@@ -9,8 +9,7 @@ describe('findChanges', () => {
 	let browser;
 
 	before(async () => {
-		browser = await openBrowser();
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		browser = await openTestBrowser();
 	});
 
 	after(() => browser?.close());

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openPage } from '../browser/browser.mjs';
-import { VIEWPORTS, followSteps, settle, visit } from '../browser/capture.mjs';
+import { VIEWPORTS, failedStep, followSteps, settle, visit } from '../browser/capture.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { run } from '../core/processes.mjs';
 
@@ -283,7 +283,7 @@ async function samplePage(browser, origin, { path, steps }) {
 
 		const paint = await largestPaint(page);
 		const loading = (await read('TaskDuration')) * 1000;
-		const failed = (await followSteps(page, steps)).find(({ status }) => status === 'failed');
+		const failed = failedStep(await followSteps(page, steps));
 
 		if (failed) {
 			throw new CliError(`\`${failed.title}\` failed: ${failed.actual}`);

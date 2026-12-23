@@ -1,6 +1,7 @@
 // Writes the Markdown of the demo. GitHub plays an attached video only in a Markdown artifact.
+import { shortSha } from '../lib/core/short-sha.mjs';
 import { describeOrigin } from './origin.mjs';
-import { escapeHtml, shortSha } from './page.mjs';
+import { escapeHtml } from './page.mjs';
 
 /**
  * Renders the demo's text. The video stands in a paragraph of its own, which is the form that

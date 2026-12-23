@@ -1,5 +1,4 @@
-// Renders the measured size, speed, and memory of the base and head commits. Every number on the page comes from
-// the measurement, never from the data a model writes.
+// Renders the measured size, speed, and memory of the base and head commits.
 import { median } from '../../lib/measure/measure-runs.mjs';
 import { escapeHtml, inlineCode, plural, renderPage } from '../page.mjs';
 import { FORMATS, TONE_STYLE, formatBytes, formatRange, isClear, renderBadge, renderRunsBadge } from './figures.mjs';
@@ -70,8 +69,8 @@ function describeSample(runs) {
  * What was measured.
  *
  * @typedef {object} Measurement
- * @property {{ folder: string, command: string | null, base: ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measureFolder>, head: ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measureFolder> } | null} built Sizes of the built files.
- * @property {{ path: string, steps: import('../../lib/browser/capture.mjs').Step[], base: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>>, head: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>> } | null} pageLoad What one page downloads.
+ * @property {{ folder: string, base: ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measureFolder>, head: ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measureFolder> } | null} built Sizes of the built files.
+ * @property {{ path: string, base: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>>, head: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>> } | null} pageLoad What one page downloads.
  * @property {import('../../lib/measure/measure-runs.mjs').Series[]} pageRuns Speed and memory of that page.
  * @property {import('../../lib/measure/measure-runs.mjs').Series[]} timings Speed and memory of the commands and requests that were asked for.
  * @property {{ path: string, text: string }[]} added Files added to both commits to measure them.
@@ -146,7 +145,7 @@ function conditionsOf({ built, pageLoad, pageRuns, timings, app, machine }) {
 
 		conditions.push([
 			'Built files',
-			`Every file in ${where}, without source maps${built.command ? `, after ${command}` : ''}`,
+			`Every file in ${where}, without source maps${command ? `, after ${command}` : ''}`,
 		]);
 	} else if (command) {
 		conditions.push(['Built with', command]);
@@ -242,7 +241,6 @@ export function renderPerformance(pr, note, measurement) {
 		kind: 'Performance',
 		heading: pr.title,
 		summary: note,
-		chips: [],
 		style: STYLE,
 		body: body.join(''),
 		notes,

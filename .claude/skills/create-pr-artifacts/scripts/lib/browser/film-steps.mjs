@@ -25,8 +25,8 @@ const TYPED =
 /** Keys that act on what they move to. Any other can open another page. */
 const MOVES_FOCUS = /(?:^|\+)(?:Tab|Arrow\w+)$/;
 
-/** Starts and ends slowly. */
-const ease = (part) => (part < 0.5 ? 4 * part ** 3 : 1 - (-2 * part + 2) ** 3 / 2);
+/** Returns how far a movement is that starts and ends slowly, for the part of its time that has passed. */
+export const ease = (part) => (part < 0.5 ? 4 * part ** 3 : 1 - (-2 * part + 2) ** 3 / 2);
 
 /**
  * What happened while a clip was filmed. Every time is in milliseconds of the system clock.
@@ -45,8 +45,8 @@ const SCROLL_MARGIN = 0.25;
 const COLUMN = 0.88;
 
 /**
- * Scrolls an element into view as a person would, and waits until it stands still. The page moves no further than it has
- * to, so that a control stays in view together with what it controls. With `always`, the element comes to the middle.
+ * Scrolls an element into view, and waits until it stands still. The page moves no further than it has to, so that a
+ * control stays in view together with what it controls, unless `always` asks for the element in the middle.
  */
 async function glideTo(locator, always = false) {
 	await locator.evaluate(

@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderVisualDiff } from '../../render/visual-diff.mjs';
-import { VIEWPORTS, captureState } from '../browser/capture.mjs';
+import { VIEWPORTS, captureState, requireSteps } from '../browser/capture.mjs';
 import {
 	choosePins,
 	countDifferences,
@@ -27,11 +27,11 @@ async function captureView({ browser, urlOf }, state, size) {
 	const [base, head, baseAgain, headAgain] = captures;
 
 	try {
-		const failed = [...head.steps, ...headAgain.steps].find(({ status }) => status === 'failed');
-
-		if (failed) {
-			throw new CliError(`head could not do \`${failed.title}\` on ${size}: ${failed.actual}`);
+		if (head.status >= 500) {
+			throw new CliError(`head answered with status ${head.status} on ${size}`);
 		}
+
+		requireSteps([...head.steps, ...headAgain.steps], ` on ${size}`);
 
 		const canvas = await browser.newPage();
 
@@ -61,8 +61,8 @@ async function captureView({ browser, urlOf }, state, size) {
 }
 
 /** Keeps what the report shows of a capture. */
-function withoutPage({ log, steps, emails }) {
-	return { log, steps, emails };
+function withoutPage({ status, log, steps, emails }) {
+	return { status, log, steps, emails };
 }
 
 /** Captures one state at every size, and saves a picture of it for a person to review. */

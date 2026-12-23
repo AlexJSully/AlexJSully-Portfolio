@@ -1,10 +1,9 @@
 // A small site with a base and a head version, served for the tests that need a running application.
-import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openBrowser } from '../lib/browser/browser.mjs';
 import { serveFolder } from '../lib/project/workspace.mjs';
+import { openTestBrowser } from './browser.mjs';
 
 /** Settings of a static site at the root of its repository. */
 export const APP = {
@@ -59,9 +58,7 @@ export async function startExample() {
 	writeFileSync(join(dir, 'base', 'index.html'), page('red', ''));
 	writeFileSync(join(dir, 'head', 'index.html'), page('green', '<a id="new" href="/x">New</a>'));
 
-	const browser = await openBrowser();
-
-	assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+	const browser = await openTestBrowser();
 	const sites = { base: await serveFolder(join(dir, 'base')), head: await serveFolder(join(dir, 'head')) };
 
 	const run = {
@@ -71,7 +68,6 @@ export async function startExample() {
 		number: 7,
 		title: 'x',
 		baseRef: 'main',
-		headRef: 'f',
 		baseSha: 'a'.repeat(40),
 		headSha: 'b'.repeat(40),
 		files: [],

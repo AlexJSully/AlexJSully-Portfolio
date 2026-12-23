@@ -3,7 +3,7 @@
 import { escapeHtml } from '../../render/page.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { openPage } from './browser.mjs';
-import { followSteps, visit } from './capture.mjs';
+import { followSteps, requireSteps, visit } from './capture.mjs';
 import { coverEmails } from './cover-emails.mjs';
 import { followVisibly } from './film-steps.mjs';
 import { replayTimes } from './record-demo.mjs';
@@ -31,9 +31,11 @@ const PICTURE_MS = 1800;
 const LETTER_MS = 45;
 const TYPING_LIMIT_MS = 2600;
 
-/** The shortest time between two lines of output, and the longest replay of one command. */
+/** The shortest time between two lines of output. */
 const LINE_MS = 110;
-const REPLAY_MS = 9000;
+
+/** The longest replay of one command. */
+export const REPLAY_MS = 9000;
 
 const STYLE = `
 	body{margin:0;height:100vh;box-sizing:border-box;display:flex;background:#fff;color:#1f2328;font:30px/1.5 system-ui,sans-serif}
@@ -174,13 +176,8 @@ const SCENES = {
 				page,
 				steps.filter(({ action }) => action !== 'store'),
 			);
-			const failed = results.find(({ status }) => status === 'failed');
 
-			if (failed) {
-				throw Object.assign(new CliError(`head could not do \`${failed.title}\`: ${failed.actual}`), {
-					step: failed.title,
-				});
-			}
+			requireSteps(results);
 
 			if (results.length === 0) {
 				await page.waitForTimeout(WATCH_MS);
@@ -218,13 +215,14 @@ export async function film(page, { title, follow }, act) {
 		quality: QUALITY,
 		onFrame({ data, timestamp }) {
 			const [before, last] = frames.slice(-2);
+			const at = Math.max(1, timestamp - started);
 
-			// Of pictures that follow each other closely, only the newest is kept.
-			if (last && last.at - before.at < FRAME_MS) {
+			// A picture between two that are close to it is dropped. One that stands for longer is what a viewer sees.
+			if (last && last.at - before.at < FRAME_MS && at - last.at < FRAME_MS) {
 				frames.pop();
 			}
 
-			frames.push({ at: Math.max(1, timestamp - started), data });
+			frames.push({ at, data });
 		},
 	});
 	await page.waitForTimeout(OPENING_MS);
@@ -253,7 +251,8 @@ export async function film(page, { title, follow }, act) {
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {Scene[]} scenes The scenes.
  * @param {{ width: number, height: number }} [size] Size of the page.
- * @returns {Promise<{ clips: Clip[], emails: number }>} The clips, and how many email addresses were covered.
+ * @returns {Promise<{ clips: Clip[], emails: number, answers: string[] }>} The clips, how many email addresses were
+ *     covered, and which pages answered with an error of the client, such as 404.
  * @throws {CliError} When a scene cannot be shown. Its `step` describes the step that the page could not do, if any.
  */
 export async function filmScenes(browser, scenes, size = FILMED) {
@@ -272,21 +271,29 @@ export async function filmScenes(browser, scenes, size = FILMED) {
 
 	try {
 		const countEmails = await coverEmails(page);
+		const answers = new Set();
 
 		for (const [index, { url, steps = [] }] of scenes.entries()) {
 			if (url) {
 				await about(index, async () => {
-					await visit(page, url);
+					const status = await visit(page, url);
+					const { pathname } = new URL(url);
+					const answer = `\`${pathname}\` answered with status ${status}`;
 
-					const stored = await followSteps(
-						page,
-						steps.filter(({ action }) => action === 'store'),
-					);
-					const failed = stored.find(({ status }) => status === 'failed');
-
-					if (failed) {
-						throw new CliError(`head could not do \`${failed.title}\`: ${failed.actual}`);
+					if (status >= 500) {
+						throw Object.assign(new CliError(answer), { step: `open ${pathname}` });
 					}
+
+					if (status >= 400) {
+						answers.add(answer);
+					}
+
+					requireSteps(
+						await followSteps(
+							page,
+							steps.filter(({ action }) => action === 'store'),
+						),
+					);
 				});
 			}
 		}
@@ -305,7 +312,7 @@ export async function filmScenes(browser, scenes, size = FILMED) {
 			);
 		}
 
-		return { clips, emails: countEmails() };
+		return { clips, emails: countEmails(), answers: [...answers] };
 	} finally {
 		await close();
 	}

@@ -31,7 +31,6 @@ beforeEach(() => {
 		author: 'sam',
 		baseRef: 'main',
 		baseSha: 'a'.repeat(40),
-		headRef: 'f',
 		headSha: 'b'.repeat(40),
 		files: [{ path: 'a.ts', status: 'added', additions: 2, deletions: 0, patch: '@@ -0,0 +1,2 @@\n+one\n+two' }],
 		app: null,
@@ -44,12 +43,12 @@ beforeEach(() => {
 afterEach(() => rmSync(run.dir, { recursive: true, force: true }));
 
 /** Writes the data file and builds with GitHub replaced by one file. */
-function buildWith(data, options = {}, services = {}) {
+function buildWith(data, options = {}, services = {}, report = () => {}) {
 	writeFileSync(join(run.dir, 'data.json'), JSON.stringify(data));
 
 	const readFile = async (_repo, path) => (path === 'a.ts' ? 'one\ntwo\n' : null);
 
-	return build(run, options, () => {}, {
+	return build(run, options, report, {
 		readFile,
 		openBrowser: NEVER,
 		ensurePrepared: NEVER,
@@ -117,6 +116,32 @@ describe('build', () => {
 
 		assert.equal(readFileSync(second['code-tour'].file, 'utf8'), 'kept');
 		assert.equal(existsSync(first.architecture.file), false);
+	});
+
+	it('keeps what is done when it is stopped halfway', async () => {
+		const stopped = (line) => {
+			if (line.includes('architecture')) {
+				throw new Error('stopped');
+			}
+		};
+
+		await assert.rejects(buildWith(DATA, {}, {}, stopped), /stopped/);
+		run = loadRun(run.dir);
+
+		assert.equal((await buildWith(DATA))['code-tour'].reused, true);
+	});
+
+	it('reports a mistake in these scripts as failed, with its stack', async () => {
+		run.trusted = true;
+
+		const openBrowser = () => Promise.reject(new TypeError('x is not a function'));
+		const { performance } = await buildWith(DATA, {}, { openBrowser });
+
+		assert.equal(performance.status, 'failed');
+		assert.match(
+			describeResults(run),
+			/a fault in this skill:\n- performance: TypeError: x is not a function\n +at /,
+		);
 	});
 
 	it('builds again when a file it would keep is gone, such as a video', async () => {

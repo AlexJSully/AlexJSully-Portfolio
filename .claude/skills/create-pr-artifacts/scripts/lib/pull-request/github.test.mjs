@@ -120,6 +120,14 @@ describe('fetchPullRequest', () => {
 		);
 	});
 
+	it('hides private values in the title and the description', async () => {
+		const written = { ...view, title: 'Write to jo@company.io', body: 'In /Users/jolee/app' };
+		const answers = [['pr view', { stdout: JSON.stringify(written) }], ['api user', {}], ...rules.slice(1)];
+		const { title, body } = await fetchPullRequest('octo/app', 12, fakeGh(answers));
+
+		assert.deepEqual([title, body], ['Write to [REDACTED]', 'In [REDACTED]/app']);
+	});
+
 	it('leaves the viewer unknown when the token has no user', async () => {
 		const pr = await fetchPullRequest('octo/app', 12, fakeGh([['api user', { status: 1 }], ...rules]));
 

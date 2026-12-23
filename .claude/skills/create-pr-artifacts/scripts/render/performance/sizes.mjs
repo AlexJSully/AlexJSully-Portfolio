@@ -135,7 +135,7 @@ export function changedFiles(base, head) {
 
 /** Describes a file's change, naming one that exists on one side only. */
 function describeFile(base, head) {
-	const change = formatChange(base, head, formatBytes);
+	const change = formatChange(base, head);
 
 	if (base === 0) {
 		return `${change}, new`;

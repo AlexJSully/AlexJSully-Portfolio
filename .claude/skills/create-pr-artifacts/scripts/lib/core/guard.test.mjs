@@ -7,19 +7,24 @@ import { MAX_HTML_BYTES, cleanOutput, pageProblems, privateValueProblems, redact
 
 // Each fake credential is assembled here so that no secret scanner reads this file as a leak.
 const FAKE = {
-	github: `ghp_${'a1B2'.repeat(9)}`,
-	aws: `AKIA${'ABCD1234'.repeat(2)}`,
-	openai: `sk-${'proj'}-${'x9'.repeat(16)}`,
-	jwt: ['eyJhbGciOiJIUzI1', 'eyJzdWIiOiIxMjM0', 'c2lnbmF0dXJlMTIz'].join('.'),
+	'a GitHub token': `ghp_${'a1B2'.repeat(9)}`,
+	'an AWS access key': `AKIA${'ABCD1234'.repeat(2)}`,
+	'a Google API key': `AIza${'a1B2c'.repeat(7)}`,
+	'a Slack token': `xoxb-${'1234567890'}-abc`,
+	'a Stripe key': `sk_${'live'}_${'a1B2'.repeat(5)}`,
+	'an API key': `sk-${'proj'}-${'x9'.repeat(16)}`,
+	'an npm token': `npm_${'a1B2'.repeat(9)}`,
+	'a JSON web token': ['eyJhbGciOiJIUzI1', 'eyJzdWIiOiIxMjM0', 'c2lnbmF0dXJlMTIz'].join('.'),
+	'a password in a URL': `postgres://admin:${'hunter2'}@`,
 };
 
 describe('redact', () => {
-	for (const [name, value] of Object.entries(FAKE)) {
-		it(`replaces a credential: ${name}`, () => {
+	for (const [kind, value] of Object.entries(FAKE)) {
+		it(`replaces ${kind}`, () => {
 			const { text, found } = redact(`before ${value} after`);
 
 			assert.equal(text, 'before [REDACTED] after');
-			assert.equal(found.length, 1);
+			assert.deepEqual(found, [kind]);
 		});
 	}
 
@@ -87,8 +92,29 @@ describe('cleanOutput', () => {
 });
 
 describe('cleanOutput, around private values', () => {
+	for (const [printed, expected] of [
+		['DB_PASSWORD=hunter2', 'DB_PASSWORD=[REDACTED]'],
+		['export NPM_TOKEN=abcdefgh rest', 'export NPM_TOKEN=[REDACTED] rest'],
+		['secret_key: s3cr3t/v4lue', 'secret_key: [REDACTED]'],
+		['{"password":"hunter2"}', '{"password":"[REDACTED]"}'],
+		['> Authorization: Bearer abc.def-123', '> Authorization: Bearer [REDACTED]'],
+		['authorization: dXNlcjpwYXNz', 'authorization: [REDACTED]'],
+	]) {
+		it(`hides a secret that is printed without the quotes of code: ${expected}`, () => {
+			assert.equal(cleanOutput(printed, {}).text, expected);
+			assert.equal(redact(printed).text, printed, 'source code keeps the narrower rule');
+		});
+	}
+
+	it('keeps output that names a secret without printing one', () => {
+		const text =
+			'max_tokens=1234567 Password: required TOKEN_URL=https://a.example/x PASSWORD=$OTHER secret=undefined token: valid';
+
+		assert.deepEqual(cleanOutput(text, {}), { text, found: [] });
+	});
+
 	it('finds a credential that touches a colour code', () => {
-		const { text, found } = cleanOutput(`\u001b[32m${FAKE.github}\u001b[0m`, {});
+		const { text, found } = cleanOutput(`\u001b[32m${FAKE['a GitHub token']}\u001b[0m`, {});
 
 		assert.deepEqual([text, found], ['[REDACTED]', ['a GitHub token']]);
 	});
@@ -166,7 +192,7 @@ describe('pageProblems', () => {
 
 describe('privateValueProblems', () => {
 	it('does not read an encoded image as text', () => {
-		assert.deepEqual(privateValueProblems(`data:image/png;base64,${FAKE.aws}`), []);
-		assert.deepEqual(privateValueProblems(FAKE.aws), ['contains an AWS access key']);
+		assert.deepEqual(privateValueProblems(`data:image/png;base64,${FAKE['an AWS access key']}`), []);
+		assert.deepEqual(privateValueProblems(FAKE['an AWS access key']), ['contains an AWS access key']);
 	});
 });

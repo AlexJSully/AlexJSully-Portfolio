@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { openBrowser } from '../browser/browser.mjs';
+import { openTestBrowser, serve } from '../../test-support/browser.mjs';
 import { serveFolder } from '../project/workspace.mjs';
 import { describeTools, findOutput, measureFolder, measurePageLoad, stableName } from './measure-sizes.mjs';
 
@@ -84,8 +83,8 @@ describe('describeTools', () => {
 
 describe('measurePageLoad', () => {
 	it('leaves out a stream that stays open', async () => {
-		const browser = await openBrowser();
-		const server = createServer((request, response) => {
+		const browser = await openTestBrowser();
+		const site = await serve((request, response) => {
 			response.setHeader('content-type', request.url === '/' ? 'text/html' : 'text/event-stream');
 			response.write(request.url === '/' ? '<script>new EventSource("/live")</script>' : 'data: 1\n\n');
 
@@ -94,23 +93,38 @@ describe('measurePageLoad', () => {
 			}
 		});
 
-		await new Promise((done) => server.listen(0, '127.0.0.1', done));
-
 		try {
-			const { groups } = await measurePageLoad(browser, `http://localhost:${server.address().port}`, '/');
+			const { groups } = await measurePageLoad(browser, site.url, '/');
 
 			assert.deepEqual(Object.keys(groups), ['HTML']);
 		} finally {
-			await browser.close();
-			server.closeAllConnections();
-			server.close();
+			await Promise.all([browser.close(), site.stop()]);
+		}
+	});
+
+	it('counts what a page downloaded before it went on to another one', async () => {
+		const browser = await openTestBrowser();
+		const site = await serve((request, response) => {
+			const [type, body] = {
+				'/': [
+					'text/html',
+					'<script src="/a.js"></script><script>onload = () => setTimeout(() => (location.href = "/next"), 300)</script>',
+				],
+				'/a.js': ['text/javascript', `'${'x'.repeat(998)}'`],
+			}[request.url] ?? ['text/html', '<h1>Next</h1>'];
+
+			response.writeHead(200, { 'content-type': type }).end(body);
+		});
+
+		try {
+			assert.equal((await measurePageLoad(browser, site.url, '/')).groups.JavaScript.raw, 1000);
+		} finally {
+			await Promise.all([browser.close(), site.stop()]);
 		}
 	});
 
 	it('adds up what one page downloads', async () => {
-		const browser = await openBrowser();
-
-		assert.ok(browser, 'run `create-pr-artifacts.mjs setup --yes` before these tests');
+		const browser = await openTestBrowser();
 
 		const site = await serveFolder(join(root, 'site'));
 

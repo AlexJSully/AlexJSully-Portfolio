@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createLive } from './live.mjs';
 
-const RUN = { trusted: true, author: 'sam', workedMs: 0, startedAt: Date.now() };
+const RUN = { trusted: true, author: 'sam', workedMs: 0, lastActiveAt: Date.now() };
 const READY = { base: { state: 'ready' }, head: { state: 'ready' } };
 
 /** Replaces the browser and the sites, and records what was started and stopped. */
@@ -31,6 +31,15 @@ describe('createLive', () => {
 		assert.deepEqual(events, ['head started']);
 		await live.stop();
 		assert.deepEqual(events.toSorted(), ['browser closed', 'head started', 'head stopped']);
+	});
+
+	it('needs only the commits that an artifact shows', async () => {
+		const failed = { state: 'failed', reason: 'base did not build' };
+		const live = createLive(RUN, fakeServices([], { ensurePrepared: async () => ({ ...READY, base: failed }) }));
+
+		assert.equal(await (await live.get(['head'])).urlOf('head'), 'http://localhost/head');
+		await assert.rejects(live.get(), /base did not build/);
+		await live.stop();
 	});
 
 	it('starts nothing without approval, a browser, or a build that worked', async () => {

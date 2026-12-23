@@ -7,16 +7,18 @@ import { cleanOutput } from '../core/guard.mjs';
 import { run } from '../core/processes.mjs';
 import { openPage } from './browser.mjs';
 
-/** Limits of the published video. */
+/** The published video is smaller than this. */
 export const MAX_VIDEO_BYTES = 10_000_000;
+
+/** The longest a demo may be. */
 export const MAX_SECONDS = 60;
 
-/** A pause in a terminal recording longer than this is shortened, and the caption says so. */
+/** A pause in a terminal recording longer than this is shortened. */
 const LONGEST_PAUSE_MS = 1000;
 
 const COMMAND_LIMIT_MS = 120_000;
 
-/** Bit rates tried in turn until the MP4 fits. */
+/** Quality levels of `-crf` tried in turn until the MP4 fits. A higher one makes a smaller file. */
 const QUALITIES = [23, 28, 34];
 
 /**
@@ -177,13 +179,14 @@ export async function drawFrames(browser, webm, times) {
 }
 
 /**
- * Converts the WebM to MP4 where `ffmpeg` can, and keeps the WebM otherwise. GitHub shows both.
+ * Converts the WebM to MP4 where `ffmpeg` can, and keeps the WebM otherwise. A WebM that is too large is made again once.
  *
  * @param {string} webm The recording.
  * @param {string} folder Folder for the MP4.
+ * @param {() => Promise<void>} shrink Writes the recording again, small enough to publish.
  * @returns {Promise<{ file: string, note: string | null }>} The video to publish, and why it is not an MP4.
  */
-export async function toPublishedVideo(webm, folder) {
+export async function toPublishedVideo(webm, folder, shrink) {
 	const mp4 = join(folder, 'demo.mp4');
 	const encoders = await run('ffmpeg', ['-hide_banner', '-encoders']);
 	let note = encoders.missing ? '`ffmpeg` is not installed' : '`ffmpeg` has no H.264 encoder';
@@ -214,6 +217,10 @@ export async function toPublishedVideo(webm, folder) {
 				return { file: mp4, note: null };
 			}
 		}
+	}
+
+	if (statSync(webm).size >= MAX_VIDEO_BYTES) {
+		await shrink();
 	}
 
 	if (statSync(webm).size >= MAX_VIDEO_BYTES) {

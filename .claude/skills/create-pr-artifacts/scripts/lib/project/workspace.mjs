@@ -1,5 +1,5 @@
 // Downloads the base and head commits into the run's folder, installs and builds them there, and serves them on
-// localhost. Their code gets none of the user's environment variables, but it runs as the user and is not sandboxed.
+// localhost. That code runs as the user and is not sandboxed: it can read their files and what their programs hold.
 import { createHash, randomUUID } from 'node:crypto';
 import {
 	createReadStream,
@@ -16,7 +16,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
-import { basename, dirname, extname, join, relative, sep } from 'node:path';
+import { basename, dirname, extname, join, posix, relative, sep } from 'node:path';
 import { CliError } from '../core/cli-error.mjs';
 import { run, start } from '../core/processes.mjs';
 import { cacheDir } from '../core/run-state.mjs';
@@ -32,7 +32,7 @@ const COMMAND_TIMEOUT_MS = 8 * 60_000;
 /** The longest a server may take to answer. */
 const READY_TIMEOUT_MS = 60_000;
 
-/** Variables a program needs to start at all. Nothing else of the user's environment is passed on. */
+/** Variables of the user's environment that are passed on, because a program needs them to start at all. */
 const PASSED_THROUGH = [
 	'PATH',
 	'Path',
@@ -47,8 +47,8 @@ const PASSED_THROUGH = [
 ];
 
 /**
- * Folders in which a version manager keeps the tools it installed, with the variable that names each. They hold no
- * credentials, and the programs on the `PATH` need them once the home folder is another one.
+ * Folders in which a version manager keeps the tools it installed, with the variable that names each. The programs on
+ * the `PATH` need them once the home folder is another one.
  */
 const TOOLCHAINS = {
 	RUSTUP_HOME: '.rustup',
@@ -91,6 +91,11 @@ export function mediaType(path) {
 /** Returns where one commit's files are. */
 export function sideDir(runDir, side) {
 	return join(runDir, side);
+}
+
+/** Returns the folder of the application in one commit. */
+export function appDir({ dir, app }, side) {
+	return join(sideDir(dir, side), app.dir);
 }
 
 /**
@@ -206,8 +211,7 @@ function writeSide(runDir, side, status) {
 
 /**
  * Downloads, installs and builds one commit. A failure is recorded with the end of the log, never thrown,
- * because the other artifacts do not depend on it. Every call starts from unpacked files, because the output of
- * an earlier build would otherwise be measured with the new one.
+ * because the other artifacts do not depend on it.
  *
  * @param {Record<string, any>} state The run.
  * @param {string} side `base` or `head`.
@@ -226,6 +230,7 @@ export async function prepareSide(state, side, download = downloadArchive) {
 		const archive = join(runDir, `${side}.tar.gz`);
 		const downloaded = join(runDir, `${side}.downloaded`);
 
+		// Each call unpacks the files again, because the output of an earlier build would be measured with the new one.
 		if (!existsSync(downloaded)) {
 			const started = performance.now();
 
@@ -292,41 +297,89 @@ async function extract(archive, target) {
  * @param {string} folder Folder of the application in the commit.
  * @param {{ path: string, text: string }[]} added The files, by their path in that folder.
  * @param {string} side `base` or `head`.
- * @returns {() => void} Removes them, with every folder that was made for them.
  * @throws {CliError} When the commit has a file of that name.
  */
-export function addFiles(folder, added, side) {
-	const made = [];
-	const remove = () => made.reverse().forEach((path) => rmSync(path, { recursive: true, force: true }));
-
+function addFiles(folder, added, side) {
 	for (const { path, text } of added) {
 		const file = join(folder, path);
 
 		if (existsSync(file)) {
-			remove();
-
 			throw new CliError(`the ${side} commit already has a file ${path}, so another one was not added`);
 		}
 
-		made.push(mkdirSync(dirname(file), { recursive: true }) ?? file);
+		mkdirSync(dirname(file), { recursive: true });
 		writeFileSync(file, text, { mode: text.startsWith('#!') ? 0o755 : 0o644 });
 	}
+}
 
-	return remove;
+/** Lists every path in a folder, each before what it holds, without the insides of installed packages and of Git. */
+function listPaths(folder) {
+	return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(folder, entry.name);
+		const isOpened = entry.isDirectory() && !['node_modules', '.git'].includes(entry.name);
+
+		return [path, ...(isOpened ? listPaths(path) : [])];
+	});
 }
 
 /**
- * Refuses a command that would run a script of this commit's `package.json` that acts outside this computer. Each
- * commit has scripts of its own, so every command is checked where it is about to run.
+ * Does some work with the data's files in the application's folder, then removes them, so that the same work can be done
+ * again. What a running server writes stays, because the server goes on using it.
+ *
+ * @template T
+ * @param {Record<string, any>} state The run.
+ * @param {string[]} sides The commits to add the files to.
+ * @param {{ path: string, text: string }[]} added The files, by their path in that folder.
+ * @param {(removeLater: <R>(act: () => Promise<R>) => Promise<R>) => Promise<T>} work What to do. It is given a function
+ *     that does one part of it, whose new files are removed as well.
+ * @returns {Promise<T>} What the work returns.
+ * @throws {CliError} When a commit has a file of that name.
+ */
+export async function withFiles(state, sides, added, work) {
+	const listAll = () => sides.flatMap((side) => listPaths(sideDir(state.dir, side)));
+	const made = [];
+	const removeLater = async (act) => {
+		const before = new Set(listAll());
+
+		try {
+			return await act();
+		} finally {
+			made.push(...listAll().filter((path) => !before.has(path)));
+		}
+	};
+
+	try {
+		await removeLater(async () => sides.forEach((side) => addFiles(appDir(state, side), added, side)));
+
+		return await work(removeLater);
+	} finally {
+		made.forEach((path) => rmSync(path, { recursive: true, force: true }));
+	}
+}
+
+/** Returns the text of every `package.json` in a folder, except those of installed packages and of `skipped`. */
+function readManifests(folder, skipped) {
+	return listPaths(folder)
+		.filter((path) => basename(path) === 'package.json' && path !== skipped && statSync(path).isFile())
+		.map((path) => readFileSync(path, 'utf8'));
+}
+
+/**
+ * Refuses a command that would run a script of this commit that acts outside this computer. Each commit has scripts
+ * of its own, so every command is checked where it is about to run.
  *
  * @param {string} command Command line.
- * @param {string} cwd Folder it runs in.
+ * @param {string} runDir The run's folder.
  * @param {string} side `base` or `head`.
+ * @param {string} folder Folder of the commit that the command runs in.
  * @throws {CliError} When it would.
  */
-export function requireLocal(command, cwd, side) {
-	const manifest = join(cwd, 'package.json');
-	const script = outwardScript(command, existsSync(manifest) ? readFileSync(manifest, 'utf8') : null);
+export function requireLocal(command, runDir, side, folder) {
+	const root = sideDir(runDir, side);
+	const manifest = join(root, folder, 'package.json');
+	const script = outwardScript(command, existsSync(manifest) ? readFileSync(manifest, 'utf8') : null, () =>
+		readManifests(root, manifest),
+	);
 
 	if (script) {
 		throw new CliError(
@@ -339,7 +392,7 @@ export function requireLocal(command, cwd, side) {
 async function runStep({ dir: runDir }, side, step, command, { folder, env }) {
 	const cwd = join(sideDir(runDir, side), folder);
 
-	requireLocal(command, cwd, side);
+	requireLocal(command, runDir, side, folder);
 
 	const result = await run(command, [], { cwd, env, shell: true, timeoutMs: COMMAND_TIMEOUT_MS });
 	const place = folder ? `in \`${folder}\`` : 'at the root';
@@ -419,7 +472,7 @@ export async function ensurePrepared(state, download = downloadArchive) {
 
 /**
  * Waits for a lock that one caller at a time holds, among all processes, and returns how to give it up. The holder's
- * process id is in a numbered file. A dead holder's file stays, and only one caller can create the next number.
+ * process id is in a numbered file.
  */
 async function lock(path) {
 	const folder = dirname(path);
@@ -435,6 +488,7 @@ async function lock(path) {
 			const last = Math.max(-1, ...numbers);
 			const next = `${path}.${last + 1}`;
 
+			// A dead holder's file stays, and only one caller can create the next number.
 			if ((last === -1 || !isHeld(`${path}.${last}`)) && createLink(own, next)) {
 				return () => rmSync(next);
 			}
@@ -507,9 +561,7 @@ function builtSite(root, app) {
  */
 export function servesPage({ app, dir }) {
 	return (
-		app.kind === 'static' ||
-		Boolean(app.start) ||
-		SIDES.every((side) => builtSite(join(sideDir(dir, side), app.dir), app))
+		app.kind === 'static' || Boolean(app.start) || SIDES.every((side) => builtSite(appDir({ app, dir }, side), app))
 	);
 }
 
@@ -521,7 +573,7 @@ export function servesPage({ app, dir }) {
  * @returns {string | null} The folder inside the application's, or `null` when a command serves the page.
  */
 export function servedFolder({ app, dir }, side) {
-	const root = join(sideDir(dir, side), app.dir);
+	const root = appDir({ app, dir }, side);
 	const built = app.kind === 'static' ? root : (builtSite(root, app) ?? root);
 
 	return app.start ? null : relative(root, built) || '.';
@@ -537,7 +589,7 @@ export function servedFolder({ app, dir }, side) {
  */
 export async function serveSide(state, side) {
 	const { app, dir: runDir } = state;
-	const root = join(sideDir(runDir, side), app.dir);
+	const root = appDir(state, side);
 	const built = builtSite(root, app);
 
 	if (!app.start) {
@@ -547,7 +599,7 @@ export async function serveSide(state, side) {
 	const port = await freePort();
 	const command = app.start.replaceAll('{port}', String(port));
 
-	requireLocal(command, root, side);
+	requireLocal(command, runDir, side, app.dir);
 
 	const env = { ...isolatedEnv(runDir, app.env), PORT: String(port), HOST: '127.0.0.1', BROWSER: 'none' };
 	const { server, url } = await startOwnServer(() => start(command, { cwd: root, env }), port);
@@ -643,6 +695,17 @@ async function freePort() {
 	return port;
 }
 
+/**
+ * Returns whether a path is a file inside a folder, also once every link in it is followed.
+ *
+ * @param {string} root The folder, with no link in its own path.
+ * @param {string} path Absolute path.
+ * @returns {boolean} Whether it is.
+ */
+export function isFileInside(root, path) {
+	return existsSync(path) && statSync(path).isFile() && realpathSync(path).startsWith(root + sep);
+}
+
 /** Returns the decoded path of a requested address, or `null` for an address that is malformed. */
 function pathOf(address) {
 	try {
@@ -666,12 +729,20 @@ export async function serveFolder(folder) {
 	const root = realpathSync(folder);
 	const server = createServer((request, response) => {
 		const requested = join(root, pathOf(request.url) ?? '..');
-		const file = [requested, join(requested, 'index.html'), `${requested}.html`].find(
-			(path) => existsSync(path) && statSync(path).isFile() && realpathSync(path).startsWith(root + sep),
-		);
+		const index = join(requested, 'index.html');
+		const file = [requested, index, `${requested}.html`].find((path) => isFileInside(root, path));
 
 		if (!file) {
 			response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
+
+			return;
+		}
+
+		const [address, query] = request.url.split(/(?=\?)/);
+
+		// The links of a folder's page start from the folder, which only an address with a slash at its end names.
+		if (file === index && !address.endsWith('/')) {
+			response.writeHead(302, { location: `./${posix.basename(address)}/${query ?? ''}` }).end();
 
 			return;
 		}

@@ -1,16 +1,33 @@
 // Builds the demo: one video that shows how to use what the pull request changes, with the text beside it.
 import { copyFileSync, existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, join, sep } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { renderDemo } from '../../render/demo.mjs';
 import { browserEnv } from '../browser/browser.mjs';
 import { describeStep, describeStored } from '../browser/capture.mjs';
 import { slideshowProblem } from '../browser/measure-motion.mjs';
-import { MAX_SECONDS, drawFrames, recordCommand, replayTimes, toPublishedVideo } from '../browser/record-demo.mjs';
-import { filmScenes } from '../browser/record-scenes.mjs';
+import {
+	MAX_SECONDS,
+	MAX_VIDEO_BYTES,
+	drawFrames,
+	recordCommand,
+	replayTimes,
+	toPublishedVideo,
+} from '../browser/record-demo.mjs';
+import { REPLAY_MS, filmScenes } from '../browser/record-scenes.mjs';
 import { makeVideo } from '../browser/stage.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { cleanOutput, privateValueProblems } from '../core/guard.mjs';
-import { SIDES, addFiles, isolatedEnv, mediaType, requireLocal, serveFolder, sideDir } from '../project/workspace.mjs';
+import {
+	SIDES,
+	appDir,
+	isFileInside,
+	isolatedEnv,
+	mediaType,
+	requireLocal,
+	serveFolder,
+	sideDir,
+	withFiles,
+} from '../project/workspace.mjs';
 
 /** How many lines of a failed command's output an error repeats. */
 const FAILURE_LINES = 8;
@@ -22,6 +39,9 @@ const MAX_SHOWN_TEXT = 3000;
 const FEWEST_FRAMES = 8;
 const FEWEST_SCENE_FRAMES = 3;
 
+/** Share of the size limit that a video made again aims for, because an encoder only comes close to its bit rate. */
+const FITTING_SHARE = 0.85;
+
 /** Size of a filmed page when two stand side by side. */
 const PANE = { width: 960, height: 640 };
 
@@ -30,24 +50,25 @@ const PICTURE_FILE = /^\.(?:png|jpe?g|gif|webp|avif|svg)$/i;
 
 const code = (text) => `\`${text.replaceAll('`', "'")}\``;
 
-/** Runs a command of the demo in the application's folder of one commit. */
-async function runCommand({ run, urlOf }, { command }, side) {
-	const cwd = join(sideDir(run.dir, side), run.app.dir);
+/** Runs a command of the demo in the application's folder of one commit. The files it makes are removed later. */
+async function runCommand({ run, urlOf }, { command }, side, removeLater) {
 	const line = command.includes('{url}') ? command.replaceAll('{url}', await urlOf(side)) : command;
 
-	requireLocal(line, cwd, side);
+	requireLocal(line, run.dir, side, run.app.dir);
 
-	return recordCommand(line, {
-		cwd,
-		env: { ...isolatedEnv(run.dir, run.app.env), ...browserEnv() },
-		runDir: run.dir,
-	});
+	return removeLater(() =>
+		recordCommand(line, {
+			cwd: appDir(run, side),
+			env: { ...isolatedEnv(run.dir, run.app.env), ...browserEnv() },
+			runDir: run.dir,
+		}),
+	);
 }
 
 /** Says how commands were recorded, and what the video leaves out of their output. */
 function describeCommands(recordings) {
 	const hidden = [...new Set(recordings.flatMap(({ redacted }) => redacted))];
-	const shortened = recordings.filter(({ pieces }) => replayTimes(pieces).shortened);
+	const shortened = recordings.filter(({ pieces }) => replayTimes(pieces, REPLAY_MS).shortened);
 
 	return [
 		...(recordings.length > 0
@@ -62,11 +83,12 @@ function describeCommands(recordings) {
 }
 
 /** Says how pages were recorded. */
-function describePages(steps, emails) {
+function describePages(steps, { emails, answers }) {
 	const stored = describeStored(steps);
 
 	return [
 		'The clicks and typing are automated, in a headless browser, against a local copy of the code. The pointer is drawn where each one happened.',
+		...answers.map((answer) => `${answer}.`),
 		...(emails > 0 ? ['Email addresses are covered with dots.'] : []),
 		...(stored ? [stored] : []),
 	];
@@ -100,7 +122,7 @@ async function openFile({ run }, { title, file, steps = [] }, { madeBefore, site
 	const root = realpathSync(sideDir(run.dir, 'head'));
 	const path = join(root, run.app.dir, file);
 
-	if (!existsSync(path) || !statSync(path).isFile() || !realpathSync(path).startsWith(root + sep)) {
+	if (!isFileInside(root, path)) {
 		throw new CliError(
 			`no command of the demo made ${code(file)} in the application's folder${describeFailures(recordings)}`,
 		);
@@ -151,9 +173,9 @@ async function openFile({ run }, { title, file, steps = [] }, { madeBefore, site
 }
 
 /** Returns when each file that a scene opens was last changed. */
-function changeTimes({ dir, app }, scenes) {
+function changeTimes(run, scenes) {
 	const files = scenes.filter(({ kind }) => kind === 'file').map(({ file }) => file);
-	const pathOf = (file) => join(sideDir(dir, 'head'), app.dir, file);
+	const pathOf = (file) => join(appDir(run, 'head'), file);
 
 	return new Map(
 		files.filter((file) => existsSync(pathOf(file))).map((file) => [file, statSync(pathOf(file)).mtimeMs]),
@@ -172,10 +194,14 @@ function requireWork(scenes, recordings) {
 }
 
 /** Runs every command first, in order, then films all scenes. */
-async function filmInOrder(live, { scenes, files = [] }) {
+function filmInOrder(live, { scenes, files = [] }) {
+	return withFiles(live.run, ['head'], files, (removeLater) => filmHead(live, scenes, removeLater));
+}
+
+/** Does the work of {@link filmInOrder}, once the data's files are there. */
+async function filmHead(live, scenes, removeLater) {
 	const { run, urlOf } = live;
 	const madeBefore = changeTimes(run, scenes);
-	const removeFiles = addFiles(join(sideDir(run.dir, 'head'), run.app.dir), files, 'head');
 	const sites = [];
 	const recordings = [];
 	const ready = [];
@@ -189,7 +215,7 @@ async function filmInOrder(live, { scenes, files = [] }) {
 				ready.push(scene);
 				shown.push(`${title}: the card shows ${code(scene.text)}.`);
 			} else if (kind === 'cli') {
-				const recording = await runCommand(live, scene, 'head');
+				const recording = await runCommand(live, scene, 'head', removeLater);
 
 				recordings.push(recording);
 				ready.push({ kind, title, recording });
@@ -208,7 +234,7 @@ async function filmInOrder(live, { scenes, files = [] }) {
 
 		requireWork(scenes, recordings);
 
-		const { clips, emails } = await filmScenes(live.browser, ready);
+		const { clips, ...found } = await filmScenes(live.browser, ready);
 		const pageSteps = ready.filter(({ kind }) => kind === 'page').map(({ steps }) => steps);
 
 		return {
@@ -217,12 +243,11 @@ async function filmInOrder(live, { scenes, files = [] }) {
 			steps: shown,
 			notes: [
 				...describeCommands(recordings),
-				...(pageSteps.length > 0 ? describePages(pageSteps.flat(), emails) : []),
+				...(pageSteps.length > 0 ? describePages(pageSteps.flat(), found) : []),
 			],
 		};
 	} finally {
 		await Promise.all(sites.map(({ stop }) => stop()));
-		removeFiles();
 	}
 }
 
@@ -232,7 +257,9 @@ async function comparePages(live, data) {
 	const [scene] = data.scenes;
 	const filmSide = async (side) =>
 		filmScenes(browser, [{ ...scene, kind: 'page', url: `${await urlOf(side)}${scene.path}` }], PANE);
-	const [base, head] = await Promise.allSettled(SIDES.map(filmSide));
+	const [base, head] = await withFiles(live.run, SIDES, data.files ?? [], () =>
+		Promise.allSettled(SIDES.map(filmSide)),
+	);
 
 	if (head.status === 'rejected') {
 		throw head.reason;
@@ -258,7 +285,12 @@ async function comparePages(live, data) {
 		clips: [[...base.value.clips, ...head.value.clips]],
 		compared: true,
 		steps: describeSteps(scene.steps),
-		notes: describePages(scene.steps, head.value.emails + base.value.emails),
+		notes: describePages(scene.steps, {
+			emails: head.value.emails + base.value.emails,
+			answers: SIDES.flatMap((side, index) =>
+				[base, head][index].value.answers.map((answer) => `On ${side}, ${answer}`),
+			),
+		}),
 	};
 }
 
@@ -268,13 +300,9 @@ async function compareCommands(live, { title, scenes, files = [] }) {
 	const recordings = [];
 
 	for (const side of SIDES) {
-		const removeFiles = addFiles(join(sideDir(run.dir, side), run.app.dir), files, side);
-
-		try {
-			recordings.push(await runCommand(live, scenes[0], side));
-		} finally {
-			removeFiles();
-		}
+		recordings.push(
+			await withFiles(run, [side], files, (removeLater) => runCommand(live, scenes[0], side, removeLater)),
+		);
 	}
 
 	const [base, head] = recordings;
@@ -369,7 +397,12 @@ export async function buildDemo(live, data) {
 
 	const out = join(live.run.dir, 'out');
 	const review = join(live.run.dir, 'review', 'demo.jpg');
-	const { file, note } = await toPublishedVideo(recording, out);
+	const shrink = async () => {
+		const bitrate = Math.floor((FITTING_SHARE * MAX_VIDEO_BYTES * 8) / seconds);
+
+		writeFileSync(recording, (await makeVideo(live.browser, clips, bitrate)).webm);
+	};
+	const { file, note } = await toPublishedVideo(recording, out, shrink);
 	const name = note ? 'demo.webm' : 'demo.mp4';
 	const video = join(out, name);
 
