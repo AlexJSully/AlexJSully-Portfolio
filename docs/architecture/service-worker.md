@@ -14,7 +14,7 @@ The site caches itself through a hand-written service worker, which is what make
 - Navigation requests (HTML) use a **network-first** strategy with a cache fallback.
 - Static assets use a **cache-first** with background stale-while-revalidate update flow.
 - The worker skips non-GET requests, cross-origin requests, Next.js paths (`/_next/`, `__nextjs`) and API calls (`/api/`). The one Next.js path it handles is the image optimizer (`/_next/image`), so project thumbnails and the avatar still show offline.
-- Both strategies look in the runtime cache before the precache. The precache changes only when a worker installs, so a page saved on a later visit is newer than its copy there.
+- A core asset fetched on a visit replaces its precached copy instead of going into the runtime cache. An install and a visit therefore write to the same entry, and an offline visit shows whichever came last.
 
 ## How the app registers the service worker
 
@@ -26,7 +26,7 @@ Implementation: [ServiceWorkerRegister.tsx](../../src/components/ServiceWorkerRe
 
 ## Cache lifecycle
 
-Two caches are in play: `alexjsully-portfolio` holds the precached core assets, and `runtime-cache` holds what the fetch handler stores as it is requested, up to `RUNTIME_CACHE_LIMIT` (60) responses. Each time the worker stores a response past that limit, it deletes the entries stored longest ago. On `install` the worker precaches the core set and calls `skipWaiting()`, so a new worker takes over without waiting for open tabs to close. On `activate` it deletes every cache whose name is neither of those two, then calls `clients.claim()` to start controlling pages already open. Renaming a cache is therefore the mechanism for invalidating it: the next activation sees the old name as unrecognized and removes it.
+Two caches are in play: `alexjsully-portfolio` holds the core assets, and `runtime-cache` holds every other response the fetch handler stores, up to `RUNTIME_CACHE_LIMIT` (60). Each time the worker stores a response past that limit, it deletes the entries stored longest ago. The limit does not apply to the core assets, so the home page always stays available offline. On `install` the worker precaches the core set and calls `skipWaiting()`, so a new worker takes over without waiting for open tabs to close. On `activate` it deletes every cache whose name is neither of those two, then calls `clients.claim()` to start controlling pages already open. Renaming a cache is therefore the mechanism for invalidating it: the next activation sees the old name as unrecognized and removes it.
 
 ## Customizing caching
 
@@ -34,7 +34,7 @@ Change `PRECACHE_URLS`, `RUNTIME_CACHE_LIMIT`, the cache names, or the strategy 
 
 ## Testing
 
-[`jest/sw.test.ts`](../../jest/sw.test.ts) runs the worker's fetch handling against in-memory caches. It sits outside `public/` because every file there is served to visitors.
+[`jest/sw.test.ts`](../../jest/sw.test.ts) runs the worker's install and fetch handling against in-memory caches. It sits outside `public/` because every file there is served to visitors.
 
 ## Related Documentation
 

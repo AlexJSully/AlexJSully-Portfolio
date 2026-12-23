@@ -7,7 +7,7 @@ const RUNTIME_CACHE_LIMIT = 60;
 // Path of the Next.js image optimizer, which serves the thumbnails and the avatar
 const OPTIMIZED_IMAGE_PATH = '/_next/image';
 
-// Assets to cache immediately
+// Assets to cache immediately, and to keep whatever the runtime cache deletes
 const PRECACHE_URLS = ['/', '/manifest.webmanifest', '/icon/favicon.ico'];
 
 // Install event - cache core assets
@@ -40,8 +40,19 @@ self.addEventListener('activate', (event) => {
     );
 });
 
-/** Stores a response in the runtime cache, then deletes the entries stored longest ago past the limit. */
-async function storeAtRuntime(request, response) {
+/**
+ * Stores a core asset over its precached copy, so that an install and a visit always replace the same entry. Stores any
+ * other response in the runtime cache, then deletes the entries stored longest ago past the limit.
+ */
+async function store(request, response) {
+    const { pathname, search } = new URL(request.url);
+
+    if (PRECACHE_URLS.includes(pathname + search)) {
+        const precache = await caches.open(CACHE_NAME);
+        await precache.put(request, response);
+        return;
+    }
+
     const cache = await caches.open(RUNTIME_CACHE);
     await cache.put(request, response);
 
@@ -57,17 +68,10 @@ async function fetchAndStore(event) {
 
     if (response.ok) {
         // Always clone before putting into cache to avoid "body used" errors
-        event.waitUntil(storeAtRuntime(event.request, response.clone()));
+        event.waitUntil(store(event.request, response.clone()));
     }
 
     return response;
-}
-
-/** Finds a cached response, preferring the runtime cache because the precache only changes when a worker installs. */
-async function matchCached(request) {
-    const runtimeResponse = await caches.match(request, { cacheName: RUNTIME_CACHE });
-
-    return runtimeResponse || caches.match(request);
 }
 
 /** Answers a navigation from the network, falling back to the cached page and then the cached home page. */
@@ -75,13 +79,13 @@ async function networkFirst(event) {
     try {
         return await fetchAndStore(event);
     } catch {
-        return (await matchCached(event.request)) || matchCached('/');
+        return (await caches.match(event.request)) || caches.match('/');
     }
 }
 
 /** Answers from the cache and refreshes the entry in the background, or from the network when nothing is cached. */
 async function staleWhileRevalidate(event) {
-    const cachedResponse = await matchCached(event.request);
+    const cachedResponse = await caches.match(event.request);
     const networkResponse = fetchAndStore(event);
 
     if (!cachedResponse) {
