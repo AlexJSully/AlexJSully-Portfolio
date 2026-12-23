@@ -33,6 +33,26 @@ function isObscured(element: HTMLElement, banner: HTMLElement): boolean {
 	return !inWindow || underBanner;
 }
 
+/** Tells whether the consent banner, the header, and the window's edges hide every part of an element. */
+function isEntirelyHidden(element: HTMLElement, banner: HTMLElement): boolean {
+	const { bottom, left, right, top } = element.getBoundingClientRect();
+	const cover = banner.getBoundingClientRect();
+	const { documentElement } = element.ownerDocument;
+	const header = documentElement.querySelector('header');
+	const shownTop = Math.max(top, header?.getBoundingClientRect().bottom ?? 0);
+	const shownBottom = Math.min(bottom, documentElement.clientHeight);
+	const underBanner =
+		shownTop >= cover.top && shownBottom <= cover.bottom && left >= cover.left && right <= cover.right;
+
+	return shownTop >= shownBottom || underBanner;
+}
+
+/** Opens the banner's switches. */
+function openSwitches(): void {
+	cy.contains('button', 'Customize').click();
+	cy.contains('button', 'Save choices').should('exist');
+}
+
 describe('Accessibility', () => {
 	afterEach(() => {
 		cy.a11yCheck();
@@ -80,30 +100,80 @@ describe('Accessibility', () => {
 		});
 	});
 
+	it('hides no focused element behind the consent banner at 400% zoom', () => {
+		// A 1280 by 1024 window zoomed to 400%.
+		cy.viewport(320, 256);
+		setReducedMotion('reduce');
+		visitHome();
+
+		cy.get(BANNER).then(([banner]) => {
+			cy.get('main a:visible, main button:visible, footer a, footer button').should(($controls) => {
+				const hidden = $controls.toArray().filter((control) => {
+					control.focus();
+
+					return isObscured(control, banner);
+				});
+
+				expect($controls).to.have.length.above(0);
+				expect(hidden.map((control) => control.textContent)).to.deep.equal([]);
+			});
+		});
+	});
+
 	[
-		{ height: 256, state: 'at 400% zoom', width: 320 },
-		{ customize: true, height: 400, state: 'with its switches open in a short window', width: 640 },
-	].forEach(({ customize, height, state, width }) => {
-		it(`hides no focused element behind the consent banner ${state}`, () => {
+		{ height: 400, page: '/', width: 640 },
+		{ height: 660, page: '/no-such-page', width: 1000 },
+		{ height: 844, page: '/no-such-page', width: 390 },
+	].forEach(({ height, page, width }) => {
+		it(`shows part of every focused element beside the open switches on ${page} at ${width}x${height}`, () => {
 			cy.viewport(width, height);
 			setReducedMotion('reduce');
-			visitHome();
-			if (customize) {
-				cy.contains('button', 'Customize').click();
-				cy.contains('button', 'Save choices').should('exist');
-			}
+			cy.visit(`http://localhost:3000${page}`, { failOnStatusCode: false });
+			cy.get('[data-testid="star"]').should('exist');
+			openSwitches();
 
 			cy.get(BANNER).then(([banner]) => {
-				cy.get('main a:visible, main button:visible, footer a, footer button').should(($controls) => {
-					const hidden = $controls.toArray().filter((control) => {
-						control.focus();
-
-						return isObscured(control, banner);
-					});
-
-					expect($controls).to.have.length.above(0);
-					expect(hidden.map((control) => control.textContent)).to.deep.equal([]);
+				cy.get('main a:visible, main button:visible, footer a').each(($control) => {
+					cy.wrap($control, { log: false })
+						.focus()
+						.should(([control]) => {
+							expect(isEntirelyHidden(control, banner), 'entirely hidden').to.equal(false);
+						});
 				});
+			});
+		});
+	});
+
+	it('keeps a focused footer link clear of the consent banner when the window is resized', () => {
+		// The banner starts in the page, and is fixed over it once the window is taller.
+		cy.viewport(640, 340);
+		setReducedMotion('reduce');
+		visitHome();
+		cy.contains('footer a', 'Cookie settings').focus();
+
+		cy.viewport(640, 400);
+
+		cy.get(BANNER).should('have.css', 'position', 'fixed');
+		cy.get(BANNER).then(([banner]) => {
+			cy.focused().should(([link]) => {
+				expect(isObscured(link, banner), 'obscured').to.equal(false);
+			});
+		});
+	});
+
+	it('shows the heading a navbar link goes to while the switches are open', () => {
+		cy.viewport(1000, 800);
+		setReducedMotion('reduce');
+		visitHome();
+		openSwitches();
+
+		cy.get('a[aria-label="See publications"]').focus();
+		cy.press(Cypress.Keyboard.Keys.ENTER);
+
+		cy.focused().should('have.id', 'publications');
+		cy.get(BANNER).then(([banner]) => {
+			cy.get('#publications h2').should(([heading]) => {
+				expect(isObscured(heading, banner), 'obscured').to.equal(false);
 			});
 		});
 	});

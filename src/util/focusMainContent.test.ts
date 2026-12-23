@@ -19,6 +19,15 @@ describe('focusMainContent', () => {
 		expect(main).not.toHaveAttribute('tabindex');
 	});
 
+	it('leaves the page where it is scrolled', () => {
+		document.body.innerHTML = "<main id='main-content'></main>";
+		const focus = jest.spyOn(screen.getByRole('main'), 'focus');
+
+		focusMainContent();
+
+		expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+	});
+
 	it('does nothing when the page has no main content', () => {
 		document.body.innerHTML = "<button type='button'>Only</button>";
 

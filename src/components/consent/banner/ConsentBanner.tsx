@@ -7,7 +7,7 @@ import { SECTION_IDS } from '@constants/routes';
 import { Box, Button, Stack, Typography, useMediaQuery } from '@mui/material';
 import { colors, focusRing, visuallyHiddenSx } from '@styles/tokens';
 import { ACCEPT_ALL, type ConsentChoices, ESSENTIAL_ONLY, saveConsent } from '@util/consent/consentStore';
-import { type BannerSide, useBannerSide } from '@util/consent/useBannerSide';
+import { BANNER_GAP, type BannerSide, useBannerSide } from '@util/consent/useBannerSide';
 import { useConsent } from '@util/consent/useConsent';
 import { focusMainContent } from '@util/focusMainContent';
 import { closePanel, usePanelOpen } from '@util/panelState';
@@ -45,29 +45,31 @@ const choiceSx = {
 /** Media query for a viewport too short to show the page around the fixed banner. */
 const TOO_SHORT = '(max-height: 360px)';
 
-/** Media query for a viewport too short to show the page around the fixed banner's switches, which wrap on phones. */
-const TOO_SHORT_FOR_SWITCHES = '(max-height: 640px), (max-width: 599.95px) and (max-height: 760px)';
+/** Height the fixed banner leaves free for the focused element beside it, in pixels. */
+const FOCUS_ROOM = 96;
+
+/**
+ * Height limit of the fixed banner, whose taller content scrolls inside it. The second limit keeps the banner from
+ * covering the same element from both ends of the viewport on a page too short to scroll past it.
+ */
+const FIXED_MAX_HEIGHT = `min(
+	100dvh - var(--header-clearance) - ${2 * BANNER_GAP + FOCUS_ROOM}px,
+	(var(--page-height, 200dvh) - var(--header-clearance) - ${FOCUS_ROOM}px) / 2
+)`;
 
 /** Placement shared by both ends of the viewport the banner can be fixed to. */
 const fixedSx = {
-	left: 16,
+	left: BANNER_GAP,
+	maxHeight: FIXED_MAX_HEIGHT,
 	position: 'fixed',
-	right: { xs: 16, sm: 'auto' },
+	right: { xs: BANNER_GAP, sm: 'auto' },
 	zIndex: 'snackbar',
 };
 
 /** Position of the banner at each end of the viewport, the top one below the fixed header. */
 const sideSx: Record<BannerSide, object> = {
-	bottom: {
-		...fixedSx,
-		bottom: 'calc(16px + env(safe-area-inset-bottom))',
-		maxHeight: 'calc(100dvh - 32px)',
-	},
-	top: {
-		...fixedSx,
-		maxHeight: 'calc(100dvh - var(--header-clearance) - 16px)',
-		top: 'var(--header-clearance)',
-	},
+	bottom: { ...fixedSx, bottom: `calc(${BANNER_GAP}px + env(safe-area-inset-bottom))` },
+	top: { ...fixedSx, top: 'var(--header-clearance)' },
 };
 
 /** Position of the banner at the top of the page, below the fixed header and painted above the starfield. */
@@ -108,7 +110,7 @@ export default function ConsentBanner(): ReactElement {
 	const undecided = consent === null;
 	const visible = undecided || settingsOpen;
 	const showControls = customizing || settingsOpen;
-	const inFlow = useMediaQuery(showControls ? TOO_SHORT_FOR_SWITCHES : TOO_SHORT, { noSsr: true });
+	const inFlow = useMediaQuery(TOO_SHORT, { noSsr: true });
 
 	useEffect(() => {
 		if (showControls) {

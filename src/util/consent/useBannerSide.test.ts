@@ -1,7 +1,6 @@
 import { act, renderHook, screen } from '@testing-library/react';
 import { useBannerSide } from './useBannerSide';
 
-/** Height of the page, in a window 844px tall. */
 const PAGE_HEIGHT = 3000;
 const BANNER_HEIGHT = 200;
 
@@ -13,10 +12,10 @@ function place(element: HTMLElement, { bottom, left }: { bottom: number; left: n
 }
 
 /** Renders the hook for the banner on the page. */
-function renderBannerSide() {
+function renderBannerSide(initialProps = { fixed: true }) {
 	const bannerRef = { current: screen.getByRole('region', { name: 'Banner' }) };
 
-	return renderHook(({ fixed }) => useBannerSide(bannerRef, fixed), { initialProps: { fixed: true } });
+	return renderHook(({ fixed }) => useBannerSide(bannerRef, fixed), { initialProps });
 }
 
 /** Focuses the page's link or button with the given name. */
@@ -26,14 +25,16 @@ function focus(name: string): void {
 
 describe('useBannerSide', () => {
 	const scrollIntoView = jest.fn();
-	const scrollTo = jest.fn();
+	/** Tells the hook that the banner changed size. */
+	let reportResize: () => void;
 
 	beforeEach(() => {
 		document.body.innerHTML = `
 			<section aria-label='Banner'><button type='button'>Accept all</button></section>
 			<a href='#early'>Early link</a>
 			<a href='#last'>Last link</a>
-			<a href='#aside'>Link beside the banner</a>`;
+			<a href='#aside'>Link beside the banner</a>
+			<section tabindex='-1'>Last section</section>`;
 		const banner = screen.getByRole('region', { name: 'Banner' });
 		jest.spyOn(banner, 'getBoundingClientRect').mockReturnValue(new DOMRect(16, 628, 358, BANNER_HEIGHT));
 		jest.spyOn(banner, 'offsetHeight', 'get').mockReturnValue(BANNER_HEIGHT);
@@ -41,16 +42,14 @@ describe('useBannerSide', () => {
 		place(screen.getByText('Early link'), { bottom: PAGE_HEIGHT - 1000, left: 40 });
 		place(screen.getByText('Last link'), { bottom: PAGE_HEIGHT - 20, left: 40 });
 		place(screen.getByText('Link beside the banner'), { bottom: PAGE_HEIGHT - 20, left: 500 });
+		place(screen.getByText('Last section'), { bottom: PAGE_HEIGHT - 20, left: 40 });
 
-		// Layout APIs jsdom omits; the observer reports each element once, as a browser does when observing starts.
+		// Layout APIs jsdom omits.
 		Element.prototype.scrollIntoView = scrollIntoView;
-		jest.spyOn(window, 'scrollTo').mockImplementation(scrollTo);
+		jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
 		window.ResizeObserver = jest.fn((report: ResizeObserverCallback) => {
-			const observer: ResizeObserver = {
-				disconnect: () => {},
-				observe: () => report([], observer),
-				unobserve: () => {},
-			};
+			const observer: ResizeObserver = { disconnect: () => {}, observe: () => {}, unobserve: () => {} };
+			reportResize = () => report([], observer);
 
 			return observer;
 		});
@@ -59,7 +58,6 @@ describe('useBannerSide', () => {
 	afterEach(() => {
 		jest.restoreAllMocks();
 		scrollIntoView.mockClear();
-		scrollTo.mockClear();
 		Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
 		Reflect.deleteProperty(window, 'ResizeObserver');
 		document.body.innerHTML = '';
@@ -82,6 +80,45 @@ describe('useBannerSide', () => {
 		focus('Link beside the banner');
 
 		expect(result.current).toBe('bottom');
+	});
+
+	it('moves the banner up when resizing the window brings it over the focused link', () => {
+		const { result } = renderBannerSide();
+		focus('Link beside the banner');
+
+		place(screen.getByText('Link beside the banner'), { bottom: PAGE_HEIGHT - 20, left: 40 });
+		act(() => window.dispatchEvent(new Event('resize')));
+
+		expect(result.current).toBe('top');
+	});
+
+	it('moves the banner up when it becomes fixed over a link that already has focus', () => {
+		const { rerender, result } = renderBannerSide({ fixed: false });
+		focus('Last link');
+		expect(result.current).toBe('bottom');
+
+		rerender({ fixed: true });
+
+		expect(result.current).toBe('top');
+	});
+
+	it('leaves the banner and the scroll alone for a page section focused as a scroll target', () => {
+		const { result } = renderBannerSide();
+
+		focus('Last section');
+
+		expect(result.current).toBe('bottom');
+		expect(scrollIntoView).not.toHaveBeenCalled();
+	});
+
+	it('does not scroll back to a link focused by the mouse when the banner becomes fixed', () => {
+		const { rerender } = renderBannerSide({ fixed: false });
+		jest.spyOn(screen.getByText('Last link'), 'matches').mockReturnValue(false);
+		focus('Last link');
+
+		rerender({ fixed: true });
+
+		expect(scrollIntoView).not.toHaveBeenCalled();
 	});
 
 	it('leaves the banner where it is for a link focused by the mouse', () => {
@@ -127,13 +164,34 @@ describe('useBannerSide', () => {
 		expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
 	});
 
+	it('updates the scroll padding when the banner changes height', () => {
+		renderBannerSide();
+		jest.spyOn(screen.getByRole('region', { name: 'Banner' }), 'offsetHeight', 'get').mockReturnValue(300);
+
+		reportResize();
+
+		expect(document.documentElement.style.scrollPaddingBottom).toBe('332px');
+	});
+
+	it('gives the stylesheet the page height while the banner is fixed', () => {
+		const { style } = document.documentElement;
+		const { rerender } = renderBannerSide();
+		expect(style.getPropertyValue('--page-height')).toBe(`${PAGE_HEIGHT}px`);
+
+		rerender({ fixed: false });
+
+		expect(style.getPropertyValue('--page-height')).toBe('');
+	});
+
 	it("stops the browser's own scroll, aimed for the banner's other side, before scrolling to the focused link", () => {
 		renderBannerSide();
 
 		focus('Last link');
 
-		expect(scrollTo).toHaveBeenCalledWith({ behavior: 'instant', top: window.scrollY });
-		expect(scrollTo.mock.invocationCallOrder[0]).toBeLessThan(scrollIntoView.mock.invocationCallOrder[0]);
+		expect(window.scrollTo).toHaveBeenCalledWith({ behavior: 'instant', top: window.scrollY });
+		expect(jest.mocked(window.scrollTo).mock.invocationCallOrder[0]).toBeLessThan(
+			scrollIntoView.mock.invocationCallOrder[0],
+		);
 	});
 
 	it('clears its scroll padding and returns the banner to the bottom once it is no longer fixed', () => {

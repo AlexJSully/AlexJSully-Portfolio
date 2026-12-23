@@ -60,22 +60,6 @@ describe('ConsentBanner', () => {
 		expect(screen.getByRole('region', REGION)).toHaveStyle({ position });
 	});
 
-	it('moves into the page to show its switches in a window too short for them', async () => {
-		const matchMedia = window.matchMedia;
-		// A window taller than the 360px below which even the compact banner moves into the page.
-		jest.spyOn(window, 'matchMedia').mockImplementation((query) => ({
-			...matchMedia(query),
-			matches: query !== '(max-height: 360px)',
-		}));
-		render(<ConsentBanner />);
-		expect(screen.getByRole('region', REGION)).toHaveStyle({ position: 'fixed' });
-
-		fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
-
-		expect(await screen.findByRole('switch', { name: 'Analytics' })).toBeInTheDocument();
-		expect(screen.getByRole('region', REGION)).toHaveStyle({ position: 'relative' });
-	});
-
 	it('records nothing when Escape is pressed', () => {
 		render(<ConsentBanner />);
 
