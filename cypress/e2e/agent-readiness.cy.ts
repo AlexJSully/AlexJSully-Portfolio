@@ -75,14 +75,19 @@ describe('Agent readiness', () => {
 
 	it('advertises only the canonical URL, never one that redirects', () => {
 		cy.get('link[rel="canonical"]')
+			.should('have.length', 1)
 			.invoke('attr', 'href')
 			.then((href) => {
 				expect(new URL(String(href)).href).to.eq('https://alexjsully.me/');
 			});
 
-		cy.request('http://localhost:3000/robots.txt')
-			.its('body')
-			.should('include', 'Sitemap: https://alexjsully.me/sitemap.xml');
+		cy.request('http://localhost:3000/robots.txt').then((response) => {
+			const sitemaps = String(response.body)
+				.split('\n')
+				.filter((line) => /^\s*sitemap:/i.test(line));
+
+			expect(sitemaps).to.deep.eq(['Sitemap: https://alexjsully.me/sitemap.xml']);
+		});
 
 		cy.request('http://localhost:3000/sitemap.xml').then((response) => {
 			const locations = Array.from(
