@@ -7,7 +7,7 @@
 // `check-skill-publishability.mjs` runs them and reports the result.
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
-import { isInside } from './file-system.mjs';
+import { isFile, isInside } from './file-system.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
 const SKILL_DIR = join(REPO_ROOT, '.claude', 'skills');
@@ -37,6 +37,18 @@ const COMPETING_PLUGIN_MANIFESTS = [
  * It has no fallback to `SKILL.md` or to the description, so a plugin without one shows an empty page.
  */
 const PLUGIN_README = 'README.md';
+
+/** The image the Claude directory lists a plugin with, found at this path without an `icon` key in the manifest. */
+const PLUGIN_ICON = join('.claude-plugin', 'icon.png');
+
+/** The shortest and longest side, in pixels, the Claude directory accepts for an icon. */
+const ICON_SIDE = { min: 512, max: 2048 };
+
+/** The size in bytes an icon must stay under, which the Claude directory gives as 2 MB. */
+const ICON_BYTES_LIMIT = 2_000_000;
+
+/** The bytes every PNG opens with: its signature, then the length and type of its header chunk. */
+const PNG_START = Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1');
 
 /**
  * The catalogue that offers each skill as a plugin. It sits at the repository root because VS Code
@@ -368,6 +380,41 @@ function hasRegularReadme(name) {
 }
 
 /**
+ * Returns why the Claude directory would refuse a skill's {@link PLUGIN_ICON}. The directory takes the
+ * icon only the first time a plugin is saved or submitted, so a wrong one cannot be corrected later.
+ *
+ * @param {string} name Directory name of the skill under `.claude/skills/`.
+ * @returns {string | null} The reason, or `null` when the icon is accepted.
+ */
+function iconProblem(name) {
+	const path = join(SKILL_DIR, name, PLUGIN_ICON);
+
+	if (!isFile(path)) {
+		return 'is missing, so the Claude directory lists the plugin without an icon';
+	}
+
+	const image = readFileSync(path);
+
+	if (!image.subarray(0, PNG_START.length).equals(PNG_START)) {
+		return 'is not a PNG';
+	}
+
+	if (image.length >= ICON_BYTES_LIMIT) {
+		return `is ${image.length} bytes; the Claude directory needs fewer than ${ICON_BYTES_LIMIT}`;
+	}
+
+	// A PNG header holds the width and height straight after its type.
+	const width = image.readUInt32BE(PNG_START.length);
+	const height = image.readUInt32BE(PNG_START.length + 4);
+
+	if (width !== height || width < ICON_SIDE.min || width > ICON_SIDE.max) {
+		return `is ${width} by ${height} pixels; the Claude directory needs a square of ${ICON_SIDE.min} to ${ICON_SIDE.max}`;
+	}
+
+	return null;
+}
+
+/**
  * Checks one marketplace entry against the skill directory it names.
  *
  * A plugin rooted there is read the same way by every host: VS Code and Claude Code load the root
@@ -410,6 +457,12 @@ function checkMarketplaceEntry(entry, offered, manifests, fail) {
 
 	if (!hasRegularReadme(name)) {
 		fail(label, `"${name}" has no ${PLUGIN_README} that is a regular file, so its VS Code plugin page is empty`);
+	}
+
+	const icon = iconProblem(name);
+
+	if (icon) {
+		fail(`.claude/skills/${name}/${PLUGIN_ICON}`, icon);
 	}
 
 	const manifest = manifests.get(name);

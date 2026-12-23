@@ -8,11 +8,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
 	ALPHA_DESCRIPTION,
+	ALPHA_ICON,
 	ALPHA_MANIFEST,
 	ALPHA_README,
 	MARKETPLACE,
 	createFixtureRepository,
 	marketplace,
+	pngFile,
 } from './fixture-repository.mjs';
 
 let fixture;
@@ -121,7 +123,6 @@ describe('plugin file checks', () => {
 	}
 
 	for (const file of [
-		'.claude-plugin/icon.png',
 		'agents/notes.txt',
 		'agents/data.json',
 		'agents/data.yaml',
@@ -298,6 +299,40 @@ describe('plugin marketplace checks', () => {
 
 		fixture.assertFailsOnce('has no README.md');
 	});
+
+	for (const { label, contents, message } of [
+		{ label: 'is not a PNG', contents: 'contents', message: 'is not a PNG' },
+		{ label: 'is not square', contents: pngFile(1024, 512), message: 'is 1024 by 512 pixels' },
+		{ label: 'is one pixel too small', contents: pngFile(511, 511), message: 'is 511 by 511 pixels' },
+		{ label: 'is one pixel too large', contents: pngFile(2049, 2049), message: 'is 2049 by 2049 pixels' },
+		{ label: 'reaches 2 MB', contents: pngFile(512, 512, 2_000_000), message: 'is 2000000 bytes' },
+	]) {
+		it(`reports an icon that ${label}`, () => {
+			fixture.write(ALPHA_ICON, contents);
+
+			fixture.assertFailsOnce(`${ALPHA_ICON}: ${message}`);
+		});
+	}
+
+	it('reports a listed skill with no icon', () => {
+		unlinkSync(join(fixture.root, ALPHA_ICON));
+
+		fixture.assertFailsOnce(`${ALPHA_ICON}: is missing`);
+	});
+
+	for (const { label, contents } of [
+		{ label: 'the smallest size', contents: pngFile(512, 512) },
+		{ label: 'the largest size', contents: pngFile(2048, 2048) },
+		{ label: 'one byte under 2 MB', contents: pngFile(512, 512, 1_999_999) },
+	]) {
+		it(`accepts an icon of ${label}`, () => {
+			fixture.write(ALPHA_ICON, contents);
+
+			const { status, output } = fixture.check();
+
+			assert.equal(status, 0, output);
+		});
+	}
 
 	it('reports a listed skill that has no manifest to compare against', () => {
 		unlinkSync(join(fixture.root, ALPHA_MANIFEST));
