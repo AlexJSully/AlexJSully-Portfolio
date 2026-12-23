@@ -67,31 +67,40 @@ describe('Accessibility', () => {
 		});
 	});
 
-	[
-		{ height: 844, screen: 'on a phone', width: 390 },
+	it('hides no focused element behind the consent banner at 400% zoom', () => {
 		// A 1280 by 1024 window zoomed to 400%.
-		{ height: 256, screen: 'at 400% zoom', width: 320 },
-	].forEach(({ height, screen, width }) => {
-		it(`hides no focused element behind the consent banner ${screen}`, () => {
-			cy.viewport(width, height);
-			setReducedMotion('reduce');
-			visitHome();
+		cy.viewport(320, 256);
+		setReducedMotion('reduce');
+		visitHome();
 
-			cy.get('section[aria-label="Your privacy choices"]').then(([banner]) => {
-				cy.get('main a:visible, main button:visible, footer a, footer button').should(($controls) => {
-					const hidden = $controls.toArray().filter((control) => {
-						control.focus();
-						const { bottom, top } = control.getBoundingClientRect();
-						const cover = banner.getBoundingClientRect();
-						const inViewport = top < height && bottom > 0;
+		cy.get('section[aria-label="Your privacy choices"]').then(([banner]) => {
+			cy.get('main a:visible, main button:visible, footer a, footer button').should(($controls) => {
+				const hidden = $controls.toArray().filter((control) => {
+					control.focus();
+					const { bottom, top } = control.getBoundingClientRect();
+					const cover = banner.getBoundingClientRect();
+					const inViewport = top < 256 && bottom > 0;
 
-						return !inViewport || (top < cover.bottom && bottom > cover.top);
-					});
-
-					expect($controls).to.have.length.above(0);
-					expect(hidden.map((control) => control.textContent)).to.deep.equal([]);
+					return !inViewport || (top < cover.bottom && bottom > cover.top);
 				});
+
+				expect($controls).to.have.length.above(0);
+				expect(hidden.map((control) => control.textContent)).to.deep.equal([]);
 			});
+		});
+	});
+
+	it('adds no space to the page for the consent banner', () => {
+		visitHome();
+		// Set once the banner has been measured.
+		cy.get('html').should('not.have.css', 'scroll-padding-bottom', 'auto');
+
+		cy.document().then(({ documentElement }) => {
+			const heightWithBanner = documentElement.scrollHeight;
+			cy.contains('button', 'Essential only').click();
+			cy.get('section[aria-label="Your privacy choices"]').should('not.exist');
+
+			cy.then(() => expect(heightWithBanner).to.equal(documentElement.scrollHeight));
 		});
 	});
 

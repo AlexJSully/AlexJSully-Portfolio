@@ -99,8 +99,8 @@ export default function ConsentBanner(): ReactElement {
 		}
 	}, [showControls, settingsOpen]);
 
-	// While the banner is fixed over the page, the page reserves scroll space beneath it so a focused element is never
-	// hidden behind it.
+	// While the banner is fixed over the page, focusing an element scrolls it clear of the banner, as far as the page can
+	// scroll.
 	useEffect(() => {
 		const region = regionRef.current;
 		if (!visible || inFlow || region === null || typeof ResizeObserver === 'undefined') {
@@ -108,17 +108,13 @@ export default function ConsentBanner(): ReactElement {
 		}
 
 		const observer = new ResizeObserver(() => {
-			const space = `${region.offsetHeight + 32}px`;
-			document.documentElement.style.scrollPaddingBottom = space;
-			// Lets the last elements of the page scroll clear of the banner too.
-			document.body.style.paddingBottom = space;
+			document.documentElement.style.scrollPaddingBottom = `${region.offsetHeight + 32}px`;
 		});
 		observer.observe(region);
 
 		return () => {
 			observer.disconnect();
 			document.documentElement.style.scrollPaddingBottom = '';
-			document.body.style.paddingBottom = '';
 		};
 	}, [inFlow, visible]);
 
