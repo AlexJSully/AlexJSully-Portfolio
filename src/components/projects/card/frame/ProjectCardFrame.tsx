@@ -14,6 +14,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useRef,
 	useState,
 	useSyncExternalStore,
 } from 'react';
@@ -37,9 +38,14 @@ interface ProjectCardFrameProps {
 	youtubeURL?: string;
 }
 
-/** Returns the embed URL, playing on load only where the network is fast. */
+/** Returns whether a video may play on load: the network is fast and the visitor does not prefer reduced motion. */
+function canAutoplay(): boolean {
+	return isNetworkFast() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Returns the embed URL, playing on load only where the video may autoplay. */
 function getYouTubeURL(url: string): string {
-	return isNetworkFast() ? `${url}&autoplay=1` : url;
+	return canAutoplay() ? `${url}&autoplay=1` : url;
 }
 
 /**
@@ -68,6 +74,8 @@ export default function ProjectCardFrame({
 	const videoURL = videoAllowed ? youtubeURL : undefined;
 	/** Whether the card has been hovered or focused long enough to show its video */
 	const [previewing, setPreviewing] = useState(false);
+	/** Whether the pointer is over the card */
+	const hoveredRef = useRef(false);
 	/** Shows the video once no hover, focus, or scroll has called this for the delay */
 	// Scrolling restarts the wait because starting the YouTube player freezes the page long enough for a scroll to jump.
 	const [showVideoWhenStill] = useState(() => debounce(() => setPreviewing(true), DELAYS.PROJECT_HOVER_VIDEO));
@@ -80,7 +88,7 @@ export default function ProjectCardFrame({
 
 	/** Starts the wait for the video, if there is one to show */
 	const startWaiting = () => {
-		if (videoURL) {
+		if (videoURL && !previewing) {
 			showVideoWhenStill();
 			window.addEventListener('scroll', showVideoWhenStill, { passive: true });
 		}
@@ -93,6 +101,7 @@ export default function ProjectCardFrame({
 	}, [stopWaiting]);
 
 	const handleMouseEnter = () => {
+		hoveredRef.current = true;
 		startWaiting();
 
 		logAnalyticsEvent(`project-${id}`, {
@@ -101,9 +110,17 @@ export default function ProjectCardFrame({
 		});
 	};
 
-	const handleFocus = ({ target }: FocusEvent<HTMLElement>) => {
-		// A click also focuses a link, and the pointer making it has already started the wait.
-		if (target.matches(':focus-visible')) {
+	const handleMouseLeave = () => {
+		hoveredRef.current = false;
+		stopPreview();
+	};
+
+	const handleFocus = ({ currentTarget, relatedTarget, target }: FocusEvent<HTMLElement>) => {
+		// Focus moving within the card does not count, so a video closed with Escape stays closed.
+		const entersCard = !currentTarget.contains(relatedTarget);
+
+		// The keyboard cannot reach the player to start a video that does not autoplay.
+		if (entersCard && target.matches(':focus-visible') && canAutoplay()) {
 			startWaiting();
 		}
 	};
@@ -111,7 +128,7 @@ export default function ProjectCardFrame({
 	const handleBlur = ({ currentTarget }: FocusEvent<HTMLElement>) => {
 		// Read once focus has settled, because focus entering the video's frame reports no related target.
 		setTimeout(() => {
-			if (!currentTarget.contains(document.activeElement)) {
+			if (!hoveredRef.current && !currentTarget.contains(document.activeElement)) {
 				stopPreview();
 			}
 		});
@@ -126,6 +143,8 @@ export default function ProjectCardFrame({
 			return undefined;
 		}
 
+		stopWaiting();
+
 		const closeOnEscape = ({ key }: KeyboardEvent) => {
 			if (key === 'Escape') {
 				stopPreview();
@@ -134,14 +153,14 @@ export default function ProjectCardFrame({
 		document.addEventListener('keydown', closeOnEscape);
 
 		return () => document.removeEventListener('keydown', closeOnEscape);
-	}, [previewing, stopPreview]);
+	}, [previewing, stopPreview, stopWaiting]);
 
 	return (
 		<Grid
 			onBlur={handleBlur}
 			onFocus={handleFocus}
 			onMouseEnter={handleMouseEnter}
-			onMouseLeave={stopPreview}
+			onMouseLeave={handleMouseLeave}
 			sx={{
 				alignItems: 'center',
 				display: 'flex',

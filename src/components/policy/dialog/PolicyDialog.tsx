@@ -56,7 +56,10 @@ export default function PolicyDialog(): ReactElement {
 				},
 			}}
 		>
-			{/* The bar has an ID of its own, since MUI otherwise gives it the heading's and the close button's label joins the dialog's name. */}
+			{/*
+			 * The bar has an ID of its own, since MUI otherwise gives it the heading's and the close button's label joins
+			 * the dialog's name.
+			 */}
 			<DialogTitle
 				component='div'
 				id={`${titleId}-bar`}

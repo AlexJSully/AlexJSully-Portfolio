@@ -11,7 +11,7 @@ The projects grid is displayed using the `ProjectsGrid` component located in [Pr
 Three client components hold the interactive parts, and receive server-rendered elements as props:
 
 - [`ProjectsView`](../../../src/components/projects/view/ProjectsView.tsx): the heading, the grid, and the View More button
-- [`ProjectCardFrame`](../../../src/components/projects/card/frame/ProjectCardFrame.tsx): a card's layout, thumbnail link, and hover video
+- [`ProjectCardFrame`](../../../src/components/projects/card/frame/ProjectCardFrame.tsx): a card's layout, thumbnail link, and preview video
 - [`ProjectLinkButton`](../../../src/components/projects/card/link-button/ProjectLinkButton.tsx): one of a card's link buttons, with its tooltip
 
 ### Key Elements
@@ -21,13 +21,13 @@ Three client components hold the interactive parts, and receive server-rendered 
 - **Project Colour:** `ProjectCardFrame` sets the project's `color` as the `--project-color` CSS custom property, and its styles read that property. Every card and link button therefore shares one CSS class, instead of repeating the full style once per colour in the page's HTML.
 - **Project Cards:** Thumbnail, name, title, employer, resource links. `ProjectsGrid` imports the project data from `src/data/projects.ts`.
 - **Analytics:** The client components call `logAnalyticsEvent` for user interactions (e.g., clicking a project link or viewing details).
-- **Network-Aware:** Uses `isNetworkFast()` utility to conditionally enable video autoplay.
-- **Consent-Gated Video:** The hover video renders only when the visitor has allowed Embedded videos (`media` in the stored consent); see [Consent](../consent.md).
+- **Network-Aware:** Uses `isNetworkFast()` utility to conditionally enable video autoplay, which is also off for a visitor who prefers reduced motion.
+- **Consent-Gated Video:** The preview video renders only when the visitor has allowed Embedded videos (`media` in the stored consent); see [Consent](../consent.md).
 - **Employer Link Icon:** The employer link carries a [`LinkIcon`](../../../src/components/link-icon/LinkIcon.tsx).
 - **Thumbnail:** Rendered with `next/image`; see [Adding Thumbnail Images](#adding-thumbnail-images). The first showcased project's thumbnail loads at once and at high priority, because on a phone it is the Largest Contentful Paint (LCP), the largest text or image painted while the page loads. Every other thumbnail loads lazily.
-- **Preview Delay:** On a card with a video the visitor allows, the video shows once the card has been hovered or has held keyboard focus, with the page not scrolling, for `DELAYS.PROJECT_HOVER_VIDEO` (1000ms). Each scroll restarts the wait, because starting the YouTube player while the page is moving makes the scroll jump. The video covers the thumbnail instead of replacing it, because removing the element under the pointer can lose the `mouseleave` event that stops the video.
-- **Closing the Video:** The card returns to its thumbnail when the pointer leaves, when focus moves out of the card, or on Escape. The video is not a tab stop, because key presses inside the player, Escape among them, never reach the page.
-- **Memory Management:** `ProjectCardFrame` cancels the pending video and removes its scroll listener when the preview closes and when it unmounts.
+- **Preview Delay:** On a card with a video the visitor allows, the video shows once the card has been hovered or has held keyboard focus, with the page not scrolling, for `DELAYS.PROJECT_HOVER_VIDEO` (1000ms). Each scroll restarts the wait, because starting the YouTube player while the page is moving makes the scroll jump. The video covers the thumbnail instead of replacing it, because removing the element under the pointer can lose the `mouseleave` event that stops the video. Where the video would not autoplay, only a hover shows it, because the keyboard cannot reach the player to start it.
+- **Closing the Video:** The card returns to its thumbnail when the pointer leaves, when focus moves out of a card that is not hovered, or on Escape, after which it stays closed while focus moves within the card. The video is not a tab stop, because key presses inside the player, Escape among them, never reach the page.
+- **Memory Management:** `ProjectCardFrame` cancels the pending video and removes its scroll listener when the video shows, when the preview closes, and when it unmounts.
 - **Headings:** The section is named by its `h2`, and each project name is an `h3` below it.
 
 ### Flowchart
@@ -35,7 +35,7 @@ Three client components hold the interactive parts, and receive server-rendered 
 ```mermaid
 flowchart LR
     accTitle: Projects Grid Data Flow
-    accDescr: ProjectsGrid component imports projects data and maps each project to a ProjectCard inside ProjectsView. ProjectCard renders the thumbnail image, name, title/employer, and action links, and passes them to ProjectCardFrame, which adds the network-aware hover video
+    accDescr: ProjectsGrid component imports projects data and maps each project to a ProjectCard inside ProjectsView. ProjectCard renders the thumbnail image, name, title/employer, and action links, and passes them to ProjectCardFrame, which adds the network-aware preview video
     A[ProjectsGrid Component] -->|Imports| B[Projects Data]
     B --> C[Maps Projects to Cards]
     C -->|Inside ProjectsView| D[ProjectCard Component]
@@ -66,7 +66,7 @@ Add an object to the `projects` array in [projects.ts](../../../src/data/project
 
 The rest are optional: `description`, `employer` and `employerURL` (supply `employerURL` whenever `employer` is set, since the employer renders as a link), `publication`, `type`, `dates`, `showcase`, `objectFit` (defaults to `cover`), and `youtubeURL`.
 
-Supply `youtubeURL` as an embed URL to give the card a hover video, which plays only once the visitor allows Embedded videos. Autoplay is not part of the stored value: [ProjectCardFrame](../../../src/components/projects/card/frame/ProjectCardFrame.tsx) appends `&autoplay=1` at render time, and only when [`isNetworkFast()`](../../../src/util/isNetworkFast.ts) reports a fast connection.
+Supply `youtubeURL` as an embed URL to give the card a preview video, which plays only once the visitor allows Embedded videos. Autoplay is not part of the stored value: [ProjectCardFrame](../../../src/components/projects/card/frame/ProjectCardFrame.tsx) appends `&autoplay=1` at render time, and only when [`isNetworkFast()`](../../../src/util/isNetworkFast.ts) reports a fast connection and the visitor does not prefer reduced motion.
 
 ### Adding Thumbnail Images
 

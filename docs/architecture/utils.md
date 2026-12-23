@@ -12,7 +12,7 @@ Utils provide general-purpose functions for network checks, cookie consent, and 
 
 ### Available Utilities
 
-- [`isNetworkFast.ts`](../../src/util/isNetworkFast.ts) - Detects network speed to decide whether to autoplay project hover videos
+- [`isNetworkFast.ts`](../../src/util/isNetworkFast.ts) - Detects network speed to decide whether to autoplay project preview videos
 - [`consent/`](../../src/util/consent/consentStore.ts) - Stores the visitor's consent choices, reads them in React, and clears what a refused purpose stored; see [Consent](./consent.md)
 - [`locationHash.ts`](../../src/util/locationHash.ts) - Reads the URL fragment in React and clears it
 - [`linkIcon.ts`](../../src/util/linkIcon.ts) - Chooses the mark for a link and builds the generated globe, so [`LinkIcon`](../../src/components/link-icon/LinkIcon.tsx) stays a thin renderer
@@ -28,17 +28,21 @@ Utils provide general-purpose functions for network checks, cookie consent, and 
 
 ## Network Detection Utility
 
-The `isNetworkFast()` function checks the user's network connection speed using the [Network Information API](https://developer.mozilla.org/en-US/docs/Web/API/Network_Information_API) and decides whether to autoplay the project hover video by appending `&autoplay=1` to its YouTube embed URL.
+The `isNetworkFast()` function checks the user's network connection speed using the [Network Information API](https://developer.mozilla.org/en-US/docs/Web/API/Network_Information_API) and helps decide whether to autoplay the project preview video by appending `&autoplay=1` to its YouTube embed URL.
 
 ### Usage
 
-[`ProjectCardFrame`](../../src/components/projects/card/frame/ProjectCardFrame.tsx) builds the hover-video embed URL, appending autoplay only on a fast network:
+[`ProjectCardFrame`](../../src/components/projects/card/frame/ProjectCardFrame.tsx) builds the preview video's embed URL, appending autoplay only on a fast network and only for a visitor who does not prefer reduced motion:
 
 ```tsx
 import { isNetworkFast } from '@util/isNetworkFast';
 
+function canAutoplay(): boolean {
+	return isNetworkFast() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function getYouTubeURL(url: string): string {
-	return isNetworkFast() ? `${url}&autoplay=1` : url;
+	return canAutoplay() ? `${url}&autoplay=1` : url;
 }
 ```
 
@@ -74,8 +78,8 @@ The slow network types are defined in [src/constants/index.ts](../../src/constan
 
 ### Integration Points
 
-- [ProjectCardFrame](../../src/components/projects/card/frame/ProjectCardFrame.tsx) uses `isNetworkFast()` to decide whether to autoplay a card's video
-- The `DELAYS.PROJECT_HOVER_VIDEO` delay before showing the hover video applies to every hover and keyboard focus and is independent of `isNetworkFast()`
+- [ProjectCardFrame](../../src/components/projects/card/frame/ProjectCardFrame.tsx) uses `isNetworkFast()` to decide whether to autoplay a card's video, and whether keyboard focus shows it at all
+- The `DELAYS.PROJECT_HOVER_VIDEO` delay before showing the preview video is the same for hover and keyboard focus and is independent of `isNetworkFast()`
 
 ## Integration & Relationships
 

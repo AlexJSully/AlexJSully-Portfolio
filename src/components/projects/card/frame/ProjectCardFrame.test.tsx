@@ -36,6 +36,20 @@ function advance(ms: number): void {
 	});
 }
 
+/** Emulates a visitor who prefers reduced motion. */
+function preferReducedMotion(): void {
+	const matchMedia = window.matchMedia;
+	jest.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+		...matchMedia(query),
+		matches: query === '(prefers-reduced-motion: reduce)',
+	}));
+}
+
+/** Emulates a visitor saving data, through `navigator.connection`, a browser API jsdom omits. */
+function saveData(): void {
+	Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
+}
+
 describe('ProjectCardFrame', () => {
 	const mockLogAnalyticsEvent = jest.requireMock('@configs/firebase').logAnalyticsEvent;
 
@@ -51,6 +65,7 @@ describe('ProjectCardFrame', () => {
 
 	afterEach(() => {
 		Reflect.deleteProperty(navigator, 'connection');
+		jest.restoreAllMocks();
 		jest.useRealTimers();
 	});
 
@@ -90,6 +105,16 @@ describe('ProjectCardFrame', () => {
 		expect(queryVideo()).toHaveAttribute('src', src);
 	});
 
+	it('loads the video without autoplay for a visitor who prefers reduced motion', () => {
+		preferReducedMotion();
+		render(<SampleFrame />);
+
+		fireEvent.mouseEnter(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).toHaveAttribute('src', youtubeURL);
+	});
+
 	it('lays the video over the thumbnail, so the element under the pointer is never removed', () => {
 		render(<SampleFrame />);
 		const thumbnail = getThumbnail();
@@ -124,6 +149,17 @@ describe('ProjectCardFrame', () => {
 		advance(1);
 
 		expect(queryVideo()).toBeInTheDocument();
+	});
+
+	it('ignores scrolls once the video shows', () => {
+		render(<SampleFrame />);
+
+		fireEvent.mouseEnter(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+		fireEvent.scroll(window);
+
+		expect(queryVideo()).toBeInTheDocument();
+		expect(jest.getTimerCount()).toBe(0);
 	});
 
 	it('plays no video when the page scrolls after the pointer has left', () => {
@@ -185,6 +221,54 @@ describe('ProjectCardFrame', () => {
 
 		act(() => screen.getByRole('button', { name: 'After the card' }).focus());
 		advance(0);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+	});
+
+	it.each([
+		{ reason: 'the visitor prefers reduced motion', arrange: preferReducedMotion },
+		{ reason: 'the visitor is saving data', arrange: saveData },
+	])('shows no video on keyboard focus when $reason, since the keyboard could not start it', ({ arrange }) => {
+		arrange();
+		render(<SampleFrame />);
+
+		act(() => screen.getByRole('link', { name: 'Project: Sample' }).focus());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+	});
+
+	it('keeps the video when focus leaves a card that is still hovered', () => {
+		render(<SampleFrame />);
+		const link = screen.getByRole('link', { name: 'Project: Sample' });
+		fireEvent.mouseEnter(getCard());
+		act(() => link.focus());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		act(() => link.blur());
+		advance(0);
+
+		expect(queryVideo()).toBeInTheDocument();
+
+		fireEvent.mouseLeave(getCard());
+
+		expect(queryVideo()).not.toBeInTheDocument();
+	});
+
+	it('stays closed after Escape while focus moves within the card', () => {
+		render(
+			<SampleFrame>
+				<button type='button'>In the card</button>
+			</SampleFrame>,
+		);
+		act(() => screen.getByRole('link', { name: 'Project: Sample' }).focus());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).toBeInTheDocument();
+
+		fireEvent.keyDown(document.body, { key: 'Escape' });
+		act(() => screen.getByRole('button', { name: 'In the card' }).focus());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
 
 		expect(queryVideo()).not.toBeInTheDocument();
 	});

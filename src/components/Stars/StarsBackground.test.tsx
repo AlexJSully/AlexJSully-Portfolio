@@ -22,7 +22,6 @@ describe('StarsBackground', () => {
 		});
 		jest.useRealTimers();
 		jest.restoreAllMocks();
-		Reflect.deleteProperty(window, 'matchMedia');
 	});
 
 	it('logs analytics once on the first star hover, however many stars are hovered', () => {
@@ -169,12 +168,11 @@ describe('StarsBackground', () => {
 		});
 
 		it('holds every star still for a visitor who prefers reduced motion', () => {
-			// matchMedia is a browser API jsdom omits.
-			window.matchMedia = jest.fn((query: string) => ({
-				addEventListener: jest.fn(),
+			const matchMedia = window.matchMedia;
+			jest.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+				...matchMedia(query),
 				matches: query === '(prefers-reduced-motion: reduce)',
-				removeEventListener: jest.fn(),
-			})) as unknown as typeof window.matchMedia;
+			}));
 
 			render(<StarsBackground />);
 			const stars = screen.getAllByTestId('star');

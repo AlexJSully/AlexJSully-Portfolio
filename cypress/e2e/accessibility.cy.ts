@@ -1,12 +1,9 @@
-/** Name of the media feature that carries a visitor's motion preference. */
-const REDUCED_MOTION = 'prefers-reduced-motion';
-
 /** Emulates a visitor's motion preference; an empty value restores the browser's own. */
 function setReducedMotion(value: 'reduce' | ''): void {
 	cy.then(() =>
 		Cypress.automation('remote:debugger:protocol', {
 			command: 'Emulation.setEmulatedMedia',
-			params: { features: [{ name: REDUCED_MOTION, value }] },
+			params: { features: [{ name: 'prefers-reduced-motion', value }] },
 		}),
 	);
 }
@@ -15,6 +12,12 @@ function setReducedMotion(value: 'reduce' | ''): void {
 function visitHome(): void {
 	cy.visit('http://localhost:3000');
 	cy.get('[data-testid="star"]').should('exist');
+}
+
+/** Opens the home page and dismisses the consent banner by refusing every optional service. */
+function visitHomeWithoutBanner(): void {
+	visitHome();
+	cy.contains('button', 'Essential only').click();
 }
 
 describe('Accessibility', () => {
@@ -31,8 +34,7 @@ describe('Accessibility', () => {
 	});
 
 	it('passes the scan with the policy dialog open', () => {
-		visitHome();
-		cy.contains('button', 'Essential only').click();
+		visitHomeWithoutBanner();
 		cy.contains('footer a', 'Privacy').click();
 
 		// The dialog's container fades in, and axe measures contrast against whatever opacity it has reached.
@@ -40,8 +42,7 @@ describe('Accessibility', () => {
 	});
 
 	it('passes the scan with every project shown', () => {
-		visitHome();
-		cy.contains('button', 'Essential only').click();
+		visitHomeWithoutBanner();
 		cy.contains('button', 'View More Projects').click();
 
 		cy.contains('h2', 'All Projects').should('exist');
@@ -49,8 +50,7 @@ describe('Accessibility', () => {
 
 	it('keeps a focused link clear of the fixed header', () => {
 		setReducedMotion('reduce');
-		visitHome();
-		cy.contains('button', 'Essential only').click();
+		visitHomeWithoutBanner();
 
 		// At the top of the viewport, the header covers the link without the browser counting it as out of view.
 		cy.get('#publications article h3 a')
@@ -113,8 +113,7 @@ describe('Accessibility', () => {
 	});
 
 	it('shows where focus went after a navbar link', () => {
-		visitHome();
-		cy.contains('button', 'Essential only').click();
+		visitHomeWithoutBanner();
 
 		[
 			{ id: 'projects-grid', link: 'See projects' },

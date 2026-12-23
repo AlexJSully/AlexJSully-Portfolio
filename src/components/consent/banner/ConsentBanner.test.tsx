@@ -13,7 +13,7 @@ describe('ConsentBanner', () => {
 			closePanel('privacy');
 		});
 		window.history.replaceState(null, '', '/');
-		Reflect.deleteProperty(window, 'matchMedia');
+		jest.restoreAllMocks();
 	});
 
 	it('asks an undecided visitor, linking to the policy', () => {
@@ -52,12 +52,8 @@ describe('ConsentBanner', () => {
 		{ height: 'short', matches: true, position: 'relative' },
 		{ height: 'tall', matches: false, position: 'fixed' },
 	])('takes position $position on a $height viewport', ({ matches, position }) => {
-		// matchMedia is a browser API jsdom omits.
-		window.matchMedia = jest.fn(() => ({
-			addEventListener: jest.fn(),
-			matches,
-			removeEventListener: jest.fn(),
-		})) as unknown as typeof window.matchMedia;
+		const matchMedia = window.matchMedia;
+		jest.spyOn(window, 'matchMedia').mockImplementation((query) => ({ ...matchMedia(query), matches }));
 
 		render(<ConsentBanner />);
 

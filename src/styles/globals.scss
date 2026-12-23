@@ -3,9 +3,12 @@
 	-moz-osx-font-smoothing: grayscale;
 }
 
-/* Keeps a scrolled-to or focused element clear of the fixed header: its 64px, plus room for a focus ring. */
 html {
-	scroll-padding-top: 72px;
+	/* The space the fixed header needs: its 64px, plus room for a focus ring. */
+	--header-clearance: 72px;
+
+	/* Keeps a scrolled-to or focused element clear of the header. */
+	scroll-padding-top: var(--header-clearance);
 }
 
 body {

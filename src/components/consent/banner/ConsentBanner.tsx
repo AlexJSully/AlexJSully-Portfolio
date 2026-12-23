@@ -54,7 +54,7 @@ const fixedSx = {
 /** Position of the banner at the top of the page, below the fixed header and painted above the starfield. */
 const inFlowSx = {
 	marginInline: '16px',
-	marginTop: '72px',
+	marginTop: 'var(--header-clearance)',
 	position: 'relative',
 	zIndex: 1,
 };
@@ -99,7 +99,8 @@ export default function ConsentBanner(): ReactElement {
 		}
 	}, [showControls, settingsOpen]);
 
-	// While the banner is fixed over the page, the page reserves scroll space beneath it so a focused element is never hidden behind it.
+	// While the banner is fixed over the page, the page reserves scroll space beneath it so a focused element is never
+	// hidden behind it.
 	useEffect(() => {
 		const region = regionRef.current;
 		if (!visible || inFlow || region === null || typeof ResizeObserver === 'undefined') {
