@@ -13,7 +13,7 @@ The ASCII helper ([src/helpers/ascii.ts](../../src/helpers/ascii.ts)) generates 
 
 The debounced version prevents duplicate logs during navigation or hot module replacement in development.
 
-Called by [src/app/page.tsx](../../src/app/page.tsx) in `useEffect` on mount.
+Called by [ConsoleLogo](../../src/components/console-logo/ConsoleLogo.tsx) in `useEffect` on mount.
 
 Implementation: [src/helpers/ascii.ts](../../src/helpers/ascii.ts)
 

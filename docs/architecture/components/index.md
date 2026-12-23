@@ -233,7 +233,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     accTitle: Component Data and Event Flow
-    accDescr: ProjectsGrid, Publications, and Footer import their static data directly from the data modules. These components, along with Navbar and Avatar, log events to Firebase
+    accDescr: ProjectsGrid, Publications, and Footer import their static data directly from the data modules. Footer, Navbar, Avatar, and the client components inside ProjectsGrid and Publications log events to Firebase
     Data[src/data/] -->|Import| ProjectsGrid
     Data -->|Import| Publications
     Data -->|Import| Footer

@@ -1,5 +1,5 @@
 import SvgIcon, { SvgIconProps } from '@mui/material/SvgIcon';
-import { ComponentType, ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import BAR from './icons/bar.svg';
 import BlueSky from './icons/bluesky.svg';
 import Farcaster from './icons/farcaster.svg';
@@ -38,8 +38,8 @@ import X from './icons/x.svg';
  * @returns JSX element rendering the wrapped SVG icon
  * @see https://mui.com/material-ui/api/svg-icon/
  */
-function generateIconJSX(icon: ComponentType, props: SvgIconProps): ReactElement {
-	const { children, ...svgProps } = (icon as () => ReactElement<SvgIconProps>)().props;
+function generateIconJSX(icon: typeof BAR, props: SvgIconProps): ReactElement {
+	const { children, ...svgProps } = icon({}).props;
 
 	return (
 		<SvgIcon {...svgProps} {...props}>
@@ -49,54 +49,50 @@ function generateIconJSX(icon: ComponentType, props: SvgIconProps): ReactElement
 }
 
 /** Renders the Bio-Analytic Resource (BAR) logo. */
-export const BarIcon = (props: SvgIconProps): ReactElement => generateIconJSX(BAR as ComponentType, props);
+export const BarIcon = (props: SvgIconProps): ReactElement => generateIconJSX(BAR, props);
 /** Renders the Bluesky logo. */
-export const BlueSkyIcon = (props: SvgIconProps): ReactElement => generateIconJSX(BlueSky as ComponentType, props);
+export const BlueSkyIcon = (props: SvgIconProps): ReactElement => generateIconJSX(BlueSky, props);
 /** Renders the Farcaster logo. */
-export const FarcasterIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Farcaster as ComponentType, props);
+export const FarcasterIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Farcaster, props);
 /** Renders the GitHub logo. */
-export const GitHubIcon = (props: SvgIconProps): ReactElement => generateIconJSX(GitHub as ComponentType, props);
+export const GitHubIcon = (props: SvgIconProps): ReactElement => generateIconJSX(GitHub, props);
 /** Renders the Go gopher mascot. */
-export const GolangGopherIcon = (props: SvgIconProps): ReactElement =>
-	generateIconJSX(GolangGopher as ComponentType, props);
+export const GolangGopherIcon = (props: SvgIconProps): ReactElement => generateIconJSX(GolangGopher, props);
 /** Renders the Google Play Store logo. */
-export const GooglePlayStoreIcon = (props: SvgIconProps): ReactElement =>
-	generateIconJSX(GooglePlayStore as ComponentType, props);
+export const GooglePlayStoreIcon = (props: SvgIconProps): ReactElement => generateIconJSX(GooglePlayStore, props);
 /** Renders the Impact Depth project logo. */
-export const ImpactDepthIcon = (props: SvgIconProps): ReactElement =>
-	generateIconJSX(ImpactDepth as ComponentType, props);
+export const ImpactDepthIcon = (props: SvgIconProps): ReactElement => generateIconJSX(ImpactDepth, props);
 /** Renders the Instagram logo. */
-export const InstagramIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Instagram as ComponentType, props);
+export const InstagramIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Instagram, props);
 /** Renders the iOS logo. */
-export const iOSIcon = (props: SvgIconProps): ReactElement => generateIconJSX(iOS as ComponentType, props);
+export const iOSIcon = (props: SvgIconProps): ReactElement => generateIconJSX(iOS, props);
 /** Renders the LinkedIn logo. */
-export const LinkedInIcon = (props: SvgIconProps): ReactElement => generateIconJSX(LinkedIn as ComponentType, props);
+export const LinkedInIcon = (props: SvgIconProps): ReactElement => generateIconJSX(LinkedIn, props);
 /** Renders the Mastodon bird logo. */
-export const MastodonIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Mastodon as ComponentType, props);
+export const MastodonIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Mastodon, props);
 /** Renders the Meta logo. */
-export const MetaIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Meta as ComponentType, props);
+export const MetaIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Meta, props);
 /** Renders the MPX project logo. */
-export const MPXIcon = (props: SvgIconProps): ReactElement => generateIconJSX(MPX as ComponentType, props);
+export const MPXIcon = (props: SvgIconProps): ReactElement => generateIconJSX(MPX, props);
 /** Renders the Open VSX Registry logo. */
-export const OpenVSXIcon = (props: SvgIconProps): ReactElement => generateIconJSX(OpenVSX as ComponentType, props);
+export const OpenVSXIcon = (props: SvgIconProps): ReactElement => generateIconJSX(OpenVSX, props);
 /** Renders a publication icon, used for published papers. */
-export const PublishIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Publish as ComponentType, props);
+export const PublishIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Publish, props);
 /** Renders the Remix.gg logo. */
-export const RemixIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Remix as ComponentType, props);
+export const RemixIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Remix, props);
 /** Renders the SciGrade project logo. */
-export const SciGradeIcon = (props: SvgIconProps): ReactElement => generateIconJSX(SciGrade as ComponentType, props);
+export const SciGradeIcon = (props: SvgIconProps): ReactElement => generateIconJSX(SciGrade, props);
 /** Renders the Small Dev Talk project logo. */
-export const SmallDevTalkIcon = (props: SvgIconProps): ReactElement =>
-	generateIconJSX(SmallDevTalk as ComponentType, props);
+export const SmallDevTalkIcon = (props: SvgIconProps): ReactElement => generateIconJSX(SmallDevTalk, props);
 /** Renders the Threads logo. */
-export const ThreadsIcon = (props: SvgIconProps): ReactElement => generateIconJSX(threads as ComponentType, props);
+export const ThreadsIcon = (props: SvgIconProps): ReactElement => generateIconJSX(threads, props);
 /** Renders the Twitch logo. */
-export const TwitchIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Twitch as ComponentType, props);
+export const TwitchIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Twitch, props);
 /** Renders the University of Toronto logo. */
-export const UofTIcon = (props: SvgIconProps): ReactElement => generateIconJSX(UofT as ComponentType, props);
+export const UofTIcon = (props: SvgIconProps): ReactElement => generateIconJSX(UofT, props);
 /** Renders the Verily logo. */
-export const VerilyIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Verily as ComponentType, props);
+export const VerilyIcon = (props: SvgIconProps): ReactElement => generateIconJSX(Verily, props);
 /** Renders the Visual Studio Code logo. */
-export const VSCodeIcon = (props: SvgIconProps): ReactElement => generateIconJSX(VSCode as ComponentType, props);
+export const VSCodeIcon = (props: SvgIconProps): ReactElement => generateIconJSX(VSCode, props);
 /** Renders the X (formerly Twitter) logo. */
-export const XIcon = (props: SvgIconProps): ReactElement => generateIconJSX(X as ComponentType, props);
+export const XIcon = (props: SvgIconProps): ReactElement => generateIconJSX(X, props);

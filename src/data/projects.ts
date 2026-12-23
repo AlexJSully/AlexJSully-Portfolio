@@ -18,6 +18,7 @@ import {
 } from '@images/icons';
 import { SvgIconProps } from '@mui/material';
 import type { CSSProperties } from 'react';
+import 'server-only';
 
 /** Project data */
 export interface Projects {

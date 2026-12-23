@@ -1,7 +1,7 @@
 import { DELAYS } from '@constants/index';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ACCEPT_ALL, ESSENTIAL_ONLY, saveConsent } from '@util/consent/consentStore';
-import type { ComponentProps, ReactElement } from 'react';
+import { type ComponentProps, Profiler, type ReactElement } from 'react';
 import ProjectCardFrame from './ProjectCardFrame';
 
 // Mock Firebase analytics so log calls can be asserted.
@@ -50,6 +50,7 @@ describe('ProjectCardFrame', () => {
 	});
 
 	afterEach(() => {
+		Reflect.deleteProperty(navigator, 'connection');
 		jest.useRealTimers();
 	});
 
@@ -69,6 +70,24 @@ describe('ProjectCardFrame', () => {
 
 		expect(queryVideo()).not.toBeInTheDocument();
 		expect(getThumbnail()).toBeInTheDocument();
+	});
+
+	it.each([
+		{
+			playback: 'with autoplay on a fast network',
+			connection: { effectiveType: '4g' },
+			src: `${youtubeURL}&autoplay=1`,
+		},
+		{ playback: 'without autoplay while saving data', connection: { saveData: true }, src: youtubeURL },
+	])('loads the video $playback', ({ connection, src }) => {
+		// navigator.connection is a browser API jsdom omits.
+		Object.defineProperty(navigator, 'connection', { configurable: true, value: connection });
+		render(<SampleFrame />);
+
+		fireEvent.mouseEnter(getCard());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).toHaveAttribute('src', src);
 	});
 
 	it('lays the video over the thumbnail, so the element under the pointer is never removed', () => {
@@ -175,6 +194,25 @@ describe('ProjectCardFrame', () => {
 
 		expect(mockLogAnalyticsEvent).toHaveBeenCalledTimes(1);
 		expect(mockLogAnalyticsEvent).toHaveBeenCalledWith('project-sample', { name: 'project-sample', type: 'click' });
+	});
+
+	it('re-renders when the Embedded videos choice changes, and not when only another choice does', () => {
+		saveConsent(ESSENTIAL_ONLY);
+		const onRender = jest.fn();
+		render(
+			<Profiler id='frame' onRender={onRender}>
+				<SampleFrame />
+			</Profiler>,
+		);
+		onRender.mockClear();
+
+		act(() => saveConsent({ ...ESSENTIAL_ONLY, analytics: true }));
+
+		expect(onRender).not.toHaveBeenCalled();
+
+		act(() => saveConsent(ACCEPT_ALL));
+
+		expect(onRender).toHaveBeenCalledTimes(1);
 	});
 
 	it('stops the video when the visitor withdraws consent while it plays', () => {

@@ -57,7 +57,7 @@ import publications from '@data/publications';
 - [Footer](../../src/components/footer/Footer.tsx) renders social media links
 - [Root Layout](../../src/app/layout.tsx) uses keywords for SEO metadata
 
-A data module imported by a client component ships to the browser whole, including fields nothing displays. Import `projects.ts` and `publications.ts` only from Server Components and route handlers, and pass a client component the values it needs; [landing.cy.ts](../../cypress/e2e/landing.cy.ts) fails when their text reaches the page's JavaScript.
+A data module imported by a client component ships to the browser whole, including fields nothing displays. Import `projects.ts` and `publications.ts` only from Server Components and route handlers, and pass a client component the values it needs; both import `server-only`, which fails the build when a client component imports them, and [landing.cy.ts](../../cypress/e2e/landing.cy.ts) fails when their text reaches the page's JavaScript.
 
 No fetching, no loading states, no error handling. Data is guaranteed available at render time.
 

@@ -1,3 +1,5 @@
+import 'server-only';
+
 /** Publications data. */
 const publications = [
 	{

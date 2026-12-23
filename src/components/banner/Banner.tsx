@@ -71,7 +71,7 @@ export default function Banner() {
 					textShadow: '1px 2px 3px #000',
 				}}
 			>
-				Software Developer & Bioinformatician
+				{profile.tagline}
 			</Typography>
 		</Box>
 	);

@@ -9,7 +9,7 @@ import { colors, focusRing } from '@styles/tokens';
 
 /** Style of a publication's card. */
 const cardSx = {
-	backgroundColor: '#1e2227',
+	backgroundColor: colors.surface,
 	borderRadius: '1rem',
 	padding: '1rem',
 	position: 'relative',

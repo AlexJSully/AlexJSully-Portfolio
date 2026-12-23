@@ -90,7 +90,7 @@ SVGs are imported as React components via `@svgr/webpack`. See `src/images/icons
 ```typescript
 import Icon from './icons/example.svg';
 
-export const ExampleIcon = (props: SvgIconProps) => generateIconJSX(Icon as ComponentType, props);
+export const ExampleIcon = (props: SvgIconProps) => generateIconJSX(Icon, props);
 ```
 
 `generateIconJSX` passes MUI's `SvgIcon` the SVG's attributes and paths, not the component, because a Server Component cannot pass a function to a client component.
@@ -214,7 +214,7 @@ export const metadata: Metadata = {
 - Default: Server Components (no `'use client'`)
 - Client-only: Components with hooks, event handlers, browser APIs
 - Example client component: `src/components/ServiceWorkerRegister.tsx`
-- `projects.ts` and `publications.ts` are imported only by Server Components and route handlers, so their text stays out of the browser's JavaScript; `cypress/e2e/landing.cy.ts` checks it
+- `projects.ts` and `publications.ts` are imported only by Server Components and route handlers, so their text stays out of the browser's JavaScript; each imports `server-only`, which fails the build when a client component imports it
 
 ### Security Headers
 

@@ -1,5 +1,6 @@
 import ProjectCardFrame from '@components/projects/card/frame/ProjectCardFrame';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { Profiler } from 'react';
 import ProjectsView from './ProjectsView';
 
 // Mock Firebase analytics so log calls can be asserted.
@@ -10,6 +11,7 @@ jest.mock('@configs/firebase', () => ({
 describe('ProjectsView', () => {
 	const mockLogAnalyticsEvent = jest.requireMock('@configs/firebase').logAnalyticsEvent;
 	const scrollIntoView = jest.fn();
+	const onCardsRender = jest.fn();
 
 	beforeEach(() => {
 		jest.clearAllMocks();
@@ -18,19 +20,21 @@ describe('ProjectsView', () => {
 
 		render(
 			<ProjectsView>
-				{[true, false].map((showcase) => (
-					<ProjectCardFrame
-						key={String(showcase)}
-						color='#123456'
-						id={`sample-${showcase}`}
-						name='Sample'
-						showcase={showcase}
-						thumbnail={null}
-						url='https://example.com/'
-					>
-						{showcase ? 'Featured card' : 'Other card'}
-					</ProjectCardFrame>
-				))}
+				<Profiler id='cards' onRender={onCardsRender}>
+					{[true, false].map((showcase) => (
+						<ProjectCardFrame
+							key={String(showcase)}
+							color='#123456'
+							id={`sample-${showcase}`}
+							name='Sample'
+							showcase={showcase}
+							thumbnail={null}
+							url='https://example.com/'
+						>
+							{showcase ? 'Featured card' : 'Other card'}
+						</ProjectCardFrame>
+					))}
+				</Profiler>
 			</ProjectsView>,
 		);
 	});
@@ -58,6 +62,15 @@ describe('ProjectsView', () => {
 
 		expect(screen.getByRole('heading', { name: 'Featured Projects' })).toBeInTheDocument();
 		expect(screen.getByText('Other card')).not.toBeVisible();
+	});
+
+	it('re-renders no card when the view switches', () => {
+		onCardsRender.mockClear();
+
+		fireEvent.click(screen.getByRole('button', { name: 'View More Projects' }));
+
+		expect(screen.getByRole('heading', { name: 'All Projects' })).toBeInTheDocument();
+		expect(onCardsRender).not.toHaveBeenCalled();
 	});
 
 	it('logs each switch to analytics', () => {

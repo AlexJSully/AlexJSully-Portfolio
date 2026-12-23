@@ -3,11 +3,19 @@
 import { logAnalyticsEvent } from '@configs/firebase';
 import { DELAYS } from '@constants/index';
 import { Card, CardMedia, Grid } from '@mui/material';
-import { useConsent } from '@util/consent/useConsent';
+import { readConsent, subscribeConsent } from '@util/consent/consentStore';
 import { isNetworkFast } from '@util/isNetworkFast';
 import { debounce } from 'lodash';
 import Link from 'next/link';
-import { type CSSProperties, type ReactElement, type ReactNode, useCallback, useEffect, useState } from 'react';
+import {
+	type CSSProperties,
+	type ReactElement,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useState,
+	useSyncExternalStore,
+} from 'react';
 
 interface ProjectCardFrameProps {
 	/** The card's content below the thumbnail. */
@@ -49,9 +57,14 @@ export default function ProjectCardFrame({
 	url,
 	youtubeURL,
 }: Readonly<ProjectCardFrameProps>): ReactElement {
-	const consent = useConsent();
+	// Only the Embedded videos choice matters here, so other consent changes do not re-render every card.
+	const videoAllowed = useSyncExternalStore(
+		subscribeConsent,
+		() => readConsent()?.media === true,
+		() => false,
+	);
 	/** The video a hover shows, if the project has one and the visitor allows it */
-	const videoURL = consent?.media ? youtubeURL : undefined;
+	const videoURL = videoAllowed ? youtubeURL : undefined;
 	/** Whether the card has been hovered long enough to show its video */
 	const [hovered, setHovered] = useState(false);
 	/** Shows the video once neither a hover nor a scroll has called this for the delay */

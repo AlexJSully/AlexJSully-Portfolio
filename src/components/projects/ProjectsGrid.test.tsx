@@ -159,7 +159,6 @@ describe('ProjectsGrid video previews', () => {
 	});
 
 	afterEach(() => {
-		Reflect.deleteProperty(navigator, 'connection');
 		jest.runOnlyPendingTimers();
 		jest.useRealTimers();
 	});
@@ -179,16 +178,6 @@ describe('ProjectsGrid video previews', () => {
 		hoverProject();
 
 		expect(screen.getByLabelText(`YouTube video for ${name}`)).toHaveAttribute('src', `${youtubeURL}&autoplay=1`);
-	});
-
-	it('loads the YouTube preview without autoplay while the visitor is saving data', () => {
-		// navigator.connection is a browser API jsdom omits.
-		Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
-		saveConsent(ACCEPT_ALL);
-
-		hoverProject();
-
-		expect(screen.getByLabelText(`YouTube video for ${name}`)).toHaveAttribute('src', youtubeURL);
 	});
 
 	it('keeps the thumbnail on hover while Embedded videos is refused', () => {

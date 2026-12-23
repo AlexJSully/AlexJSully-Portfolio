@@ -21,8 +21,8 @@ The [icons.tsx](../../src/images/icons.tsx) file exports wrapped icons as MUI-co
 ```typescript
 import GitHub from './icons/github.svg';
 
-function generateIconJSX(icon: ComponentType, props: SvgIconProps): ReactElement {
-	const { children, ...svgProps } = (icon as () => ReactElement<SvgIconProps>)().props;
+function generateIconJSX(icon: typeof GitHub, props: SvgIconProps): ReactElement {
+	const { children, ...svgProps } = icon({}).props;
 
 	return (
 		<SvgIcon {...svgProps} {...props}>
@@ -31,7 +31,7 @@ function generateIconJSX(icon: ComponentType, props: SvgIconProps): ReactElement
 	);
 }
 
-export const GitHubIcon = (props: SvgIconProps): ReactElement => generateIconJSX(GitHub as ComponentType, props);
+export const GitHubIcon = (props: SvgIconProps): ReactElement => generateIconJSX(GitHub, props);
 ```
 
 This pattern allows icons to accept MUI `SvgIconProps` (color, fontSize, etc.) while preserving the SVG viewBox. `SvgIcon` receives the SVG's attributes and paths instead of the component, because React cannot send a function from a Server Component to a client component, which `SvgIcon` is.
