@@ -60,7 +60,7 @@ Three things differ from `npx skills`. The skill name is positional rather than 
 
 Both target Claude Code, Copilot, Cursor, Codex, and Gemini CLI. `gh skill` installs for Copilot by default and reaches the others through `--agent`.
 
-**As an agent plugin.** An agent plugin is an installable bundle of agent customizations, here one skill and the subagents it ships with, which VS Code lists under **Agent Plugins** in the Extensions view and Claude Code installs with `claude plugin install`. This repository is a plugin marketplace, meaning a repository whose manifest lists plugins a host can install: [`marketplace.json`](../../.claude-plugin/marketplace.json) offers `audit-docs`, `audit-pr`, `audit-quality`, and `typescript-code-and-test-standards` as one plugin each. A host lists them only once you have added the marketplace, because the only one VS Code knows by default, as of version 1.139, is `github/awesome-copilot`.
+**As an agent plugin.** An agent plugin is an installable bundle of agent customizations, here one skill and the subagents it ships with, which VS Code lists under **Agent Plugins** in the Extensions view and Claude Code installs with `claude plugin install`. This repository is a plugin marketplace, meaning a repository whose manifest lists plugins a host can install: [`marketplace.json`](../../.claude-plugin/marketplace.json) offers `audit-docs`, `audit-pr`, `audit-quality`, `create-pr-artifacts`, and `typescript-code-and-test-standards` as one plugin each. A host lists them only once you have added the marketplace, because the only one VS Code knows by default, as of version 1.139, is `github/awesome-copilot`.
 
 In VS Code 1.112 or later, run **Chat: Install Plugin from Source** and enter `AlexJSully/AlexJSully-Portfolio`, or from 1.113 [add the marketplace](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Fadd-marketplace%3Fref%3DQWxleEpTdWxseS9BbGV4SlN1bGx5LVBvcnRmb2xpbw%253D%253D) in one click. Then search `@agentPlugins` in the Extensions view, install a plugin, and run its skill as `/audit-docs`. A list you set by hand replaces the default rather than adding to it, so keep the default entry:
 
@@ -85,16 +85,21 @@ Neither form names a host's tools. A skill installs onto every agent the list ab
 
 ### Other skills in the same repository
 
-One more is published from the same place and has no prompt half, because it is not an audit you run. Either installer takes it:
+Two more are published from the same place and have no prompt half, because neither is an audit you run. Either installer takes them:
 
 ```bash
 npx skills add AlexJSully/AlexJSully-Portfolio --skill typescript-code-and-test-standards
 gh skill install AlexJSully/AlexJSully-Portfolio typescript-code-and-test-standards --allow-hidden-dirs
+
+npx skills add AlexJSully/AlexJSully-Portfolio --skill create-pr-artifacts
+gh skill install AlexJSully/AlexJSully-Portfolio create-pr-artifacts --allow-hidden-dirs
 ```
 
 `typescript-code-and-test-standards` applies while you write rather than after, carrying the TypeScript and JavaScript rules a formatter and a linter cannot check: comment discipline, documentation on every exported symbol, tests shipping alongside logic changes, and a mocking policy whose default is not to mock. It reads the host project's own Prettier, ESLint, and test-runner configuration instead of imposing one, and covers `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, and `.cts`. It pairs with `audit-quality` rather than overlapping it: one applies as the code is written, the other audits it once it exists.
 
-Two further skills live in that directory carrying `metadata.internal`. What that hides depends on the installer: `npx skills` reads the key and offers four skills, while `gh skill` reads no visibility field at all and lists all six, so `--all` there takes the other two as well. They drive this repository's own tooling and would do nothing in yours, though they carry the same MIT licence as the rest, so nothing arrives unlicensed.
+`create-pr-artifacts` builds separate, interactive artifacts for the Artifacts tab of a GitHub pull request: visual diffs, a code tour, architecture diagrams, performance charts, and a demo video. The agent writes one small data file, and bundled scripts take every screenshot and measurement. It shows you the files and publishes only after you agree. Its `README.md` lists what it needs, which includes Node.js 22 or later and GitHub CLI.
+
+Two further skills live in that directory carrying `metadata.internal`. What that hides depends on the installer: `npx skills` reads the key and offers five skills, while `gh skill` reads no visibility field at all and lists all seven, so `--all` there takes the other two as well. They drive this repository's own tooling and would do nothing in yours, though they carry the same MIT licence as the rest, so nothing arrives unlicensed.
 
 ## Keeping the two halves honest
 

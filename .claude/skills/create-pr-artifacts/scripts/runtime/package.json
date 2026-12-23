@@ -1,0 +1,9 @@
+{
+	"name": "create-pr-artifacts-runtime",
+	"private": true,
+	"description": "The one package the skill installs into the user's cache.",
+	"license": "MIT",
+	"dependencies": {
+		"playwright-core": "1.65.2"
+	}
+}

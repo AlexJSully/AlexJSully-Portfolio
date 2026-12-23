@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { openTestBrowser } from '../../test-support/browser.mjs';
+import { openPage } from './browser.mjs';
+import { followVisibly } from './film-steps.mjs';
+
+const PAGE = `<!doctype html><style>body{margin:0;height:4000px}*{position:absolute;margin:0}</style>
+	<button style="left:300px;top:100px;width:100px;height:40px">Go</button>
+	<input id="name" style="top:200px"><input id="day" type="date" style="top:240px">
+	<input id="slide" type="range" value="50" style="left:0;top:300px;width:400px">
+	<a style="top:3000px">Far</a>
+	<script>
+		window.seen = { moves: 0, typed: 0, slid: 0, scrolled: 0 };
+		addEventListener('mousemove', () => (seen.moves += 1));
+		addEventListener('scroll', () => (seen.scrolled += 1));
+		document.querySelector('#name').addEventListener('input', () => (seen.typed += 1));
+		document.querySelector('#slide').addEventListener('input', () => (seen.slid += 1));
+		document.querySelector('button').addEventListener('click', () => (seen.clicked = true));
+	</script>`;
+
+describe('followVisibly', () => {
+	let browser;
+	let page;
+	let close;
+
+	before(async () => {
+		browser = await openTestBrowser();
+		({ page, close } = await openPage(browser, { viewport: { width: 800, height: 600 }, motion: true }));
+	});
+
+	after(async () => {
+		await close?.();
+		await browser?.close();
+	});
+
+	it('moves, types, drags and scrolls in many small parts, and notes where', async () => {
+		await page.setContent(PAGE);
+
+		const { results, log } = await followVisibly(page, [
+			{ action: 'click', selector: 'button' },
+			{ action: 'fill', selector: '#name', value: 'Ada L' },
+			{ action: 'fill', selector: '#day', value: '2026-12-22' },
+			{ action: 'drag', selector: '#slide', value: '90%' },
+			{ action: 'press', value: 'Tab' },
+			{ action: 'scrollTo', selector: 'a' },
+		]);
+		const seen = await page.evaluate(() => ({
+			...window.seen,
+			name: document.querySelector('#name').value,
+			day: document.querySelector('#day').value,
+			slide: document.querySelector('#slide').valueAsNumber,
+		}));
+
+		assert.ok(results.every(({ status }) => status === 'passed'));
+		assert.deepEqual([seen.clicked, seen.name, seen.day], [true, 'Ada L', '2026-12-22']);
+		assert.ok(seen.typed >= 5, `${seen.typed} letters`);
+		assert.ok(seen.moves > 30, `${seen.moves} moves`);
+		assert.ok(seen.slid > 8 && seen.slide > 80, `${seen.slid} changes to ${seen.slide}`);
+		assert.ok(seen.scrolled > 5, `${seen.scrolled} scroll events`);
+
+		const pressed = log.pointer.find(({ down }) => down);
+
+		assert.deepEqual([Math.round(pressed.x), Math.round(pressed.y)], [350, 120]);
+		assert.equal(log.steps.length, 6);
+		assert.deepEqual(log.steps[0].box, { x: 300, y: 100, width: 100, height: 40 });
+		assert.deepEqual(
+			log.keys.map(({ label }) => label),
+			['Tab'],
+		);
+	});
+
+	it('keeps what is above and below a control in view when it scrolls to it', async () => {
+		await page.goto('about:blank');
+		await page.setContent(
+			'<body style="margin:0;height:4000px"><main style="width:500px;margin-left:50px"><img style="display:block;height:400px;margin-top:500px"><button>Next</button></main>',
+		);
+
+		const { results, log } = await followVisibly(page, [{ action: 'click', selector: 'button' }]);
+		const { top, margin } = await page.evaluate(() => ({
+			top: document.querySelector('img').getBoundingClientRect().top,
+			margin: document.querySelector('button').style.scrollMargin,
+		}));
+
+		assert.equal(results[0].status, 'passed');
+		assert.ok(top >= 0, `the picture starts at ${top}`);
+		assert.ok(log.steps[0].box.y + log.steps[0].box.height <= 450);
+		assert.deepEqual(log.steps[0].column, { x: 50, width: 500 });
+		assert.equal(margin, '');
+	});
+
+	it('notes what a key moves to, for the camera to look at', async () => {
+		await page.setContent(
+			'<button style="position:absolute;left:600px;top:20px;width:80px;height:30px">Menu</button>',
+		);
+
+		const { log } = await followVisibly(page, [{ action: 'press', value: 'Tab' }]);
+
+		assert.deepEqual(log.steps[0].box, { x: 600, y: 20, width: 80, height: 30 });
+	});
+
+	it('says which step the page could not do', async () => {
+		await page.setContent('<p>x</p>');
+		page.setDefaultTimeout(200);
+
+		const { results } = await followVisibly(page, [{ action: 'click', selector: '#gone' }]);
+
+		assert.equal(results[0].status, 'failed');
+		assert.equal(results[0].title, 'click #gone');
+	});
+});

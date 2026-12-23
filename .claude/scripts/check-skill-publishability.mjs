@@ -28,7 +28,7 @@ const SKILL_DIR = join(REPO_ROOT, '.claude', 'skills');
  * to that bar, or `internal`, meaning `metadata.internal: true` keeps it out of `npx skills`
  * discovery.
  */
-const PUBLISHED = ['audit-docs', 'audit-pr', 'typescript-code-and-test-standards'];
+const PUBLISHED = ['audit-docs', 'audit-pr', 'create-pr-artifacts', 'typescript-code-and-test-standards'];
 
 /** The spec caps the body at 500 lines; longer belongs in `references/`. */
 const MAX_BODY_LINES = 500;

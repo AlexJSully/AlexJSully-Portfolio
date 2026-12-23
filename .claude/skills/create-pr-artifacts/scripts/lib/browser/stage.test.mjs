@@ -1,0 +1,215 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { openTestBrowser } from '../../test-support/browser.mjs';
+import { openPage } from './browser.mjs';
+import { film } from './record-scenes.mjs';
+import { cutIdle, makeVideo, planCamera, planFilm } from './stage.mjs';
+
+const SIZE = { width: 1600, height: 1000 };
+const NOTHING = { pointer: [], steps: [], keys: [] };
+
+/** Returns a clip whose pictures are not looked at. */
+const clipOf = (more = {}) => ({
+	title: 'x',
+	size: SIZE,
+	length: 3000,
+	frames: [{ at: 0 }, { at: 1000 }],
+	log: NOTHING,
+	follow: true,
+	...more,
+});
+
+const STAGE = { width: 1280, height: 800, windows: [{ x: 80, y: 78, width: 1120, height: 700 }] };
+
+describe('cutIdle', () => {
+	it('keeps short pauses and cuts the middle out of a long one', () => {
+		assert.deepEqual(cutIdle([500, 1000], 2000), [{ from: 0, to: 2000 }]);
+		assert.deepEqual(cutIdle([500, 6000], 6500), [
+			{ from: 0, to: 1100 },
+			{ from: 5400, to: 6500 },
+		]);
+	});
+});
+
+describe('planCamera', () => {
+	const box = { x: 100, y: 800, width: 100, height: 40 };
+	const stepsOn = (...steps) => ({ ...NOTHING, steps });
+	const inView = ({ x, y, width }, shown) =>
+		shown.x >= x && shown.y >= y && shown.x + shown.width <= x + width && shown.y + shown.height <= y + width / 1.6;
+
+	it('moves to what a step uses together with what it changes', () => {
+		const change = { at: 700, x: 300, y: 600, width: 200, height: 100 };
+		const views = planCamera(clipOf({ log: stepsOn({ at: 500, box }) }), [change], 1.6);
+
+		assert.deepEqual(views[0], { at: 0, x: 0, y: 0, width: 1600 });
+		assert.equal(views[1].at, 500);
+		assert.ok(views[1].width < 1000);
+		assert.ok(inView(views[1], box) && inView(views[1], change));
+	});
+
+	it('stays where it is while the next step is in view', () => {
+		const next = { ...box, x: 200 };
+
+		assert.equal(
+			planCamera(clipOf({ log: stepsOn({ at: 500, box }, { at: 1500, box: next }) }), [], 1.6).length,
+			2,
+		);
+	});
+
+	it('keeps what a step uses in view when its effect is too tall for the view', () => {
+		const top = { x: 400, y: 270, width: 90, height: 30 };
+		const change = { at: 700, x: 660, y: 300, width: 30, height: 700 };
+		const views = planCamera(clipOf({ log: stepsOn({ at: 500, box: top }) }), [change], 1.6);
+
+		assert.ok(inView(views[1], top), JSON.stringify(views[1]));
+	});
+
+	it('shows a column of the page in its whole width, and no column as wide as the page', () => {
+		const viewFor = (column) => planCamera(clipOf({ log: stepsOn({ at: 500, box, column }) }), [], 1.6)[1];
+		const { x, width } = viewFor({ x: 50, width: 1000 });
+
+		assert.ok(x <= 50 && x + width >= 1050);
+		assert.ok(viewFor({ x: 0, width: 1600 }).width < 1000);
+	});
+
+	it('moves to what goes on changing after a step that changed the whole page', () => {
+		const all = { at: 1500, x: 0, y: 0, width: 1600, height: 1000 };
+		const playing = [3000, 3500, 4000].map((at) => ({ at, x: 300, y: 300, width: 200, height: 100 }));
+		const views = planCamera(clipOf({ length: 5000, log: stepsOn({ at: 500, box }) }), [all, ...playing], 1.6);
+
+		assert.deepEqual(
+			views.map(({ at }) => at),
+			[0, 3000],
+		);
+		assert.ok(views[1].width < 1000 && inView(views[1], playing[0]));
+	});
+
+	it('does not move over a card or a terminal', () => {
+		assert.equal(planCamera(clipOf({ follow: false, log: stepsOn({ at: 500, box }) }), [], 1.6).length, 1);
+	});
+});
+
+describe('planFilm', () => {
+	it('slides scenes into each other, and says when each ends and when a page changes', () => {
+		const scenes = [[clipOf()], [clipOf({ title: 'y' })]];
+		const change = { at: 1000, x: 0, y: 0, width: 9, height: 9 };
+		const { frames, ends, ms, changed, cut } = planFilm(scenes, [[[change]], [[change]]], STAGE);
+
+		assert.equal(ends.at(-1), ms);
+		assert.equal(cut, true);
+		assert.ok(ms > 4000 && ms < 6000, `${ms} ms`);
+		assert.equal(changed.length, 3);
+		assert.ok(
+			frames.some(({ slide, leaving, scene }) => slide > 0 && leaving.title === 'x' && scene.title === 'y'),
+		);
+		assert.ok(frames.every(({ at }, index) => index === 0 || at > frames[index - 1].at));
+	});
+
+	it('shows the pointer, and a pressed key for a moment', () => {
+		const log = {
+			...NOTHING,
+			pointer: [
+				{ at: 100, x: 0, y: 0, down: false },
+				{ at: 200, x: 100, y: 50, down: true },
+			],
+			keys: [{ at: 300, label: 'Tab' }],
+		};
+		const { frames } = planFilm([[clipOf({ log })]], [[[]]], STAGE);
+		const pictures = frames.map(({ scene }) => scene.pictures[0]);
+
+		assert.equal(pictures[0].pointer, null);
+		assert.ok(pictures.some(({ pointer }) => pointer && pointer.x > 0 && pointer.x < 100));
+		assert.equal(pictures.at(-1).pointer.x, 100);
+		assert.ok(pictures.some(({ key }) => key === 'Tab'));
+		assert.equal(pictures.at(-1).key, null);
+	});
+});
+
+describe('makeVideo', () => {
+	let browser;
+
+	before(async () => {
+		browser = await openTestBrowser();
+	});
+
+	after(() => browser?.close());
+
+	/** Films a page that turns into one colour. */
+	async function filmColour(colour) {
+		const { page, close } = await openPage(browser, { viewport: SIZE, motion: true });
+
+		await page.setContent('<h1>Before</h1>');
+
+		const clip = await film(page, { title: 'x', follow: true }, () =>
+			page.evaluate((shown) => {
+				document.body.style.background = shown;
+			}, colour),
+		);
+
+		await close();
+
+		return clip;
+	}
+
+	/** Opens a video near its end, and returns its length, its size, and the colour at each of some points. */
+	async function play(webm, points) {
+		const player = await browser.newPage();
+
+		return player.evaluate(
+			async ({ source, points }) => {
+				const video = document.createElement('video');
+				const happens = (name) => new Promise((done) => video.addEventListener(name, done, { once: true }));
+				const loaded = happens('loadeddata');
+
+				video.src = source;
+				await loaded;
+
+				const moved = happens('seeked');
+
+				video.currentTime = video.duration - 0.1;
+				await moved;
+
+				const context = new OffscreenCanvas(video.videoWidth, video.videoHeight).getContext('2d');
+
+				context.drawImage(video, 0, 0);
+
+				return {
+					duration: video.duration,
+					size: [video.videoWidth, video.videoHeight],
+					colours: points.map((point) => {
+						const [red, green] = context.getImageData(...point, 1, 1).data;
+
+						return red > 200 && green < 60 ? 'red' : green > 200 && red < 60 ? 'lime' : `${red},${green}`;
+					}),
+				};
+			},
+			{ source: `data:video/webm;base64,${webm.toString('base64')}`, points },
+		);
+	}
+
+	it('makes a video that a browser can play and seek in, and measures how much of it moves', async () => {
+		const clip = await filmColour('red');
+
+		const { webm, seconds, stillness, unused } = await makeVideo(browser, [[clip]]);
+
+		assert.deepEqual(unused, []);
+
+		const played = await play(webm, [[640, 400]]);
+
+		assert.deepEqual(played.size, [1280, 800]);
+		assert.ok(Math.abs(played.duration - seconds) < 0.1);
+		assert.equal(played.colours[0], 'red');
+		assert.equal(stillness.longest, 0);
+	});
+
+	it('shows two clips side by side', async () => {
+		const { webm } = await makeVideo(browser, [[await filmColour('red'), await filmColour('lime')]]);
+		const { size, colours } = await play(webm, [
+			[490, 430],
+			[1470, 430],
+		]);
+
+		assert.deepEqual(size, [1960, 760]);
+		assert.deepEqual(colours, ['red', 'lime']);
+	});
+});

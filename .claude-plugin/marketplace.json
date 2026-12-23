@@ -4,7 +4,7 @@
 		"name": "Alexander Sullivan",
 		"url": "https://github.com/AlexJSully"
 	},
-	"description": "Audit and coding-standards skills for documentation, pull requests, code quality, and TypeScript.",
+	"description": "Skills for auditing documentation, pull requests, and code quality, building pull request artifacts, and TypeScript standards.",
 	"plugins": [
 		{
 			"name": "audit-docs",
@@ -20,6 +20,11 @@
 			"name": "audit-quality",
 			"source": "./.claude/skills/audit-quality",
 			"description": "Audits code for architecture, security, privacy, testing, dependency, supply chain, and cost issues, returning one report whose findings carry file and symbol evidence and show each fix as code."
+		},
+		{
+			"name": "create-pr-artifacts",
+			"source": "./.claude/skills/create-pr-artifacts",
+			"description": "Builds separate, interactive GitHub pull request artifacts, from visual diffs and code tours to architecture, performance, and a demo video, and publishes them after the user agrees."
 		},
 		{
 			"name": "typescript-code-and-test-standards",

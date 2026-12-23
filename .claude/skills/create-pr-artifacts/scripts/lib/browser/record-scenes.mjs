@@ -1,0 +1,319 @@
+// Films the scenes of a demo, each as a clip of its own: prompts and commands that are typed, output that arrives, and
+// pages that are used. The stage makes one video of the clips.
+import { escapeHtml } from '../../render/page.mjs';
+import { CliError } from '../core/cli-error.mjs';
+import { openPage } from './browser.mjs';
+import { followSteps, requireSteps, visit } from './capture.mjs';
+import { coverEmails } from './cover-emails.mjs';
+import { followVisibly } from './film-steps.mjs';
+import { replayTimes } from './record-demo.mjs';
+
+/** Size of a filmed page. It is larger than the page's place in the video, so that the camera can move closer. */
+export const FILMED = { width: 1600, height: 1000 };
+
+/** Quality of a clip's pictures, out of 100. */
+const QUALITY = 90;
+
+/** The shortest time between two pictures of a clip. */
+const FRAME_MS = 28;
+
+/** How long a scene stands before anything happens in it, and after everything did. */
+const OPENING_MS = 500;
+const CLOSING_MS = 1100;
+
+/** How long a page without steps is watched. */
+const WATCH_MS = 5000;
+
+/** How long a picture is shown. */
+const PICTURE_MS = 1800;
+
+/** Typing speed on a card, and the longest that a whole text may take. */
+const LETTER_MS = 45;
+const TYPING_LIMIT_MS = 2600;
+
+/** The shortest time between two lines of output. */
+const LINE_MS = 110;
+
+/** The longest replay of one command. */
+export const REPLAY_MS = 9000;
+
+const STYLE = `
+	body{margin:0;height:100vh;box-sizing:border-box;display:flex;background:#fff;color:#1f2328;font:30px/1.5 system-ui,sans-serif}
+	pre{margin:0;flex:1;box-sizing:border-box;padding:44px 52px;overflow:hidden;font:30px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+	.terminal{background:#0d1117;color:#f0f6fc}.terminal b{color:#7ee787;font-weight:600}
+	.card{margin:auto;width:1240px}.card pre{padding:48px 56px;border:3px solid #0969da;border-radius:24px;background:#f6f8fa;font-size:52px;line-height:1.4}
+	.card p{margin:32px 8px 0;color:#59636e;opacity:0;transition:opacity .4s}.card p.shown{opacity:1}
+	.typed::after{content:"";display:inline-block;width:.12em;height:1.1em;margin-left:.08em;vertical-align:-.18em;background:#0969da}
+	img{margin:auto;max-width:94%;max-height:94%;object-fit:contain}`;
+
+/**
+ * One scene, ready to be filmed.
+ *
+ * @typedef {{ title: string } & (
+ *     | { kind: 'text', text: string, note?: string }
+ *     | { kind: 'cli', recording: import('./record-demo.mjs').TerminalRecording }
+ *     | { kind: 'page', url: string, steps: import('./capture.mjs').Step[], colorScheme?: 'light' | 'dark' }
+ *     | { kind: 'picture', data: string }
+ *     | { kind: 'lines', text: string }
+ * )} Scene
+ */
+
+/**
+ * A filmed scene. Every time is in milliseconds from its start.
+ *
+ * @typedef {object} Clip
+ * @property {string} title What it shows.
+ * @property {{ width: number, height: number }} size Size of its pictures.
+ * @property {number} length Its length.
+ * @property {{ at: number, data: Buffer }[]} frames JPEG pictures, each shown until the next. The first is at 0.
+ * @property {import('./film-steps.mjs').ActionLog} log What was done, and where.
+ * @property {boolean} follow Whether the camera follows what is done.
+ */
+
+/** Size of filmed output in a page of full width, and the space that one letter and one line of it take. */
+const TEXT = { least: 28, most: 44, letter: 0.602, line: 1.55 };
+
+/** Returns the largest text size at which everything fits on the page, within limits. */
+function textSize(page, text) {
+	const { width, height } = page.viewportSize();
+	const scale = width / FILMED.width;
+	const lines = text.split('\n');
+	const longest = Math.max(...lines.map(({ length }) => length));
+	const fitting = Math.min((width - 110) / (longest * TEXT.letter), (height - 100) / (lines.length * TEXT.line));
+
+	return Math.round(Math.min(TEXT.most, Math.max(TEXT.least * Math.max(scale, 0.7), fitting)));
+}
+
+/** Shows a page that this file draws. */
+async function draw(page, body) {
+	await page.goto('about:blank');
+	await page.setContent(`<!doctype html><style>${STYLE}</style>${body}`);
+}
+
+/** Types a text into the element with the class `typed`. */
+async function type(page, text) {
+	const pause = Math.min(LETTER_MS, TYPING_LIMIT_MS / text.length);
+
+	await page.evaluate(
+		async ({ text, pause }) => {
+			const field = document.querySelector('.typed');
+			const started = performance.now();
+			const letters = [...text];
+			let shown = 0;
+
+			while (shown < letters.length) {
+				await new Promise((done) => requestAnimationFrame(done));
+				shown = Math.min(letters.length, Math.ceil((performance.now() - started) / pause));
+				field.textContent = letters.slice(0, shown).join('');
+			}
+		},
+		{ text, pause },
+	);
+}
+
+/** Adds each text of a timeline at its time, and keeps the end in view. */
+function play(page, timeline) {
+	return page.evaluate(async (timeline) => {
+		const screen = document.querySelector('pre');
+		const started = performance.now();
+
+		for (const { at, text } of timeline) {
+			await new Promise((done) => setTimeout(done, at - (performance.now() - started)));
+			screen.append(text);
+			screen.scrollTo({ top: screen.scrollHeight, behavior: 'smooth' });
+		}
+	}, timeline);
+}
+
+/** Returns lines with the time at which each appears, no two at once and none later than `mostMs`. */
+function spread(pieces, mostMs) {
+	let last = 0;
+	const lines = pieces
+		.flatMap(({ at, text }) => (text.match(/[^\n]*\n|[^\n]+$/g) ?? []).map((line) => ({ at, text: line })))
+		.map(({ at, text }) => {
+			last = Math.max(at, last + LINE_MS);
+
+			return { at: last, text };
+		});
+	const rate = Math.min(1, mostMs / last);
+
+	return lines.map(({ at, text }) => ({ at: at * rate, text }));
+}
+
+/** How each kind of scene is got ready, and what happens while it is filmed. */
+const SCENES = {
+	text: {
+		ready: (page, { note = '' }) =>
+			draw(page, `<div class="card"><pre class="typed"></pre>${note && `<p>${escapeHtml(note)}</p>`}</div>`),
+		async act(page, { text }) {
+			await type(page, text);
+			await page.evaluate(() => document.querySelector('p')?.classList.add('shown'));
+		},
+	},
+	cli: {
+		ready: (page, { recording }) =>
+			draw(
+				page,
+				`<pre class="terminal" style="font-size:${textSize(page, `$ ${recording.command}\n\n${recording.pieces.map(({ text }) => text).join('')}`)}px">$ <b class="typed"></b></pre>`,
+			),
+		async act(page, { recording }) {
+			await type(page, recording.command);
+			await page.waitForTimeout(250);
+			await page.evaluate(() => {
+				document.querySelector('.typed').className = '';
+				document.querySelector('pre').append('\n\n');
+			});
+			await play(page, spread(replayTimes(recording.pieces, REPLAY_MS).timeline, REPLAY_MS));
+		},
+	},
+	page: {
+		async ready(page, { url, colorScheme = 'light' }) {
+			await page.emulateMedia({ colorScheme });
+			await visit(page, url);
+		},
+		async act(page, { steps }) {
+			const { results, log } = await followVisibly(
+				page,
+				steps.filter(({ action }) => action !== 'store'),
+			);
+
+			requireSteps(results);
+
+			if (results.length === 0) {
+				await page.waitForTimeout(WATCH_MS);
+			}
+
+			return log;
+		},
+	},
+	picture: {
+		ready: (page, { data }) => draw(page, `<img alt="" src="${escapeHtml(data)}">`),
+		act: (page) => page.waitForTimeout(PICTURE_MS),
+	},
+	lines: {
+		ready: (page, { text }) => draw(page, `<pre style="font-size:${textSize(page, text)}px"></pre>`),
+		act: (page, { text }) => play(page, spread([{ at: 0, text }], REPLAY_MS)),
+	},
+};
+
+/**
+ * Films a page while something happens on it.
+ *
+ * @param {import('playwright-core').Page} page The page, ready to be shown.
+ * @param {{ title: string, follow: boolean }} about What the clip shows, and whether the camera follows it.
+ * @param {() => Promise<import('./film-steps.mjs').ActionLog | void>} act What happens.
+ * @returns {Promise<Clip>} The clip.
+ */
+export async function film(page, { title, follow }, act) {
+	const size = page.viewportSize();
+	const first = await page.screenshot({ type: 'jpeg', quality: QUALITY, animations: 'allow', caret: 'initial' });
+	const started = Date.now();
+	const frames = [{ at: 0, data: first }];
+
+	await page.screencast.start({
+		size,
+		quality: QUALITY,
+		onFrame({ data, timestamp }) {
+			const [before, last] = frames.slice(-2);
+			const at = Math.max(1, timestamp - started);
+
+			// A picture between two that are close to it is dropped. One that stands for longer is what a viewer sees.
+			if (last && last.at - before.at < FRAME_MS && at - last.at < FRAME_MS) {
+				frames.pop();
+			}
+
+			frames.push({ at, data });
+		},
+	});
+	await page.waitForTimeout(OPENING_MS);
+
+	const log = (await act()) ?? { pointer: [], steps: [], keys: [] };
+
+	await page.waitForTimeout(CLOSING_MS);
+	await page.screencast.stop();
+
+	const fromStart = (entries) => entries.map((entry) => ({ ...entry, at: entry.at - started }));
+
+	return {
+		title,
+		size,
+		length: Date.now() - started,
+		frames,
+		log: { pointer: fromStart(log.pointer), steps: fromStart(log.steps), keys: fromStart(log.keys) },
+		follow,
+	};
+}
+
+/**
+ * Films scenes in order on one page. Every page is opened once before the first clip, to store the values that its steps
+ * store and to let a development server compile it.
+ *
+ * @param {import('playwright-core').Browser} browser The browser.
+ * @param {Scene[]} scenes The scenes.
+ * @param {{ width: number, height: number }} [size] Size of the page.
+ * @returns {Promise<{ clips: Clip[], emails: number, answers: string[] }>} The clips, how many email addresses were
+ *     covered, and which pages answered with an error of the client, such as 404.
+ * @throws {CliError} When a scene cannot be shown. Its `step` describes the step that the page could not do, if any.
+ */
+export async function filmScenes(browser, scenes, size = FILMED) {
+	const { page, close } = await openPage(browser, { viewport: size, motion: true });
+	const about = async (index, work) => {
+		try {
+			return await work();
+		} catch (error) {
+			throw error instanceof CliError
+				? Object.assign(new CliError(`scene ${index + 1} ("${scenes[index].title}"): ${error.message}`), {
+						step: error.step,
+					})
+				: error;
+		}
+	};
+
+	try {
+		const countEmails = await coverEmails(page);
+		const answers = new Set();
+
+		for (const [index, { url, steps = [] }] of scenes.entries()) {
+			if (url) {
+				await about(index, async () => {
+					const status = await visit(page, url);
+					const { pathname } = new URL(url);
+					const answer = `\`${pathname}\` answered with status ${status}`;
+
+					if (status >= 500) {
+						throw Object.assign(new CliError(answer), { step: `open ${pathname}` });
+					}
+
+					if (status >= 400) {
+						answers.add(answer);
+					}
+
+					requireSteps(
+						await followSteps(
+							page,
+							steps.filter(({ action }) => action === 'store'),
+						),
+					);
+				});
+			}
+		}
+
+		const clips = [];
+
+		for (const [index, scene] of scenes.entries()) {
+			const { ready, act } = SCENES[scene.kind];
+
+			clips.push(
+				await about(index, async () => {
+					await ready(page, scene);
+
+					return film(page, { title: scene.title, follow: scene.kind === 'page' }, () => act(page, scene));
+				}),
+			);
+		}
+
+		return { clips, emails: countEmails(), answers: [...answers] };
+	} finally {
+		await close();
+	}
+}

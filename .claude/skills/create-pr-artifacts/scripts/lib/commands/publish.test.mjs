@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { publish } from './publish.mjs';
+
+const HEAD = 'b'.repeat(40);
+
+let run;
+
+beforeEach(() => {
+	const dir = mkdtempSync(join(tmpdir(), 'publish-'));
+	const out = join(dir, 'out');
+
+	mkdirSync(out);
+	writeFileSync(join(out, 'code-tour.html'), '<p>Tour</p>');
+	writeFileSync(join(out, 'demo.md'), '# Demo\n');
+	writeFileSync(join(out, 'demo.mp4'), 'video');
+	run = {
+		dir,
+		repo: 'o/r',
+		number: 7,
+		headSha: HEAD,
+		results: {
+			'code-tour': { status: 'ready', file: join(out, 'code-tour.html') },
+			demo: { status: 'ready', file: join(out, 'demo.md'), video: join(out, 'demo.mp4') },
+			performance: { status: 'skipped', reason: 'x' },
+		},
+	};
+});
+
+afterEach(() => rmSync(run.dir, { recursive: true, force: true }));
+
+/** Answers `gh`, recording each publish. */
+function fakeGh({ head = HEAD, commit = HEAD, publishResult, viewResult } = {}) {
+	const published = [];
+	const gh = async (args, options) => {
+		const ok = (stdout) => ({ status: 0, stdout, stderr: '' });
+
+		if (args[0] === 'pr') {
+			return ok(head);
+		}
+
+		if (args[1] === 'view') {
+			return (
+				viewResult ??
+				ok(JSON.stringify({ url: `https://github.com/o/r/pull/7/artifacts/${args[3]}`, commitOid: commit }))
+			);
+		}
+
+		published.push({ args: args.join(' '), cwd: options.cwd });
+
+		return publishResult ?? ok(`created\t${published.length}\tname\tfile\t\n`);
+	};
+
+	return { gh, published };
+}
+
+describe('publish', () => {
+	it('does nothing until the user has agreed', async () => {
+		const { gh, published } = fakeGh();
+
+		await assert.rejects(
+			publish(run, {}, gh),
+			({ exitCode, message }) => exitCode === 5 && message.includes('code-tour.html'),
+		);
+		assert.deepEqual(published, []);
+	});
+
+	it('publishes each artifact on its own, tied to the head commit, and reads it back', async () => {
+		const { gh, published } = fakeGh();
+		const outcomes = await publish(run, { yes: true }, gh);
+
+		assert.deepEqual(outcomes, [
+			{ name: 'code-tour', status: 'created', url: 'https://github.com/o/r/pull/7/artifacts/1' },
+			{ name: 'demo', status: 'created', url: 'https://github.com/o/r/pull/7/artifacts/2' },
+		]);
+		assert.equal(
+			published[0].args,
+			`pr-artifact publish 7 --repo o/r --commit ${HEAD} --name code-tour --body-file code-tour.html --type embedded_html`,
+		);
+		assert.equal(
+			published[1].args,
+			`pr-artifact publish 7 --repo o/r --commit ${HEAD} --name demo --body-file demo.md --type generic --attach demo.mp4`,
+		);
+		assert.equal(published[0].cwd, join(run.dir, 'out'));
+	});
+
+	it('publishes only what the user chose', async () => {
+		const { gh, published } = fakeGh();
+
+		await publish(run, { yes: true, only: ['demo'] }, gh);
+		assert.equal(published.length, 1);
+		assert.match(published[0].args, /--name demo /);
+		await assert.rejects(
+			publish(run, { yes: true, only: ['performance'] }, gh),
+			/Not ready to publish: performance/,
+		);
+	});
+
+	it('stops when the pull request has a new commit', async () => {
+		const { gh, published } = fakeGh({ head: 'c'.repeat(40) });
+
+		await assert.rejects(publish(run, { yes: true }, gh), ({ exitCode }) => exitCode === 6);
+		assert.deepEqual(published, []);
+	});
+
+	it('publishes nothing when a file has gained a private value', async () => {
+		const { gh, published } = fakeGh();
+
+		writeFileSync(run.results.demo.file, 'Ask jo@company.io');
+		await assert.rejects(
+			publish(run, { yes: true }, gh),
+			/Nothing was published, because demo contains an email address/,
+		);
+		assert.deepEqual(published, []);
+	});
+
+	it('reports a partial success as a failure, and goes on with the next', async () => {
+		const publishResult = { status: 1, stdout: 'created\t4\tdemo\tdemo.md\tupload failed\n', stderr: '' };
+		const outcomes = await publish(run, { yes: true }, fakeGh({ publishResult }).gh);
+
+		assert.equal(outcomes.length, 2);
+		assert.match(outcomes[1].problem, /upload failed\. GitHub saved artifact 4 without everything in it/);
+	});
+
+	it('says that an artifact was published when it cannot be read back', async () => {
+		const viewResult = { status: 1, stdout: '', stderr: 'hint: wait\nHTTP 502\n' };
+		const [outcome] = await publish(run, { yes: true }, fakeGh({ viewResult }).gh);
+
+		assert.equal(outcome.status, 'failed');
+		assert.equal(outcome.problem, 'it was created as artifact 1, but could not be read back: HTTP 502');
+	});
+
+	it('reports an artifact that is tied to another commit', async () => {
+		const [outcome] = await publish(run, { yes: true }, fakeGh({ commit: '' }).gh);
+
+		assert.match(outcome.problem, /tied to commit none/);
+	});
+});

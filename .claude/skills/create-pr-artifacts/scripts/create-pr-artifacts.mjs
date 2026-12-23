@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+// The command line of the skill. Results go to stdout and progress to stderr.
+import { parseArgs } from 'node:util';
+import { installBrowser } from './lib/browser/browser.mjs';
+import { build, describeResults } from './lib/commands/build.mjs';
+import { collect, startPreparing } from './lib/commands/collect.mjs';
+import { publish } from './lib/commands/publish.mjs';
+import { CliError, EXIT, describeError } from './lib/core/cli-error.mjs';
+import { cacheDir, loadRun, resumeClock, saveRun, stopClock } from './lib/core/run-state.mjs';
+import { completeApp } from './lib/project/detect-app.mjs';
+import { ensurePrepared } from './lib/project/workspace.mjs';
+import { ARTIFACTS } from './lib/pull-request/validate-data.mjs';
+
+const HELP = `Builds GitHub pull request artifacts, and publishes them when told to.
+
+Usage: node create-pr-artifacts.mjs <command> [options]
+
+Commands
+  collect <number|url> [--repo owner/name] [--with names] [--without names] [--only names]
+      Reads the pull request, says which artifacts could apply, and prints the form to
+      fill in. --with names what the user asked for, --without what the user ruled out,
+      and --only rules out all the others. The pull request decides about the rest.
+      Names: ${ARTIFACTS.join(', ')}. Join several with commas.
+  build --run <folder> [--continue]
+      Checks <folder>/data.json, then makes the artifacts. Run it again after a fix:
+      whatever is done stays done. --continue goes on after the pause at ten minutes.
+  publish --run <folder> --yes [--only name,name]
+      Publishes to the pull request. --yes means the user has seen the files and agreed.
+  setup --yes
+      Downloads the headless browser into the user's cache, once.
+  prepare --run <folder> [--trust-code]
+      Installs and builds both commits. --trust-code means the user agreed to run code
+      by this pull request's author, and prepares in the background.
+
+Exit codes
+  0  done
+  1  something failed, and the message says what
+  2  wrong command, option or run folder
+  3  a tool is missing, and the message has the command that installs it
+  4  data.json has mistakes, all of them listed
+  5  the user has to agree first
+  6  the pull request has a new commit, so start again with collect
+
+The browser library is in ${cacheDir()}.
+The browser itself is in the folder that every Playwright on this computer shares. Set
+CREATE_PR_ARTIFACTS_CACHE to a folder to keep both there.`;
+
+const OPTIONS = {
+	help: { type: 'boolean', short: 'h' },
+	repo: { type: 'string' },
+	with: { type: 'string' },
+	without: { type: 'string' },
+	run: { type: 'string' },
+	continue: { type: 'boolean' },
+	yes: { type: 'boolean' },
+	only: { type: 'string' },
+	'trust-code': { type: 'boolean' },
+};
+
+const report = (line) => process.stderr.write(`${line}\n`);
+
+/** Runs a command on a saved run, counting its time even when it fails. */
+async function withRun(folder, work) {
+	const run = loadRun(folder);
+
+	resumeClock(run);
+
+	try {
+		return await work(run);
+	} finally {
+		stopClock(run);
+		saveRun(run);
+	}
+}
+
+const COMMANDS = {
+	collect: async ({ repo, with: asked, without, only }, [reference]) =>
+		collect({ reference, repo, with: asked, without, only }),
+
+	build: ({ run: folder, continue: proceed }) =>
+		withRun(folder, async (run) => {
+			const results = await build(run, { proceed }, report);
+
+			if (Object.values(results).some(({ status }) => status === 'failed')) {
+				process.exitCode = EXIT.failed;
+			}
+
+			return describeResults(run);
+		}),
+
+	publish: async ({ run: folder, yes, only }) => {
+		const outcomes = await withRun(folder, (run) =>
+			publish(run, { yes, only: only?.split(',').map((name) => name.trim()) }),
+		);
+
+		if (outcomes.some(({ problem }) => problem)) {
+			process.exitCode = EXIT.failed;
+		}
+
+		return outcomes.map(({ name, status, url, problem }) => `${name}: ${status}, ${url ?? problem}`).join('\n');
+	},
+
+	setup: async ({ yes }) => {
+		if (!yes) {
+			throw new CliError(
+				'Ask the user whether to download the headless browser, then pass --yes.',
+				EXIT.needsApproval,
+			);
+		}
+
+		await installBrowser(report);
+
+		return 'The headless browser is installed.';
+	},
+
+	prepare: async ({ run: folder, 'trust-code': trust }) => {
+		const run = loadRun(folder);
+
+		if (trust && !run.trusted) {
+			run.trusted = true;
+			saveRun(run);
+			startPreparing(run);
+
+			return 'Preparing both commits in the background. Go on with data.json.';
+		}
+
+		if (!run.trusted) {
+			throw new CliError(
+				`Ask the user whether to run code by ${run.author}, then pass --trust-code.`,
+				EXIT.needsApproval,
+			);
+		}
+
+		const sides = await ensurePrepared({ ...run, app: completeApp(run.app) });
+
+		return Object.entries(sides)
+			.map(
+				([side, { state, reason, ms }]) =>
+					`${side}: ${state}${reason ? `, ${reason}` : ''} ${JSON.stringify(ms)}`,
+			)
+			.join('\n');
+	},
+};
+
+/** Reads the arguments, runs the command, and prints its result. */
+async function main() {
+	let parsed;
+
+	try {
+		parsed = parseArgs({ options: OPTIONS, allowPositionals: true });
+	} catch (error) {
+		throw new CliError(`${error.message} See --help.`, EXIT.usage);
+	}
+
+	const { values, positionals } = parsed;
+	const [name, ...rest] = positionals;
+
+	if (values.help || !name) {
+		return HELP;
+	}
+
+	if (!Object.hasOwn(COMMANDS, name)) {
+		throw new CliError(
+			`There is no command "${name}". The commands are ${Object.keys(COMMANDS).join(', ')}. See --help.`,
+			EXIT.usage,
+		);
+	}
+
+	return COMMANDS[name](values, rest);
+}
+
+try {
+	process.stdout.write(`${await main()}\n`);
+} catch (error) {
+	const { message, exitCode } = describeError(error);
+
+	report(message);
+	process.exitCode = exitCode;
+}

@@ -1,0 +1,565 @@
+// Makes one video of filmed clips. It plans every frame first, and then a page draws them one by one without dropping any.
+import { openPage } from './browser.mjs';
+import { ease } from './film-steps.mjs';
+import { findChanges, measureStillness } from './measure-motion.mjs';
+import { toWebm } from './webm.mjs';
+
+const FPS = 30;
+const FRAME_MS = 1000 / FPS;
+
+/** A pause longer than this, in which neither the page nor the pointer moves, is cut down to it. */
+const IDLE_MS = 1200;
+
+/** How long a scene takes to slide away, how long the camera moves, and how long a pressed key is shown. */
+const SLIDE_MS = 500;
+const CAMERA_MS = 750;
+const KEY_MS = 900;
+
+/** The closest view of a filmed page, as a share of its width, and the space kept around what it shows. */
+const CLOSEST = 0.56;
+const MARGIN = 50;
+
+/** A view nearly as wide as the page shows all of it. */
+const NEARLY_ALL = 0.88;
+
+/** How much wider than needed a view may be before the camera moves closer. */
+const LOOSE = 1.15;
+
+/** How long after a step began its own effect is over, so that what changes later goes on by itself. */
+const EFFECT_MS = 2200;
+
+/** The part of a tall thing that has to be in view. */
+const TALL_PART = 0.68;
+
+/** Quality of the video, in bits per second, and how often a frame needs no other. */
+const BITRATE = 9_000_000;
+const KEY_FRAME_MS = 2000;
+
+/** The pointer's height in the video, in pixels. */
+const POINTER = 46;
+
+const ONE = { width: 1280, height: 800, windows: [{ x: 80, y: 78, width: 1120, height: 700 }] };
+const TWO = {
+	width: 1960,
+	height: 760,
+	windows: [
+		{ x: 12, y: 108, width: 960, height: 640, label: 'Before', color: '#1158c7' },
+		{ x: 988, y: 108, width: 960, height: 640, label: 'After', color: '#196c2e' },
+	],
+};
+
+const mix = (from, to, part) => from + (to - from) * part;
+const clamp = (value, least, most) => Math.min(most, Math.max(least, value));
+
+/** Returns the index of the last entry that is not after `at`, or -1. */
+function latest(entries, at) {
+	let [low, high] = [0, entries.length];
+
+	while (low < high) {
+		const middle = (low + high) >> 1;
+
+		if (entries[middle].at <= at) {
+			low = middle + 1;
+		} else {
+			high = middle;
+		}
+	}
+
+	return low - 1;
+}
+
+/**
+ * Cuts dead time out of a scene.
+ *
+ * @param {number[]} busy When the page or the pointer moved, in order.
+ * @param {number} length Length of the scene.
+ * @returns {{ from: number, to: number }[]} The parts to keep, in order.
+ */
+export function cutIdle(busy, length) {
+	const parts = [];
+	let from = 0;
+	let last = 0;
+
+	for (const at of [...busy, length]) {
+		if (at - last > IDLE_MS) {
+			parts.push({ from, to: last + IDLE_MS / 2 });
+			from = at - IDLE_MS / 2;
+		}
+
+		last = at;
+	}
+
+	return [...parts, { from, to: length }];
+}
+
+/** Returns the smallest box around boxes. */
+function around(boxes) {
+	const left = Math.min(...boxes.map(({ x }) => x));
+	const top = Math.min(...boxes.map(({ y }) => y));
+
+	return {
+		x: left,
+		y: top,
+		width: Math.max(...boxes.map(({ x, width }) => x + width)) - left,
+		height: Math.max(...boxes.map(({ y, height }) => y + height)) - top,
+	};
+}
+
+/**
+ * Returns the view of a page that shows a box closely, or the whole width of the page when the box is most of it. Where
+ * the box is too tall for the view, the part with `target` is shown.
+ */
+function viewOf(box, target, size, shape) {
+	const wanted = Math.max(
+		size.width * CLOSEST,
+		box.width + MARGIN * 2,
+		(box.height + MARGIN * 2) * shape * TALL_PART,
+	);
+	const width = wanted > size.width * NEARLY_ALL ? size.width : wanted;
+	const height = width / shape;
+	const middle = box.y + (box.height - height) / 2;
+	const y = target ? clamp(middle, target.y + target.height + MARGIN - height, target.y - MARGIN) : middle;
+
+	return {
+		x: clamp(box.x + (box.width - width) / 2, 0, size.width - width),
+		y: clamp(y, 0, Math.max(0, size.height - height)),
+		width,
+	};
+}
+
+/** Returns whether a view shows a box, from not much further away than `closer` does. */
+function stillShows(view, box, closer, shape) {
+	return (
+		view.width < closer.width * LOOSE &&
+		box.x >= view.x &&
+		box.y >= view.y &&
+		box.x + box.width <= view.x + view.width &&
+		box.y + box.height <= view.y + view.width / shape
+	);
+}
+
+/**
+ * Plans where the camera looks. For each step it shows what the step acts on together with what changes because of it,
+ * and it stays where it is when that is in view already.
+ *
+ * @param {Pick<import('./record-scenes.mjs').Clip, 'size' | 'length' | 'log' | 'follow'>} clip The clip.
+ * @param {import('./measure-motion.mjs').Change[]} changes What changes in it.
+ * @param {number} shape Width of the clip's place in the video, divided by its height.
+ * @returns {{ at: number, x: number, y: number, width: number }[]} The views, each with the time at which the camera
+ *     starts to move there. The first is where it starts.
+ */
+export function planCamera({ size, length, log, follow }, changes, shape) {
+	const views = [{ at: 0, x: 0, y: 0, width: size.width }];
+
+	if (!follow) {
+		return views;
+	}
+
+	const look = (at, boxes, box) => {
+		if (boxes.length > 0) {
+			const shown = around(boxes);
+			const view = viewOf(shown, box, size, shape);
+
+			// What is taller than the view cannot all be shown, so what the step acts on has to be.
+			const { y, height } = shown.height > view.width / shape ? (box ?? shown) : shown;
+			const needed = { ...shown, y, height };
+
+			if (!stillShows(views.at(-1), needed, view, shape)) {
+				views.push({ at, ...view });
+			}
+		}
+	};
+
+	for (const [index, { at, box, column }] of log.steps.entries()) {
+		const until = log.steps[index + 1]?.at ?? length;
+		const caused = changes.filter((change) => change.at >= at && change.at < until);
+		// A column of the page is shown in its whole width, so that no text is cut.
+		const isNarrow = box && column && column.width < size.width * NEARLY_ALL;
+		const beside = isNarrow ? [{ ...column, y: box.y, height: box.height }] : [];
+
+		look(at, [...(box ? [box] : []), ...beside, ...caused], box);
+
+		const later = caused.filter((change) => change.at > at + EFFECT_MS);
+
+		// After a step that changes the whole page, the camera moves to what goes on changing, such as playback.
+		if (views.at(-1).width === size.width && later.length > 0) {
+			look(later[0].at, later, null);
+		}
+	}
+
+	return views;
+}
+
+/** Returns the view at a time, on the way between two views while the camera moves. */
+function viewAt(views, at) {
+	const index = latest(views, at);
+	const to = views[index];
+
+	if (index === 0 || at - to.at >= CAMERA_MS) {
+		return to;
+	}
+
+	const from = viewAt(views.slice(0, index), to.at);
+	const part = ease((at - to.at) / CAMERA_MS);
+
+	return { x: mix(from.x, to.x, part), y: mix(from.y, to.y, part), width: mix(from.width, to.width, part) };
+}
+
+/** Returns where the pointer is at a time, or null before it comes in. */
+function pointerAt(pointer, at) {
+	const index = latest(pointer, at);
+
+	if (index < 0) {
+		return null;
+	}
+
+	const from = pointer[index];
+	const to = pointer[index + 1] ?? from;
+	const part = to.at > from.at ? (at - from.at) / (to.at - from.at) : 0;
+
+	return { x: mix(from.x, to.x, part), y: mix(from.y, to.y, part), down: from.down };
+}
+
+/** Returns the key that was pressed last, while it is shown. */
+function keyAt(keys, at) {
+	const key = keys[latest(keys, at)];
+
+	return key && at - key.at < KEY_MS ? key.label : null;
+}
+
+/** Returns what one window shows at a time of its clip. */
+function pictureAt({ clip, views, index }, at) {
+	return {
+		clip: index,
+		frame: latest(clip.frames, at),
+		view: viewAt(views, at),
+		pointer: pointerAt(clip.log.pointer, at),
+		key: keyAt(clip.log.keys, at),
+	};
+}
+
+/**
+ * Plans every frame of the video.
+ *
+ * @param {import('./record-scenes.mjs').Clip[][]} scenes The scenes in order, each with one clip, or two side by side.
+ * @param {import('./measure-motion.mjs').Change[][][]} changes What changes in each clip.
+ * @param {typeof ONE} stage Where the windows are.
+ * @returns {{ frames: object[], ends: number[], ms: number, changed: number[], cut: boolean }} The frames, when each scene ends,
+ *     the length, when a page changes, all in milliseconds, and whether dead time was cut.
+ */
+export function planFilm(scenes, changes, stage) {
+	const frames = [];
+	const ends = [];
+	const changed = [];
+	let ms = 0;
+	let cut = false;
+	let index = 0;
+	let before = null;
+
+	for (const [number, clips] of scenes.entries()) {
+		const length = Math.max(...clips.map((clip) => clip.length));
+		const moves = changes[number].flat().map(({ at }) => at);
+		const pointer = clips.flatMap(({ log }) => [...log.pointer, ...log.keys].map(({ at }) => at));
+		const parts = cutIdle(
+			[...moves, ...pointer].toSorted((a, b) => a - b),
+			length,
+		);
+		const windows = clips.map((clip, side) => {
+			const { width, height } = stage.windows[side];
+
+			return { clip, index: index++, views: planCamera(clip, changes[number][side], width / height) };
+		});
+		const show = (at) => ({ title: clips[0].title, pictures: windows.map((window) => pictureAt(window, at)) });
+
+		if (before) {
+			for (let at = 0; at < SLIDE_MS; at += FRAME_MS) {
+				frames.push({ at: ms + at, slide: ease(at / SLIDE_MS), leaving: before, scene: show(0) });
+			}
+
+			ms = frames.length * FRAME_MS;
+			changed.push(ms);
+		}
+
+		cut ||= parts.length > 1;
+
+		for (const { from, to } of parts) {
+			const start = ms;
+
+			for (let at = from; at < to; at += FRAME_MS) {
+				frames.push({ at: frames.length * FRAME_MS, scene: show(at) });
+			}
+
+			changed.push(...moves.filter((at) => at >= from && at < to).map((at) => start + at - from));
+			ms = frames.length * FRAME_MS;
+		}
+
+		before = show(length);
+		ends.push(ms);
+	}
+
+	return { frames, ends, ms, changed: changed.toSorted((a, b) => a - b), cut };
+}
+
+/** Draws the frames and encodes them. Runs inside the page, so it uses nothing from this file. */
+async function drawFrames({ frames, stage, sources, pointer, bitrate, keyFrameMs }) {
+	const { width, height, windows } = stage;
+	const canvas = new OffscreenCanvas(width, height);
+	const context = canvas.getContext('2d', { alpha: false });
+	const chunks = [];
+	const pictures = new Map();
+	const background = context.createLinearGradient(0, 0, width, height);
+	const arrow = new Path2D('M0 0 L0 15.8 L3.9 12.4 L6.6 18.6 L8.9 17.6 L6.3 11.6 L11.4 11.6 Z');
+	const toBase64 = (bytes) => {
+		let text = '';
+
+		for (let index = 0; index < bytes.length; index += 32_768) {
+			text += String.fromCharCode(...bytes.subarray(index, index + 32_768));
+		}
+
+		return btoa(text);
+	};
+	const encoder = new VideoEncoder({
+		output(chunk) {
+			const bytes = new Uint8Array(chunk.byteLength);
+
+			chunk.copyTo(bytes);
+			chunks.push({ at: chunk.timestamp / 1000, key: chunk.type === 'key', data: toBase64(bytes) });
+		},
+		error(error) {
+			throw error;
+		},
+	});
+
+	background.addColorStop(0, '#dbe7f7');
+	background.addColorStop(1, '#c3cfe6');
+	encoder.configure({ codec: 'vp8', width, height, bitrate, framerate: 30 });
+
+	const load = (clip, frame) => {
+		const url = sources[clip][frame];
+
+		if (!pictures.has(url)) {
+			pictures.set(
+				url,
+				fetch(url)
+					.then((response) => response.blob())
+					.then((blob) => createImageBitmap(blob)),
+			);
+		}
+
+		return pictures.get(url);
+	};
+	const rounded = (box, radius) => {
+		context.beginPath();
+		context.roundRect(box.x, box.y, box.width, box.height, radius);
+	};
+
+	async function drawPicture({ clip, frame, view, pointer: at, key }, place) {
+		const picture = await load(clip, frame);
+		const scale = place.width / view.width;
+
+		context.save();
+		context.shadowColor = 'rgb(31 35 40 / .28)';
+		context.shadowBlur = 28;
+		context.shadowOffsetY = 10;
+		context.fillStyle = '#fff';
+		rounded(place, 14);
+		context.fill();
+		context.restore();
+		context.save();
+		rounded(place, 14);
+		context.clip();
+		context.imageSmoothingQuality = 'high';
+		context.drawImage(
+			picture,
+			view.x,
+			view.y,
+			view.width,
+			place.height / scale,
+			place.x,
+			place.y,
+			place.width,
+			place.height,
+		);
+
+		if (at) {
+			const x = place.x + (at.x - view.x) * scale;
+			const y = place.y + (at.y - view.y) * scale;
+			const size = (pointer / 18.6) * (at.down ? 0.82 : 1);
+
+			if (at.down) {
+				context.beginPath();
+				context.arc(x, y, pointer * 0.62, 0, 2 * Math.PI);
+				context.fillStyle = 'rgb(9 105 218 / .28)';
+				context.fill();
+			}
+
+			context.translate(x, y);
+			context.scale(size, size);
+			context.shadowColor = 'rgb(0 0 0 / .35)';
+			context.shadowBlur = 8;
+			context.shadowOffsetY = 3;
+			context.fillStyle = '#1f2328';
+			context.fill(arrow);
+			context.shadowColor = 'transparent';
+			context.lineWidth = 1.3;
+			context.lineJoin = 'round';
+			context.strokeStyle = '#fff';
+			context.stroke(arrow);
+			context.setTransform(1, 0, 0, 1, 0, 0);
+		}
+
+		context.restore();
+
+		if (key) {
+			context.font = '600 30px system-ui, sans-serif';
+
+			const wide = context.measureText(key).width + 48;
+			const box = {
+				x: place.x + (place.width - wide) / 2,
+				y: place.y + place.height - 84,
+				width: wide,
+				height: 60,
+			};
+
+			context.fillStyle = 'rgb(31 35 40 / .9)';
+			rounded(box, 12);
+			context.fill();
+			context.fillStyle = '#fff';
+			context.textAlign = 'center';
+			context.fillText(key, box.x + wide / 2, box.y + 41);
+			context.textAlign = 'left';
+		}
+	}
+
+	async function drawScene({ title, pictures: shown }, shift) {
+		context.font = '650 30px system-ui, sans-serif';
+		context.fillStyle = '#1f2328';
+		context.fillText(title, windows[0].x + 4 + shift, 50, width - windows[0].x * 2);
+
+		for (const [side, picture] of shown.entries()) {
+			const place = { ...windows[side], x: windows[side].x + shift };
+
+			if (place.label) {
+				context.font = '650 24px system-ui, sans-serif';
+				context.fillStyle = place.color;
+				context.fillText(place.label, place.x + 4, place.y - 14);
+			}
+
+			await drawPicture(picture, place);
+		}
+	}
+
+	let drawn = '';
+	let lastKey = -Infinity;
+
+	for (const [index, frame] of frames.entries()) {
+		const { at, slide, leaving, scene } = frame;
+		const looks = JSON.stringify([slide, scene]);
+
+		// A frame that looks like the one before it is not needed: that one stays until the next.
+		if (looks === drawn && index < frames.length - 1) {
+			continue;
+		}
+
+		drawn = looks;
+		context.fillStyle = background;
+		context.fillRect(0, 0, width, height);
+
+		if (leaving) {
+			await drawScene(leaving, -slide * width);
+			await drawScene(scene, (1 - slide) * width);
+		} else {
+			await drawScene(scene, 0);
+		}
+
+		const picture = new VideoFrame(canvas, { timestamp: Math.round(at) * 1000 });
+		const key = at - lastKey >= keyFrameMs;
+
+		encoder.encode(picture, { keyFrame: key });
+		picture.close();
+		lastKey = key ? at : lastKey;
+
+		while (encoder.encodeQueueSize > 4) {
+			await new Promise((done) => encoder.addEventListener('dequeue', done, { once: true }));
+		}
+
+		for (const url of [...pictures.keys()].slice(0, -6)) {
+			pictures.get(url).then((old) => old.close());
+			pictures.delete(url);
+		}
+	}
+
+	await encoder.flush();
+
+	return chunks;
+}
+
+/**
+ * Makes the video.
+ *
+ * @param {import('playwright-core').Browser} browser The browser.
+ * @param {import('./record-scenes.mjs').Clip[][]} scenes The scenes in order, each with one clip, or two side by side.
+ * @param {number} [bitrate] Quality of the video, in bits per second.
+ * @returns {Promise<{ webm: Buffer, seconds: number, ends: number[], cut: boolean, stillness: import('./measure-motion.mjs').Stillness, unused: string[] }>}
+ *     The video, its length, when each scene ends, whether dead time was cut, how much of it stands still, and the titles
+ *     of the scenes with a page on which nothing changes.
+ */
+export async function makeVideo(browser, scenes, bitrate = BITRATE) {
+	const stage = scenes[0].length > 1 ? TWO : ONE;
+	const clips = scenes.flat();
+	const sources = clips.map(({ frames }, clip) => frames.map((_, frame) => `http://localhost/${clip}/${frame}`));
+	const { page, close } = await openPage(browser, { viewport: { width: 400, height: 300 } });
+
+	try {
+		// The encoder works only on a page with an address, and localhost is one that nothing has to serve.
+		await page.route('http://localhost/**', (route) => {
+			const [clip, frame] = new URL(route.request().url()).pathname.split('/').slice(1).map(Number);
+
+			return frame === undefined
+				? route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>stage</title>' })
+				: route.fulfill({ contentType: 'image/jpeg', body: clips[clip].frames[frame].data });
+		});
+		await page.goto('http://localhost/');
+
+		const found = [];
+
+		for (const [index, { frames, size }] of clips.entries()) {
+			found.push(
+				await findChanges(
+					page,
+					frames.map(({ at }, frame) => ({ at, url: sources[index][frame] })),
+					size,
+				),
+			);
+		}
+
+		let next = 0;
+		const changes = scenes.map((side) => side.map(() => found[next++]));
+		const { frames, ends, ms, changed, cut } = planFilm(scenes, changes, stage);
+		const chunks = await page.evaluate(drawFrames, {
+			frames,
+			stage,
+			sources,
+			pointer: POINTER,
+			bitrate,
+			keyFrameMs: KEY_FRAME_MS,
+		});
+		const webm = toWebm(
+			chunks.map(({ at, key, data }) => ({ at, key, data: Buffer.from(data, 'base64') })),
+			{ width: stage.width, height: stage.height, ms },
+		);
+
+		return {
+			webm,
+			seconds: ms / 1000,
+			ends: ends.map((end) => end / 1000),
+			cut,
+			stillness: measureStillness(changed, ms),
+			unused: scenes
+				.filter((side, index) => side[0].follow && changes[index].flat().length === 0)
+				.map(([{ title }]) => title),
+		};
+	} finally {
+		await close();
+	}
+}

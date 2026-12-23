@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { createLive } from './live.mjs';
+
+const RUN = { trusted: true, author: 'sam', workedMs: 0, lastActiveAt: Date.now() };
+const READY = { base: { state: 'ready' }, head: { state: 'ready' } };
+
+/** Replaces the browser and the sites, and records what was started and stopped. */
+function fakeServices(events, overrides = {}) {
+	return {
+		openBrowser: async () => ({ close: async () => events.push('browser closed') }),
+		ensurePrepared: async () => READY,
+		serveSide: async (_run, side) => {
+			events.push(`${side} started`);
+
+			return { url: `http://localhost/${side}`, stop: async () => events.push(`${side} stopped`) };
+		},
+		...overrides,
+	};
+}
+
+describe('createLive', () => {
+	it('starts each site once, on first use, and stops everything', async () => {
+		const events = [];
+		const live = createLive(RUN, fakeServices(events));
+		const first = await live.get();
+		const second = await live.get();
+
+		assert.deepEqual(events, []);
+		assert.equal(await first.urlOf('head'), await second.urlOf('head'));
+		assert.deepEqual(events, ['head started']);
+		await live.stop();
+		assert.deepEqual(events.toSorted(), ['browser closed', 'head started', 'head stopped']);
+	});
+
+	it('needs only the commits that an artifact shows', async () => {
+		const failed = { state: 'failed', reason: 'base did not build' };
+		const live = createLive(RUN, fakeServices([], { ensurePrepared: async () => ({ ...READY, base: failed }) }));
+
+		assert.equal(await (await live.get(['head'])).urlOf('head'), 'http://localhost/head');
+		await assert.rejects(live.get(), /base did not build/);
+		await live.stop();
+	});
+
+	it('starts nothing without approval, a browser, or a build that worked', async () => {
+		const never = () => assert.fail('this must not run');
+		const reasons = [
+			[{ ...RUN, trusted: false }, { openBrowser: never }, /has not approved running code by sam/],
+			[RUN, { openBrowser: async () => null, ensurePrepared: never }, /browser is not installed/],
+			[
+				RUN,
+				{ ensurePrepared: async () => ({ ...READY, head: { state: 'failed', reason: 'no' } }) },
+				/^CliError: no$/,
+			],
+		];
+
+		for (const [run, overrides, message] of reasons) {
+			const live = createLive(run, fakeServices([], { ...overrides, serveSide: never }));
+
+			await assert.rejects(live.get(), message);
+			await live.stop();
+		}
+	});
+});

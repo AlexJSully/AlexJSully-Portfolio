@@ -1,0 +1,242 @@
+// Does the steps of a demo the way a person would, so that a viewer sees them: the pointer travels, text is typed letter
+// by letter, and scrolling glides. Notes when and where each thing happens, for the stage to point at.
+import { dragPath, followSteps } from './capture.mjs';
+
+/** Pause after a step, for a viewer to see what it did. */
+const AFTER_STEP_MS = 600;
+
+/** How long the pointer rests on its target before it presses. */
+const REST_MS = 130;
+
+/** How long the pointer travels, by distance. */
+const TRAVEL_MS = { least: 380, most: 800, perPixel: 0.7 };
+
+/** How long a drag takes between two of its points. */
+const DRAG_MS = 1100;
+
+/** How long one letter takes, and the longest that a whole text may take. */
+const LETTER_MS = 55;
+const TYPING_LIMIT_MS = 2500;
+
+/** Inputs that take typed letters. Any other gets its value at once. */
+const TYPED =
+	'textarea, [contenteditable], input:not([type]), input:is([type=text], [type=search], [type=email], [type=url], [type=tel], [type=password], [type=number])';
+
+/** Keys that act on what they move to. Any other can open another page. */
+const MOVES_FOCUS = /(?:^|\+)(?:Tab|Arrow\w+)$/;
+
+/** Returns how far a movement is that starts and ends slowly, for the part of its time that has passed. */
+export const ease = (part) => (part < 0.5 ? 4 * part ** 3 : 1 - (-2 * part + 2) ** 3 / 2);
+
+/**
+ * What happened while a clip was filmed. Every time is in milliseconds of the system clock.
+ *
+ * @typedef {object} ActionLog
+ * @property {{ at: number, x: number, y: number, down: boolean }[]} pointer Where the pointer was.
+ * @property {{ at: number, box: { x: number, y: number, width: number, height: number } | null, column?: { x: number, width: number } }[]} steps
+ *     When each step started, what it acts on, and the column of the page that holds it.
+ * @property {{ at: number, label: string }[]} keys Keys that were pressed.
+ */
+
+/** Share of the window kept between an element and its edge when the page scrolls to it, for what is beside the element. */
+const SCROLL_MARGIN = 0.25;
+
+/** The widest that a column of a page is, as a share of the window. Anything wider is the page itself. */
+const COLUMN = 0.88;
+
+/**
+ * Scrolls an element into view, and waits until it stands still. The page moves no further than it has to, so that a
+ * control stays in view together with what it controls, unless `always` asks for the element in the middle.
+ */
+async function glideTo(locator, always = false) {
+	await locator.evaluate(
+		async (element, { always, margin }) => {
+			const box = () => element.getBoundingClientRect();
+			const isShown = ({ top, bottom }) => top >= 0 && bottom <= innerHeight;
+
+			if (!always && isShown(box())) {
+				return;
+			}
+
+			const { scrollMargin } = element.style;
+
+			element.style.scrollMargin = `${margin * innerHeight}px`;
+			element.scrollIntoView({ behavior: 'smooth', block: always ? 'center' : 'nearest', inline: 'nearest' });
+
+			const started = performance.now();
+			const passed = () => performance.now() - started;
+			let last = box().top;
+			let stillSince = started;
+
+			// A busy page starts to scroll late, so an element that is not shown yet gets longer.
+			while (passed() < 3000 && performance.now() - stillSince < (isShown(box()) ? 120 : 500)) {
+				await new Promise((done) => requestAnimationFrame(done));
+
+				if (box().top !== last) {
+					last = box().top;
+					stillSince = performance.now();
+				}
+			}
+
+			element.style.scrollMargin = scrollMargin;
+		},
+		{ always, margin: SCROLL_MARGIN },
+	);
+}
+
+/**
+ * Follows steps so that a viewer can see each one.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {import('./capture.mjs').Step[]} steps The steps.
+ * @returns {Promise<{ results: Awaited<ReturnType<typeof followSteps>>, log: ActionLog }>} What happened at each step,
+ *     and when and where it happened.
+ */
+export async function followVisibly(page, steps) {
+	const { width, height } = page.viewportSize();
+	/** @type {ActionLog} */
+	const log = { pointer: [], steps: [], keys: [] };
+	let down = false;
+	// The pointer comes in from below.
+	let position = { x: width * 0.6, y: height + 40 };
+
+	const note = () => log.pointer.push({ at: Date.now(), ...position, down });
+	const travel = async (to, ms) => {
+		const from = position;
+		const started = performance.now();
+
+		for (let part = 0; part < 1;) {
+			part = Math.min(1, (performance.now() - started) / ms);
+			position = {
+				x: from.x + (to.x - from.x) * ease(part),
+				y: from.y + (to.y - from.y) * ease(part),
+			};
+			await page.mouse.move(position.x, position.y);
+			note();
+			await page.waitForTimeout(8);
+		}
+	};
+	const goTo = (to) => {
+		const distance = Math.hypot(to.x - position.x, to.y - position.y);
+
+		return travel(to, Math.min(TRAVEL_MS.most, TRAVEL_MS.least + distance * TRAVEL_MS.perPixel));
+	};
+	const press = async (act) => {
+		await page.waitForTimeout(REST_MS);
+		down = true;
+		note();
+		await act();
+		down = false;
+		note();
+	};
+	const target = ({ selector }) => page.locator(selector).first();
+
+	/** Notes where an element is, and the column of the page that holds it. */
+	const measure = async (step, locator) => {
+		step.box = await locator.boundingBox();
+		step.column = await locator.evaluate((element, most) => {
+			let column = element;
+
+			while (column.parentElement?.getBoundingClientRect().width < most * innerWidth) {
+				column = column.parentElement;
+			}
+
+			const { x, width } = column.getBoundingClientRect();
+
+			return { x, width };
+		}, COLUMN);
+	};
+	const begin = async (locator) => {
+		const step = { at: Date.now(), box: null };
+
+		log.steps.push(step);
+
+		if (locator) {
+			await locator.waitFor();
+			await glideTo(locator);
+			await measure(step, locator);
+		}
+
+		return step.box;
+	};
+	const point = async (step) => {
+		const { x, y, width: across, height: tall } = await begin(target(step));
+
+		await goTo({ x: x + across / 2, y: y + tall / 2 });
+	};
+	const shown = (act) => async (_, step) => {
+		await act(step);
+		await page.waitForTimeout(AFTER_STEP_MS);
+	};
+
+	const results = await followSteps(page, steps, {
+		click: shown(async (step) => {
+			await point(step);
+			await press(() => target(step).click());
+		}),
+		hover: shown(async (step) => {
+			await point(step);
+			await target(step).hover();
+		}),
+		select: shown(async (step) => {
+			await point(step);
+			await press(() => target(step).selectOption(step.value));
+		}),
+		fill: shown(async (step) => {
+			const field = target(step);
+
+			await point(step);
+
+			if (await field.evaluate((element, typed) => element.matches(typed), TYPED)) {
+				await press(() => field.click());
+				await field.fill('');
+				await field.pressSequentially(step.value, {
+					delay: Math.min(LETTER_MS, TYPING_LIMIT_MS / step.value.length),
+				});
+			} else {
+				await field.fill(step.value);
+			}
+		}),
+		drag: shown(async (step) => {
+			await begin(target(step));
+
+			const [first, ...others] = await dragPath(page, step);
+
+			await goTo(first);
+			await press(async () => {
+				await page.mouse.down();
+
+				for (const next of others) {
+					await travel(next, DRAG_MS);
+				}
+
+				await page.mouse.up();
+			});
+		}),
+		focus: shown(async (step) => {
+			await begin(target(step));
+			await target(step).focus();
+		}),
+		press: shown(async (step) => {
+			await begin(step.selector ? target(step) : null);
+
+			const noted = log.steps.at(-1);
+
+			log.keys.push({ at: Date.now(), label: step.value });
+			await (step.selector ? target(step).press(step.value) : page.keyboard.press(step.value));
+
+			const focused = page.locator(':focus');
+
+			if (!step.selector && MOVES_FOCUS.test(step.value) && (await focused.count()) > 0) {
+				await measure(noted, focused.first());
+			}
+		}),
+		scrollTo: shown(async (step) => {
+			log.steps.push({ at: Date.now(), box: null });
+			await target(step).waitFor({ state: 'attached' });
+			await glideTo(target(step), true);
+		}),
+	});
+
+	return { results, log };
+}

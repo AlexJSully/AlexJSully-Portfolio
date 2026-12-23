@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { MAX_HTML_BYTES, cleanOutput, pageProblems, privateValueProblems, redact } from './guard.mjs';
+
+// Each fake credential is assembled here so that no secret scanner reads this file as a leak.
+const FAKE = {
+	'a GitHub token': `ghp_${'a1B2'.repeat(9)}`,
+	'an AWS access key': `AKIA${'ABCD1234'.repeat(2)}`,
+	'a Google API key': `AIza${'a1B2c'.repeat(7)}`,
+	'a Slack token': `xoxb-${'1234567890'}-abc`,
+	'a Stripe key': `sk_${'live'}_${'a1B2'.repeat(5)}`,
+	'an API key': `sk-${'proj'}-${'x9'.repeat(16)}`,
+	'an npm token': `npm_${'a1B2'.repeat(9)}`,
+	'a JSON web token': ['eyJhbGciOiJIUzI1', 'eyJzdWIiOiIxMjM0', 'c2lnbmF0dXJlMTIz'].join('.'),
+	'a password in a URL': `postgres://admin:${'hunter2'}@`,
+};
+
+describe('redact', () => {
+	for (const [kind, value] of Object.entries(FAKE)) {
+		it(`replaces ${kind}`, () => {
+			const { text, found } = redact(`before ${value} after`);
+
+			assert.equal(text, 'before [REDACTED] after');
+			assert.deepEqual(found, [kind]);
+		});
+	}
+
+	it('replaces a private key whole', () => {
+		const key = ['-----BEGIN RSA PRIVATE KEY-----', 'MIIabc', '-----END RSA PRIVATE KEY-----'].join('\n');
+
+		assert.equal(redact(`${key}\nnext`).text, '[REDACTED]\nnext');
+	});
+
+	it('replaces an assigned secret and keeps its name', () => {
+		assert.equal(redact('const apiKey = "0123456789abcdef";').text, 'const apiKey = "[REDACTED]";');
+	});
+
+	it('keeps code that names a secret without holding one', () => {
+		const code = 'const password = process.env.PASSWORD; const secret = "";';
+
+		assert.equal(redact(code).text, code);
+	});
+
+	it('replaces real addresses and home folders', () => {
+		assert.equal(redact('jo.lee@company.io in /Users/jolee/app').text, '[REDACTED] in [REDACTED]/app');
+		assert.equal(redact('C:\\Users\\jolee\\app').text, '[REDACTED]\\app');
+	});
+
+	it('replaces the home folder of the person running it, wherever it is', () => {
+		assert.equal(
+			redact('in /srv/people/jolee and /srv/people/joleen', '/srv/people/jolee').text,
+			'in [REDACTED] and /srv/people/joleen',
+		);
+	});
+
+	it('replaces an address that a URL encodes', () => {
+		assert.equal(redact('/login?as=jo%40company.io').text, '/login?as=[REDACTED]');
+	});
+
+	it('keeps paths of a repository and addresses of a page that hold the word home or users', () => {
+		const text = 'src/home/Hero.tsx ../users/model/a.ts app.get(\'/users/list\') href="/home/list" @/home/Hero/a';
+
+		assert.deepEqual(redact(text), { text, found: [] });
+	});
+
+	it('keeps example addresses, image names, package versions and SSH remotes', () => {
+		const text = 'a@example.com icon@2x.png @scope/pkg@1.2.3 git@github.com:o/r.git /home/runner/work';
+
+		assert.deepEqual(redact(text), { text, found: [] });
+	});
+});
+
+describe('cleanOutput', () => {
+	it('drops colours and private values, and shortens folders in either spelling', () => {
+		const folder = mkdtempSync(join(tmpdir(), 'guard-'));
+
+		try {
+			const { text, found } = cleanOutput(
+				`\u001b[32m${folder}/a ${realpathSync(folder)}/b\u001b[0m jo@company.io`,
+				{ [folder]: '.' },
+			);
+
+			assert.equal(text, './a ./b [REDACTED]');
+			assert.deepEqual(found, ['an email address']);
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
+	});
+});
+
+describe('cleanOutput, around private values', () => {
+	for (const [printed, expected] of [
+		['DB_PASSWORD=hunter2', 'DB_PASSWORD=[REDACTED]'],
+		['export NPM_TOKEN=abcdefgh rest', 'export NPM_TOKEN=[REDACTED] rest'],
+		['secret_key: s3cr3t/v4lue', 'secret_key: [REDACTED]'],
+		['{"password":"hunter2"}', '{"password":"[REDACTED]"}'],
+		['> Authorization: Bearer abc.def-123', '> Authorization: Bearer [REDACTED]'],
+		['authorization: dXNlcjpwYXNz', 'authorization: [REDACTED]'],
+	]) {
+		it(`hides a secret that is printed without the quotes of code: ${expected}`, () => {
+			assert.equal(cleanOutput(printed, {}).text, expected);
+			assert.equal(redact(printed).text, printed, 'source code keeps the narrower rule');
+		});
+	}
+
+	it('keeps output that names a secret without printing one', () => {
+		const text =
+			'max_tokens=1234567 Password: required TOKEN_URL=https://a.example/x PASSWORD=$OTHER secret=undefined token: valid';
+
+		assert.deepEqual(cleanOutput(text, {}), { text, found: [] });
+	});
+
+	it('finds a credential that touches a colour code', () => {
+		const { text, found } = cleanOutput(`\u001b[32m${FAKE['a GitHub token']}\u001b[0m`, {});
+
+		assert.deepEqual([text, found], ['[REDACTED]', ['a GitHub token']]);
+	});
+
+	it('drops window titles and links of a terminal', () => {
+		assert.equal(cleanOutput('\u001b]0;jo\u0007a \u001b]8;;https://x.example\u001b\\b', {}).text, 'a b');
+	});
+
+	it('replaces the account name of the person running it, but not a common one', () => {
+		const line = '-rw-r--r-- jolee staff jolee-app';
+
+		assert.deepEqual(cleanOutput(line, {}, '/Users/jolee'), {
+			text: '-rw-r--r-- [REDACTED] staff jolee-app',
+			found: ['an account name'],
+		});
+		assert.equal(cleanOutput('run by runner', {}, '/home/runner').text, 'run by runner');
+	});
+
+	it('replaces the name and the network addresses of this computer', () => {
+		const machine = ['Jo-Lees-Mac.local', 'Jo-Lees-Mac', '192.0.2.15'];
+		const line =
+			'host_name: jo-lees-mac.local (Jo-Lees-Mac) Network: http://192.0.2.15:3000/ http://127.0.0.1:3000/';
+
+		assert.deepEqual(cleanOutput(line, {}, '/home/runner', machine), {
+			text: 'host_name: [REDACTED] ([REDACTED]) Network: http://[REDACTED]:3000/ http://127.0.0.1:3000/',
+			found: ['a name or address of this computer'],
+		});
+	});
+
+	it('looks up the network addresses of this computer itself', () => {
+		const own = Object.values(networkInterfaces())
+			.flat()
+			.filter(({ internal }) => !internal);
+
+		for (const { address } of own) {
+			assert.equal(cleanOutput(`at ${address} now`, {}).text, 'at [REDACTED] now');
+		}
+	});
+});
+
+describe('pageProblems', () => {
+	it('accepts what GitHub renders: styles, data images, links and inline handlers', () => {
+		const html = `<style>a{color:red;background:url(data:image/png;base64,AAAA)}</style>
+			<img src="data:image/webp;base64,AAAA"><a href="https://github.com/o/r/blob/abc/f#L1">f</a>
+			<button onclick="this.hidden=true">x</button><svg><use href="#a"/></svg>`;
+
+		assert.deepEqual(pageProblems(html), []);
+	});
+
+	it('accepts escaped code that mentions a script or an outside file', () => {
+		assert.deepEqual(
+			pageProblems('<pre>&lt;script src="https://cdn.example.com/a.js"&gt; url(https://x)</pre>'),
+			[],
+		);
+	});
+
+	for (const [label, html, expected] of [
+		['a script', '<script>alert(1)</script>', /<script>, which GitHub does not run/],
+		['a stylesheet link', '<link rel="stylesheet" href="a.css">', /<link>/],
+		['an outside image', '<img alt="" src="https://example.com/a.png">', /loads an outside file/],
+		['an outside font', '<style>@import "https://x.example/a.css";</style>', /from its styles/],
+		['an outside background', '<p style="background:url(//x.example/a.png)">', /from its styles/],
+		['a private value', '<p>jo@company.io</p>', /contains an email address/],
+		['a secret in escaped quotes', '<p>apiKey = &quot;0123456789abcdef&quot;</p>', /contains a secret value/],
+		['too many bytes', 'x'.repeat(MAX_HTML_BYTES + 1), /over the limit/],
+	]) {
+		it(`reports ${label}`, () => {
+			const problems = pageProblems(html);
+
+			assert.equal(problems.length, 1, problems.join('\n'));
+			assert.match(problems[0], expected);
+		});
+	}
+});
+
+describe('privateValueProblems', () => {
+	it('does not read an encoded image as text', () => {
+		assert.deepEqual(privateValueProblems(`data:image/png;base64,${FAKE['an AWS access key']}`), []);
+		assert.deepEqual(privateValueProblems(FAKE['an AWS access key']), ['contains an AWS access key']);
+	});
+});
