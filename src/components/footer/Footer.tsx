@@ -34,7 +34,6 @@ const socialLinkSx: SxProps<Theme> = {
 	filter: 'drop-shadow(0px 2px 3px color-mix(in srgb, var(--social-color) 45%, transparent))',
 	transition: 'color .2s ease-in-out, background-color .2s ease-in-out, transform .2s ease-in-out',
 	'&:hover': {
-		backgroundColor: colors.hover,
 		color: 'var(--social-color)',
 		filter: 'drop-shadow(0px 4px 4px var(--social-color))',
 		transform: 'scale(1.1)',
@@ -58,7 +57,7 @@ export default function Footer() {
 			<Typography
 				aria-label='Interested in working together?'
 				sx={{
-					fontSize: 'clamp(1rem, 2rem, 2rem)',
+					fontSize: '2rem',
 					textAlign: 'center',
 				}}
 				variant='h2'

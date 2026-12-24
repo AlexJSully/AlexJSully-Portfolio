@@ -107,10 +107,7 @@ export default function Navbar() {
 							handleClick(event, 'navbar_home', () => document.getElementById(PAGE_ID)?.scrollIntoView())
 						}
 						prefetch={prefetch}
-						sx={{
-							color: colors.text,
-							'&:hover': { backgroundColor: colors.hover },
-						}}
+						sx={{ color: colors.text }}
 					>
 						<HomeRoundedIcon />
 					</IconButton>

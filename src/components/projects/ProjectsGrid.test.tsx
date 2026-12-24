@@ -15,7 +15,7 @@ const showcaseProject = projects.find((candidate) => candidate.showcase);
 const hiddenProject = projects.find((candidate) => !candidate.showcase);
 
 if (!showcaseProject || !hiddenProject) {
-	throw new Error('ProjectsGrid tests need one showcase project and one project behind View More.');
+	throw new Error('ProjectsGrid tests need one showcase project and one project behind View more projects.');
 }
 
 /** A ratio for every project, all square. */
@@ -24,7 +24,7 @@ const thumbnailRatios = Object.fromEntries(projects.map(({ id }) => [id, 1]));
 describe('ProjectsGrid', () => {
 	const mockLogAnalyticsEvent = jest.requireMock('@configs/firebase').logAnalyticsEvent;
 
-	/** The card link for a project, including one hidden behind View More. */
+	/** The card link for a project, including one hidden behind View more projects. */
 	const cardLink = (name: string): HTMLElement =>
 		screen.getByRole('link', { name: `Project: ${name}`, hidden: true });
 
@@ -40,7 +40,7 @@ describe('ProjectsGrid', () => {
 		expect(title).toBeInTheDocument();
 	});
 
-	it('shows showcase projects and hides the rest until View More is clicked', () => {
+	it('shows showcase projects and hides the rest until View more projects is clicked', () => {
 		expect(cardLink(showcaseProject.name)).toBeVisible();
 		expect(cardLink(hiddenProject.name)).not.toBeVisible();
 	});
@@ -63,8 +63,8 @@ describe('ProjectsGrid', () => {
 		});
 	});
 
-	// Every URL link of every project, including those behind View More, such as eFP-Seq Browser's, whose logo
-	// carries visible text of its own.
+	// Every URL link of every project, including those behind View more projects, such as eFP-Seq Browser's, whose
+	// logo carries visible text of its own.
 	const projectURLs = projects.flatMap(({ name, urls }) => (urls ?? []).map((url) => ({ project: name, ...url })));
 
 	it.each(projectURLs)(

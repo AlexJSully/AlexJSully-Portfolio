@@ -187,7 +187,7 @@ sequenceDiagram
 
 - Background: `#131518` (dark gray)
 - Text: Inherited from theme
-- Hover: `colors.hover`, a light fill behind the link
+- Hover: `colors.hover`, a fill behind the link that is lighter than the bar
 
 **Transitions:**
 
@@ -221,7 +221,7 @@ import Navbar from '@components/navbar/Navbar';
 
 ## Integration with Layout
 
-[`GeneralLayout`](../../../src/layouts/GeneralLayout.tsx) renders the Navbar as the first child of its root `<div id='content'>`, ahead of the `<main>` element and the footer. That root element is also the Home button's scroll target, so the button returns the reader to the top of the whole layout rather than to the top of the page content. See [Layouts](../layouts.md) for the surrounding structure.
+[`GeneralLayout`](../../../src/layouts/GeneralLayout.tsx) renders the Navbar inside its root `<div id='content'>`, after the consent banner and ahead of the `<main>` element and the footer. That root element is also the Home button's scroll target, so the button returns the reader to the top of the whole layout rather than to the top of the page content. See [Layouts](../layouts.md) for the surrounding structure.
 
 ## Scroll Target IDs
 

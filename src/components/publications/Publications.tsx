@@ -44,7 +44,7 @@ const doiLinkSx = {
 
 /** Style of a card's author and metadata lines. */
 const metaSx = {
-	fontSize: 'clamp(0.5rem, 0.75rem, 0.75rem)',
+	fontSize: '0.75rem',
 };
 
 /** Renders a list of featured publications with their details. */

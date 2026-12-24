@@ -35,7 +35,6 @@ export default function StatusPage({ children, homeLabel }: Readonly<StatusPageP
 				paddingTop: 'var(--header-clearance)',
 				paddingX: 2,
 				position: 'relative',
-				width: '100%',
 				zIndex: 100,
 			}}
 		>

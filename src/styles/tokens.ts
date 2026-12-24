@@ -6,7 +6,7 @@ export const colors = {
 	surface: '#1e2227',
 	/** Controls sitting on a surface, such as project link buttons. */
 	raised: '#24272d',
-	/** Hover fill for buttons and icon buttons. */
+	/** Hover fill for buttons, icon buttons, navbar links, and publication cards. */
 	hover: '#2c3443',
 	/** Primary call-to-action fill. */
 	accent: '#001ca8',
@@ -34,7 +34,7 @@ export const focusRing = {
 } as const;
 
 /** Style of a link within text on a surface. */
-export const inlineLinkSx = { color: colors.link } as const;
+export const inlineLinkSx = { color: colors.link, '&:hover': { color: colors.text } } as const;
 
 /** Style of a link that reads as plain text, usable as `sx` or as `style`. */
 export const plainLinkStyle = { color: 'inherit', textDecoration: 'none' } as const;

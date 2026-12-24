@@ -63,6 +63,13 @@ const theme = createTheme({
 				},
 			},
 		},
+		MuiIconButton: {
+			styleOverrides: {
+				root: {
+					'&:hover': { backgroundColor: colors.hover },
+				},
+			},
+		},
 		MuiPaper: {
 			styleOverrides: {
 				// Dark mode lightens raised Paper with a gradient overlay; cards and dialogs set their own fill.

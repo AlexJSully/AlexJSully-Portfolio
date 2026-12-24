@@ -85,7 +85,7 @@ export default function ProjectCardFrame({
 				}}
 				prefetch
 				style={{
-					// Matches the card, so the focus ring follows its corners.
+					// The card inherits this radius, so the focus ring follows its corners.
 					borderRadius: '16px',
 					display: 'flex',
 					height: '100%',
@@ -98,7 +98,7 @@ export default function ProjectCardFrame({
 						aspectRatio: '4/3',
 						backgroundColor: 'color-mix(in srgb, var(--project-color) 12.5%, transparent)',
 						border: '1px solid color-mix(in srgb, var(--project-color) 12.5%, transparent)',
-						borderRadius: '16px',
+						borderRadius: 'inherit',
 						height: '100%',
 						position: 'relative',
 						transition: 'all 0.5s ease',

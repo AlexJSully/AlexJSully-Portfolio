@@ -8,7 +8,7 @@ This document describes the internal architecture, relationships, and usage of m
 
 - [Navbar](./navbar.md): Top navigation bar with smooth scrolling
 - [Banner & Avatar](./avatar.md): Header section with animated profile picture
-- [ProjectsGrid](./projects.md): Displays a [ProjectCard](../../../src/components/projects/card/ProjectCard.tsx) per project in a grid, inside [ProjectsView](../../../src/components/projects/view/ProjectsView.tsx), which holds the View More state
+- [ProjectsGrid](./projects.md): Displays a [ProjectCard](../../../src/components/projects/card/ProjectCard.tsx) per project in a grid, inside [ProjectsView](../../../src/components/projects/view/ProjectsView.tsx), which holds whether every project is shown
 - [Publications](./publications.md): Lists publications with metadata
 - [Footer](./socials.md): Social media links, contact buttons, and attribution
 - [StarsBackground](./stars.md): Animated starfield background
@@ -179,7 +179,7 @@ Client component that registers the service worker for PWA functionality. [Conse
 
 Supplies the MUI theme from [`theme.ts`](../../../src/styles/theme.ts) to everything beneath it, by wrapping its children in MUI's `ThemeProvider`.
 
-It exists as a component of its own because `ThemeProvider` needs a client boundary. Taking `children` as a prop rather than importing the subtree means the components it wraps stay server-rendered: only the provider itself crosses into the client bundle. The theme it supplies adds one breakpoint, `xxl` at 2560px, past MUI's default `xl`, which is what lets [ProjectsGrid](../../../src/components/projects/ProjectsGrid.tsx) widen its card grid on ultra-wide displays. It also sets the dark palette, the site's only appearance, from the colour tokens in [`tokens.ts`](../../../src/styles/tokens.ts), keeping primary and secondary at the blue and purple the buttons were designed with. The theme draws the keyboard focus ring, `focusRing` in the same file, on every MUI button and switch, and `ThemeRegistry` draws the same ring on every link through MUI's `GlobalStyles`. Button labels keep the case they are written in.
+It exists as a component of its own because `ThemeProvider` needs a client boundary. Taking `children` as a prop rather than importing the subtree means the components it wraps stay server-rendered: only the provider itself crosses into the client bundle. The theme it supplies adds one breakpoint, `xxl` at 2560px, past MUI's default `xl`, which is what lets [ProjectsGrid](../../../src/components/projects/ProjectsGrid.tsx) widen its card grid on ultra-wide displays. It also sets the dark palette, the site's only appearance, from the colour tokens in [`tokens.ts`](../../../src/styles/tokens.ts), keeping primary and secondary at the blue and purple the buttons were designed with. The theme draws the keyboard focus ring, `focusRing` in the same file, on every MUI button and switch, and `ThemeRegistry` draws the same ring on every link through MUI's `GlobalStyles`. Button labels keep the case they are written in. Every icon button takes the `colors.hover` fill on hover.
 
 ## Relationships & Composition
 

@@ -47,6 +47,13 @@ function isEntirelyHidden(element: HTMLElement, banner: HTMLElement): boolean {
 	return shownTop >= shownBottom || underBanner;
 }
 
+/** Asserts that an element starts below the fixed header. */
+function expectBelowHeader([element]: JQuery<HTMLElement>): void {
+	const [header] = element.ownerDocument.getElementsByTagName('header');
+
+	expect(element.getBoundingClientRect().top).to.be.at.least(header.getBoundingClientRect().bottom);
+}
+
 /** Opens the banner's switches. */
 function openSwitches(): void {
 	cy.contains('button', 'Customize').click();
@@ -77,11 +84,7 @@ describe('Accessibility', () => {
 			expect(left).to.be.at.least(0);
 			expect(right).to.be.at.most(375);
 		});
-		cy.get('header').then(([header]) => {
-			cy.get('main h1').should(([heading]) => {
-				expect(heading.getBoundingClientRect().top).to.be.at.least(header.getBoundingClientRect().bottom);
-			});
-		});
+		cy.get('main h1').should(expectBelowHeader);
 	});
 
 	it('draws the same focus ring on every kind of link', () => {
@@ -168,11 +171,7 @@ describe('Accessibility', () => {
 			})
 			.focus();
 
-		cy.get('header').then(([header]) => {
-			cy.focused().should(([link]) => {
-				expect(link.getBoundingClientRect().top).to.be.at.least(header.getBoundingClientRect().bottom);
-			});
-		});
+		cy.focused().should(expectBelowHeader);
 	});
 
 	it('hides no focused element behind the consent banner at 400% zoom', () => {
