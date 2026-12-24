@@ -19,7 +19,8 @@ This document describes the internal architecture, relationships, and usage of m
 - [ConsoleLogo](../../../src/components/console-logo/ConsoleLogo.tsx): Prints the ASCII logo to the browser console and renders nothing
 - [PanelLink](../../../src/components/panel-link/PanelLink.tsx): A link that opens a panel, such as the policy dialog, without changing the URL
 - [PillButton](../../../src/components/pill-button/PillButton.tsx): The site's pill-shaped contained button, whose fill alone changes on hover, used by the footer, the consent banner, and GoHomeLink
-- [GoHomeLink](../../../src/components/go-home-link/GoHomeLink.tsx): The error and not-found pages' link home, which reloads the page instead when the reader is already at `/`
+- [StatusPage](../../../src/components/status-page/StatusPage.tsx): The centred layout and text styles of the error and not-found pages, ending in GoHomeLink
+- [GoHomeLink](../../../src/components/go-home-link/GoHomeLink.tsx): The error and not-found pages' link home, which reloads the page instead when the reader is already at `/`, unless a modifier key is held
 - [RequestedPath](../../../src/components/requested-path/RequestedPath.tsx): The path of the current URL, shown on the not-found page
 - [ServiceWorkerRegister](../service-worker.md): PWA service worker registration
 - [ThemeRegistry](#themeregistry): Client boundary supplying the MUI theme to every component below it

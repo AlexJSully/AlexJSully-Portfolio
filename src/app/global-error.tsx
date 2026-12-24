@@ -1,9 +1,9 @@
 'use client';
 
 import ThemeRegistry from '@components/ThemeRegistry';
-import GoHomeLink from '@components/go-home-link/GoHomeLink';
+import StatusPage, { statusTextSx, statusTitleSx } from '@components/status-page/StatusPage';
 import { captureError } from '@configs/sentry';
-import { Stack, Typography } from '@mui/material';
+import { Typography } from '@mui/material';
 import NextError from 'next/error';
 import { ReactElement, memo, useEffect } from 'react';
 
@@ -29,46 +29,15 @@ function GlobalError({ error }: GlobalErrorProps): ReactElement {
 		<html lang='en'>
 			<body>
 				<ThemeRegistry>
-					<Stack
-						direction='column'
-						spacing={2}
-						sx={{
-							alignItems: 'center',
-							background: 'none',
-							backgroundImage: 'none',
-							flexGrow: 1,
-							justifyContent: 'center',
-							minHeight: '60vh',
-							position: 'relative',
-							width: '100vw',
-							zIndex: 100,
-						}}
-					>
-						<Typography
-							component='h1'
-							sx={{
-								color: 'error.main',
-								fontSize: 'clamp(1.5rem, 2.5rem, 2.5rem)',
-								fontWeight: 'bold',
-								textAlign: 'center',
-							}}
-						>
+					<StatusPage homeLabel='Go Home'>
+						<Typography component='h1' sx={statusTitleSx}>
 							Oops! Something went wrong.
 						</Typography>
 
-						<Typography
-							component='div'
-							sx={{
-								fontSize: 'clamp(1rem, 1.5rem, 1.5rem)',
-								fontWeight: 'bold',
-								textAlign: 'center',
-							}}
-						>
+						<Typography component='div' sx={statusTextSx}>
 							<NextError statusCode={undefined as any} />
 						</Typography>
-
-						<GoHomeLink>Go Home</GoHomeLink>
-					</Stack>
+					</StatusPage>
 				</ThemeRegistry>
 			</body>
 		</html>

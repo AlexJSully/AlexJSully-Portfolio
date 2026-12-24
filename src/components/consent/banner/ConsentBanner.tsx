@@ -2,17 +2,17 @@
 
 import PanelLink from '@components/panel-link/PanelLink';
 import PillButton, { accentFillSx } from '@components/pill-button/PillButton';
-import { POLICY_TITLE } from '@constants/index';
+import { CHOICES_SAVED_MESSAGE, POLICY_TITLE } from '@constants/index';
 import { SECTION_IDS } from '@constants/routes';
 import { Box, Button, Stack, Typography, useMediaQuery } from '@mui/material';
-import { colors, focusRing, visuallyHiddenSx } from '@styles/tokens';
+import { colors, inlineLinkSx, panelOutlineSx, visuallyHiddenSx } from '@styles/tokens';
 import { ACCEPT_ALL, type ConsentChoices, ESSENTIAL_ONLY, saveConsent } from '@util/consent/consentStore';
 import { BANNER_GAP, type BannerSide, useBannerSide } from '@util/consent/useBannerSide';
 import { useConsent } from '@util/consent/useConsent';
-import { focusMainContent } from '@util/focusMainContent';
 import { closePanel, usePanelOpen } from '@util/panelState';
+import { useFocusReturn } from '@util/useFocusReturn';
 import dynamic from 'next/dynamic';
-import { type FocusEvent, type KeyboardEvent, type ReactElement, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 
 /**
  * Loads the per-purpose switches, needed only after "Customize" or "Cookie settings".
@@ -80,9 +80,6 @@ const inFlowSx = {
 	zIndex: 1,
 };
 
-/** Message announced once a choice is stored. */
-const SAVED_MESSAGE = 'Choices saved.';
-
 /**
  * Renders the consent banner: shown until the visitor chooses, and again, with its switches, when the footer's
  * "Cookie settings" link opens the `cookie-settings` panel.
@@ -97,8 +94,7 @@ const SAVED_MESSAGE = 'Choices saved.';
 export default function ConsentBanner(): ReactElement {
 	const consent = useConsent();
 	const regionRef = useRef<HTMLElement>(null);
-	/** The element focus came from, which regains focus when the banner closes. */
-	const returnFocusRef = useRef<HTMLElement | null>(null);
+	const { rememberFocus, restoreFocus } = useFocusReturn(regionRef);
 	/** Whether "Customize" was pressed. */
 	const [customizing, setCustomizing] = useState(false);
 	/** Text of the status region, announced to screen readers. */
@@ -114,30 +110,16 @@ export default function ConsentBanner(): ReactElement {
 
 	useEffect(() => {
 		if (showControls) {
-			if (settingsOpen && returnFocusRef.current === null) {
-				returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+			if (settingsOpen) {
+				rememberFocus(document.activeElement);
 			}
 			regionRef.current?.focus();
 		}
-	}, [showControls, settingsOpen]);
+	}, [rememberFocus, showControls, settingsOpen]);
 
 	// After the effect above, which moves focus into a banner that has just opened, so the page is not scrolled for the
 	// element that opened it.
 	const side = useBannerSide(regionRef, visible && !inFlow);
-
-	/**
-	 * Returns focus to where it came from, or to the main content when that is unknown, gone, or the page body, which
-	 * Safari leaves focused after a click on a link.
-	 */
-	const restoreFocus = () => {
-		const target = returnFocusRef.current;
-		returnFocusRef.current = null;
-		if (target?.isConnected && target !== document.body) {
-			target.focus();
-		} else {
-			focusMainContent();
-		}
-	};
 
 	const close = () => {
 		setCustomizing(false);
@@ -149,20 +131,13 @@ export default function ConsentBanner(): ReactElement {
 	};
 
 	const saved = () => {
-		setAnnouncement(SAVED_MESSAGE);
+		setAnnouncement(CHOICES_SAVED_MESSAGE);
 		close();
 	};
 
 	const choose = (choices: Readonly<ConsentChoices>) => {
 		saveConsent(choices);
 		saved();
-	};
-
-	const rememberFocusOrigin = (event: FocusEvent<HTMLElement>) => {
-		const origin = event.relatedTarget;
-		if (returnFocusRef.current === null && origin instanceof HTMLElement && !regionRef.current?.contains(origin)) {
-			returnFocusRef.current = origin;
-		}
 	};
 
 	const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
@@ -184,14 +159,13 @@ export default function ConsentBanner(): ReactElement {
 					aria-label='Your privacy choices'
 					component='section'
 					inert={policyOpen}
-					onFocus={rememberFocusOrigin}
+					onFocus={(event) => rememberFocus(event.relatedTarget)}
 					onKeyDown={closeOnEscape}
 					ref={regionRef}
 					role='region'
 					sx={{
 						backgroundColor: 'background.paper',
-						border: `1px solid ${colors.border}`,
-						borderRadius: '16px',
+						...panelOutlineSx,
 						boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
 						// Counts the padding and border in the width and height limits.
 						boxSizing: 'border-box',
@@ -209,11 +183,7 @@ export default function ConsentBanner(): ReactElement {
 						<Typography color='text.secondary' variant='body2'>
 							Optional analytics, video previews, offline access, and link icons stay off until you
 							choose.{' '}
-							<PanelLink
-								aria-haspopup='dialog'
-								panel={SECTION_IDS.policy}
-								sx={{ color: colors.link, '&:focus-visible': focusRing }}
-							>
+							<PanelLink aria-haspopup='dialog' panel={SECTION_IDS.policy} sx={inlineLinkSx}>
 								{POLICY_TITLE}
 							</PanelLink>
 						</Typography>

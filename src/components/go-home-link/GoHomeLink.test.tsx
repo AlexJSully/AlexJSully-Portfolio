@@ -56,6 +56,15 @@ describe('GoHomeLink', () => {
 		expect(consoleError).toHaveBeenCalledWith(reloadReport);
 	});
 
+	it('leaves a modified click on the home page to the browser, so it only opens a new tab', () => {
+		mockUsePathname.mockReturnValue('/');
+		render(<GoHomeLink>Go Home</GoHomeLink>);
+
+		fireEvent.click(screen.getByRole('link', { name: 'Go Home' }), { metaKey: true });
+
+		expect(consoleError).not.toHaveBeenCalledWith(reloadReport);
+	});
+
 	it('does not reload when clicked on any other path', () => {
 		mockUsePathname.mockReturnValue('/some-path');
 		render(<GoHomeLink>Go Home</GoHomeLink>);

@@ -2,9 +2,9 @@
 
 import profile from '@data/profile';
 import { Box } from '@mui/material';
-import { readConsent, subscribeConsent } from '@util/consent/consentStore';
+import { useConsentTo } from '@util/consent/useConsent';
 import { glyphDataUri, linkIconFor, rememberIconMiss } from '@util/linkIcon';
-import { type ReactElement, useState, useSyncExternalStore } from 'react';
+import { type ReactElement, useState } from 'react';
 
 /** This site's own icon, the mark for a link that stays on the site. */
 const SITE_ICON = '/icon/favicon.ico';
@@ -29,12 +29,7 @@ interface LinkIconProps {
  * a whole card, or that already shows an icon, carries no mark.
  */
 export default function LinkIcon({ href }: Readonly<LinkIconProps>): ReactElement | null {
-	// Only the Link icons choice matters here, so other consent changes do not re-render every icon.
-	const remoteAllowed = useSyncExternalStore(
-		subscribeConsent,
-		() => readConsent()?.linkIcons === true,
-		() => false,
-	);
+	const remoteAllowed = useConsentTo('linkIcons');
 	/** Bumped when a remote icon fails, so the render after a miss draws the globe. */
 	const [, setMisses] = useState(0);
 

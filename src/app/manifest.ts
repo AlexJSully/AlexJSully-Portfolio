@@ -1,15 +1,23 @@
+import profile from '@data/profile';
+import { colors } from '@styles/tokens';
 import type { MetadataRoute } from 'next';
+
+/** Widths, in pixels, of the square `android-chrome` icons in `public/icon/`. */
+const ICON_SIZES = [36, 48, 72, 96, 144, 192, 256, 384, 512];
+
+/** Widths, in pixels, of the square icons in `public/icon/` that a launcher may crop to its own shape. */
+const MASKABLE_ICON_SIZES = [48, 72, 96, 128, 192, 384, 512];
 
 /** Generates the PWA web app manifest served at /manifest.webmanifest. */
 export default function manifest(): MetadataRoute.Manifest {
 	return {
 		name: "Alexander Sullivan's Portfolio",
 		short_name: "Alexander Sullivan's Portfolio",
-		description: 'Portfolio showcase for Alexander Joo-Hyun Sullivan.',
+		description: `Portfolio showcase for ${profile.name}.`,
 		start_url: '/',
 		display: 'standalone',
-		background_color: '#131518',
-		theme_color: '#131518',
+		background_color: colors.page,
+		theme_color: colors.page,
 		orientation: 'any',
 		scope: '/',
 		lang: 'en',
@@ -21,93 +29,17 @@ export default function manifest(): MetadataRoute.Manifest {
 		},
 		prefer_related_applications: false,
 		icons: [
-			{
-				src: '/icon/android-chrome-36x36.png',
-				sizes: '36x36',
+			...ICON_SIZES.map((size) => ({
+				src: `/icon/android-chrome-${size}x${size}.png`,
+				sizes: `${size}x${size}`,
 				type: 'image/png',
-			},
-			{
-				src: '/icon/android-chrome-48x48.png',
-				sizes: '48x48',
+			})),
+			...MASKABLE_ICON_SIZES.map((size) => ({
+				src: `/icon/maskable_icon_x${size}.png`,
+				sizes: `${size}x${size}`,
 				type: 'image/png',
-			},
-			{
-				src: '/icon/android-chrome-72x72.png',
-				sizes: '72x72',
-				type: 'image/png',
-			},
-			{
-				src: '/icon/android-chrome-96x96.png',
-				sizes: '96x96',
-				type: 'image/png',
-			},
-			{
-				src: '/icon/android-chrome-144x144.png',
-				sizes: '144x144',
-				type: 'image/png',
-			},
-			{
-				src: '/icon/android-chrome-192x192.png',
-				sizes: '192x192',
-				type: 'image/png',
-			},
-			{
-				src: '/icon/android-chrome-256x256.png',
-				sizes: '256x256',
-				type: 'image/png',
-			},
-			{
-				src: '/icon/android-chrome-384x384.png',
-				sizes: '384x384',
-				type: 'image/png',
-			},
-			{
-				src: '/icon/android-chrome-512x512.png',
-				sizes: '512x512',
-				type: 'image/png',
-			},
-			{
-				src: '/icon/maskable_icon_x48.png',
-				sizes: '48x48',
-				type: 'image/png',
-				purpose: 'maskable',
-			},
-			{
-				src: '/icon/maskable_icon_x72.png',
-				sizes: '72x72',
-				type: 'image/png',
-				purpose: 'maskable',
-			},
-			{
-				src: '/icon/maskable_icon_x96.png',
-				sizes: '96x96',
-				type: 'image/png',
-				purpose: 'maskable',
-			},
-			{
-				src: '/icon/maskable_icon_x128.png',
-				sizes: '128x128',
-				type: 'image/png',
-				purpose: 'maskable',
-			},
-			{
-				src: '/icon/maskable_icon_x192.png',
-				sizes: '192x192',
-				type: 'image/png',
-				purpose: 'maskable',
-			},
-			{
-				src: '/icon/maskable_icon_x384.png',
-				sizes: '384x384',
-				type: 'image/png',
-				purpose: 'maskable',
-			},
-			{
-				src: '/icon/maskable_icon_x512.png',
-				sizes: '512x512',
-				type: 'image/png',
-				purpose: 'maskable',
-			},
+				purpose: 'maskable' as const,
+			})),
 			{
 				src: '/icon/maskable_icon.png',
 				sizes: 'any',

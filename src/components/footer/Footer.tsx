@@ -2,14 +2,14 @@
 
 import PanelLink from '@components/panel-link/PanelLink';
 import PillButton, { accentFillSx } from '@components/pill-button/PillButton';
-import { logAnalyticsEvent } from '@configs/firebase';
-import { POLICY_TITLE } from '@constants/index';
+import { NEW_TAB_PROPS, POLICY_TITLE } from '@constants/index';
 import { SECTION_IDS } from '@constants/routes';
 import profile from '@data/profile';
 import socials from '@data/socials';
 import { GitHubIcon } from '@images/icons';
 import { Button, Grid, IconButton, Stack, type SxProps, type Theme, Tooltip, Typography } from '@mui/material';
 import { colors, focusRing } from '@styles/tokens';
+import { logInteraction } from '@util/logInteraction';
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
 
@@ -72,10 +72,7 @@ export default function Footer() {
 					component={Link}
 					href={`mailto:${profile.email}`}
 					onClick={() => {
-						logAnalyticsEvent(`footer-email`, {
-							name: 'footer-email',
-							type: 'click',
-						});
+						logInteraction('footer-email', 'click');
 					}}
 					prefetch
 					sx={accentFillSx}
@@ -88,13 +85,9 @@ export default function Footer() {
 					component='a'
 					href={profile.resumePath}
 					onClick={() => {
-						logAnalyticsEvent(`footer-resume`, {
-							name: 'footer-resume',
-							type: 'click',
-						});
+						logInteraction('footer-resume', 'click');
 					}}
-					rel='noopener noreferrer'
-					target='_blank'
+					{...NEW_TAB_PROPS}
 				>
 					Resume
 				</PillButton>
@@ -104,7 +97,7 @@ export default function Footer() {
 				className='socials'
 				container
 				direction='row'
-				id='socials'
+				id={SECTION_IDS.socials}
 				spacing={1}
 				sx={{
 					alignItems: 'center',
@@ -135,17 +128,13 @@ export default function Footer() {
 								component={Link}
 								href={social.url}
 								onClick={() => {
-									logAnalyticsEvent(`footer-${social.name.toLowerCase()}`, {
-										name: `footer-${social.name.toLowerCase()}`,
-										type: 'click',
-									});
+									logInteraction(`footer-${social.name.toLowerCase()}`, 'click');
 								}}
 								prefetch
-								rel='noopener noreferrer'
 								size='large'
 								style={{ '--social-color': social.color } as CSSProperties}
 								sx={socialLinkSx}
-								target='_blank'
+								{...NEW_TAB_PROPS}
 							>
 								{social.icon({})}
 							</IconButton>
@@ -159,7 +148,8 @@ export default function Footer() {
 					textAlign: 'center',
 				}}
 			>
-				Handcrafted by <br /> Alexander Joo-Hyun Sullivan
+				Handcrafted by <br />
+				{profile.name}
 			</Typography>
 
 			<Typography
@@ -176,16 +166,12 @@ export default function Footer() {
 					component={Link}
 					href={profile.sourceRepository}
 					onClick={() => {
-						logAnalyticsEvent(`footer-open-source`, {
-							name: 'footer-open-source',
-							type: 'click',
-						});
+						logInteraction('footer-open-source', 'click');
 					}}
 					prefetch
-					rel='noopener noreferrer'
 					sx={{
 						alignItems: 'center',
-						color: '#fff',
+						color: colors.text,
 						display: 'inline-flex',
 						fontWeight: 600,
 						marginLeft: '0.25rem',
@@ -200,7 +186,7 @@ export default function Footer() {
 							},
 						},
 					}}
-					target='_blank'
+					{...NEW_TAB_PROPS}
 				>
 					<GitHubIcon
 						sx={{

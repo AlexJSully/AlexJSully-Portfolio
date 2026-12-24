@@ -1,6 +1,6 @@
-import GoHomeLink from '@components/go-home-link/GoHomeLink';
 import RequestedPath from '@components/requested-path/RequestedPath';
-import { Stack, Typography } from '@mui/material';
+import StatusPage, { statusTextSx, statusTitleSx } from '@components/status-page/StatusPage';
+import { Typography } from '@mui/material';
 import type { Metadata } from 'next';
 import type { ReactElement } from 'react';
 
@@ -10,56 +10,17 @@ export const metadata: Metadata = { title: 'Page not found' };
 /** Renders a 404 not found page. */
 export default function NotFound(): ReactElement {
 	return (
-		<Stack
-			direction='column'
-			spacing={2}
-			sx={{
-				alignItems: 'center',
-				background: 'none',
-				backgroundImage: 'none',
-				flexGrow: 1,
-				justifyContent: 'center',
-				minHeight: '60vh',
-				position: 'relative',
-				width: '100vw',
-				zIndex: 100,
-			}}
-		>
-			<Typography
-				aria-label='Page not found'
-				component='h1'
-				sx={{
-					color: 'error.main',
-					fontSize: 'clamp(1.5rem, 3rem, 3rem)',
-					fontWeight: 'bold',
-					textAlign: 'center',
-				}}
-			>
+		<StatusPage homeLabel='Go back home!'>
+			<Typography aria-label='Page not found' component='h1' sx={{ ...statusTitleSx, fontSize: '3rem' }}>
 				404
 			</Typography>
 
-			<Typography
-				sx={{
-					fontSize: 'clamp(1.5rem, 2rem, 2rem)',
-					fontWeight: 'bold',
-					textAlign: 'center',
-				}}
-			>
-				Hey! Where do you think you are going?!
-			</Typography>
+			<Typography sx={{ ...statusTextSx, fontSize: '2rem' }}>Hey! Where do you think you are going?!</Typography>
 
-			<Typography
-				sx={{
-					fontSize: 'clamp(1rem, 1.5rem, 1.5rem)',
-					fontWeight: 'bold',
-					textAlign: 'center',
-				}}
-			>
+			<Typography sx={statusTextSx}>
 				<RequestedPath />
 				?! What is that?!
 			</Typography>
-
-			<GoHomeLink>Go back home!</GoHomeLink>
-		</Stack>
+		</StatusPage>
 	);
 }

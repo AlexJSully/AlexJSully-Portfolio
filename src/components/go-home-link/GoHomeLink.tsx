@@ -1,9 +1,11 @@
 'use client';
 
 import PillButton, { accentFillSx } from '@components/pill-button/PillButton';
+import { ROUTES } from '@constants/routes';
+import { isModifiedClick } from '@util/isModifiedClick';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ReactElement, ReactNode } from 'react';
+import type { MouseEvent, ReactElement, ReactNode } from 'react';
 
 interface GoHomeLinkProps {
 	/** The button label. */
@@ -17,9 +19,10 @@ export default function GoHomeLink({ children }: Readonly<GoHomeLinkProps>): Rea
 	return (
 		<PillButton
 			component={Link}
-			href='/'
-			onClick={() => {
-				if (pathname === '/' && typeof window !== 'undefined') {
+			href={ROUTES.home}
+			onClick={(event: MouseEvent) => {
+				// A modified click opens the home page in a new tab or window, so this page is left as it is.
+				if (pathname === ROUTES.home && !isModifiedClick(event)) {
 					window.location.reload();
 				}
 			}}

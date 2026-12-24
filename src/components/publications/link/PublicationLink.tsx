@@ -1,7 +1,9 @@
 'use client';
 
-import { logAnalyticsEvent } from '@configs/firebase';
+import { NEW_TAB_PROPS } from '@constants/index';
 import { Box, type SxProps, type Theme } from '@mui/material';
+import { doiUrl } from '@util/doiUrl';
+import { logInteraction } from '@util/logInteraction';
 import Link from 'next/link';
 import type { ReactElement, ReactNode } from 'react';
 
@@ -27,17 +29,13 @@ export default function PublicationLink({
 		<Box
 			aria-label={ariaLabel}
 			component={Link}
-			href={`https://doi.org/${doi}`}
+			href={doiUrl(doi)}
 			onClick={() => {
-				logAnalyticsEvent(`publication-${doi}`, {
-					name: `publication-${doi}`,
-					type: 'click',
-				});
+				logInteraction(`publication-${doi}`, 'click');
 			}}
 			prefetch
-			rel='noopener noreferrer'
 			sx={sx}
-			target='_blank'
+			{...NEW_TAB_PROPS}
 		>
 			{children}
 		</Box>

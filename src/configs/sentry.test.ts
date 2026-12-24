@@ -47,6 +47,15 @@ describe('sentry config', () => {
 		expect(mockInit.mock.calls[0][0]).not.toHaveProperty('tracesSampleRate');
 	});
 
+	it('gives the server and edge SDKs tracing, and the same limit on user fields, cookies, and request bodies', () => {
+		expect(loadSentry().SENTRY_SERVER_OPTIONS).toEqual({
+			dsn: 'https://public@o0.ingest.sentry.io/0',
+			dataCollection: { userInfo: false, cookies: false, httpBodies: [] },
+			tracesSampleRate: 1,
+			debug: false,
+		});
+	});
+
 	it('drops tracing and session counting from the defaults, and adds console error capture', async () => {
 		await loadSentry().startErrorReporting();
 		const { integrations } = mockInit.mock.calls[0][0];

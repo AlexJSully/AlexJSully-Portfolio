@@ -114,7 +114,7 @@ THRESHOLDS.SNEEZE_TRIGGER_INTERVAL; // Easter egg triggers
 NETWORK.SLOW_NETWORK_TYPES; // Network performance checks
 ```
 
-The module also exports `ANIMATIONS` and `MAX_STARS`.
+The module also exports `ANIMATIONS`, `MAX_STARS`, and values several components share, such as `NEW_TAB_PROPS` for a link that opens in a new tab.
 
 ## Code Style & Quality
 
@@ -251,9 +251,9 @@ The `/sw.js` route sets Content-Type, Cache-Control, and Service-Worker-Allowed 
 Firebase starts only after the visitor allows Analytics: `src/components/consent/services/ConsentedServices.tsx` is the one caller of `init()` from `src/configs/firebase.ts`. Never call `init()` elsewhere, and never load another tracker, embed, or device storage outside a consent purpose in `src/util/consent/consentStore.ts`. `init()` sets Google Consent Mode with every advertising signal denied and turns off Google signals; the site has no advertising purpose.
 
 ```typescript
-import { logAnalyticsEvent } from '@configs/firebase';
+import { logInteraction } from '@util/logInteraction';
 
-logAnalyticsEvent('event_name', { params }); // Does nothing until Analytics is allowed
+logInteraction('event_name', 'click'); // Logs a click or hover; does nothing until Analytics is allowed
 ```
 
 ## Documentation

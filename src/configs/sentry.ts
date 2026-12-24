@@ -2,7 +2,17 @@
  * What the Sentry SDK attaches to an error report, shared by the browser, server, and edge configs: no user fields,
  * cookies, or request bodies, all of which the SDK collects by default.
  */
-export const SENTRY_DATA_COLLECTION = { userInfo: false, cookies: false, httpBodies: [] };
+const SENTRY_DATA_COLLECTION = { userInfo: false, cookies: false, httpBodies: [] };
+
+/** Options of the server and edge Sentry SDKs, which report errors and trace every request. */
+export const SENTRY_SERVER_OPTIONS = {
+	dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+	dataCollection: SENTRY_DATA_COLLECTION,
+	// Adjust this value in production, or use tracesSampler for greater control
+	tracesSampleRate: 1,
+	// Setting this option to true will print useful information to the console while you're setting up Sentry.
+	debug: false,
+};
 
 /**
  * Default browser integrations left out: performance tracing, which writes to `sessionStorage` and duplicates Firebase

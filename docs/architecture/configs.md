@@ -26,11 +26,13 @@ Configs manage environment variables, service integrations, and global settings 
 The runtime `src/configs/firebase.ts` exposes two named functions. `init()` has one caller, [`ConsentedServices`](../../src/components/consent/services/ConsentedServices.tsx), which runs it only once the visitor allows Analytics (see [Consent](./consent.md)). Before Analytics starts, `init()` sets Google Consent Mode with analytics storage granted and `ad_storage`, `ad_user_data`, and `ad_personalization` denied, and it starts Analytics with `allow_google_signals` and `allow_ad_personalization_signals` set to `false`, so no advertising use can be switched on from the Google Analytics admin settings. The Firebase SDK is imported inside `init()` rather than at the top of the module, so a visitor who never allows Analytics never downloads it; repeated calls share the first call's work, and a failed load, such as one a content blocker stops, is retried by the next call. `logAnalyticsEvent()` does nothing until `init()` has finished.
 
 ```ts
-import { logAnalyticsEvent } from '@configs/firebase';
+import { logInteraction } from '@util/logInteraction';
 
-// Log analytics events anywhere in the app; does nothing until Analytics is allowed
-logAnalyticsEvent('my_event', { foo: 'bar' });
+// Logs a click or hover from any client component; does nothing until Analytics is allowed
+logInteraction('my_event', 'click');
 ```
+
+[`logInteraction()`](../../src/util/logInteraction.ts) calls `logAnalyticsEvent()` with the event's name and type as its parameters. Call `logAnalyticsEvent()` directly for an event that carries other parameters.
 
 There is no default export in the implementation. Use the named exports above.
 
@@ -42,7 +44,7 @@ const apiKey = process.env.NEXT_PUBLIC_API_KEY;
 
 ### Sentry Configuration
 
-Sentry reports errors from the server and edge runtimes for every request, and from the browser only once the visitor allows Analytics (see [Consent](./consent.md)). All three share `SENTRY_DATA_COLLECTION` in [`sentry.ts`](../../src/configs/sentry.ts), which leaves out user fields, cookies, and request bodies.
+Sentry reports errors from the server and edge runtimes for every request, and from the browser only once the visitor allows Analytics (see [Consent](./consent.md)). All three leave out user fields, cookies, and request bodies, through one constant in [`sentry.ts`](../../src/configs/sentry.ts). The server and edge runtimes start with the same options, `SENTRY_SERVER_OPTIONS` in that file, which also trace every request.
 
 - [`sentry.server.config.ts`](../../sentry.server.config.ts) - Server-side initialization
 - [`sentry.edge.config.ts`](../../sentry.edge.config.ts) - Edge runtime initialization

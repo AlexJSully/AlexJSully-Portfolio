@@ -10,10 +10,9 @@ import { absoluteUrl } from '@util/absoluteUrl';
 import type { Metadata, Viewport } from 'next';
 
 const metadataValues = {
-	description:
-		"AlexJSully's Portfolio & Showcase | Software Developer & Bioinformatician - Explore my featured projects, publications and social media links.",
+	description: `${profile.siteTitle} | ${profile.tagline} - Explore my featured projects, publications and social media links.`,
 	name: profile.name,
-	title: "AlexJSully's Portfolio & Showcase",
+	title: profile.siteTitle,
 	url: profile.url,
 };
 
@@ -102,7 +101,7 @@ export const metadata: Metadata = {
 		card: 'summary_large_image',
 		title: metadataValues.title,
 		description: metadataValues.description,
-		creator: '@AlexJSully',
+		creator: `@${profile.brand}`,
 		images: [absoluteUrl('/icon/resoc.png')],
 	},
 

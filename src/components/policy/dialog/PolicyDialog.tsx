@@ -4,8 +4,17 @@ import PolicyContent from '@components/policy/content/PolicyContent';
 import { SECTION_IDS } from '@constants/routes';
 import policy from '@data/policy';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import { Dialog, DialogContent, DialogTitle, IconButton, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { colors } from '@styles/tokens';
+import {
+	Dialog,
+	DialogContent,
+	DialogTitle,
+	IconButton,
+	Typography,
+	alpha,
+	useMediaQuery,
+	useTheme,
+} from '@mui/material';
+import { colors, panelOutlineSx } from '@styles/tokens';
 import { focusMainContent } from '@util/focusMainContent';
 import { closePanel, usePanelOpen } from '@util/panelState';
 import { type ReactElement, useId } from 'react';
@@ -47,12 +56,12 @@ export default function PolicyDialog(): ReactElement {
 			scroll='paper'
 			slotProps={{
 				transition: { onExited: recoverLostFocus },
-				backdrop: { sx: { backdropFilter: 'blur(4px)', backgroundColor: 'rgba(19, 21, 24, 0.7)' } },
+				backdrop: { sx: { backdropFilter: 'blur(4px)', backgroundColor: alpha(colors.page, 0.7) } },
 				paper: {
 					sx: fullScreen
 						? { border: 0, borderRadius: 0 }
 						: // 800px keeps lines near 90 characters, a comfortable reading length, with the text filling the dialog.
-							{ border: `1px solid ${colors.border}`, borderRadius: '16px', maxWidth: 800 },
+							{ ...panelOutlineSx, maxWidth: 800 },
 				},
 			}}
 		>

@@ -107,7 +107,7 @@ self.addEventListener('fetch', (event) => {
     // 4. API calls
     if (
         request.method !== 'GET' ||
-        !request.url.startsWith(self.location.origin) ||
+        url.origin !== self.location.origin ||
         url.pathname.includes('__nextjs') ||
         (url.pathname.includes('/_next/') && url.pathname !== OPTIMIZED_IMAGE_PATH) ||
         url.pathname.includes('/api/')

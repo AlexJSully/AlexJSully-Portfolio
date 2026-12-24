@@ -1,6 +1,7 @@
 'use client';
 
 import PillButton, { accentFillSx } from '@components/pill-button/PillButton';
+import { CHOICES_SAVED_MESSAGE } from '@constants/index';
 import { Box, Stack, Switch, type SxProps, type Theme, Typography } from '@mui/material';
 import { colors } from '@styles/tokens';
 import {
@@ -181,7 +182,7 @@ export default function ConsentControls({ actions, onSaved }: Readonly<ConsentCo
 						sx={{ '&:not(:empty)': { marginInlineStart: 2 } }}
 						variant='body2'
 					>
-						{saved ? 'Choices saved.' : ''}
+						{saved ? CHOICES_SAVED_MESSAGE : ''}
 					</Typography>
 				</Stack>
 

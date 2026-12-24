@@ -29,9 +29,12 @@ export interface Projects {
 	/** A description of the project. */
 	description?: string;
 	/** The employer for the project. */
-	employer?: string;
-	/** The URL for the employer (must be provided IF `employer` was provided). */
-	employerURL?: string;
+	employer?: {
+		/** The employer's name. */
+		name: string;
+		/** The URL of the employer's site. */
+		url: string;
+	};
 	/** The title of the project. */
 	title: string;
 	/** Publication URL for the project. */
@@ -75,8 +78,7 @@ const projects: Projects[] = [
 		id: 'verily-me',
 		description:
 			'Verily Me provides patients with personalized health recommendations from licensed clinicians, based on medical history across providers and health systems.',
-		employer: 'Verily',
-		employerURL: 'https://verily.com/',
+		employer: { name: 'Verily', url: 'https://verily.com/' },
 		title: 'Software Developer II',
 		type: 'Employment',
 		url: 'https://verilyme.com/',
@@ -172,8 +174,7 @@ const projects: Projects[] = [
 		id: 'workbench',
 		description:
 			'Verily Workbench enables researchers to access, analyze and collaborate on complex datasets with the governance and policy oversight to help safely support research.',
-		employer: 'Verily',
-		employerURL: 'https://verily.com/',
+		employer: { name: 'Verily', url: 'https://verily.com/' },
 		title: 'Software Developer II',
 		type: 'Employment',
 		url: 'https://verily.com/solutions/platform/workbench',
@@ -204,8 +205,7 @@ const projects: Projects[] = [
 		id: 'fhirpath',
 		description:
 			'Go implementation of the FHIRPath specification, implemented directly with the google/fhir proto definitions.',
-		employer: 'Verily',
-		employerURL: 'https://verily.com/',
+		employer: { name: 'Verily', url: 'https://verily.com/' },
 		title: 'Software Developer II',
 		type: 'Employment',
 		url: 'https://github.com/verily-src/fhirpath-go',
@@ -236,8 +236,7 @@ const projects: Projects[] = [
 		name: 'Masterpiece X',
 		id: 'mpx',
 		description: 'Update, maintain and create new features for web and back-end systems',
-		employer: 'Brinx Software Inc',
-		employerURL: 'https://www.masterpiecex.com/',
+		employer: { name: 'Brinx Software Inc', url: 'https://www.masterpiecex.com/' },
 		title: 'Full Stack Developer',
 		type: 'Employment',
 		url: 'https://app.masterpiecex.com/',
@@ -289,8 +288,7 @@ const projects: Projects[] = [
 		name: "ePlant's Plant eFP",
 		id: 'eplant-plant-efp',
 		description: 'Designed the updated widget version of the eFP tissue expression viewer for ePlant',
-		employer: 'University of Toronto',
-		employerURL: 'https://bar.utoronto.ca/',
+		employer: { name: 'University of Toronto', url: 'https://bar.utoronto.ca/' },
 		title: 'Software Engineer',
 		publication: 'https://doi.org/10.1101/2021.04.28.441805',
 		type: 'Employment',
@@ -326,8 +324,7 @@ const projects: Projects[] = [
 		name: 'GAIA',
 		id: 'gaia',
 		description: 'Generates a summary or answers a question regarding a gene',
-		employer: 'University of Toronto',
-		employerURL: 'https://bar.utoronto.ca/',
+		employer: { name: 'University of Toronto', url: 'https://bar.utoronto.ca/' },
 		title: 'Bioinformatician',
 		type: 'School (MSc)',
 		url: 'https://bar.utoronto.ca/gaia/',
@@ -379,8 +376,7 @@ const projects: Projects[] = [
 		name: 'SciGrade',
 		id: 'scigrade',
 		description: 'Teach CRISPR gRNA design',
-		employer: 'University of Toronto',
-		employerURL: 'https://www.hmb.utoronto.ca/',
+		employer: { name: 'University of Toronto', url: 'https://www.hmb.utoronto.ca/' },
 		title: 'Full Stack Developer',
 		type: 'School (Volunteer)',
 		url: 'https://scigrade.com/',
@@ -409,8 +405,7 @@ const projects: Projects[] = [
 		name: 'eFP-Seq Browser',
 		id: 'efp-seq-browser',
 		description: 'An RNA-Seq based gene expression visualizer web-tool',
-		employer: 'University of Toronto',
-		employerURL: 'https://bar.utoronto.ca/',
+		employer: { name: 'University of Toronto', url: 'https://bar.utoronto.ca/' },
 		title: 'Data Visualization Programmer',
 		publication: 'https://doi.org/10.1111/tpj.14468',
 		type: 'Employment',
@@ -446,8 +441,7 @@ const projects: Projects[] = [
 		name: 'Gold Biosensing',
 		id: 'biosensing',
 		description: 'Developed a synthetic gene using GolS/GolB to detect aqueous gold',
-		employer: 'University of Toronto',
-		employerURL: 'https://igem.skule.ca/',
+		employer: { name: 'University of Toronto', url: 'https://igem.skule.ca/' },
 		title: 'Laboratory Research Lead',
 		type: 'School (Club)',
 		url: 'http://2016.igem.org/Team:Toronto',

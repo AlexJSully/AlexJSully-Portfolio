@@ -4,6 +4,7 @@ import projects from '@data/projects';
 import publications from '@data/publications';
 import socials from '@data/socials';
 import { absoluteUrl } from '@util/absoluteUrl';
+import { doiUrl } from '@util/doiUrl';
 
 /**
  * Builds the site's `/llms.txt` in the llmstxt.org format: an H1, a blockquote summary, heading-free prose, then H2
@@ -33,14 +34,14 @@ export function buildLlmsTxt(): string {
 		projects
 			.map(
 				(project) =>
-					`- [${project.name}](${project.url}): ${project.description ?? project.title}${project.employer ? ` (${project.title}, ${project.employer})` : ''}`,
+					`- [${project.name}](${project.url}): ${project.description ?? project.title}${project.employer ? ` (${project.title}, ${project.employer.name})` : ''}`,
 			)
 			.join('\n'),
 		'## Publications',
 		publications
 			.map(
 				(publication) =>
-					`- [${publication.title}](https://doi.org/${publication.doi}): ${publication.journal}, ${publication.date}`,
+					`- [${publication.title}](${doiUrl(publication.doi)}): ${publication.journal}, ${publication.date}`,
 			)
 			.join('\n'),
 		'## Contact',

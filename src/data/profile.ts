@@ -4,6 +4,8 @@ const profile = {
 	name: 'Alexander Joo-Hyun Sullivan',
 	/** Personal brand and handle used across the site and social accounts. */
 	brand: 'AlexJSully',
+	/** Title of the site, shown in browser tabs, search results, and social cards. */
+	siteTitle: "AlexJSully's Portfolio & Showcase",
 	/** Canonical site URL, with trailing slash. */
 	url: 'https://alexjsully.me/',
 	/** One-line role summary. */

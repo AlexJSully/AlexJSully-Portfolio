@@ -14,6 +14,22 @@ const contactPoint = {
 	availableLanguage: 'English',
 };
 
+/** Country-only address shared by the Person and the Organization. */
+const address = {
+	'@type': 'PostalAddress',
+	addressCountry: profile.addressCountry,
+};
+
+/**
+ * Builds one entry of the FAQ page.
+ * @param name The question
+ * @param text Its answer
+ * @returns The question with its accepted answer
+ */
+function question(name: string, text: string) {
+	return { '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } };
+}
+
 /** Schema.org JSON-LD graph the root layout renders into every page. */
 const structuredData = [
 	{
@@ -33,10 +49,7 @@ const structuredData = [
 			name: profile.employer,
 		},
 		gender: 'male',
-		address: {
-			'@type': 'PostalAddress',
-			addressCountry: profile.addressCountry,
-		},
+		address,
 		alumniOf: profile.alumniOf,
 		birthPlace: 'Canada',
 		honorificPrefix: 'Mr.',
@@ -53,69 +66,39 @@ const structuredData = [
 		logo: absoluteUrl('/icon/apple-touch-icon.png'),
 		founder: { '@id': personId },
 		contactPoint,
-		address: {
-			'@type': 'PostalAddress',
-			addressCountry: profile.addressCountry,
-		},
+		address,
 	},
 	{
 		'@context': 'https://schema.org',
 		'@type': 'FAQPage',
 		mainEntity: [
-			{
-				'@type': 'Question',
-				name: 'What projects have Alexander Sullivan worked on?',
-				acceptedAnswer: {
-					'@type': 'Answer',
-					text: 'Worked as a Software Developer at Verily. Notable previous projects include: Masterpiece X & Masterpiece X - Generate with Masterpiece Studio, Impact Depth - a tool to visualize citation impact of a scientific publication of interest, GAIA - a web app to aggregate and synthesis agricultural biological data into a single location & eFP-Seq Browser - an RNA-Seq data exploration tool that shows read map coverage of a gene along with a coloured eFP image (doi.org/10.1111/tpj.14468)',
-				},
-			},
-			{
-				'@type': 'Question',
-				name: 'What is Alexander Sullivan currently working on?',
-				acceptedAnswer: {
-					'@type': 'Answer',
-					text: 'Worked as a Software Developer at Verily. Additional previous projects include: Masterpiece X & Masterpiece X - Generate with Masterpiece Studio, Impact Depth - a tool to visualize citation impact of a scientific publication of interest, and improving accessibility and performance of GAIA & the eFP-Seq Browser',
-				},
-			},
-			{
-				'@type': 'Question',
-				name: 'How do I contact Alexander Sullivan?',
-				acceptedAnswer: {
-					'@type': 'Answer',
-					text: 'Easiest way is through my twitter @AlexJSully but you can also reach out to me on LinkedIn.',
-				},
-			},
-			{
-				'@type': 'Question',
-				name: 'What is the current employment status of Alexander Sullivan?',
-				acceptedAnswer: {
-					'@type': 'Answer',
-					text: 'Currently working with Verily as a Software Developer.',
-				},
-			},
-			{
-				'@type': 'Question',
-				name: 'Is Alexander Sullivan currently looking for a new job?',
-				acceptedAnswer: {
-					'@type': 'Answer',
-					text: 'Not currently looking for a new job.',
-				},
-			},
-			{
-				'@type': 'Question',
-				name: 'Does Alexander Sullivan have cats?',
-				acceptedAnswer: {
-					'@type': 'Answer',
-					text: 'Yes! Quynh (Cathy) Cao and I have two amazing cats named MuMu and JuJu. You can find pictures of them on my twitter: @AlexJSully.',
-				},
-			},
+			question(
+				'What projects have Alexander Sullivan worked on?',
+				'Worked as a Software Developer at Verily. Notable previous projects include: Masterpiece X & Masterpiece X - Generate with Masterpiece Studio, Impact Depth - a tool to visualize citation impact of a scientific publication of interest, GAIA - a web app to aggregate and synthesis agricultural biological data into a single location & eFP-Seq Browser - an RNA-Seq data exploration tool that shows read map coverage of a gene along with a coloured eFP image (doi.org/10.1111/tpj.14468)',
+			),
+			question(
+				'What is Alexander Sullivan currently working on?',
+				'Worked as a Software Developer at Verily. Additional previous projects include: Masterpiece X & Masterpiece X - Generate with Masterpiece Studio, Impact Depth - a tool to visualize citation impact of a scientific publication of interest, and improving accessibility and performance of GAIA & the eFP-Seq Browser',
+			),
+			question(
+				'How do I contact Alexander Sullivan?',
+				'Easiest way is through my twitter @AlexJSully but you can also reach out to me on LinkedIn.',
+			),
+			question(
+				'What is the current employment status of Alexander Sullivan?',
+				`Currently working with ${profile.employer} as a ${profile.jobTitle}.`,
+			),
+			question('Is Alexander Sullivan currently looking for a new job?', 'Not currently looking for a new job.'),
+			question(
+				'Does Alexander Sullivan have cats?',
+				'Yes! Quynh (Cathy) Cao and I have two amazing cats named MuMu and JuJu. You can find pictures of them on my twitter: @AlexJSully.',
+			),
 		],
 	},
 	{
 		'@context': 'https://schema.org/',
 		'@type': 'WebPage',
-		name: "AlexJSully's Portfolio & Showcase",
+		name: profile.siteTitle,
 		speakable: {
 			'@type': 'SpeakableSpecification',
 			cssSelector: [

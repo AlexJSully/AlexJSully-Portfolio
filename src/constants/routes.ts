@@ -10,11 +10,20 @@ export const ROUTES = {
 	sitemap: '/sitemap.xml',
 } as const;
 
+/** ID of the element holding the whole page, which the navbar's Home link scrolls to. */
+export const PAGE_ID = 'content';
+
 /** ID of the `<main>` element, which receives focus when a closing overlay has nowhere better to return it. */
 export const MAIN_CONTENT_ID = 'main-content';
 
 /** Fragments on the home page that a redirect or a link targets: an element ID, or a panel the fragment opens. */
 export const SECTION_IDS = {
+	/** The project cards, under their heading. */
+	projects: 'projects-grid',
+	/** The featured publications. */
+	publications: 'publications',
+	/** The footer's row of social links. */
+	socials: 'socials',
 	/** The footer's contact block. */
 	contact: 'contact',
 	/** The fragment that opens the privacy and cookie policy dialog. */

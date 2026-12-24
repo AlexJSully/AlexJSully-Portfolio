@@ -29,12 +29,12 @@ flowchart TD
 Stars are generated on component mount based on window width:
 
 ```typescript
-const screenWidth = typeof window !== 'undefined' && window?.innerWidth ? window?.innerWidth : 400;
-const maxStars = Math.min(screenWidth, MAX_STARS);
-const numberOfStars = Math.floor(Math.random() * (maxStars / 2)) + 10;
+const maxStars = Math.min(window.innerWidth || 400, MAX_STARS);
+
+return Math.floor(Math.random() * (maxStars / 2)) + 10;
 ```
 
-Each star is a `div` with a random size, position, and twinkle duration; the full generation loop lives in `createStars()` in [`StarsBackground.tsx`](../../../src/components/Stars/StarsBackground.tsx).
+Each star is a `div` with a random size, position, and twinkle duration; `randomStarStyle()` picks the size and position, and the generation loop lives in `createStars()`, both in [`StarsBackground.tsx`](../../../src/components/Stars/StarsBackground.tsx).
 
 **Star Count:** Based on window width (10 to maxStars/2, where maxStars is the screen width capped at 600)
 
@@ -84,7 +84,7 @@ The twinkle is cancelled first because it would otherwise override the opacity t
 
 `handleForceStarAnimation()` in [StarsBackground.tsx](../../../src/components/Stars/StarsBackground.tsx) drives the unattended loop. It collects every star that has not already been shot, by filtering the `data-star-used` attribute the hover handler stamps, then branches on how many are left:
 
-- **Above `THRESHOLDS.MIN_STARS_FOR_ANIMATION`** (15): it shoots one star chosen at random, then schedules itself again after a random 1.5 to 6.5 seconds. It clears the previous timeout handle before storing the new one, so the recursion does not leak a timer per iteration.
+- **Above `THRESHOLDS.MIN_STARS_FOR_ANIMATION`** (15): it shoots one star chosen at random, then schedules itself again after a random 1.5 to 6.5 seconds.
 - **At or below the threshold**: it calls `createStars()` instead, discarding the spent field and generating a fresh one, which schedules the next forced shot after `DELAYS.STAR_ANIMATION_INITIAL` as on first mount.
 
 The pool has to stay larger than the threshold for the random pick to keep finding unused stars without repeating, so the field is replaced and the loop carries on with it. Each generation keys its stars afresh (`star-<generation>-<index>`), so React mounts new elements rather than reusing the spent ones, whose `data-star-used` attribute and inline `shootAway` style are set outside React. Because the generated count starts at 10, a regenerated field can still contain 15 or fewer stars; each such field is replaced again after `DELAYS.STAR_ANIMATION_INITIAL`.
@@ -134,7 +134,7 @@ sequenceDiagram
 
 The component uses proper ARIA attributes for screen readers:
 
-- `id='sky'` - Unique identifier for the container
+- `id={SKY_ID}` - Unique identifier for the container
 - `aria-label='Starry background'` - Descriptive label for assistive technologies
 - `component='div'` - Renders as a div element
 - `role='img'` - Identifies as an image for screen readers
@@ -196,8 +196,8 @@ Test file: [`src/components/Stars/StarsBackground.test.tsx`](../../../src/compon
 
 To customize the background:
 
-1. **Star Count:** Adjust `Math.floor(Math.random() * (maxStars / 2)) + 10` in `createStars()`
-2. **Star Size:** Modify `Math.random() * 5 + 1` (currently 1-6px)
+1. **Star Count:** Adjust `Math.floor(Math.random() * (maxStars / 2)) + 10` in `randomStarCount()`
+2. **Star Size:** Modify `Math.random() * 5 + 1` in `randomStarStyle()` (currently 1-6px)
 3. **Animation Speed:** Change `Math.random() * 5` for twinkle duration
 4. **Shooting Star Speed:** Adjust `Math.random() * 4 + 1` in `handleStarAnimation`
 5. **Background Color:** Inherited from global `body` background (`#131518`)

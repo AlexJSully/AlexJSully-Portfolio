@@ -64,7 +64,7 @@ describe('ProjectCard', () => {
 	it('links the name to the project and the employer to its own site', () => {
 		render(
 			<ProjectCard
-				project={{ ...project, employer: 'Acme', employerURL: 'https://acme.example/' }}
+				project={{ ...project, employer: { name: 'Acme', url: 'https://acme.example/' } }}
 				thumbnailRatio={1}
 			/>,
 		);

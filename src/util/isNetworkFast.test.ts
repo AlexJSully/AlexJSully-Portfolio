@@ -11,6 +11,11 @@ interface MockNavigator extends Partial<Navigator> {
 	connection?: MockConnection;
 }
 
+/** Replaces the browser's navigator, whose `connection` jsdom omits. */
+function setNavigator(mockNavigator: MockNavigator): void {
+	Object.defineProperty(global, 'navigator', { value: mockNavigator, writable: true });
+}
+
 describe('isNetworkFast', () => {
 	let originalNavigator: Navigator;
 
@@ -23,37 +28,25 @@ describe('isNetworkFast', () => {
 	});
 
 	it('returns true when the browser has no navigator.connection', () => {
-		const mockNavigator: MockNavigator = {};
-		Object.defineProperty(global, 'navigator', {
-			value: mockNavigator,
-			writable: true,
-		});
+		setNavigator({});
 		expect(isNetworkFast()).toBe(true);
 	});
 
 	it('returns true when navigator.connection is present but undefined', () => {
-		const mockNavigator: MockNavigator = { connection: undefined };
-		Object.defineProperty(global, 'navigator', {
-			value: mockNavigator,
-			writable: true,
-		});
+		setNavigator({ connection: undefined });
 		expect(isNetworkFast()).toBe(true);
 	});
 
 	it('should return false if saveData is enabled', () => {
-		const mockNavigator: MockNavigator = {
+		setNavigator({
 			...originalNavigator,
 			connection: { saveData: true },
-		};
-		Object.defineProperty(global, 'navigator', {
-			value: mockNavigator,
-			writable: true,
 		});
 		expect(isNetworkFast()).toBe(false);
 	});
 
 	it.each(['slow-2g', '2g', '3g'] as const)('returns false on a %s connection', (effectiveType) => {
-		const mockNavigator: MockNavigator = {
+		setNavigator({
 			...originalNavigator,
 			connection: {
 				saveData: false,
@@ -61,10 +54,6 @@ describe('isNetworkFast', () => {
 				downlink: 10,
 				rtt: 10,
 			},
-		};
-		Object.defineProperty(global, 'navigator', {
-			value: mockNavigator,
-			writable: true,
 		});
 		expect(isNetworkFast()).toBe(false);
 	});
@@ -73,19 +62,15 @@ describe('isNetworkFast', () => {
 		{ label: 'a low downlink estimate', estimates: { downlink: 1.4, rtt: 50 } },
 		{ label: 'a high round-trip estimate', estimates: { downlink: 10, rtt: 150 } },
 	])('autoplays on a 4g connection despite $label, which browsers round too coarsely to trust', ({ estimates }) => {
-		const mockNavigator: MockNavigator = {
+		setNavigator({
 			...originalNavigator,
 			connection: { saveData: false, effectiveType: '4g', ...estimates },
-		};
-		Object.defineProperty(global, 'navigator', {
-			value: mockNavigator,
-			writable: true,
 		});
 		expect(isNetworkFast()).toBe(true);
 	});
 
 	it('should return true for fast network', () => {
-		const mockNavigator: MockNavigator = {
+		setNavigator({
 			...originalNavigator,
 			connection: {
 				saveData: false,
@@ -93,10 +78,6 @@ describe('isNetworkFast', () => {
 				downlink: 10,
 				rtt: 10,
 			},
-		};
-		Object.defineProperty(global, 'navigator', {
-			value: mockNavigator,
-			writable: true,
 		});
 		expect(isNetworkFast()).toBe(true);
 	});

@@ -1,7 +1,7 @@
 'use client';
 
-import GoHomeLink from '@components/go-home-link/GoHomeLink';
-import { Stack, Typography } from '@mui/material';
+import StatusPage, { statusTextSx, statusTitleSx } from '@components/status-page/StatusPage';
+import { Typography } from '@mui/material';
 import { ReactElement, memo, useEffect } from 'react';
 
 interface ErrorProps {
@@ -22,46 +22,15 @@ function Error({ error }: Readonly<ErrorProps>): ReactElement {
 	}, [error]);
 
 	return (
-		<Stack
-			direction='column'
-			spacing={2}
-			sx={{
-				alignItems: 'center',
-				background: 'none',
-				backgroundImage: 'none',
-				flexGrow: 1,
-				justifyContent: 'center',
-				minHeight: '60vh',
-				position: 'relative',
-				width: '100vw',
-				zIndex: 100,
-			}}
-		>
-			<Typography
-				component='h1'
-				sx={{
-					color: 'error.main',
-					fontSize: 'clamp(1.5rem, 2.5rem, 2.5rem)',
-					fontWeight: 'bold',
-					textAlign: 'center',
-				}}
-			>
+		<StatusPage homeLabel='Go Home'>
+			<Typography component='h1' sx={statusTitleSx}>
 				Oops! Something went wrong.
 			</Typography>
 
-			<Typography
-				component='h2'
-				sx={{
-					fontSize: 'clamp(1rem, 1.5rem, 1.5rem)',
-					fontWeight: 'bold',
-					textAlign: 'center',
-				}}
-			>
+			<Typography component='h2' sx={statusTextSx}>
 				Error: {error.message || 'Unknown error.'}
 			</Typography>
-
-			<GoHomeLink>Go Home</GoHomeLink>
-		</Stack>
+		</StatusPage>
 	);
 }
 
