@@ -28,8 +28,8 @@ function getEmbedURL(videoURL: string): string {
 }
 
 /**
- * Shows a video after a hover or keyboard focus has lasted `DELAYS.PROJECT_HOVER_VIDEO` without the page scrolling, and
- * closes it when both have left or on Escape.
+ * Shows a video after a hover or keyboard focus has lasted `DELAYS.PROJECT_HOVER_VIDEO` without the page scrolling. The
+ * video closes when the pointer leaves, when focus leaves an element that is not hovered, or on Escape.
  * @param videoURL The video's YouTube embed URL, which must already have a query string, or `undefined` when there is none
  */
 export function useVideoPreview(videoURL: string | undefined): VideoPreview {
