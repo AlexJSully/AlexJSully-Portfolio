@@ -1,0 +1,128 @@
+// Renders what a change does to data: the fields of each record, and where each one goes.
+import { compareRecord } from '../lib/pull-request/record-changes.mjs';
+import { escapeHtml, inlineCode } from './page.mjs';
+
+/** The sign, the word and the colour of each way in which a field changes. */
+const STATUS = {
+	same: ['', 'Same', ''],
+	added: ['+', 'Added', 'added'],
+	removed: ['−', 'Removed', 'removed'],
+	renamed: ['~', 'Renamed', 'altered'],
+	retyped: ['~', 'New type', 'altered'],
+};
+
+export const DATA_STYLE = `
+.fields{font-size:13px}
+.about .fields :is(th,td){padding:5px 6px}
+.fields caption{padding:0 0 4px;text-align:left;font-weight:600}
+.fields th[scope=row]{font-weight:600;white-space:nowrap}
+.fields .altered{color:var(--accent)}
+.fields .is-same th,.fields .is-same td{color:var(--muted)}
+.example{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.records{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:18px;align-items:start}
+.flows{margin:0 0 16px;padding:0;list-style:none}
+`;
+
+/** Renders one version of a field. */
+function renderField(field) {
+	if (!field) {
+		return '<td class="muted">none</td>';
+	}
+
+	const example = field.example ? `<span class="example">such as ${escapeHtml(field.example)}</span>` : '';
+
+	return `<td><code>${escapeHtml(field.name)}</code>: <code>${escapeHtml(field.type)}</code>${example}</td>`;
+}
+
+/** Says what happens to the whole record. */
+function describeRecord({ name, before, after }) {
+	const change = [
+		[!before, ', a new record'],
+		[!after, ', a removed record'],
+	].find(([applies]) => applies);
+
+	return `${escapeHtml(name)}${change ? change[1] : ''}`;
+}
+
+/** Renders the fields of a record before and after, with what happens to each. */
+function renderRecord(record) {
+	const rows = compareRecord(record).map(({ status, before, after }) => {
+		const [sign, word, tone] = STATUS[status];
+		const alsoRetyped = status === 'renamed' && before.type !== after.type ? ', new type' : '';
+
+		return `<tr class="is-${status}"><th scope="row" class="${tone}">${sign ? `${sign} ` : ''}${word}${alsoRetyped}</th>${renderField(before)}${renderField(after)}</tr>`;
+	});
+
+	return `<div class="scroll"><table class="fields"><caption>${describeRecord(record)}</caption><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+
+/** Says that the examples are not real, when there are any. */
+function noteExamples(records) {
+	const fields = records.flatMap(({ before, after }) => [...(before?.fields ?? []), ...(after?.fields ?? [])]);
+
+	return fields.some(({ example }) => example) ? '<p class="muted">The examples are made up.</p>' : '';
+}
+
+/**
+ * Returns the graph with the name of its record on each arrow that has no words of its own.
+ *
+ * @param {import('./diagram.mjs').Graph} graph The graph.
+ * @param {import('../lib/pull-request/record-changes.mjs').DataRecord[]} records The records.
+ * @returns {import('./diagram.mjs').Graph} The graph to draw.
+ */
+export function nameArrows(graph, records) {
+	const edges = graph.edges.map((edge) => ({
+		...edge,
+		label: edge.label || records.find(({ id }) => id === edge.record).name,
+	}));
+
+	return { ...graph, edges };
+}
+
+/**
+ * Renders the fields of the records that some arrows carry.
+ *
+ * @param {import('./diagram.mjs').Merged['edges']} edges The arrows.
+ * @param {import('../lib/pull-request/record-changes.mjs').DataRecord[]} records All records.
+ * @returns {string} HTML.
+ */
+export function renderCarried(edges, records) {
+	const carried = new Set(edges.flatMap(({ faces }) => faces.flatMap((face) => face?.record ?? [])));
+	const shown = records.filter(({ id }) => carried.has(id));
+
+	return `<div class="records">${shown.map(renderRecord).join('')}</div>${noteExamples(shown)}`;
+}
+
+/** Lists each place that a record starts or stops going to. */
+function renderDestinations({ nodes, edges }, records) {
+	const labelOf = (id) => {
+		const [before, after] = nodes.find((node) => node.id === id).faces;
+
+		return escapeHtml((after ?? before).label);
+	};
+	const items = edges.flatMap(({ from, to, faces: [before, after] }) => {
+		const { change, record } = after ?? before;
+
+		if (!change) {
+			return [];
+		}
+
+		const [sign, words] = change === 'added' ? ['+', 'now goes'] : ['−', 'no longer goes'];
+		const { name } = records.find(({ id }) => id === record);
+
+		return `<li><strong class="${change}">${sign}</strong> ${escapeHtml(name)} ${words} from ${labelOf(from)} to ${labelOf(to)}</li>`;
+	});
+
+	return items.length > 0 ? `<h3>Where it goes</h3><ul class="flows">${items.join('')}</ul>` : '';
+}
+
+/**
+ * Renders every record, and each destination that is new or dropped.
+ *
+ * @param {import('./diagram.mjs').Merged} merged The boxes and arrows.
+ * @param {import('../lib/pull-request/record-changes.mjs').DataRecord[]} records The records.
+ * @returns {string} HTML.
+ */
+export function renderDataChanges(merged, records) {
+	return `<section class="card"><h2>What changes in the data</h2>${renderDestinations(merged, records)}<div class="records">${records.map(renderRecord).join('')}</div>${noteExamples(records)}</section>`;
+}

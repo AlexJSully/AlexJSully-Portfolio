@@ -1,8 +1,8 @@
-// Formats measured figures and says whether a change is better or worse. Less is better for every figure here.
-import { median } from '../../lib/measure/measure-runs.mjs';
+// Formats measured figures and says whether a change is better or worse.
+import { median } from '../../lib/measure/series.mjs';
 
-/** The largest share of growth, in percent, that counts as slightly worse. */
-const SLIGHT_GROWTH = 10;
+/** The largest share of a change for the worse, in percent, that counts as slightly worse. */
+const SLIGHT_CHANGE = 10;
 
 /** The smallest share, in percent, that does not read as 0.0%. */
 const SMALLEST_SHARE = 0.05;
@@ -40,8 +40,13 @@ export function formatMs(ms) {
 	return `${(ms / 1000).toFixed(2)} s`;
 }
 
+/** Returns a number of things, with at most one decimal. */
+export function formatCount(count) {
+	return count.toLocaleString('en-CA', { maximumFractionDigits: 1 });
+}
+
 /** The format of each unit a series can have. */
-export const FORMATS = { ms: formatMs, bytes: formatBytes };
+export const FORMATS = { ms: formatMs, bytes: formatBytes, count: formatCount };
 
 /** Describes the lowest and highest of several values, or the one value they all show. */
 export function formatRange(values, format) {
@@ -67,11 +72,16 @@ export function formatChange(base, head) {
 /**
  * Returns whether every run of one commit is above every run of the other.
  *
- * @param {import('../../lib/measure/measure-runs.mjs').Series} series The runs.
+ * @param {import('../../lib/measure/series.mjs').Series} series The runs.
  * @returns {boolean} `false` when the two ranges touch, which supports no claim.
  */
 export function isClear({ base, head }) {
 	return Math.min(...base) > Math.max(...head) || Math.min(...head) > Math.max(...base);
+}
+
+/** Returns whether every run of both commits gave the same value. */
+export function isUnchanged({ base, head }) {
+	return [...base, ...head].every((value) => value === base[0]);
 }
 
 /** Returns the size of a change as a share of the figure before, in percent. */
@@ -80,28 +90,29 @@ function shareOf(before, after) {
 }
 
 /**
- * Judges a change, where less is better.
+ * Judges a change.
  *
  * @param {number} before Figure of the base commit.
  * @param {number} after Figure of the head commit.
- * @returns {'better' | 'worse' | 'bad' | 'same'} `worse` for growth of up to 10%, `bad` for more, and `same` for
- *     a change that rounds to nothing.
+ * @param {'less' | 'more' | 'neither'} [better] Which direction is an improvement.
+ * @returns {'better' | 'worse' | 'bad' | 'same'} `worse` for a change of up to 10% in the wrong direction, `bad` for
+ *     more, and `same` for a change that rounds to nothing or that is neither better nor worse.
  */
-export function toneOf(before, after) {
-	if (before === after || shareOf(before, after) < SMALLEST_SHARE) {
+export function toneOf(before, after, better = 'less') {
+	if (better === 'neither' || before === after || shareOf(before, after) < SMALLEST_SHARE) {
 		return 'same';
 	}
 
-	if (after < before) {
+	if (after < before === (better === 'less')) {
 		return 'better';
 	}
 
-	return shareOf(before, after) <= SLIGHT_GROWTH ? 'worse' : 'bad';
+	return shareOf(before, after) <= SLIGHT_CHANGE ? 'worse' : 'bad';
 }
 
 /** Judges repeated runs, which are the same unless every run of one commit is above every run of the other. */
 export function toneOfRuns(series) {
-	return isClear(series) ? toneOf(median(series.base), median(series.head)) : 'same';
+	return isClear(series) ? toneOf(median(series.base), median(series.head), series.better) : 'same';
 }
 
 /** Says how much a figure changed, for example `▼ 35% less`. */
@@ -120,17 +131,21 @@ function describeShare(before, after, [less, more]) {
 		return '▲ up from 0';
 	}
 
+	if (after > 0 && after < before && Math.round(share) === 100) {
+		return `▼ more than 99% ${less}`;
+	}
+
 	return `${after < before ? '▼' : '▲'} ${share < 10 ? share.toFixed(1) : Math.round(share)}% ${after < before ? less : more}`;
 }
 
 /** Renders a change as a coloured chip, in words and with an arrow so that the colour is never alone. */
-export function renderBadge(before, after, words) {
-	return `<span class="chip${CHIPS[toneOf(before, after)]}">${describeShare(before, after, words)}</span>`;
+export function renderBadge(before, after, words, better) {
+	return `<span class="chip${CHIPS[toneOf(before, after, better)]}">${describeShare(before, after, words)}</span>`;
 }
 
 /** Renders the change between repeated runs as a chip, which is grey when they support no difference. */
 export function renderRunsBadge(series) {
-	return isClear(series)
-		? renderBadge(median(series.base), median(series.head), ['less', 'more'])
+	return isClear(series) || isUnchanged(series)
+		? renderBadge(median(series.base), median(series.head), ['less', 'more'], series.better)
 		: '<span class="chip">no clear difference</span>';
 }

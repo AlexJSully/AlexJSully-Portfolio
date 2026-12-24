@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { openTestBrowser, serve } from '../../test-support/browser.mjs';
+import { compareLooks, compareText } from './compare-scenes.mjs';
+
+const NEVER = () => assert.fail('base must not be shown again');
+
+/** What a command printed. */
+const printed = (text, status = 0) => ({ kind: 'cli', recording: { status, pieces: [{ at: 0, text }] } });
+
+describe('compareText', () => {
+	it('finds no difference in the same output, whatever folder and port it names', async () => {
+		const base = printed('serving ~/base/out on http://localhost:4100/\n');
+		const head = printed('serving ~/head/out on http://localhost:4200/\n');
+
+		assert.equal(await compareText(base, head, NEVER), null);
+	});
+
+	it('names the first line that differs, also when only the exit code does', async () => {
+		const base = printed('a\nb\n');
+
+		assert.equal(await compareText(base, printed('a\nB\n'), async () => base), 'line 2 is "B", and was "b"');
+		assert.match(
+			await compareText(base, printed('a\nb\n', 3), async () => base),
+			/is "exit code 3", and was "exit code 0"/,
+		);
+		assert.equal(
+			await compareText({ text: 'a' }, { text: 'a\nb' }, async () => ({ text: 'a' })),
+			'line 2 is "b", and was nothing',
+		);
+	});
+
+	it('does not count a line that changes between two runs of base, but counts another one beside it', async () => {
+		const base = printed('3 rows\nin 12.5 ms\n');
+		const again = async () => printed('3 rows\nin 13.1 ms\n');
+
+		assert.equal(await compareText(base, printed('3 rows\nin 9 ms\n'), again), null);
+		assert.match(await compareText(base, printed('4 rows\nin 9 ms\n'), again), /line 1 is "4 rows"/);
+	});
+});
+
+describe('compareLooks', () => {
+	let browser;
+	let server;
+	let loads = 0;
+
+	/** Pages by address. The noise has another colour on every load, and the panel stays closed once it was closed. */
+	const PAGES = {
+		'/base/late': '<button onclick="this.textContent = \'Saved\'">Save</button>',
+		'/head/late': '<button onclick="this.textContent = \'Stored\'">Save</button>',
+		'/base/look': '<button>Save</button>',
+		'/head/look': '<button style="color:red">Save</button><button id="new">Undo</button>',
+		'/base/panel': `<button onclick="localStorage.setItem('closed', 1)">Close</button>`,
+		'/head/panel': `<button onclick="localStorage.setItem('closed', 1)">Close</button>`,
+		'/base/after':
+			'<p></p><script>document.querySelector("p").textContent = localStorage.closed ?? "Open"</script>',
+		'/head/after':
+			'<p></p><script>document.querySelector("p").textContent = localStorage.closed ? "Closed" : "Open"</script>',
+	};
+
+	before(async () => {
+		browser = await openTestBrowser();
+		server = await serve((request, response) => {
+			loads += 1;
+			response.setHeader('content-type', 'text/html');
+			response.end(
+				`<!doctype html><body style="font:40px sans-serif">${PAGES[request.url] ?? '<h1>Same</h1>'}<div style="width:200px;height:90px;background:hsl(${(loads * 67) % 360} 90% 50%)"></div>`,
+			);
+		});
+	});
+
+	after(async () => {
+		await browser?.close();
+		await server?.stop();
+	});
+
+	const scene = (path, steps = [], more = {}) => ({
+		base: { kind: 'page', url: `${server.url}/base/${path}`, steps },
+		head: { kind: 'page', url: `${server.url}/head/${path}`, steps },
+		...more,
+	});
+	const click = { action: 'click', selector: 'button' };
+
+	it('finds nothing on a page that only changes by itself', async () => {
+		assert.deepEqual(await compareLooks(browser, [scene('same', [{ action: 'hover', selector: 'h1' }])]), [null]);
+	});
+
+	it('names the step after which a page first differs, and what differs', async () => {
+		assert.deepEqual(await compareLooks(browser, [scene('late', [click])]), [
+			{ where: 'after `click button`, at button "Stored"', isRestyled: false },
+		]);
+	});
+
+	it('plays on after a difference and in a scene it does not compare, for the scenes that follow', async () => {
+		const found = await compareLooks(browser, [scene('panel', [click], { compared: false }), scene('after')]);
+
+		assert.deepEqual(found, [null, { where: 'when it opens, at p "Closed"', isRestyled: false }]);
+	});
+
+	it('counts a step that base cannot do', async () => {
+		const [found] = await compareLooks(browser, [
+			{ base: scene('same').base, head: { ...scene('late').head, steps: [click] } },
+		]);
+
+		assert.match(found.where, /^when it opens, at /);
+
+		const missing = scene('late', [{ action: 'waitFor', selector: 'text=Stored' }]);
+
+		missing.head.url = missing.base.url;
+		assert.deepEqual(await compareLooks(browser, [{ ...missing, head: { ...missing.head, steps: [] } }]), [null]);
+	});
+
+	it('tells a page that only looks different from one with something new to use', async () => {
+		const [same, added] = await compareLooks(browser, [
+			scene('look', [click]),
+			scene('look', [click, { action: 'click', selector: '#new' }]),
+		]);
+
+		assert.deepEqual([same.isRestyled, added.isRestyled], [true, false]);
+		assert.match(added.where, /^when it opens, at /);
+	});
+});

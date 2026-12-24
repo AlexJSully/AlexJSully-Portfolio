@@ -160,6 +160,28 @@ export function findRegions({ columns, rows, width, height, counts }, unstable =
 }
 
 /**
+ * Compares captures of both commits, leaving out what also changes between two captures of one commit.
+ *
+ * @param {import('playwright-core').Page} canvas A blank page to work in.
+ * @param {{ base: Buffer, head: Buffer, baseAgain?: Buffer, headAgain?: Buffer }} captures PNGs. Without a second one of
+ *     a commit, what it shows counts as stable.
+ * @returns {Promise<{ regions: Region[], unstable: number }>} What differs, largest change first, and how many squares
+ *     changed by themselves on base.
+ */
+export async function compareCaptures(canvas, { base, head, baseAgain = base, headAgain = head }) {
+	const [difference, repeated, noise] = await Promise.all([
+		countDifferences(canvas, base, head),
+		countDifferences(canvas, base, headAgain),
+		countDifferences(canvas, base, baseAgain),
+	]);
+
+	return {
+		regions: findRegions(keepRepeated(difference, repeated), noise.counts),
+		unstable: noise.counts.filter((count) => count > 0).length,
+	};
+}
+
+/**
  * Splits regions into those that get a pin and the count of those that do not.
  *
  * @param {Region[]} regions Every region, largest change first.

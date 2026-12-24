@@ -3,24 +3,11 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
+import { FAKE_CREDENTIALS, FAKE_SECRET, PRINTED_SECRETS, fakePrivateKey } from '../../test-support/fake-secret.mjs';
 import { MAX_HTML_BYTES, cleanOutput, pageProblems, privateValueProblems, redact } from './guard.mjs';
 
-// Each fake credential is assembled here so that no secret scanner reads this file as a leak.
-const FAKE = {
-	'a GitHub token': `ghp_${'a1B2'.repeat(9)}`,
-	'an AWS access key': `AKIA${'ABCD1234'.repeat(2)}`,
-	'a Google API key': `AIza${'a1B2c'.repeat(7)}`,
-	'a Slack token': `xoxb-${'1234567890'}-abc`,
-	'a Stripe key': `sk_${'live'}_${'a1B2'.repeat(5)}`,
-	'an API key': `sk-${'proj'}-${'x9'.repeat(16)}`,
-	'an npm token': `npm_${'a1B2'.repeat(9)}`,
-	'a JSON web token': ['eyJhbGciOiJIUzI1', 'eyJzdWIiOiIxMjM0', 'c2lnbmF0dXJlMTIz'].join('.'),
-	'a password in a URL': `postgres://admin:${'hunter2'}@`,
-};
-
 describe('redact', () => {
-	for (const [kind, value] of Object.entries(FAKE)) {
+	for (const [kind, value] of Object.entries(FAKE_CREDENTIALS)) {
 		it(`replaces ${kind}`, () => {
 			const { text, found } = redact(`before ${value} after`);
 
@@ -30,7 +17,7 @@ describe('redact', () => {
 	}
 
 	it('replaces a private key whole', () => {
-		const key = [`-----BEGIN RSA ${'PRIVATE'} KEY-----`, 'MIIabc', `-----END RSA ${'PRIVATE'} KEY-----`].join('\n');
+		const key = fakePrivateKey('RSA').join('\n');
 
 		assert.equal(redact(`${key}\nnext`).text, '[REDACTED]\nnext');
 	});
@@ -93,14 +80,7 @@ describe('cleanOutput', () => {
 });
 
 describe('cleanOutput, around private values', () => {
-	for (const [printed, expected] of [
-		['DB_PASSWORD=hunter2', 'DB_PASSWORD=[REDACTED]'],
-		['export NPM_TOKEN=abcdefgh rest', 'export NPM_TOKEN=[REDACTED] rest'],
-		['secret_key: s3cr3t/v4lue', 'secret_key: [REDACTED]'],
-		['{"password":"hunter2"}', '{"password":"[REDACTED]"}'],
-		['> Authorization: Bearer abc.def-123', '> Authorization: Bearer [REDACTED]'],
-		['authorization: dXNlcjpwYXNz', 'authorization: [REDACTED]'],
-	]) {
+	for (const [printed, expected] of PRINTED_SECRETS) {
 		it(`hides a secret that is printed without the quotes of code: ${expected}`, () => {
 			assert.equal(cleanOutput(printed, {}).text, expected);
 			assert.equal(redact(printed).text, printed, 'source code keeps the narrower rule');
@@ -115,7 +95,7 @@ describe('cleanOutput, around private values', () => {
 	});
 
 	it('finds a credential that touches a colour code', () => {
-		const { text, found } = cleanOutput(`\u001b[32m${FAKE['a GitHub token']}\u001b[0m`, {});
+		const { text, found } = cleanOutput(`\u001b[32m${FAKE_CREDENTIALS['a GitHub token']}\u001b[0m`, {});
 
 		assert.deepEqual([text, found], ['[REDACTED]', ['a GitHub token']]);
 	});
@@ -193,7 +173,7 @@ describe('pageProblems', () => {
 
 describe('privateValueProblems', () => {
 	it('does not read an encoded image as text', () => {
-		assert.deepEqual(privateValueProblems(`data:image/png;base64,${FAKE['an AWS access key']}`), []);
-		assert.deepEqual(privateValueProblems(FAKE['an AWS access key']), ['contains an AWS access key']);
+		assert.deepEqual(privateValueProblems(`data:image/png;base64,${FAKE_CREDENTIALS['an AWS access key']}`), []);
+		assert.deepEqual(privateValueProblems(FAKE_CREDENTIALS['an AWS access key']), ['contains an AWS access key']);
 	});
 });

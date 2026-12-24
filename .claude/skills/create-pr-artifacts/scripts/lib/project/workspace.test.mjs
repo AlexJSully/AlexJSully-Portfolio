@@ -15,6 +15,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { run } from '../core/processes.mjs';
 import {
 	ensurePrepared,
@@ -74,15 +75,15 @@ describe('isolatedEnv', () => {
 			{
 				PATH: '/bin',
 				HOME: '/home/me',
-				GH_TOKEN: 'secret',
-				AWS_SECRET_ACCESS_KEY: 'secret',
+				GH_TOKEN: FAKE_SECRET,
+				AWS_SECRET_ACCESS_KEY: FAKE_SECRET,
 			},
 		);
 
 		assert.equal(env.PATH, '/bin');
 		assert.equal(env.API_URL, 'http://localhost');
 		assert.equal(env.HOME, join(root, 'env', 'home'));
-		assert.ok(!Object.values(env).includes('secret'));
+		assert.ok(!Object.values(env).includes(FAKE_SECRET));
 	});
 
 	it('tells the tools of a version manager where they are installed', () => {

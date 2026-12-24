@@ -10,6 +10,7 @@ import { SIDES } from '../project/workspace.mjs';
  * @property {Record<string, any>} run The run, with the application's final settings.
  * @property {import('playwright-core').Browser} browser The browser.
  * @property {(side: string) => Promise<string>} urlOf Address of a commit's site, which starts on first use.
+ * @property {(side: string) => string | null} failureOf Why a commit did not build, or `null` when it did.
  * @property {() => boolean} mayContinue Whether there is time for optional work.
  */
 
@@ -45,15 +46,17 @@ export function createLive(run, services) {
 
 			const browser = await shared;
 			const sides = await services.ensurePrepared(run);
-			const failed = needed.map((side) => sides[side]).find(({ state }) => state === 'failed');
+			const failureOf = (side) => (sides[side].state === 'failed' ? sides[side].reason : null);
+			const failure = needed.map(failureOf).find(Boolean);
 
-			if (failed) {
-				throw new CliError(failed.reason);
+			if (failure) {
+				throw new CliError(failure);
 			}
 
 			return {
 				run,
 				browser,
+				failureOf,
 				mayContinue: () => clock(run).optionalWork,
 				urlOf: async (side) => {
 					if (!sites.has(side)) {

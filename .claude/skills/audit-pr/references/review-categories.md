@@ -146,7 +146,7 @@ Both categories, and the flakiness causes they share, are in [`environment-and-o
 
 ## 15. Dependencies and supply chain
 
-Check every added or upgraded dependency and every lockfile entry against what the diff actually imports.
+Check every added or upgraded dependency and every lockfile entry against what the diff actually imports, and look up the version each one resolves to in the public vulnerability databases.
 
 **Install-time code execution is checked by capability, not by field name.** Declared lifecycle hooks are the obvious vector, whatever the ecosystem calls them, but a native-build descriptor that triggers an implicit rebuild executes code too, and it evades any check reading only the declared lifecycle fields. **A valid provenance attestation does not establish that a release is safe:** a compromised maintainer account can produce one. The same reasoning reaches the build and CI surface, and agent configuration counts, since a checked-in skill, rule, or settings file can grant broad tool access to anyone who trusts the repository.
 

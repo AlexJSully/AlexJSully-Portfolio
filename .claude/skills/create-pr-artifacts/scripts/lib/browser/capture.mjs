@@ -359,15 +359,31 @@ export async function captureState(browser, origin, state, size) {
 
 		const png = await page.screenshot({ animations: 'disabled', caret: 'hide', scale: 'css' });
 
-		const describe = async (regions) =>
-			(await page.evaluate(nameElements, regions)).map((name) => redact(name).text);
-
-		return { status, png, steps, log, emails: countEmails(), close, describe };
+		return {
+			status,
+			png,
+			steps,
+			log,
+			emails: countEmails(),
+			close,
+			describe: (regions) => describeRegions(page, regions),
+		};
 	} catch (error) {
 		await close();
 
 		throw error;
 	}
+}
+
+/**
+ * Names the element that each region of a page shows.
+ *
+ * @param {import('playwright-core').Page} page The page, as it was captured.
+ * @param {{ x: number, y: number, width: number, height: number }[]} regions The regions.
+ * @returns {Promise<string[]>} The names, without private values.
+ */
+export async function describeRegions(page, regions) {
+	return (await page.evaluate(nameElements, regions)).map((name) => redact(name).text);
 }
 
 /**

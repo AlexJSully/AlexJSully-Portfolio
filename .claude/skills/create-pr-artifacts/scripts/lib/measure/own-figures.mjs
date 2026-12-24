@@ -1,0 +1,78 @@
+// Reads the figures that a command reports itself, such as `measure Queries: 14 count`.
+import { CliError } from '../core/cli-error.mjs';
+
+/** A line that reports a figure: its name, its number, and the unit and direction that follow. */
+const OWN_FIGURE = /^measure (\S.{0,59}?): (\d+(?:\.\d+)?)[ \t]*(.*?)[ \t\r]*$/gm;
+
+/** What may follow the number. */
+const UNIT = /^(ms|bytes|count)(?:, (more is better|neutral))?$/;
+
+const DIRECTIONS = { 'more is better': 'more', neutral: 'neither' };
+
+/** What is said about each direction. */
+const SAID = {
+	less: '',
+	more: ' More is better.',
+	neither: ' Neither more nor less is better.',
+};
+
+/**
+ * Returns the figures that a command printed, by name.
+ *
+ * @param {string} stdout What it printed.
+ * @param {string} shown The command, for a message.
+ * @returns {Record<string, { value: number, unit: 'ms' | 'bytes' | 'count', better: 'less' | 'more' | 'neither' }>} The figures.
+ * @throws {CliError} When a figure has a unit or an ending that is not known.
+ */
+export function readOwnFigures(stdout, shown) {
+	const figures = [...stdout.matchAll(OWN_FIGURE)].map(([, name, value, ending]) => {
+		const [, unit, direction] = UNIT.exec(ending) ?? [];
+
+		if (!unit) {
+			throw new CliError(
+				`${shown} printed \`measure ${name}\` in a form that cannot be read; end the line with \`ms\`, \`bytes\` or \`count\`, and then with nothing, \`, more is better\` or \`, neutral\``,
+			);
+		}
+
+		return [name, { value: Number(value), unit, better: DIRECTIONS[direction] ?? 'less' }];
+	});
+
+	return Object.fromEntries(figures);
+}
+
+/** Returns what a command printed besides its figures. */
+export function withoutOwnFigures(stdout) {
+	return stdout.replace(OWN_FIGURE, '');
+}
+
+/**
+ * Turns the figures that a command printed into one series each.
+ *
+ * @param {Record<'base' | 'head', { own: ReturnType<typeof readOwnFigures> }[]>} samples The runs of each commit.
+ * @param {string} group What was measured.
+ * @param {string} shown The command, for a message.
+ * @returns {import('./series.mjs').Series[]} The series.
+ * @throws {CliError} When some run did not print one of them, or printed it in another unit or direction.
+ */
+export function ownSeries(samples, group, shown) {
+	const all = [...samples.base, ...samples.head];
+	const names = [...new Set(all.flatMap(({ own }) => Object.keys(own)))];
+
+	return names.map((name) => {
+		const { unit, better } = all.find(({ own }) => own[name]).own[name];
+
+		if (all.some(({ own }) => own[name]?.unit !== unit || own[name].better !== better)) {
+			throw new CliError(`${shown} did not print \`measure ${name}\` in ${unit} on every run`);
+		}
+
+		return {
+			group,
+			name: `${name[0].toUpperCase()}${name.slice(1)}`,
+			about: `Measured inside the command, which printed it.${SAID[better]}`,
+			unit,
+			better,
+			base: samples.base.map(({ own }) => own[name].value),
+			head: samples.head.map(({ own }) => own[name].value),
+		};
+	});
+}

@@ -28,7 +28,7 @@ const CREDENTIALS = [
 ];
 
 /**
- * A secret assigned to a name that says so, such as `API_KEY = "abc..."`. Only a quoted literal of 12
+ * A secret assigned to a name that says so, such as `API_KEY = "..."`. Only a quoted literal of 12
  * or more characters without spaces counts, so a variable or a placeholder sentence does not.
  */
 const ASSIGNED_SECRET =

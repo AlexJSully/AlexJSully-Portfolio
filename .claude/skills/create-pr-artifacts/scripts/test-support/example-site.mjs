@@ -73,7 +73,13 @@ export async function startExample() {
 		files: [],
 	};
 
-	const live = { run, browser, urlOf: async (side) => sites[side].url, mayContinue: () => true };
+	const live = {
+		run,
+		browser,
+		urlOf: async (side) => sites[side].url,
+		failureOf: () => null,
+		mayContinue: () => true,
+	};
 
 	const stop = async () => {
 		await Promise.all([browser.close(), sites.base.stop(), sites.head.stop()]);

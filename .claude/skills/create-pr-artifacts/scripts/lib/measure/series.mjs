@@ -1,0 +1,83 @@
+// Repeats the same work on both commits in turn, and collects each figure of every run.
+import { CliError } from '../core/cli-error.mjs';
+
+/**
+ * One figure, measured repeatedly on both commits.
+ *
+ * @typedef {object} Series
+ * @property {string} group What was measured, with code in backticks.
+ * @property {string} name The figure, such as `Time`.
+ * @property {string} about What the figure is.
+ * @property {'ms' | 'bytes' | 'count'} unit Unit of every value.
+ * @property {'less' | 'more' | 'neither'} [better] Which direction is an improvement; `less` when left out.
+ * @property {number[]} base One value per counted run of the base commit.
+ * @property {number[]} head One value per counted run of the head commit.
+ * @property {boolean} [around] Whether it covers a whole command that also reports figures of its own.
+ */
+
+/** Returns the middle value of a list of numbers. */
+export function median(values) {
+	const sorted = values.toSorted((a, b) => a - b);
+	const middle = Math.floor(sorted.length / 2);
+
+	return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+/**
+ * Names the commit in a problem that `measure` reports.
+ *
+ * @template T
+ * @param {string} side `base` or `head`.
+ * @param {() => Promise<T>} measure The work.
+ * @returns {Promise<T>} What it returns.
+ */
+export async function onCommit(side, measure) {
+	try {
+		return await measure();
+	} catch (error) {
+		throw error instanceof CliError ? new CliError(`${error.message} on the ${side} commit`) : error;
+	}
+}
+
+/**
+ * Runs `sample` on each commit in turn, so that a busy moment affects both.
+ *
+ * @template T
+ * @param {{ fewest: number, most: number }} runs Counted runs of each commit.
+ * @param {() => boolean} mayContinue Whether there is time for runs beyond the fewest.
+ * @param {(side: string) => Promise<T>} sample Does the work once.
+ * @returns {Promise<{ base: T[], head: T[] }>} What each counted run returned.
+ */
+export async function alternate({ fewest, most }, mayContinue, sample) {
+	const samples = { base: [], head: [] };
+
+	// The first run of each fills caches and is not counted.
+	for (let round = 0; round <= most && (round <= fewest || mayContinue()); round += 1) {
+		for (const side of round % 2 === 0 ? ['base', 'head'] : ['head', 'base']) {
+			const result = await onCommit(side, () => sample(side));
+
+			if (round > 0) {
+				samples[side].push(result);
+			}
+		}
+	}
+
+	return samples;
+}
+
+/**
+ * Turns samples into one series per figure, leaving out a figure that some run did not report.
+ *
+ * @param {{ base: object[], head: object[] }} samples The runs of each commit.
+ * @param {(Omit<Series, 'base' | 'head'> & { key: string })[]} figures The figures, each with its key in a sample.
+ * @returns {Series[]} The series.
+ */
+export function toSeries(samples, figures) {
+	return figures
+		.map(({ key, ...figure }) => ({
+			...figure,
+			base: samples.base.map((sample) => sample[key]),
+			head: samples.head.map((sample) => sample[key]),
+		}))
+		.filter(({ base, head }) => [...base, ...head].every(Number.isFinite));
+}

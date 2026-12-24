@@ -1,75 +1,23 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
-import { ARTIFACTS, blankForms, validateData } from './validate-data.mjs';
+import { CONTEXT, GOOD, GRAPH, METHOD, STATE, STOP, demoOf, problemsOf } from '../../test-support/forms.mjs';
+import { ARTIFACTS, blankForms, rulesFor, validateData } from './validate-data.mjs';
 
-const CONTEXT = {
-	applies: [],
-	files: [{ path: 'gone.ts', status: 'removed' }],
-	getFile: async (side, path) => ({ 'head:a.ts': 'one\ntwo\n', 'base:gone.ts': 'x\n' })[`${side}:${path}`] ?? null,
-};
-
-const STATE = {
-	title: 'Menu',
-	summary: 'Opens.',
-	path: '/',
-	steps: [{ action: 'click', selector: '#menu' }],
-};
-const GRAPH = {
-	nodes: [
-		{ id: 'a', label: 'A', kind: 'new' },
-		{ id: 'b', label: 'B', kind: 'context' },
-	],
-	edges: [{ from: 'a', to: 'b' }],
-};
-const STOP = { title: 'Parser', file: 'a.ts', lines: [1, 2], note: 'Reads.' };
-
-const METHOD = { calls: 'The `main` function.', input: 'No data.', perRun: 'Starts once.', leavesOut: 'Nothing.' };
 const { perRun: _, ...ASKED } = METHOD;
 
-/** Steps that use a page. */
-const USED = [
-	{ action: 'drag', selector: 'input', value: '50% > 90%' },
-	{ action: 'click', selector: 'button' },
-	{ action: 'scrollTo', selector: 'footer' },
-];
+describe('rulesFor', () => {
+	it('gives each rule once, and only those of the artifacts that apply', () => {
+		const all = rulesFor(ARTIFACTS);
 
-const GOOD = {
-	madeWith: { model: 'Model 5.6 (mini)', tool: 'Codex', effort: 'high' },
-	'visual-diff': { states: [STATE] },
-	'code-tour': {
-		summary: 'Adds.',
-		verify: [{ title: 'Empty', detail: 'None.', stops: [1] }],
-		flow: { title: 'Flow', ...GRAPH },
-		stops: [STOP],
-	},
-	architecture: {
-		title: 'Move',
-		summary: 'Moves.',
-		before: { ...GRAPH, points: [] },
-		after: { ...GRAPH, points: ['Less.'] },
-	},
-	performance: { note: 'Moves to React 19.', timing: [{ name: 'Start', command: 'node cli.js --help', ...METHOD }] },
-	demo: {
-		title: 'Menu',
-		summary: 'It opens.',
-		files: [{ path: 'demo/in.json', text: '{}' }],
-		scenes: [
-			{ kind: 'text', title: 'Start', text: '/menu', note: 'In your agent.' },
-			{ kind: 'cli', title: 'Run', command: 'node cli.js demo/in.json' },
-			{ kind: 'file', title: 'Result', file: 'out/menu.html', steps: USED },
-			{ kind: 'ui', title: 'Open it', path: '/', steps: STATE.steps },
-		],
-	},
-};
-
-/** Returns the good demo with other scenes. */
-const demoOf = (...scenes) => ({ demo: { ...GOOD.demo, scenes: scenes.map((scene) => ({ title: 'x', ...scene })) } });
-
-/** Returns the problems of the good data with some forms replaced. */
-function problemsOf(changes) {
-	return validateData({ ...GOOD, ...changes }, { ...CONTEXT, applies: ARTIFACTS, ruledOut: [] });
-}
+		assert.equal(new Set(all).size, all.length);
+		assert.ok(all.some((rule) => rule.startsWith('Steps')) && all.some((rule) => rule.startsWith('Architecture')));
+		assert.deepEqual(
+			rulesFor(['code-tour']).filter((rule) => /^(?:Steps|Demo|Performance|Architecture|A command)/.test(rule)),
+			[],
+		);
+	});
+});
 
 describe('validateData', () => {
 	it('accepts complete data, and a reason in place of any form', async () => {
@@ -299,19 +247,6 @@ describe('validateData', () => {
 			'a file outside the project',
 			demoOf({ kind: 'cli', command: 'make' }, { kind: 'file', file: '../a.png' }),
 			/scenes\[1\]\.file: must be a path inside/,
-		],
-		[
-			'a page that is only opened',
-			demoOf({ kind: 'cli', command: 'make' }, { kind: 'file', file: 'a.html', steps: [] }),
-			/demo\.scenes: open a web page that a command made without using it/,
-		],
-		[
-			'a page on which the same thing is done again and again',
-			demoOf(
-				{ kind: 'cli', command: 'make' },
-				{ kind: 'file', file: 'a.html', steps: [USED[0], USED[0], USED[0], { action: 'wait', value: 500 }] },
-			),
-			/without using it/,
 		],
 		[
 			'a drag that goes nowhere',

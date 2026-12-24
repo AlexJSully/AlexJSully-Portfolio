@@ -1,5 +1,5 @@
 // Draws figures that were measured repeatedly on both commits, one dot for each run.
-import { median } from '../../lib/measure/measure-runs.mjs';
+import { median } from '../../lib/measure/series.mjs';
 import { escapeHtml, inlineCode } from '../page.mjs';
 import { FORMATS, toneOfRuns } from './figures.mjs';
 
@@ -56,7 +56,7 @@ function renderTable(list) {
 /**
  * Renders a card of repeated runs.
  *
- * @param {import('../../lib/measure/measure-runs.mjs').Series[]} list What was measured.
+ * @param {import('../../lib/measure/series.mjs').Series[]} list What was measured.
  * @returns {string} HTML, empty when nothing was measured.
  */
 export function renderRuns(list) {

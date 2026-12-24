@@ -3,14 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderVisualDiff } from '../../render/visual-diff.mjs';
 import { VIEWPORTS, captureState, requireSteps } from '../browser/capture.mjs';
-import {
-	choosePins,
-	countDifferences,
-	drawContactSheet,
-	findRegions,
-	keepRepeated,
-	toWebp,
-} from '../browser/compare-images.mjs';
+import { choosePins, compareCaptures, drawContactSheet, toWebp } from '../browser/compare-images.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { MAX_HTML_BYTES } from '../core/guard.mjs';
 import { SIDES } from '../project/workspace.mjs';
@@ -36,12 +29,12 @@ async function captureView({ browser, urlOf }, state, size) {
 		const canvas = await browser.newPage();
 
 		try {
-			const [difference, repeated, noise] = await Promise.all([
-				countDifferences(canvas, base.png, head.png),
-				countDifferences(canvas, base.png, headAgain.png),
-				countDifferences(canvas, base.png, baseAgain.png),
-			]);
-			const regions = findRegions(keepRepeated(difference, repeated), noise.counts);
+			const { regions, unstable } = await compareCaptures(canvas, {
+				base: base.png,
+				head: head.png,
+				baseAgain: baseAgain.png,
+				headAgain: headAgain.png,
+			});
 
 			return {
 				size,
@@ -49,7 +42,7 @@ async function captureView({ browser, urlOf }, state, size) {
 				png: { base: base.png, head: head.png },
 				regions,
 				names: await head.describe(choosePins(regions).pinned),
-				unstable: noise.counts.filter((count) => count > 0).length,
+				unstable,
 				sides: { base: withoutPage(base), head: withoutPage(head) },
 			};
 		} finally {

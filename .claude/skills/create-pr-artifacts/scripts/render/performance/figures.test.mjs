@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
 	formatBytes,
 	formatChange,
+	formatCount,
 	formatMs,
 	formatRange,
 	isClear,
@@ -30,6 +31,14 @@ describe('formatBytes, formatMs and formatChange', () => {
 	});
 });
 
+describe('formatCount', () => {
+	it('separates thousands and keeps one decimal', () => {
+		assert.equal(formatCount(14), '14');
+		assert.equal(formatCount(12_500), '12,500');
+		assert.equal(formatCount(2.55), '2.6');
+	});
+});
+
 describe('formatRange', () => {
 	it('gives both ends, or one value when they read the same', () => {
 		assert.equal(formatRange([90, 30, 60], formatMs), '30 ms to 90 ms');
@@ -52,6 +61,14 @@ describe('toneOf and toneOfRuns', () => {
 		assert.equal(toneOf(0, 5), 'bad');
 	});
 
+	it('follows the direction of the figure, and never judges a neutral one', () => {
+		assert.equal(toneOf(9, 12, 'more'), 'better');
+		assert.equal(toneOf(100, 95, 'more'), 'worse');
+		assert.equal(toneOf(9, 3, 'more'), 'bad');
+		assert.equal(toneOf(9, 90, 'neither'), 'same');
+		assert.equal(toneOfRuns({ ...series([1, 1], [9, 9]), better: 'more' }), 'better');
+	});
+
 	it('calls no change, one that rounds to nothing, and runs that overlap the same', () => {
 		assert.equal(toneOf(0, 0), 'same');
 		assert.equal(toneOf(100_000, 100_010), 'same');
@@ -67,7 +84,20 @@ describe('renderBadge and renderRunsBadge', () => {
 		assert.equal(renderBadge(100, 65, words), '<span class="chip chip--green">▼ 35% smaller</span>');
 		assert.equal(renderBadge(1000, 1034, words), '<span class="chip chip--amber">▲ 3.4% larger</span>');
 		assert.equal(renderBadge(100, 200, words), '<span class="chip chip--red">▲ 100% larger</span>');
+		assert.equal(renderBadge(2000, 1, words), '<span class="chip chip--green">▼ more than 99% smaller</span>');
+		assert.equal(renderBadge(2000, 0, words), '<span class="chip chip--green">▼ 100% smaller</span>');
 		assert.equal(renderBadge(0, 5, words), '<span class="chip chip--red">▲ up from 0</span>');
+	});
+
+	it('says how much a neutral figure changed without a colour', () => {
+		assert.equal(
+			renderRunsBadge({ ...series([10, 10], [20, 20]), better: 'neither' }),
+			'<span class="chip">▲ 100% more</span>',
+		);
+	});
+
+	it('says that a count stayed the same, rather than that it is unclear', () => {
+		assert.equal(renderRunsBadge(series([3, 3], [3, 3])), '<span class="chip">no change</span>');
 	});
 
 	it('stays grey without a change to report', () => {

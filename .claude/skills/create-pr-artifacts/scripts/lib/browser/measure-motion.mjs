@@ -145,5 +145,5 @@ export function slideshowProblem({ pauses, longest, share }) {
 	const second = (ms) => (ms / 1000).toFixed(1);
 	const where = pauses.map(({ from, to }) => `${second(from)} to ${second(to)}`).join(', ');
 
-	return `nothing on the page changes for ${Math.round(share * 100)}% of the demo (seconds ${where}). Moving the pointer does not count. Add steps there that change what is shown, such as click, drag, fill or scrollTo, or shorten or remove the scene`;
+	return `nothing on the page changes for ${Math.round(share * 100)}% of the demo (seconds ${where}). Moving the pointer does not count. Use what the pull request changes again there, with steps that change what is shown, or make the scene shorter. Do not add steps that have nothing to do with the change`;
 }

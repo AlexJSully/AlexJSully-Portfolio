@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { CliError } from '../core/cli-error.mjs';
+import { alternate, median, onCommit, toSeries } from './series.mjs';
+
+describe('median', () => {
+	it('takes the middle, or the mean of the two in the middle', () => {
+		assert.equal(median([30, 10, 20]), 20);
+		assert.equal(median([40, 10, 20, 30]), 25);
+	});
+});
+
+describe('onCommit', () => {
+	it('names the commit in a problem, and leaves a defect as it is', async () => {
+		const defect = new TypeError('x');
+
+		await assert.rejects(
+			onCommit('head', () => Promise.reject(new CliError('it broke'))),
+			/^CliError: it broke on the head commit$/,
+		);
+		await assert.rejects(
+			onCommit('head', () => Promise.reject(defect)),
+			(error) => error === defect,
+		);
+	});
+});
+
+describe('alternate and toSeries', () => {
+	it('takes turns, leaves out the first run of each commit, and drops a figure that a run lacks', async () => {
+		const order = [];
+		const samples = await alternate(
+			{ fewest: 2, most: 5 },
+			() => false,
+			async (side) => {
+				order.push(side);
+
+				return { ms: order.length, memory: order.length === 3 ? NaN : 1 };
+			},
+		);
+
+		assert.deepEqual(order, ['base', 'head', 'head', 'base', 'base', 'head']);
+		assert.deepEqual(
+			toSeries(samples, [
+				{ key: 'ms', name: 'Time' },
+				{ key: 'memory', name: 'Memory' },
+			]),
+			[{ name: 'Time', base: [4, 5], head: [3, 6] }],
+		);
+	});
+});

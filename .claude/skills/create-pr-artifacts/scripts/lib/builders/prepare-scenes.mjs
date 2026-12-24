@@ -1,0 +1,185 @@
+// Gets the scenes of a demo ready on one commit: runs its commands, and opens the files that they made.
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, extname, join } from 'node:path';
+import { browserEnv } from '../browser/browser.mjs';
+import { recordCommand } from '../browser/record-demo.mjs';
+import { CliError } from '../core/cli-error.mjs';
+import { cleanOutput, privateValueProblems } from '../core/guard.mjs';
+import {
+	appDir,
+	isFileInside,
+	isolatedEnv,
+	mediaType,
+	requireLocal,
+	serveFolder,
+	sideDir,
+} from '../project/workspace.mjs';
+
+/** How many lines of a failed command's output an error repeats. */
+const FAILURE_LINES = 8;
+
+/** The most of a text file that a scene shows. */
+const MAX_SHOWN_TEXT = 3000;
+
+const PAGE_FILE = /^\.html?$/i;
+const PICTURE_FILE = /^\.(?:png|jpe?g|gif|webp|avif|svg)$/i;
+
+/** Puts a text in backticks, as an error and the demo's text show code. */
+export const code = (text) => `\`${text.replaceAll('`', "'")}\``;
+
+/**
+ * Runs a command of the demo in the application's folder of one commit.
+ *
+ * @param {import('./live.mjs').Live} live The running application.
+ * @param {{ command: string }} scene The scene, in whose command `{url}` is the address of the application.
+ * @param {string} side `base` or `head`.
+ * @param {<R>(act: () => Promise<R>) => Promise<R>} removeLater Does the work, and removes the files it makes at the end.
+ * @returns {Promise<import('../browser/record-demo.mjs').TerminalRecording>} What it printed.
+ */
+export async function runCommand({ run, urlOf }, { command }, side, removeLater) {
+	const line = command.includes('{url}') ? command.replaceAll('{url}', await urlOf(side)) : command;
+
+	requireLocal(line, run.dir, side, run.app.dir);
+
+	return removeLater(() =>
+		recordCommand(line, {
+			cwd: appDir(run, side),
+			env: { ...isolatedEnv(run.dir, run.app.env), ...browserEnv() },
+			runDir: run.dir,
+		}),
+	);
+}
+
+/** Says which commands failed, with the end of what each printed. */
+function describeFailures(recordings) {
+	return recordings
+		.filter(({ status }) => status !== 0)
+		.map(({ command, status, pieces }) => {
+			const printed = pieces
+				.map(({ text }) => text)
+				.join('')
+				.trim()
+				.split('\n')
+				.slice(-FAILURE_LINES)
+				.join('\n');
+
+			return `. ${code(command)} exited with code ${status}${printed && ` and printed:\n${printed}`}`;
+		})
+		.join('');
+}
+
+/** Prepares a file that a command of the demo made. A link to a file outside the commit is not followed. */
+async function openFile({ run }, { title, file, steps = [] }, side, { madeBefore, sites, recordings }) {
+	const root = realpathSync(sideDir(run.dir, side));
+	const path = join(root, run.app.dir, file);
+
+	if (!isFileInside(root, path)) {
+		throw new CliError(
+			`no command of the demo made ${code(file)} in the application's folder${describeFailures(recordings)}`,
+		);
+	}
+
+	if (statSync(path).mtimeMs === madeBefore.get(file)) {
+		throw new CliError(`${code(file)} was there before the demo, so no command of the demo made it`);
+	}
+
+	const type = extname(path);
+	const bytes = readFileSync(path);
+	const text = bytes.toString('utf8');
+	const isPage = PAGE_FILE.test(type);
+
+	if (isPage || /^\.svg$/i.test(type)) {
+		// The recorder covers email addresses in a page. Any other private value would show.
+		const problems = privateValueProblems(text).filter((problem) => !(isPage && problem.includes('email')));
+
+		if (problems.length > 0) {
+			throw new CliError(`${code(file)} ${problems.join(', and ')}`);
+		}
+	}
+
+	if (PICTURE_FILE.test(type)) {
+		return { kind: 'picture', title, data: `data:${mediaType(path)};base64,${bytes.toString('base64')}` };
+	}
+
+	if (isPage) {
+		const site = await serveFolder(dirname(path));
+
+		sites.push(site);
+
+		return { kind: 'page', title, url: `${site.url}/${encodeURIComponent(basename(path))}`, steps };
+	}
+
+	if (text.includes('\0')) {
+		throw new CliError(`${code(file)} is not a web page, a picture or text`);
+	}
+
+	const folders = { [dirname(path)]: '.', [run.dir]: '~' };
+	const shown = cleanOutput(text, folders).text;
+
+	return {
+		kind: 'lines',
+		title,
+		text: shown.length > MAX_SHOWN_TEXT ? `${shown.slice(0, MAX_SHOWN_TEXT)}\n...` : shown,
+	};
+}
+
+/** Returns when each file that a scene opens was last changed. */
+function changeTimes(run, scenes, side) {
+	const files = scenes.filter(({ kind }) => kind === 'file').map(({ file }) => file);
+	const pathOf = (file) => join(appDir(run, side), file);
+
+	return new Map(
+		files.filter((file) => existsSync(pathOf(file))).map((file) => [file, statSync(pathOf(file)).mtimeMs]),
+	);
+}
+
+/**
+ * Runs the commands of a demo in order on one commit, and opens what each scene shows.
+ *
+ * @param {import('./live.mjs').Live} live The running application.
+ * @param {import('./film-demo.mjs').DemoScene[]} scenes The scenes.
+ * @param {string} side `base` or `head`.
+ * @param {object} options
+ * @param {<R>(act: () => Promise<R>) => Promise<R>} options.removeLater Does some work, and removes the files it makes at
+ *     the end.
+ * @param {{ stop: () => Promise<void> }[]} options.sites Receives each server that is started, for the caller to stop.
+ * @param {(error: CliError) => import('../browser/record-scenes.mjs').Scene | { kind: 'unable', reason: string }} [options.orElse]
+ *     Returns what stands for a scene that this commit cannot show. Without it, the first such scene ends the work.
+ * @returns {Promise<(import('../browser/record-scenes.mjs').Scene | { kind: 'unable', reason: string })[]>} One per scene.
+ */
+export async function prepareScenes(live, scenes, side, { removeLater, sites, orElse }) {
+	const madeBefore = changeTimes(live.run, scenes, side);
+	const recordings = [];
+	const ready = [];
+	const prepare = async (scene) => {
+		const { kind, title } = scene;
+
+		if (kind === 'cli') {
+			const recording = await runCommand(live, scene, side, removeLater);
+
+			recordings.push(recording);
+
+			return { kind, title, recording };
+		}
+
+		if (kind === 'ui') {
+			return { ...scene, kind: 'page', url: `${await live.urlOf(side)}${scene.path}` };
+		}
+
+		return kind === 'file' ? openFile(live, scene, side, { madeBefore, sites, recordings }) : scene;
+	};
+
+	for (const scene of scenes) {
+		try {
+			ready.push(await prepare(scene));
+		} catch (error) {
+			if (!orElse || !(error instanceof CliError)) {
+				throw error;
+			}
+
+			ready.push(orElse(error));
+		}
+	}
+
+	return ready;
+}

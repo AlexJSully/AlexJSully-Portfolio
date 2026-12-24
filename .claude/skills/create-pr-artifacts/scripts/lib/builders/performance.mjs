@@ -1,11 +1,17 @@
-// Builds the performance comparison from the sizes, the page, and the commands and requests that were measured.
+// Builds the performance comparison from what the change affects: commands, requests, a page, and built files.
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
-import { describeMeasurement, hasDifference, renderPerformance } from '../../render/performance/performance.mjs';
+import {
+	describeMeasurement,
+	hasDifference,
+	renderPerformance,
+	sizesDiffer,
+} from '../../render/performance/performance.mjs';
 import { describeStep } from '../browser/capture.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { cleanOutput } from '../core/guard.mjs';
-import { REQUESTS_PER_RUN, measureCommand, measurePage, measureRequest, onCommit } from '../measure/measure-runs.mjs';
+import { measurePage } from '../measure/measure-page.mjs';
+import { REQUESTS_PER_RUN, measureCommand, measureRequest } from '../measure/measure-runs.mjs';
 import {
 	describeMachine,
 	describeTools,
@@ -13,6 +19,7 @@ import {
 	measureFolder,
 	measurePageLoad,
 } from '../measure/measure-sizes.mjs';
+import { onCommit } from '../measure/series.mjs';
 import { SIDES, appDir, isolatedEnv, requireLocal, servedFolder, servesPage, sideDir } from '../project/workspace.mjs';
 
 /** The most lines and characters of a command's output on a page. */
@@ -40,28 +47,27 @@ async function measureOrNote(notes, missing, measure) {
 	}
 }
 
-/** Measures what the main page downloads, then how fast it is and how much memory it holds. */
-async function measureWebsite({ browser, urlOf }, { path, steps = [] }, notes) {
-	const origins = await measureOrNote(notes, 'No page was measured', async () => {
+/** Serves both commits, or returns `null` after noting why that failed. */
+function serveBoth({ urlOf }, notes) {
+	return measureOrNote(notes, 'No page was measured', async () => {
 		const [base, head] = await Promise.all(SIDES.map(urlOf));
 
 		return { base, head };
 	});
+}
 
-	if (!origins) {
-		return { origins, pageLoad: null, pageRuns: [] };
-	}
-
+/** Measures what a page downloads, then what it costs in the browser. */
+async function measureWebsite(browser, origins, { path, steps = [] }, notes) {
 	const load = await measureOrNote(notes, 'No page was measured', () =>
 		onBothSides((side) => onCommit(side, () => measurePageLoad(browser, origins[side], path))),
 	);
 	const pageRuns = load
-		? await measureOrNote(notes, 'The speed and memory of the page were not measured', () =>
+		? await measureOrNote(notes, 'What the page costs in the browser was not measured', () =>
 				measurePage(browser, origins, { path, steps }),
 			)
 		: [];
 
-	return { origins, pageLoad: load && { path, ...load }, pageRuns: pageRuns ?? [] };
+	return { pageLoad: load && { path, ...load }, pageRuns: pageRuns ?? [] };
 }
 
 /** Shortens what a command printed and removes private values and this computer's folders. */
@@ -179,11 +185,11 @@ const FIRST_PAGE = {
 };
 
 /**
- * Builds the performance comparison from what applies: the size of built files, a page's download, speed and
- * memory, and the speed and memory of the commands and requests it is given.
+ * Builds the performance comparison from the commands and requests it is given, the size of built files, and a page.
+ * A page is measured only when it is given, or when nothing else is asked for.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {{ note: string, files?: { path: string, text: string }[], page?: { path: string, input: string, leavesOut: string, inputFiles?: string[], steps?: import('../browser/capture.mjs').Step[] }, timing?: { name: string, command?: string, request?: string, calls: string, input: string, perRun?: string, leavesOut: string, inputFiles?: string[] }[] }} data
+ * @param {{ note: string, files?: { path: string, text: string }[], page?: { path: string, input: string, leavesOut: string, inputFiles?: string[], steps?: import('../browser/capture.mjs').Step[] }, timing?: { name: string, command?: string, request?: string, calls: string, input: string, perRun?: string, leavesOut: string, inputFiles?: string[], outputFiles?: string[] }[] }} data
  *     What to say, files added to both commits, the page to measure, and what to time.
  * @returns {Promise<{ html: string, summary: string }>} The page, and its main figures in words.
  */
@@ -200,24 +206,31 @@ export async function buildPerformance(live, { note, files = [], page, timing = 
 			folder: outputs[1],
 			...(await onBothSides((side) => measureFolder(join(appDir(run, side), outputs[SIDES.indexOf(side)])))),
 		};
-	} else if (app.kind !== 'none') {
+	} else if (app.kind !== 'none' && (app.build || timing.length === 0)) {
 		notes.push('No folder of built files was found, so the size of the whole build is not here.');
 	}
 
-	const { origins, ...website } = servesPage(run)
-		? await measureWebsite(live, target, notes)
-		: { origins: null, pageLoad: null, pageRuns: [] };
+	const wantsPage = servesPage(run) && (page !== undefined || timing.length === 0);
+	const wantsServer = wantsPage || (servesPage(run) && timing.some(({ request }) => request));
+	const origins = wantsServer ? await serveBoth(live, notes) : null;
+	const website =
+		wantsPage && origins
+			? await measureWebsite(live.browser, origins, target, notes)
+			: { pageLoad: null, pageRuns: [] };
 	const { timings, methods } = await measureTimings(live, timing, origins, notes);
 	const tools = await describeTools([app.build, app.start, ...timing.map(({ command }) => command)], {
 		cwd: appDir(run, 'head'),
 		env: isolatedEnv(run.dir, app.env),
 	});
 	const browser = website.pageLoad ? [`headless Chromium ${live.browser.version()}`] : [];
+	// Sizes that stay the same say nothing beside figures that were asked for.
+	const orNothing = (pair) => (timings.length + website.pageRuns.length === 0 || sizesDiffer(pair) ? pair : null);
 	const measurement = {
-		built,
-		...website,
+		built: orNothing(built),
+		pageLoad: orNothing(website.pageLoad),
+		pageRuns: website.pageRuns,
 		timings,
-		methods: [...(website.pageRuns.length > 0 ? [pageMethodOf(run, target, website.pageRuns)] : []), ...methods],
+		methods: [...methods, ...(website.pageRuns.length > 0 ? [pageMethodOf(run, target, website.pageRuns)] : [])],
 		added: files,
 		app,
 		served: servedFolder(run, 'head'),

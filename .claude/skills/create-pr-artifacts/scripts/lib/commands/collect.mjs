@@ -18,7 +18,7 @@ import {
 	readFileAt,
 	resolvePullRequest,
 } from '../pull-request/github.mjs';
-import { FORM_RULES, blankForms } from '../pull-request/validate-data.mjs';
+import { blankForms, rulesFor } from '../pull-request/validate-data.mjs';
 
 /** The most characters printed, which keeps the output in one tool result, and the least of them for the diff. */
 const MAX_OUTPUT = 25_000;
@@ -237,7 +237,7 @@ function report(run) {
 		'',
 		`Now write ${join(run.dir, 'data.json')}, in this form:`,
 		JSON.stringify(blankForms(applies)),
-		...FORM_RULES,
+		...rulesFor(applies),
 		...(asked.length > 0
 			? [
 					`The user asked for ${asked.join(', ')}. Make each one, and skip it only when it truly cannot be made here.`,
