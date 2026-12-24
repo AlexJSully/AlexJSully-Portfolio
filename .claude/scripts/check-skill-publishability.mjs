@@ -96,7 +96,7 @@ function fail(file, message) {
 
 /** Splits a Markdown file into its frontmatter block and the body beneath it. */
 function split(text) {
-	const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n/.exec(text);
+	const match = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(text);
 
 	if (!match) {
 		return null;
@@ -505,7 +505,7 @@ function checkGlobs(name, frontmatter) {
 
 		for (const line of lines) {
 			// Only a `**` that fills a whole path segment is recursive, which leaves out bold text.
-			const globs = line.match(/(?<![^\s'",{/])\*\*(?![^\s'",}/])/g) ?? [];
+			const globs = line.match(/(?<![^\s'",{[/])\*\*(?![^\s'",}\]/])/g) ?? [];
 
 			if (globs.length > MAX_RECURSIVE_GLOBS) {
 				fail(

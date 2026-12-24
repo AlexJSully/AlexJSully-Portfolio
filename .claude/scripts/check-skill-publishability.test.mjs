@@ -331,11 +331,20 @@ describe('skill checks', () => {
 		assert.equal(status, 0, output);
 	});
 
-	it('reports a bundled file of an offered skill with three recursive globs on one frontmatter line', () => {
-		fixture.write('.claude/skills/alpha/agents/rules.md', "---\napplyTo: '**/*.ts,src/**/*.js,docs/**'\n---\n");
+	for (const { label, text } of [
+		{ label: 'in one string', text: "---\napplyTo: '**/*.ts,src/**/*.js,docs/**'\n---\n" },
+		{ label: 'in an unquoted flow list', text: '---\npaths: [**/*.ts, src/**, docs/**]\n---\n' },
+		{
+			label: 'in a file ending at the closing fence',
+			text: "---\napplyTo: '**/*.ts,**/*.js,**/*.jsx'\n---",
+		},
+	]) {
+		it(`reports a bundled file with three recursive globs on one frontmatter line, ${label}`, () => {
+			fixture.write('.claude/skills/alpha/agents/rules.md', text);
 
-		fixture.assertFailsOnce('.claude/skills/alpha/agents/rules.md: frontmatter line "applyTo: ');
-	});
+			fixture.assertFailsOnce('.claude/skills/alpha/agents/rules.md: frontmatter line "');
+		});
+	}
 
 	for (const { label, text } of [
 		{ label: 'two recursive globs on one frontmatter line', text: "---\napplyTo: '**/*.ts,**/*.js'\n---\n" },
