@@ -134,6 +134,41 @@ describe('assess', () => {
 		assert.ok(!applying(rewired.slice(1)).includes('architecture'));
 	});
 
+	it('offers an architecture comparison when what data holds or where it goes can change', () => {
+		const offers = (path, line = '+x') => applying([file(path, { patch: line })]).includes('architecture');
+
+		for (const path of [
+			'db/migrations/004_add.rb',
+			'api/order.proto',
+			'prisma/schema.prisma',
+			'src/user.model.ts',
+		]) {
+			assert.ok(offers(path), path);
+		}
+
+		for (const line of [
+			"+await fetch('/api/orders')",
+			'-cursor.execute("SELECT id FROM orders")',
+			'+query = "UPDATE orders SET paid = 1"',
+			'+channel.publish(message)',
+			"+localStorage.setItem('seen', 1)",
+		]) {
+			assert.ok(offers('src/orders.py', line), line);
+			assert.ok(!offers('tests/orders_test.py', line), line);
+		}
+
+		for (const line of [
+			'+total = price * count',
+			"+import { Select } from './select'",
+			'+<Select label="Sent">from</Select>',
+			'+// Update the label and set the title',
+		]) {
+			assert.ok(!offers('src/orders.ts', line), line);
+		}
+
+		assert.ok(!offers('src/orders.py', " await fetch('/api/orders')"));
+	});
+
 	for (const name of ['code-tour', 'architecture', 'visual-diff', 'performance', 'demo']) {
 		it(`offers ${name} when the user asked for it, and never when they ruled it out`, () => {
 			const files = [file('src/Button.tsx', { additions: 300 }), file('Dockerfile')];

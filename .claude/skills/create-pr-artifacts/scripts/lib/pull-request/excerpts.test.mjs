@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
+import { FAKE_SECRET, fakePrivateKey } from '../../test-support/fake-secret.mjs';
 import { MAX_EXCERPT_LINES, changedLines, excerptOf, lineCount } from './excerpts.mjs';
 
 describe('changedLines', () => {
@@ -42,8 +42,7 @@ describe('excerptOf', () => {
 	});
 
 	it('replaces the middle of a private key, and keeps the numbers of the lines after it', () => {
-		const key = [`-----BEGIN ${'PRIVATE'} KEY-----`, 'MIIabc', 'MIIdef', `-----END ${'PRIVATE'} KEY-----`];
-		const { rows } = excerptOf([...key, 'after'].join('\n'), [3, 5], new Set([5]));
+		const { rows } = excerptOf([...fakePrivateKey(), 'after'].join('\n'), [3, 5], new Set([5]));
 
 		assert.deepEqual(
 			rows.map(({ number, text }) => [number, text]),

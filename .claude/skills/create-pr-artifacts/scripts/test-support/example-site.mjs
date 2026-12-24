@@ -42,6 +42,10 @@ export const OPEN = [{ action: 'click', selector: 'button' }];
 /** Steps that use a page with a button enough for a demo. */
 export const USE = [...OPEN, ...OPEN, ...OPEN];
 
+/** Returns a command that writes a file, and prints `made`. */
+export const writes = (file, text) =>
+	`node -e "require('fs').writeFileSync('${file}', '${text}'); console.log('made')"`;
+
 /**
  * Serves both versions and opens the browser.
  *
@@ -73,7 +77,14 @@ export async function startExample() {
 		files: [],
 	};
 
-	const live = { run, browser, urlOf: async (side) => sites[side].url, mayContinue: () => true };
+	const live = {
+		run,
+		browser,
+		urlOf: async (side) => sites[side].url,
+		failureOf: () => null,
+		lacksProject: () => false,
+		mayContinue: () => true,
+	};
 
 	const stop = async () => {
 		await Promise.all([browser.close(), sites.base.stop(), sites.head.stop()]);

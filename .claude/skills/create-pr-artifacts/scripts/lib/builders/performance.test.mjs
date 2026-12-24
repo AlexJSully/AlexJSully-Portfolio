@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { APP, OPEN, startExample } from '../../test-support/example-site.mjs';
 import { CliError } from '../core/cli-error.mjs';
@@ -31,7 +33,7 @@ describe('buildPerformance', () => {
 		assert.match(html, /First load of <code>\/<\/code>/);
 		assert.match(
 			summary,
-			/^compressed built files .*; compressed first load .*; The page `\/`: Largest contentful paint .*, JavaScript memory .*; Answer: Response time /,
+			/^Answer: Response time .*, Response size .*; The page `\/`: Largest contentful paint .*, JavaScript memory .*; compressed built files .*; compressed first load /,
 		);
 		assert.match(html, /then <code>click button<\/code>/);
 		assert.match(html, /One menu\.[\s\S]*5 runs of each commit/);
@@ -45,13 +47,57 @@ describe('buildPerformance', () => {
 			throw new CliError('`npm start` did not serve a page on the base commit:\nFailed for record 42');
 		};
 		const timing = [
-			{ name: 'Count', command: 'node -p "process.cwd()"', ...METHOD, inputFiles: ['index.html', 'no.json'] },
+			{ name: 'Count', command: 'node -p "process.cwd()"', ...METHOD },
+			{ name: 'Ask', request: '/', ...METHOD },
 		];
 		const { html, summary } = await buildPerformance({ ...live, urlOf }, { note: 'x', timing });
 
 		assert.match(html, /No page was measured: .* did not serve a page on the base commit\./);
 		assert.ok(!html.includes('record 42'));
 		assert.match(summary, /No page was measured/);
+	});
+
+	it('measures no page and serves nothing when the change asks only for a command', async () => {
+		const print = "console.log('measure Queries: ' + (process.cwd().endsWith('base') ? 9 : 1) + ' count')";
+		const timing = [{ name: 'Report', command: `node -e "${print}"`, ...METHOD }];
+		const urlOf = () => assert.fail('nothing should be served');
+		const { html, summary } = await buildPerformance({ ...live, urlOf }, { note: 'x', timing });
+
+		assert.match(summary, /^Report: Queries 9 → 1; compressed built files /);
+		assert.ok(!html.includes('First load') && !html.includes('contentful paint'));
+	});
+
+	it('measures the first page when nothing else is asked for', async () => {
+		const { html, summary } = await buildPerformance(live, { note: 'x', timing: [] });
+
+		assert.match(html, /First load of <code>\/<\/code>/);
+		assert.match(summary, /The page `\/`: Largest contentful paint /);
+	});
+
+	it('leaves out sizes that are the same when something else was measured', async () => {
+		const run = { ...live.run, app: { ...APP, kind: 'node', outputDir: 'media' } };
+		const timing = [{ name: 'Start', command: 'node -e 0', ...METHOD }];
+
+		for (const side of ['base', 'head']) {
+			mkdirSync(join(live.run.dir, side, 'media'), { recursive: true });
+			writeFileSync(join(live.run.dir, side, 'media', 'a.js'), 'x');
+		}
+
+		const { html, summary } = await buildPerformance({ ...live, run }, { note: 'x', timing });
+
+		assert.ok(!html.includes('Built files') && !summary.includes('built files'));
+	});
+
+	it('misses no built files in a project that builds nothing, once a command was measured', async () => {
+		const timing = [{ name: 'Start', command: 'node -e 0', ...METHOD }];
+		const summaryOf = async (build) => {
+			const app = { ...APP, kind: 'node', outputDir: 'nowhere', build };
+
+			return (await buildPerformance({ ...live, run: { ...live.run, app } }, { note: 'x', timing })).summary;
+		};
+
+		assert.doesNotMatch(await summaryOf(null), /No folder of built files/);
+		assert.match(await summaryOf('make'), /No folder of built files/);
 	});
 
 	it('still measures what was asked for once the run has used its time, with the fewest runs', async () => {

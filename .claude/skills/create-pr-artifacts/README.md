@@ -8,13 +8,14 @@ Each one is a separate artifact, made only when it applies to the pull request, 
 
 - **Visual diff**: base and head screenshots of up to three states on one page, at desktop and phone size, with a curtain to drag, a split view, an onion skin, and pins on what changed.
 - **Code tour**: the risks to verify, a flow diagram, and ordered stops that link to the file and line.
-- **Architecture**: diagrams of how the parts connect before and after, in the same viewer as the screenshots.
-- **Performance**: before against after, with the code and data behind each figure, the number of runs, and the commands to repeat it. Green is better, orange is up to 10% worse, and red is worse by more. It holds whichever of these apply:
+- **Architecture**: a page to learn the change from. Diagrams show how the parts connect before and after, in the same viewer as the screenshots. Select a part to see what changes there, why, and where its code is, or follow one real action step by step while the page lights each arrow. Words a reader may not know are explained. When the change alters data, a second diagram shows where each record goes, with a table of the fields that are added, removed, renamed, or of another type.
+- **Performance**: before against after for what the change touches, with the code and data behind each figure, the number of runs, and the commands to repeat it. Green is better, orange is up to 10% worse, red is worse by more, and grey is unclear or neither. It holds whichever of these apply:
+    - What a command costs, in any language: time, processor time, peak memory, and the size of what it prints and writes.
+    - Figures that a command counts itself, such as queries, calls to a service, rows, or cache hits.
+    - How fast a server answers a request, and how much it sends.
+    - What a page costs in the browser: paint, main-thread work, script memory, and network calls.
     - The size of the built files, and what a page downloads.
-    - How fast a page paints, how long it keeps the browser busy, and how much memory its scripts hold.
-    - How long a command takes and its peak memory, in any language.
-    - How fast a server answers a request.
-- **Demo**: one short video of how to use what the change adds or alters, what it does, and what comes out. It types and runs real commands, uses real pages with a pointer you can follow, and opens and uses the files they make. A demo in which too little happens is refused. Where a tool needs an account or a service, a small script gives it made-up data, and the demo shows that script. A tool that only an AI agent can run gets no demo.
+- **Demo**: one short video of how to use what the change adds or alters, what it does, and what comes out. It shows the change and not the rest of the project: every scene is also played on the base commit, and one that looks the same there is refused. It types and runs real commands, uses real pages with a pointer you can follow, and opens and uses the files they make. A demo in which too little happens is refused. Where a tool needs an account or a service, a small script gives it made-up data, and the demo shows that script. A tool that only an AI agent can run gets no demo.
 
 The agent writes the words and picks what to show. Scripts take every screenshot, measure every number, and draw every page, so nothing in an artifact is mocked up. What could not be shown is reported as skipped, with the reason.
 
@@ -61,7 +62,9 @@ Runs stay in your system's temporary folder. The browser library and packages st
 - Pull request artifacts are a GitHub preview feature, so GitHub can change them.
 - Node.js projects and static sites are recognized. For any other project, the agent takes the commands from the project's documentation.
 - Speed is measured on your computer, so it compares two commits and does not predict what a visitor sees. A difference is stated only when every run of one commit beats every run of the other.
-- Peak memory comes from `/usr/bin/time`, which macOS has and some Linux systems need installed. It is not measured on Windows. The memory of a running server and of a graphics card is not measured on any system.
+- Processor time and peak memory come from `/usr/bin/time`, which macOS has and some Linux systems need installed. They are not measured on Windows.
+- A page's calls to outside hosts are counted, but the browser answers none of them.
+- The memory of a running server and of a graphics card is not measured on any system.
 - It has been run on macOS. It is written for Linux and Windows too, but has not been tested there.
 
 ## Licence

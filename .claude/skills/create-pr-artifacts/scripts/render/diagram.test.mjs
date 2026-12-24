@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { drawBeforeAndAfter, markReplacements, renderAsText, renderDiagram } from './diagram.mjs';
+import { drawBeforeAndAfter, markArrows, markReplacements, renderAsText, renderDiagram } from './diagram.mjs';
 
 /** Builds a graph from arrows such as `a>b`. */
 function graph(...arrows) {
@@ -67,7 +67,7 @@ describe('renderDiagram', () => {
 
 			const html = renderDiagram({ nodes, edges }, { ...OPTIONS, direction });
 			const [x, y, width, height] =
-				/<g class="words"><rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/
+				/<g class="words e\d+"><rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/
 					.exec(html)
 					.slice(1)
 					.map(Number);
@@ -81,7 +81,7 @@ describe('renderDiagram', () => {
 	it('draws every arrow of a cycle', () => {
 		const html = renderDiagram(graph('a>b', 'b>c', 'c>a'), OPTIONS);
 
-		assert.equal(html.match(/class="link"/g).length, 3);
+		assert.equal(html.match(/class="link /g).length, 3);
 	});
 
 	it('turns downwards when the flow is too long for the page', () => {
@@ -156,8 +156,8 @@ describe('drawBeforeAndAfter', () => {
 		}
 
 		assert.ok(second.d && !first.d);
-		assert.equal(before.match(/class="link"/g).length, 3);
-		assert.equal(after.match(/class="link"/g).length, 3);
+		assert.equal(before.match(/class="link /g).length, 3);
+		assert.equal(after.match(/class="link /g).length, 3);
 	});
 
 	it('makes room for the longer of two descriptions', () => {
@@ -170,9 +170,117 @@ describe('drawBeforeAndAfter', () => {
 
 	it('draws an arrow that turned around in both of its directions', () => {
 		const { before, after } = drawBeforeAndAfter(graph('a>b'), graph('b>a'));
-		const start = (svg) => Number(/class="link" d="M[\d.-]+ ([\d.-]+)/.exec(svg)[1]);
+		const start = (svg) => Number(/class="link[^"]*" d="M[\d.-]+ ([\d.-]+)/.exec(svg)[1]);
 
 		assert.notEqual(start(before), start(after));
+	});
+});
+
+describe('drawBeforeAndAfter, for a page that lets a reader pick', () => {
+	const older = graph('a>b', 'b>c');
+	const newer = graph('a>b', 'a>c');
+
+	it('gives a box or an arrow the same number on both sides, and returns them in that order', () => {
+		const { before, after, nodes, edges } = drawBeforeAndAfter(older, newer);
+		const numberOf = (svg, id) =>
+			new RegExp(`<g class="box [^"]*(n\\d+)"[^>]*><rect[^>]*/><text[^>]*>${id}<`).exec(svg)[1];
+
+		for (const [index, { id }] of nodes.entries()) {
+			assert.equal(numberOf(before, id), `n${index}`);
+			assert.equal(numberOf(after, id), `n${index}`);
+		}
+
+		assert.deepEqual(
+			edges.map(({ from, to, faces }) => [from, to, ...faces.map(Boolean)]),
+			[
+				['a', 'b', true, true],
+				['b', 'c', true, false],
+				['a', 'c', false, true],
+			],
+		);
+		assert.match(before, /class="link e1"/);
+		assert.ok(!/class="link e2"/.test(before));
+	});
+
+	it('keeps names apart on a page with two comparisons, and adds attributes to each box', () => {
+		const { before } = drawBeforeAndAfter(older, newer, {
+			id: 'data-',
+			attributesOf: (index) => ` data-at="${index}"`,
+		});
+
+		assert.match(before, /id="data-before-tip"[\s\S]*url\(#data-before-tip\)/);
+		assert.match(before, /<g class="box box--context n1" data-at="1">/);
+	});
+
+	it('treats arrows that carry different records as different arrows', () => {
+		const carrying = (record) => ({ ...graph('a>b'), edges: [{ from: 'a', to: 'b', record }] });
+
+		assert.equal(drawBeforeAndAfter(carrying('x'), carrying('y')).edges.length, 2);
+		assert.equal(drawBeforeAndAfter(carrying('x'), carrying('x')).edges.length, 1);
+	});
+
+	it('never puts words over a box of either side', () => {
+		const named = (shape) => ({
+			...shape,
+			edges: shape.edges.map((edge) => ({ ...edge, label: 'Email message' })),
+		});
+		const { before, after } = drawBeforeAndAfter(named(graph('a>b', 'a>c')), named(graph('a>b', 'a>d', 'd>c')));
+
+		for (const svg of [before, after]) {
+			for (const [, ...rectangle] of svg.matchAll(
+				/<g class="words e\d+"><rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/g,
+			)) {
+				const [x, y, width, height] = rectangle.map(Number);
+
+				Object.values(boxes(svg)).forEach((box) => assert.ok(!overlap(box, { x, y, width, height })));
+			}
+		}
+	});
+});
+
+describe('markArrows', () => {
+	it('marks each arrow that one side lacks, in the picture and in the text', () => {
+		const { before, after } = markArrows(graph('a>b', 'b>c'), graph('a>b', 'a>c'));
+
+		assert.deepEqual(
+			[before, after].map(({ edges }) => edges.map(({ change }) => change)),
+			[
+				[undefined, 'removed'],
+				[undefined, 'added'],
+			],
+		);
+		assert.match(drawBeforeAndAfter(before, after).after, /class="link link--added e2"/);
+		assert.match(renderAsText(after), /<li>a → c \(added by this PR\)<\/li>/);
+	});
+
+	it('marks a second arrow between the same boxes that one side lacks', () => {
+		const changes = ({ edges }) => edges.map(({ change }) => change);
+		const added = markArrows(graph('a>b'), graph('a>b', 'a>b'));
+		const removed = markArrows(graph('a>b', 'a>b'), graph('a>b'));
+
+		assert.deepEqual([added.before, added.after].map(changes), [[undefined], [undefined, 'added']]);
+		assert.deepEqual([removed.before, removed.after].map(changes), [[undefined, 'removed'], [undefined]]);
+	});
+
+	it('pairs arrows between the same boxes by their words first, in the marks and in the picture', () => {
+		const labelled = (...labels) => ({
+			...graph('a>b'),
+			edges: labels.map((label) => ({ from: 'a', to: 'b', label })),
+		});
+		const { before, after } = markArrows(labelled('reads'), labelled('writes', 'reads'));
+		const { edges } = drawBeforeAndAfter(before, after);
+
+		assert.deepEqual(
+			after.edges.map(({ change }) => change),
+			['added', undefined],
+		);
+		assert.deepEqual(
+			edges.map(({ faces }) => faces.map((face) => face?.label)),
+			[
+				['reads', 'reads'],
+				[undefined, 'writes'],
+			],
+		);
 	});
 });
 

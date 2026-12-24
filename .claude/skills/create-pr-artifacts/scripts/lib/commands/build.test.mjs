@@ -5,7 +5,16 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createRun, loadRun } from '../core/run-state.mjs';
 import { build, describeResults } from './build.mjs';
 
-const GRAPH = { nodes: [{ id: 'a', label: 'A', kind: 'new' }], edges: [], points: [] };
+const GRAPH = {
+	nodes: [
+		{ id: 'a', label: 'A', kind: 'new', why: 'Reads input.' },
+		{ id: 'b', label: 'B', kind: 'context' },
+	],
+	edges: [{ from: 'a', to: 'b' }],
+	points: [],
+};
+
+const WALKED = { title: 'Read', from: 'a', to: 'b', before: 'Nothing.', after: 'Reads a line.' };
 
 const DATA = {
 	madeWith: { model: 'Model 1', effort: 'low' },
@@ -15,7 +24,7 @@ const DATA = {
 		flow: null,
 		stops: [{ title: 'Parser', file: 'a.ts', lines: [1, 2], note: 'Reads.' }],
 	},
-	architecture: { title: 'Parser', summary: 'New part.', before: GRAPH, after: GRAPH },
+	architecture: { title: 'Parser', summary: 'New part.', before: GRAPH, after: GRAPH, walk: [WALKED, WALKED] },
 	performance: { note: 'Adds a parser.', timing: [] },
 };
 

@@ -314,6 +314,16 @@ export function requireSteps(results, where = '') {
 }
 
 /**
+ * Takes the screenshot of a page that a comparison uses, without what moves by itself.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @returns {Promise<Buffer>} A PNG with one pixel for each CSS pixel.
+ */
+export function takeShot(page) {
+	return page.screenshot({ animations: 'disabled', caret: 'hide', scale: 'css' });
+}
+
+/**
  * A screenshot and what the page did on the way to it.
  *
  * @typedef {object} Capture
@@ -357,17 +367,33 @@ export async function captureState(browser, origin, state, size) {
 
 		await page.waitForTimeout(PAINT_MS);
 
-		const png = await page.screenshot({ animations: 'disabled', caret: 'hide', scale: 'css' });
+		const png = await takeShot(page);
 
-		const describe = async (regions) =>
-			(await page.evaluate(nameElements, regions)).map((name) => redact(name).text);
-
-		return { status, png, steps, log, emails: countEmails(), close, describe };
+		return {
+			status,
+			png,
+			steps,
+			log,
+			emails: countEmails(),
+			close,
+			describe: (regions) => describeRegions(page, regions),
+		};
 	} catch (error) {
 		await close();
 
 		throw error;
 	}
+}
+
+/**
+ * Names the element that each region of a page shows.
+ *
+ * @param {import('playwright-core').Page} page The page, as it was captured.
+ * @param {{ x: number, y: number, width: number, height: number }[]} regions The regions.
+ * @returns {Promise<string[]>} The names, without private values.
+ */
+export async function describeRegions(page, regions) {
+	return (await page.evaluate(nameElements, regions)).map((name) => redact(name).text);
 }
 
 /**

@@ -1,0 +1,129 @@
+// A data file that is complete and correct, for the tests that break one part of it at a time.
+import { ARTIFACTS, validateData } from '../lib/pull-request/validate-data.mjs';
+
+/** The pull request that the data file describes. */
+export const CONTEXT = {
+	applies: [],
+	files: [
+		{ path: 'a.ts', status: 'modified' },
+		{ path: 'new.ts', status: 'added' },
+		{ path: 'gone.ts', status: 'removed' },
+		{ path: 'a.test.ts', status: 'modified' },
+	],
+	getFile: async (side, path) =>
+		({ 'head:a.ts': 'one\ntwo\n', 'base:a.ts': 'one\n', 'base:gone.ts': 'x\n' })[`${side}:${path}`] ?? null,
+};
+
+/** One state of a page. */
+export const STATE = {
+	title: 'Menu',
+	summary: 'Opens.',
+	path: '/',
+	steps: [{ action: 'click', selector: '#menu' }],
+};
+
+/** A diagram of two parts, of which the first is new. */
+export const GRAPH = {
+	nodes: [
+		{ id: 'a', label: 'A', kind: 'new' },
+		{ id: 'b', label: 'B', kind: 'context' },
+	],
+	edges: [{ from: 'a', to: 'b' }],
+};
+
+/** One stop of a code tour. */
+export const STOP = { title: 'Parser', file: 'a.ts', lines: [1, 2], note: 'Reads.' };
+
+/** How a command was measured. */
+export const METHOD = {
+	calls: 'The `main` function.',
+	input: 'No data.',
+	perRun: 'Starts once.',
+	leavesOut: 'Nothing.',
+};
+
+/** Which part of the change a scene shows. */
+export const SHOWS = { change: 'The menu opens.', files: ['a.ts'] };
+
+/** Steps that use a page. */
+export const USED = [
+	{ action: 'drag', selector: 'input', value: '50% > 90%' },
+	{ action: 'click', selector: 'button' },
+	{ action: 'scrollTo', selector: 'footer' },
+];
+
+const STEP = { title: 'Send', from: 'a', to: 'b', before: 'Sends a name.', after: 'Sends an address.' };
+const EXPLAINED = [
+	{ ...GRAPH.nodes[0], why: 'Parses input.', files: [{ path: 'a.ts', lines: [1, 2] }] },
+	GRAPH.nodes[1],
+];
+const FLOW = { nodes: GRAPH.nodes, edges: [{ from: 'a', to: 'b', record: 'user' }] };
+
+/** The architecture form, with its data. */
+export const ARCHITECTURE = {
+	title: 'Move',
+	summary: 'Moves.',
+	before: { ...GRAPH, points: [] },
+	after: { ...GRAPH, nodes: EXPLAINED, points: ['Less.'] },
+	walk: [STEP, { ...STEP, title: 'Answer', from: 'b', to: 'a' }],
+	terms: [{ term: 'Parser', meaning: 'Turns text into data.' }],
+	data: {
+		summary: 'The name becomes an address.',
+		before: FLOW,
+		after: FLOW,
+		records: [
+			{
+				id: 'user',
+				name: 'User',
+				before: { fields: [{ name: 'mail', type: 'string', example: 'sam' }] },
+				after: { fields: [{ name: 'email', type: 'string', was: 'mail' }] },
+			},
+		],
+		walk: [STEP, STEP],
+	},
+};
+
+/** Every form, filled in. */
+export const GOOD = {
+	madeWith: { model: 'Model 5.6 (mini)', tool: 'Codex', effort: 'high' },
+	'visual-diff': { states: [STATE] },
+	'code-tour': {
+		summary: 'Adds.',
+		verify: [{ title: 'Empty', detail: 'None.', stops: [1] }],
+		flow: { title: 'Flow', ...GRAPH },
+		stops: [STOP],
+	},
+	architecture: ARCHITECTURE,
+	performance: { note: 'Moves to React 19.', timing: [{ name: 'Start', command: 'node cli.js --help', ...METHOD }] },
+	demo: {
+		title: 'Menu',
+		summary: 'It opens.',
+		files: [{ path: 'demo/in.json', text: '{}' }],
+		scenes: [
+			{ kind: 'text', title: 'Start', text: '/menu', note: 'In your agent.' },
+			{ kind: 'cli', title: 'Run', command: 'node cli.js demo/in.json' },
+			{ kind: 'file', title: 'Result', file: 'out/menu.html', steps: USED, shows: SHOWS },
+			{ kind: 'ui', title: 'Open it', path: '/', steps: STATE.steps, shows: SHOWS },
+		],
+	},
+};
+
+/**
+ * Returns the problems of the complete data file with some of its forms replaced.
+ *
+ * @param {Record<string, unknown>} changes The replacements.
+ * @returns {Promise<string[]>} The problems.
+ */
+export function problemsOf(changes) {
+	return validateData({ ...GOOD, ...changes }, { ...CONTEXT, applies: ARTIFACTS, ruledOut: [] });
+}
+
+/**
+ * Returns the complete demo with other scenes.
+ *
+ * @param {...object} scenes The scenes, of which a title may be left out.
+ * @returns {{ demo: object }} The form.
+ */
+export function demoOf(...scenes) {
+	return { demo: { ...GOOD.demo, scenes: scenes.map((scene) => ({ title: 'x', ...scene })) } };
+}

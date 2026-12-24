@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
 	copyFileSync,
 	existsSync,
@@ -14,7 +16,8 @@ import {
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { run } from '../core/processes.mjs';
 import {
 	ensurePrepared,
@@ -25,6 +28,7 @@ import {
 	serveSide,
 	servedFolder,
 	servesPage,
+	withFiles,
 } from './workspace.mjs';
 
 const NODE_APP = { kind: 'node', dir: 'app', installDir: '', install: null, build: null, start: null, env: {} };
@@ -74,15 +78,15 @@ describe('isolatedEnv', () => {
 			{
 				PATH: '/bin',
 				HOME: '/home/me',
-				GH_TOKEN: 'secret',
-				AWS_SECRET_ACCESS_KEY: 'secret',
+				GH_TOKEN: FAKE_SECRET,
+				AWS_SECRET_ACCESS_KEY: FAKE_SECRET,
 			},
 		);
 
 		assert.equal(env.PATH, '/bin');
 		assert.equal(env.API_URL, 'http://localhost');
 		assert.equal(env.HOME, join(root, 'env', 'home'));
-		assert.ok(!Object.values(env).includes('secret'));
+		assert.ok(!Object.values(env).includes(FAKE_SECRET));
 	});
 
 	it('tells the tools of a version manager where they are installed', () => {
@@ -216,7 +220,10 @@ describe('prepareSide', () => {
 	it('says when a commit does not have the application', async () => {
 		const { state, download } = await setUp('absent', { 'README.md': '' }, {});
 
-		assert.match((await prepareSide(state, 'base', download)).reason, /the base commit has no folder app/);
+		const status = await prepareSide(state, 'base', download);
+
+		assert.match(status.reason, /the base commit has no folder app/);
+		assert.equal(status.isMissing, true);
 	});
 });
 
@@ -314,6 +321,108 @@ describe('ensurePrepared', () => {
 		await ensurePrepared(state, download);
 
 		assert.deepEqual(readdirSync(join(state.dir, 'head', 'app')).sort(), ['a.txt', 'new.js']);
+	});
+});
+
+describe('withFiles', () => {
+	let dir;
+
+	const pathOf = (...parts) => join(dir, ...parts);
+	const list = (side) => readdirSync(pathOf(side)).sort();
+
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), 'files-'));
+
+		for (const side of ['base', 'head']) {
+			mkdirSync(pathOf(side));
+			writeFileSync(pathOf(side, 'rows.txt'), 'old');
+			writeFileSync(pathOf(side, 'gone.txt'), 'old');
+		}
+	});
+
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	/** Does some work with a file of the data on both commits. */
+	const withGiven = (work) =>
+		withFiles({ dir, app: { dir: '' } }, ['base', 'head'], [{ path: 'demo/given.txt', text: 'x' }], work);
+
+	/** Changes, adds and removes files of a commit, as a command does. */
+	const useFiles = async (side) => {
+		writeFileSync(pathOf(side, 'rows.txt'), 'changed');
+		writeFileSync(pathOf(side, 'made.txt'), 'x');
+		rmSync(pathOf(side, 'gone.txt'));
+	};
+
+	it('puts back the files of one commit when asked, and leaves what a server wrote there', async () => {
+		await withGiven(async (removeLater, reset) => {
+			await removeLater(() => useFiles('base'), 'base');
+			await removeLater(() => useFiles('head'), 'head');
+			writeFileSync(pathOf('base', 'server.txt'), 'x');
+			reset('base');
+
+			assert.deepEqual(list('base'), ['demo', 'gone.txt', 'rows.txt', 'server.txt']);
+			assert.equal(readFileSync(pathOf('base', 'rows.txt'), 'utf8'), 'old');
+			assert.deepEqual(list('head'), ['demo', 'made.txt', 'rows.txt']);
+		});
+	});
+
+	it('leaves both commits at the end as they were, also after a part that failed', async () => {
+		const failing = withGiven(async (removeLater) => {
+			await removeLater(() => useFiles('base'), 'base');
+			await removeLater(async () => {
+				await useFiles('head');
+
+				throw new Error('stopped');
+			}, 'head');
+		});
+
+		await assert.rejects(failing, /stopped/);
+		assert.deepEqual(readdirSync(dir).sort(), ['base', 'head']);
+
+		for (const side of ['base', 'head']) {
+			assert.deepEqual(list(side), ['gone.txt', 'rows.txt']);
+			assert.equal(readFileSync(pathOf(side, 'rows.txt'), 'utf8'), 'old');
+		}
+	});
+
+	it('goes on when a running server removes files meanwhile', async () => {
+		const churn = `const fs = require('fs'); console.log('on'); for (;;) { for (let n = 0; n < 40; n += 1) { fs.mkdirSync('cache' + n); fs.writeFileSync('cache' + n + '/a', ''); } for (let n = 0; n < 40; n += 1) fs.rmSync('cache' + n, { recursive: true }); }`;
+		const server = spawn(process.execPath, ['-e', churn], { cwd: pathOf('head') });
+
+		try {
+			await once(server.stdout, 'data');
+			await withGiven(async (removeLater) => {
+				for (let count = 0; count < 100; count += 1) {
+					await removeLater(async () => {}, 'head');
+				}
+
+				server.kill();
+				await once(server, 'close');
+			});
+		} finally {
+			server.kill();
+		}
+
+		assert.equal(readFileSync(pathOf('head', 'rows.txt'), 'utf8'), 'old');
+	});
+
+	it('removes a folder that a running server goes on writing into', async () => {
+		const busy = pathOf('head', 'busy');
+		const writer = `const fs = require('fs'); fs.mkdirSync('busy'); for (let n = 0; n < 500; n += 1) fs.writeFileSync('busy/' + n, ''); let n = 500; const timer = setInterval(() => { if (!fs.existsSync('busy')) return clearInterval(timer); fs.writeFileSync('busy/' + (n += 1), ''); }, 1); console.log('on');`;
+		let server;
+
+		try {
+			await withGiven((removeLater) =>
+				removeLater(async () => {
+					server = spawn(process.execPath, ['-e', writer], { cwd: pathOf('head') });
+					await once(server.stdout, 'data');
+				}, 'head'),
+			);
+		} finally {
+			server.kill();
+		}
+
+		assert.equal(existsSync(busy), false);
 	});
 });
 

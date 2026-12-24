@@ -3,9 +3,9 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { openTestBrowser, serve } from '../../test-support/browser.mjs';
-import { CliError } from '../core/cli-error.mjs';
-import { measureCommand, measurePage, measureRequest, median, onCommit } from './measure-runs.mjs';
+import { serve } from '../../test-support/browser.mjs';
+import { measureCommand, measureRequest } from './measure-runs.mjs';
+import { median } from './series.mjs';
 
 const MEGABYTE = 1_000_000;
 
@@ -13,21 +13,14 @@ let root;
 let server;
 let origin;
 
-/** Returns a page whose button makes scripts keep `count` more objects. */
-const page = (count) => `<!doctype html><h1>Hello</h1>
-	<button onclick="window.kept = Array.from({ length: ${count} }, (_, i) => ({ i }))">Fill</button>`;
-
 before(async () => {
 	root = mkdtempSync(join(tmpdir(), 'runs-'));
 	writeFileSync(join(root, 'hold.js'), 'Buffer.alloc(Number(process.env.HOLD), 1); console.log(process.env.HOLD);');
 	server = await serve((request, response) => {
 		if (request.url === '/missing') {
 			response.writeHead(404).end();
-		} else if (request.url === '/slow') {
-			setTimeout(() => response.end('ok'), 30);
 		} else {
-			response.setHeader('content-type', 'text/html');
-			response.end(page(request.url === '/head/' ? 300_000 : 1));
+			setTimeout(() => response.end('ok'), 30);
 		}
 	});
 	origin = server.url;
@@ -36,28 +29,6 @@ before(async () => {
 after(async () => {
 	await server?.stop();
 	rmSync(root, { recursive: true, force: true });
-});
-
-describe('median', () => {
-	it('takes the middle, or the mean of the two in the middle', () => {
-		assert.equal(median([30, 10, 20]), 20);
-		assert.equal(median([40, 10, 20, 30]), 25);
-	});
-});
-
-describe('onCommit', () => {
-	it('names the commit in a problem, and leaves a defect as it is', async () => {
-		const defect = new TypeError('x');
-
-		await assert.rejects(
-			onCommit('head', () => Promise.reject(new CliError('it broke'))),
-			/^CliError: it broke on the head commit$/,
-		);
-		await assert.rejects(
-			onCommit('head', () => Promise.reject(defect)),
-			(error) => error === defect,
-		);
-	});
 });
 
 describe('measureCommand', () => {
@@ -80,9 +51,8 @@ describe('measureCommand', () => {
 	});
 
 	it('measures the peak memory', { skip: withoutTime }, async () => {
-		const {
-			series: [, memory],
-		} = await measureCommand(timing, sides, () => false);
+		const { series } = await measureCommand(timing, sides, () => false);
+		const memory = series.find(({ name }) => name === 'Peak memory');
 		const growth = median(memory.head) - median(memory.base);
 
 		assert.equal(memory.unit, 'bytes');
@@ -108,6 +78,76 @@ describe('measureCommand', () => {
 		assert.deepEqual([series[0].around, series[1].name, series[1].around], [undefined, 'Time', true]);
 	});
 
+	it(
+		'measures how busy a command keeps processors, and leaves it out of one that is too short to tell',
+		{ skip: withoutTime },
+		async () => {
+			const work = 'while (process.env.HOLD > 0 && process.cpuUsage().user < process.env.HOLD * 1000);';
+			const processorOf = async (hold) => {
+				const { series } = await measureCommand(
+					{ name: 'Work', command: `node -e "${work}"` },
+					{ base: side(hold), head: side(hold) },
+					() => false,
+				);
+
+				return series.find(({ name }) => name === 'Processor time');
+			};
+
+			assert.ok(Math.min(...(await processorOf(300)).base) >= 250);
+			assert.equal(await processorOf(0), undefined);
+		},
+	);
+
+	it('measures the files a command writes, and what it prints when that differs', async () => {
+		const write = "require('fs').writeFileSync('out.json', '1'.repeat(process.env.HOLD))";
+		const print = "console.log('x'.repeat(process.env.HOLD) + '\\nmeasure Rows: ' + process.env.HOLD + ' count')";
+		const { series } = await measureCommand(
+			{ name: 'Export', command: `node -e "${write}; ${print}"`, outputFiles: ['out.json'] },
+			{ base: side(20), head: side(5) },
+			() => false,
+		);
+		const named = Object.fromEntries(series.map((item) => [item.name, item]));
+
+		assert.deepEqual(named['Size of `out.json`'].base, [20, 20, 20]);
+		assert.equal(named['Size of `out.json`'].better, 'neither');
+		assert.equal(named['Size of `out.json`'].around, undefined);
+		assert.equal(named['Printed text'].base[0] - named['Printed text'].head[0], 15);
+	});
+
+	it('refuses a file that the command did not write', async () => {
+		await assert.rejects(
+			measureCommand(
+				{ name: 'x', command: 'node -e 0', outputFiles: ['no.json'] },
+				{ base: side(1), head: side(1) },
+				() => false,
+			),
+			/did not write `no\.json` on the base commit/,
+		);
+	});
+
+	it('refuses a file that was there before and that the command left alone', async () => {
+		writeFileSync(join(root, 'old.json'), '{}');
+
+		await assert.rejects(
+			measureCommand(
+				{ name: 'x', command: 'node -e 0', outputFiles: ['old.json'] },
+				{ base: side(1), head: side(1) },
+				() => false,
+			),
+			/did not write `old\.json` on the base commit/,
+		);
+	});
+
+	it('leaves out what a command prints when it is the same on both commits', async () => {
+		const { series } = await measureCommand(
+			{ name: 'x', command: 'node -p 1' },
+			{ base: side(1), head: side(1) },
+			() => false,
+		);
+
+		assert.ok(series.every(({ name }) => name !== 'Printed text'));
+	});
+
 	it('refuses a figure that only one commit prints', async () => {
 		const print = "process.env.HOLD === '1' && console.log('measure One call: 3 ms')";
 
@@ -128,13 +168,13 @@ describe('measureCommand', () => {
 });
 
 describe('measureRequest', () => {
-	it('measures how long the server takes to answer', async () => {
+	it('measures how long the server takes to answer, and how much it sends', async () => {
 		const timing = { name: 'Slow', request: '/slow' };
-		const [time, ...others] = await measureRequest(timing, { base: origin, head: origin }, () => false);
+		const [time, size] = await measureRequest(timing, { base: origin, head: origin }, () => false);
 
 		assert.equal(time.base.length, 3);
 		assert.ok(Math.min(...time.base, ...time.head) >= 25);
-		assert.equal(others.length, 0);
+		assert.deepEqual([size.name, size.base], ['Response size', [2, 2, 2]]);
 	});
 
 	it('says why a request could not be measured', async () => {
@@ -147,45 +187,6 @@ describe('measureRequest', () => {
 		await assert.rejects(
 			measureRequest({ name: 'x', request: '/slow' }, closed, () => true),
 			/`GET \/slow` got no answer: .* on the head commit/,
-		);
-	});
-});
-
-describe('measurePage', () => {
-	let browser;
-
-	before(async () => {
-		browser = await openTestBrowser();
-	});
-
-	after(() => browser.close());
-
-	it('measures paint, work, and the memory that is left after the steps', async () => {
-		const origins = { base: `${origin}/base`, head: `${origin}/head` };
-		const steps = [{ action: 'click', selector: 'button' }];
-		const series = await measurePage(browser, origins, { path: '/', steps });
-		const memory = series.at(-1);
-
-		assert.deepEqual(
-			series.map(({ name }) => name),
-			[
-				'Largest contentful paint',
-				'Main-thread work, loading',
-				'Main-thread work, using the page',
-				'JavaScript memory',
-			],
-		);
-		assert.ok(series.every(({ group }) => group === 'The page `/`'));
-		assert.ok(series.every(({ base, head }) => base.length === 5 && head.length === 5));
-		assert.ok(Math.min(...memory.head) > Math.max(...memory.base) + 3 * MEGABYTE);
-	});
-
-	it('says which step failed', async () => {
-		const steps = [{ action: 'press', value: 'NoSuchKey' }];
-
-		await assert.rejects(
-			measurePage(browser, { base: origin, head: origin }, { path: '/', steps }),
-			/`press "NoSuchKey"` failed: .* on the base commit/,
 		);
 	});
 });

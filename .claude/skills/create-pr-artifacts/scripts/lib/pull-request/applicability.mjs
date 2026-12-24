@@ -60,6 +60,20 @@ export const NOT_REVIEWED = ['lockfile', 'generated', 'asset'];
 const IMPORT_LINE =
 	/^[+-]\s*(?:import\b|from\s+\S+\s+import\b|export\s+.*\bfrom\b|use\s+[\w:]+|#include\b|using\s+\w|require\b|.*\brequire\()/m;
 
+/** A file that says what data holds: a schema, a model, a migration, or a message format. */
+const DATA_FILE =
+	/\.(?:sql|proto|graphqls?|gql|avsc|prisma|xsd|thrift)$|(?:^|\/)(?:migrations?|migrate|schemas?|models?|entities|dtos?)\/|(?:^|[._/-])(?:schema|model|migration|dto|entity|entities|models)\.\w+$/i;
+
+/** An added or removed line that sends, stores or reads data. */
+const DATA_LINE =
+	/^[+-].*(?:\b(?:fetch|axios(?:\.\w+)?|requests\.\w+|urlopen|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(|\bhttp\.(?:get|post|put|patch|delete|request|NewRequest)\s*\(|\.(?:query|execute|insert\w*|upsert|save|publish|enqueue|produce|putItem|send_?message|send)\s*\(|\b(?:localStorage|sessionStorage|indexedDB)\b)/im;
+
+/** An added or removed line with a query in SQL, which is told from words such as "select" and "from" by its capitals. */
+const SQL_LINE = /^[+-].*\b(?:INSERT\s+INTO|DELETE\s+FROM|SELECT\b.+\bFROM|UPDATE\b.+\bSET)\b/m;
+
+/** Kinds in which data that is mentioned is not data that the project moves. */
+const NOT_DATA = ['lockfile', 'generated', 'test', 'docs', 'tooling'];
+
 /**
  * Returns what kind of file a path is.
  *
@@ -123,6 +137,11 @@ function assessFiles(files, app) {
 	const added = usable.filter(({ status }) => status === 'added').length;
 	const moved = code.filter(({ status }) => status !== 'modified');
 	const rewired = code.filter(({ patch }) => IMPORT_LINE.test(patch));
+	const movesData = ({ patch }) => DATA_LINE.test(patch) || SQL_LINE.test(patch);
+	const data = changed.filter(
+		(file) =>
+			!NOT_DATA.includes(file.kind) && (DATA_FILE.test(file.path) || (code.includes(file) && movesData(file))),
+	);
 	const visual = of('ui', 'asset');
 	const weighed = of('source', 'ui', 'asset', 'manifest', 'lockfile');
 	const noApp = 'no web application or static page was found to run';
@@ -133,8 +152,8 @@ function assessFiles(files, app) {
 			`${reviewed.length} reviewable files and ${lines} lines; the limits are ${TOUR_FILES} files or ${TOUR_LINES} lines`,
 		),
 		architecture: verdict(
-			of('infrastructure').length > 0 || moved.length > 1 || rewired.length >= REWIRED_FILES,
-			`${moved.length} code files added, removed or renamed, and imports changed in ${rewired.length}`,
+			of('infrastructure').length > 0 || moved.length > 1 || rewired.length >= REWIRED_FILES || data.length > 0,
+			`${moved.length} code files added, removed or renamed, imports changed in ${rewired.length}, and ${data.length} files that define or move data${data.length > 0 ? `: ${nameSome(data)}` : ''}`,
 		),
 		'visual-diff': app
 			? verdict(

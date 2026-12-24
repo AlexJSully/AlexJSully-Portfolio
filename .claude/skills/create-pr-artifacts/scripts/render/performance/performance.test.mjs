@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { pageProblems } from '../../lib/core/guard.mjs';
-import { describeMeasurement, hasDifference, renderPerformance } from './performance.mjs';
+import { describeMeasurement, hasDifference, renderPerformance, sizesDiffer } from './performance.mjs';
 
 const PR = {
 	repo: 'octo/app',
@@ -67,8 +67,26 @@ describe('describeMeasurement', () => {
 	it('says which figures show no clear difference', () => {
 		assert.equal(
 			describeMeasurement(MEASUREMENT),
-			'compressed built files 1.1 kB → 1.6 kB; compressed first load 1.1 kB → 1.6 kB; The page `/`: JavaScript memory shows no clear difference; Start: Time 110 ms → 55 ms',
+			'Start: Time 110 ms → 55 ms; The page `/`: JavaScript memory shows no clear difference; compressed built files 1.1 kB → 1.6 kB; compressed first load 1.1 kB → 1.6 kB',
 		);
+	});
+
+	it('says when a figure that a command counts stays the same', () => {
+		const queries = { group: 'Report', name: 'Queries', about: 'x', unit: 'count', base: [3, 3], head: [3, 3] };
+
+		assert.match(describeMeasurement({ ...MEASUREMENT, timings: [queries] }), /^Report: Queries stays 3;/);
+	});
+});
+
+describe('sizesDiffer', () => {
+	it('compares the totals and each file', () => {
+		const { base } = MEASUREMENT.built;
+		const swapped = { ...base, files: { ...base.files, 'b.js': { raw: 1, gzip: 1, count: 1 } } };
+
+		assert.equal(sizesDiffer(null), false);
+		assert.equal(sizesDiffer({ base, head: base }), false);
+		assert.equal(sizesDiffer({ base, head: swapped }), true);
+		assert.equal(sizesDiffer(MEASUREMENT.pageLoad), true);
 	});
 });
 
@@ -138,12 +156,28 @@ describe('renderPerformance', () => {
 	it('says how many runs are behind the figures, and how many files a page downloads only when that changed', () => {
 		const more = { ...MEASUREMENT.pageLoad, head: { ...side(6000, 1500), requests: 5 } };
 
-		assert.match(html, /median of 3 runs on each commit/);
+		assert.match(html, /Each figure measured in runs is the median of 3 on each commit/);
 		assert.match(html, /First load of <code>\/<\/code><\/p>/);
 		assert.match(
 			renderPerformance(PR, 'x', { ...MEASUREMENT, pageLoad: more }),
 			/First load of <code>\/<\/code>, 5 files \(was 4\)/,
 		);
+	});
+
+	it('gives what was asked for before the page and the sizes, and counts what no clock shows', () => {
+		const queries = {
+			group: 'Report',
+			name: 'Queries',
+			about: 'x',
+			unit: 'count',
+			base: [1400, 1400],
+			head: [2, 2],
+		};
+		const page = renderPerformance(PR, 'x', { ...MEASUREMENT, timings: [queries] });
+
+		assert.match(page, /<strong>2<\/strong><span class="muted">was 1,400<\/span><span class="chip chip--green">/);
+		assert.ok(page.indexOf('<h2>Report') < page.indexOf('<h2>The page'));
+		assert.ok(page.indexOf('<h2>The page') < page.indexOf('<h2>Size'));
 	});
 
 	it('leaves out what was not measured', () => {

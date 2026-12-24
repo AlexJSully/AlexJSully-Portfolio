@@ -3,6 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { openTestBrowser } from '../../test-support/browser.mjs';
 import {
 	choosePins,
+	compareCaptures,
 	countDifferences,
 	drawContactSheet,
 	findRegions,
@@ -89,6 +90,18 @@ describe('image work in the browser', () => {
 
 	it('finds nothing between a screenshot and itself', async () => {
 		assert.deepEqual(findRegions(await countDifferences(page, marked, marked)), []);
+	});
+
+	it('compares two commits without what changes by itself on either', async () => {
+		const compare = async (captures) => {
+			const { regions, unstable } = await compareCaptures(page, captures);
+
+			return [regions.length, unstable];
+		};
+
+		assert.deepEqual(await compare({ base: plain, head: marked }), [1, 0]);
+		assert.deepEqual(await compare({ base: plain, head: marked, headAgain: plain }), [0, 0]);
+		assert.deepEqual(await compare({ base: plain, baseAgain: marked, head: marked }), [0, 2]);
 	});
 
 	it('encodes WebP', async () => {

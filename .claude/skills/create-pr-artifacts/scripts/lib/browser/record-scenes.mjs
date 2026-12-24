@@ -90,6 +90,16 @@ async function draw(page, body) {
 	await page.setContent(`<!doctype html><style>${STYLE}</style>${body}`);
 }
 
+/**
+ * Shows a picture on a page.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {{ data: string }} picture Its data URI.
+ */
+export function showPicture(page, { data }) {
+	return draw(page, `<img alt="" src="${escapeHtml(data)}">`);
+}
+
 /** Types a text into the element with the class `typed`. */
 async function type(page, text) {
 	const pause = Math.min(LETTER_MS, TYPING_LIMIT_MS / text.length);
@@ -187,7 +197,7 @@ const SCENES = {
 		},
 	},
 	picture: {
-		ready: (page, { data }) => draw(page, `<img alt="" src="${escapeHtml(data)}">`),
+		ready: showPicture,
 		act: (page) => page.waitForTimeout(PICTURE_MS),
 	},
 	lines: {

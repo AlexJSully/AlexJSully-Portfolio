@@ -74,7 +74,7 @@ describe('collect', () => {
 		assert.match(text, /- code-tour: no \(1 reviewable files and 2 lines/);
 		assert.match(text, /\{"madeWith":\{"model":""[^}]*\},"visual-diff":\{"states"/);
 		assert.ok(!text.includes('"stops":[{'));
-		assert.match(text, /Limits: 3 visual states[\s\S]*Shift\+Tab/);
+		assert.match(text, /Shift\+Tab[\s\S]*Visual diff: up to 3 states/);
 		assert.deepEqual(prepared, [dir]);
 		assert.equal(loadRun(dir).trusted, true);
 	});

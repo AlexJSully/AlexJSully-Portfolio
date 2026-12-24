@@ -37,8 +37,20 @@ describe('createLive', () => {
 		const failed = { state: 'failed', reason: 'base did not build' };
 		const live = createLive(RUN, fakeServices([], { ensurePrepared: async () => ({ ...READY, base: failed }) }));
 
-		assert.equal(await (await live.get(['head'])).urlOf('head'), 'http://localhost/head');
+		const { urlOf, failureOf, lacksProject } = await live.get(['head']);
+
+		assert.equal(await urlOf('head'), 'http://localhost/head');
+		assert.deepEqual([failureOf('base'), failureOf('head')], ['base did not build', null]);
+		assert.deepEqual([lacksProject('base'), lacksProject('head')], [false, false]);
 		await assert.rejects(live.get(), /base did not build/);
+		await live.stop();
+	});
+
+	it('tells a commit without the project from one that did not build', async () => {
+		const missing = { state: 'failed', reason: 'the base commit has no folder app', isMissing: true };
+		const live = createLive(RUN, fakeServices([], { ensurePrepared: async () => ({ ...READY, base: missing }) }));
+
+		assert.equal((await live.get(['head'])).lacksProject('base'), true);
 		await live.stop();
 	});
 

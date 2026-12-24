@@ -13,9 +13,27 @@ import { escapeHtml, inlineCode } from './page.mjs';
  * @property {string} [mark] Words that say so in the box, in place of those of its kind.
  */
 
-/** @typedef {{ from: string, to: string, label?: string }} DiagramEdge An arrow between two boxes. */
+/**
+ * An arrow between two boxes.
+ *
+ * @typedef {object} DiagramEdge
+ * @property {string} from The box it leaves.
+ * @property {string} to The box it leads to.
+ * @property {string} [label] Words on it.
+ * @property {string} [record] What it carries. Arrows that carry different records are different arrows.
+ * @property {'added' | 'removed'} [change] Whether only one side of a comparison has it.
+ */
 
 /** @typedef {{ nodes: DiagramNode[], edges: DiagramEdge[] }} Graph Every edge joins two different nodes. */
+
+/**
+ * The boxes and arrows of two versions of a graph, one entry for what both have. The picture of a version marks each
+ * with a class that holds its position in these lists: `n0` for the first box and `e0` for the first arrow.
+ *
+ * @typedef {object} Merged
+ * @property {{ id: string, faces: (DiagramNode | null)[] }[]} nodes Each box before and after, `null` where absent.
+ * @property {{ from: string, to: string, faces: (DiagramEdge | null)[] }[]} edges Each arrow before and after.
+ */
 
 const NODE_WIDTH = 178;
 const LABEL_CHARS = 21;
@@ -33,6 +51,10 @@ const LANE = 26;
 
 const SWEEPS = 6;
 
+/** How far words move at a time to get clear, in pixels, and how often in each direction. */
+const SHIFT = 4;
+const SHIFTS = 18;
+
 /** The smallest a diagram is drawn, as a share of its full size. A narrower page scrolls it. */
 const LEAST_SCALE = 0.72;
 
@@ -45,7 +67,19 @@ export const KIND_NAMES = {
 };
 
 /** Returns the words that say how the pull request affects a box. */
-const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
+export const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
+
+/**
+ * Returns the version of a box or an arrow that a text names: the one after the change, or else the one before.
+ *
+ * @template T
+ * @param {{ faces: (T | null)[] }} item The box or the arrow, before and after.
+ * @returns {T} That version.
+ */
+export const shownFace = ({ faces: [before, after] }) => after ?? before;
+
+/** Returns the label of the box with an `id`. */
+export const labelOf = (nodes, id) => shownFace(nodes.find((node) => node.id === id)).label;
 
 /** Style of the diagram and of its description as text. */
 export const DIAGRAM_STYLE = `
@@ -64,7 +98,9 @@ export const DIAGRAM_STYLE = `
 .box--removed .mark{fill:var(--red)}
 .box--new .what,.box--changed .what,.box--removed .what{fill:var(--fg)}
 .link{fill:none;stroke:var(--muted);stroke-width:1.5}
-.tip{fill:var(--muted)}
+.link--added{stroke:var(--green);stroke-width:2}
+.link--removed{stroke:var(--red);stroke-width:2;stroke-dasharray:5 3}
+.tip{fill:var(--muted);fill:context-stroke}
 .words rect{fill:var(--inset)}
 .words text{fill:var(--fg);font-size:11.5px}
 .as-text{margin-top:8px;font-size:13px}
@@ -101,6 +137,40 @@ function wrap(text, width) {
 }
 
 /**
+ * Gives each arrow a key that an arrow of the other graph shares when both stand for the same one. Arrows with the same
+ * ends and record are paired by their words first, and then in order.
+ */
+function keyArrows(graphs) {
+	const [first] = graphs;
+	const endsOf = ({ from, to, record }) => JSON.stringify([from, to, record]);
+	const wordsAt = new Map();
+
+	for (const edge of first.edges) {
+		wordsAt.set(endsOf(edge), [...(wordsAt.get(endsOf(edge)) ?? []), edge.label]);
+	}
+
+	return graphs.map(({ edges }) => {
+		const keys = [];
+		const takeFirst = (edge, index, places) => {
+			keys[index] ??= places.map((place) => `${endsOf(edge)}${place}`).find((key) => !keys.includes(key));
+		};
+
+		edges.forEach((edge, index) => {
+			const words = wordsAt.get(endsOf(edge)) ?? [];
+
+			takeFirst(
+				edge,
+				index,
+				[...words.keys()].filter((place) => words[place] === edge.label),
+			);
+		});
+		edges.forEach((edge, index) => takeFirst(edge, index, [...edges.keys()]));
+
+		return keys;
+	});
+}
+
+/**
  * Lays versions of a graph over each other. A node or edge of the result holds one face per version, which is
  * null where that version does not have it.
  */
@@ -115,19 +185,13 @@ function stack(graphs) {
 		map.get(key).faces[version] = face;
 	};
 
+	const keys = keyArrows(graphs);
+
 	graphs.forEach((graph, version) => {
-		const repeats = new Map();
-
 		graph.nodes.forEach((node) => add(nodes, node.id, { id: node.id }, version, node));
-
-		for (const edge of graph.edges) {
-			const { from, to } = edge;
-			const ends = JSON.stringify([from, to]);
-			const nth = repeats.get(ends) ?? 0;
-
-			repeats.set(ends, nth + 1);
-			add(edges, `${ends}${nth}`, { from, to }, version, edge);
-		}
+		graph.edges.forEach((edge, index) =>
+			add(edges, keys[version][index], { from: edge.from, to: edge.to }, version, edge),
+		);
 	});
 
 	return { nodes: [...nodes.values()], edges: [...edges.values()] };
@@ -322,15 +386,15 @@ function pack(layer, extent, wanted) {
 	});
 }
 
-/** Draws a box with its mark, name and detail. */
-function drawBox(face, { x, y, width, height }) {
+/** Draws a box with its mark, name and detail. `attributes` are added to its group. */
+function drawBox(face, { x, y, width, height }, index, attributes) {
 	const left = x - width / 2 + PADDING;
 	const text = rowsOf(face).map(
 		([style, line], index) =>
 			`<text class="${style}" x="${round(left)}" y="${round(y - height / 2 + PADDING + 9 + index * LINE)}">${escapeHtml(line)}</text>`,
 	);
 
-	return `<g class="box box--${face.kind}"><rect x="${round(x - width / 2)}" y="${round(y - height / 2)}" width="${width}" height="${height}" rx="8"/>${text.join('')}</g>`;
+	return `<g class="box box--${face.kind} n${index}"${attributes}><rect x="${round(x - width / 2)}" y="${round(y - height / 2)}" width="${width}" height="${height}" rx="8"/>${text.join('')}</g>`;
 }
 
 /**
@@ -405,19 +469,24 @@ function sizeOfWords(label) {
 	return { width: Math.max(...lines.map((line) => line.length)) * 6.3 + 10, height: lines.length * 14 + 5 };
 }
 
-/** Finds a place near a point for the longest of an arrow's words, clear of the words already placed. */
-function placeWords(labels, [x, y], placed) {
+/** Finds a place near a point for the longest of an arrow's words, clear of the words already placed and of boxes. */
+function placeWords(labels, [x, y], placed, boxes) {
 	const sizes = labels.map(sizeOfWords);
 	const width = Math.max(...sizes.map((size) => size.width));
 	const height = Math.max(...sizes.map((size) => size.height));
-	const overlaps = (top) =>
-		placed.some(
+	const isClearOf = (others, top) =>
+		others.every(
 			(other) =>
-				Math.abs(other.x - x) < (other.width + width) / 2 &&
-				Math.abs(other.y - top) < (other.height + height) / 2,
+				Math.abs(other.x - x) >= (other.width + width) / 2 ||
+				Math.abs(other.y - top) >= (other.height + height) / 2,
 		);
-	const offsets = [0, 1, -1, 2, -2, 3, -3].map((step) => y + step * (height + 3));
-	const place = { x, y: offsets.find((offset) => !overlaps(offset)) ?? y, width, height };
+	const offsets = Array.from({ length: SHIFTS * 2 + 1 }, (_, index) => {
+		const distance = Math.ceil(index / 2) * SHIFT;
+
+		return y + (index % 2 === 0 ? -distance : distance);
+	});
+	const free = offsets.filter((offset) => isClearOf(placed, offset));
+	const place = { x, y: free.find((offset) => isClearOf(boxes, offset)) ?? free[0] ?? y, width, height };
 
 	placed.push(place);
 
@@ -425,14 +494,14 @@ function placeWords(labels, [x, y], placed) {
 }
 
 /** Draws an arrow's words on a background. */
-function drawWords(label, { x, y }) {
+function drawWords(label, { x, y }, index) {
 	const { width, height } = sizeOfWords(label);
 	const text = wrap(label, EDGE_LABEL_CHARS).map(
 		(line, index) =>
 			`<text text-anchor="middle" x="${round(x)}" y="${round(y - height / 2 + 13 + index * 14)}">${escapeHtml(line)}</text>`,
 	);
 
-	return `<g class="words"><rect x="${round(x - width / 2)}" y="${round(y - height / 2)}" width="${round(width)}" height="${height}" rx="4"/>${text.join('')}</g>`;
+	return `<g class="words e${index}"><rect x="${round(x - width / 2)}" y="${round(y - height / 2)}" width="${round(width)}" height="${height}" rx="4"/>${text.join('')}</g>`;
 }
 
 /** Shortens a coordinate to one decimal. */
@@ -440,8 +509,8 @@ function round(value) {
 	return Math.round(value * 10) / 10;
 }
 
-/** Draws each version of a graph on one layout, and returns one SVG per version and the least width of each. */
-function draw(versions, direction) {
+/** Draws each version of a graph on one layout, and returns one SVG per version, the least width of each, and the graph. */
+function draw(versions, direction, attributesOf = () => '') {
 	const { nodes, edges } = stack(versions.map(({ graph }) => graph));
 	const links = withoutCycles(nodes, edges);
 	const layerOf = assignLayers(nodes, links);
@@ -460,10 +529,11 @@ function draw(versions, direction) {
 		traceLink(route, graph.cells, chosen, wordsAt(edges[index], edges, chosen)),
 	);
 	const placed = [];
+	const boxes = nodes.map(({ id }) => graph.cells.get(id));
 	const places = traced.map(({ point }, index) => {
 		const labels = labelsOf(edges[index]);
 
-		return labels.length > 0 ? placeWords(labels, point, placed) : null;
+		return labels.length > 0 ? placeWords(labels, point, placed, boxes) : null;
 	});
 
 	// Words on an arrow beside the outermost box can reach past it.
@@ -476,19 +546,21 @@ function draw(versions, direction) {
 
 	const pictures = versions.map(({ id, title }, version) => {
 		const arrows = edges.map(({ faces }, index) =>
-			faces[version] ? `<path class="link" d="${traced[index].path}" marker-end="url(#${id}-tip)"/>` : '',
+			faces[version]
+				? `<path class="link${faces[version].change ? ` link--${faces[version].change}` : ''} e${index}" d="${traced[index].path}" marker-end="url(#${id}-tip)"/>`
+				: '',
 		);
-		const boxes = nodes.map(({ id: node, faces }) =>
-			faces[version] ? drawBox(faces[version], graph.cells.get(node)) : '',
+		const drawn = nodes.map(({ id: node, faces }, index) =>
+			faces[version] ? drawBox(faces[version], graph.cells.get(node), index, attributesOf(index)) : '',
 		);
 		const words = edges.map(({ faces }, index) =>
-			faces[version]?.label ? drawWords(faces[version].label, places[index]) : '',
+			faces[version]?.label ? drawWords(faces[version].label, places[index], index) : '',
 		);
 
-		return `<svg class="drawing" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" style="max-width:100%;min-width:${Math.round(width * LEAST_SCALE)}px" role="img" aria-label="${escapeHtml(title)}. The same content follows as text."><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${arrows.join('')}${boxes.join('')}${words.join('')}</svg>`;
+		return `<svg class="drawing" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" style="max-width:100%;min-width:${Math.round(width * LEAST_SCALE)}px" role="img" aria-label="${escapeHtml(title)}. The same content follows as text."><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${arrows.join('')}${drawn.join('')}${words.join('')}</svg>`;
 	});
 
-	return { pictures, leastWidth: Math.round(width * LEAST_SCALE) };
+	return { pictures, leastWidth: Math.round(width * LEAST_SCALE), nodes, edges };
 }
 
 /**
@@ -513,19 +585,44 @@ export function renderDiagram(graph, { id, title, direction }) {
  *
  * @param {Graph} before The graph before.
  * @param {Graph} after The graph after.
- * @returns {{ before: string, after: string, leastWidth: number }} Each picture as SVG, and the least width of one in
- *     pixels.
+ * @param {object} [options]
+ * @param {string} [options.id] Prefix that keeps names unique on a page with more than one comparison.
+ * @param {(index: number) => string} [options.attributesOf] Returns attributes for the box at a position, each with a
+ *     space before it.
+ * @returns {{ before: string, after: string, leastWidth: number } & Merged} Each picture as SVG, the least width of
+ *     one in pixels, and what the pictures show.
  */
-export function drawBeforeAndAfter(before, after) {
-	const { pictures, leastWidth } = draw(
+export function drawBeforeAndAfter(before, after, { id = '', attributesOf } = {}) {
+	const {
+		pictures: [older, newer],
+		...rest
+	} = draw(
 		[
-			{ graph: before, id: 'before', title: 'Before the change' },
-			{ graph: after, id: 'after', title: 'After the change' },
+			{ graph: before, id: `${id}before`, title: 'Before the change' },
+			{ graph: after, id: `${id}after`, title: 'After the change' },
 		],
 		'down',
+		attributesOf,
 	);
 
-	return { before: pictures[0], after: pictures[1], leastWidth };
+	return { before: older, after: newer, ...rest };
+}
+
+/**
+ * Marks each arrow that only one side has.
+ *
+ * @param {Graph} before The graph before.
+ * @param {Graph} after The graph after.
+ * @returns {{ before: Graph, after: Graph }} The same graphs, with `change` on each of those arrows.
+ */
+export function markArrows(before, after) {
+	const [older, newer] = keyArrows([before, after]);
+	const markWith = (graph, keys, others, change) => ({
+		...graph,
+		edges: graph.edges.map((edge, index) => (others.includes(keys[index]) ? edge : { ...edge, change })),
+	});
+
+	return { before: markWith(before, older, newer, 'removed'), after: markWith(after, newer, older, 'added') };
 }
 
 /** Returns text with its first letter in lower case. */
@@ -571,8 +668,8 @@ export function renderAsText({ nodes, edges }) {
 			`<li><strong>${escapeHtml(node.label)}</strong> (${escapeHtml(lowerFirst(markOf(node)))})${node.detail ? `: ${inlineCode(node.detail)}` : ''}</li>`,
 	);
 	const arrows = edges.map(
-		({ from, to, label }) =>
-			`<li>${escapeHtml(name.get(from))} → ${escapeHtml(name.get(to))}${label ? `: ${inlineCode(label)}` : ''}</li>`,
+		({ from, to, label, change }) =>
+			`<li>${escapeHtml(name.get(from))} → ${escapeHtml(name.get(to))}${change ? ` (${change} by this PR)` : ''}${label ? `: ${inlineCode(label)}` : ''}</li>`,
 	);
 
 	return `<details class="as-text"><summary>Read this diagram as text</summary><ul>${boxes.join('')}${arrows.join('')}</ul></details>`;

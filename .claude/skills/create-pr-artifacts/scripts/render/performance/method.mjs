@@ -103,7 +103,7 @@ function describeFigures(runs) {
  * @param {import('../page.mjs').PullRequest} pr The pull request.
  * @param {Method[]} methods The measurements.
  * @param {{ path: string, text: string }[]} added Files added to both commits to measure them.
- * @param {import('../../lib/measure/measure-runs.mjs').Series[]} runs The figures that were measured repeatedly.
+ * @param {import('../../lib/measure/series.mjs').Series[]} runs The figures that were measured repeatedly.
  * @param {[string, string][]} conditions Terms that hold for the whole page, with descriptions as HTML.
  * @returns {string} HTML.
  */

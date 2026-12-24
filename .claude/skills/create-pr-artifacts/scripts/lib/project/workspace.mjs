@@ -2,16 +2,21 @@
 // localhost. That code runs as the user and is not sandboxed: it can read their files and what their programs hold.
 import { createHash, randomUUID } from 'node:crypto';
 import {
+	constants,
+	copyFileSync,
 	createReadStream,
 	existsSync,
 	linkSync,
+	lstatSync,
 	mkdirSync,
+	mkdtempSync,
 	readFileSync,
 	readdirSync,
 	realpathSync,
 	renameSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
@@ -187,6 +192,7 @@ function fingerprint({ app, added = [] }) {
  * @property {string} app Fingerprint of the commands used.
  * @property {string} [reason] Why it failed.
  * @property {number} [reportedBy] Process that a failure was returned to.
+ * @property {boolean} [isMissing] Whether it failed because the commit does not have the application's folder.
  * @property {Record<string, number>} [ms] Duration of each step.
  */
 
@@ -243,6 +249,8 @@ export async function prepareSide(state, side, download = downloadArchive) {
 		}
 
 		if (!existsSync(join(target, app.dir))) {
+			status.isMissing = true;
+
 			throw new CliError(`the ${side} commit has no folder ${app.dir}`);
 		}
 
@@ -312,9 +320,24 @@ function addFiles(folder, added, side) {
 	}
 }
 
+/** Does something with a path that a running server can remove meanwhile. Returns `undefined` when it is gone. */
+function whileThere(act) {
+	try {
+		return act();
+	} catch (error) {
+		if (error.code !== 'ENOENT') {
+			throw error;
+		}
+
+		return undefined;
+	}
+}
+
 /** Lists every path in a folder, each before what it holds, without the insides of installed packages and of Git. */
 function listPaths(folder) {
-	return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+	const entries = whileThere(() => readdirSync(folder, { withFileTypes: true })) ?? [];
+
+	return entries.flatMap((entry) => {
 		const path = join(folder, entry.name);
 		const isOpened = entry.isDirectory() && !['node_modules', '.git'].includes(entry.name);
 
@@ -322,38 +345,118 @@ function listPaths(folder) {
 	});
 }
 
+/** Returns when each file of a folder was last changed, and its size, by its path. Any other path has `null`. */
+function scan(folder) {
+	const found = listPaths(folder).map((path) => [path, whileThere(() => lstatSync(path))]);
+
+	return new Map(
+		found
+			.filter(([, stats]) => stats)
+			.map(([path, stats]) => [path, stats.isFile() ? `${stats.mtimeMs} ${stats.size}` : null]),
+	);
+}
+
+/** Copies a file with its times, without using more space where the disk can share it. */
+function copyFile(from, to) {
+	const { atime, mtime } = statSync(from);
+
+	mkdirSync(dirname(to), { recursive: true });
+	copyFileSync(from, to, constants.COPYFILE_FICLONE);
+	utimesSync(to, atime, mtime);
+}
+
+/** Removes a path. A running server can write into a folder meanwhile, which then takes another try. */
+function remove(path) {
+	for (let triesLeft = 9; ; triesLeft -= 1) {
+		try {
+			rmSync(path, { recursive: true, force: true });
+
+			return;
+		} catch (error) {
+			if (error.code !== 'ENOTEMPTY' || triesLeft === 0) {
+				throw error;
+			}
+		}
+	}
+}
+
 /**
- * Does some work with the data's files in the application's folder, then removes them, so that the same work can be done
- * again. What a running server writes stays, because the server goes on using it.
+ * Does some work with the data's files in the application's folder, then leaves each commit as it was, so that the same
+ * work can be done again. What a running server writes stays, because the server goes on using it.
  *
  * @template T
  * @param {Record<string, any>} state The run.
  * @param {string[]} sides The commits to add the files to.
  * @param {{ path: string, text: string }[]} added The files, by their path in that folder.
- * @param {(removeLater: <R>(act: () => Promise<R>) => Promise<R>) => Promise<T>} work What to do. It is given a function
- *     that does one part of it, whose new files are removed as well.
+ * @param {(removeLater: <R>(act: () => Promise<R>, side: string) => Promise<R>, reset: (side: string) => void) => Promise<T>} work
+ *     What to do. It is given a function that does one part of it, whose effects on the files of a commit are undone at the
+ *     end, and one that undoes them at once.
  * @returns {Promise<T>} What the work returns.
  * @throws {CliError} When a commit has a file of that name.
  */
 export async function withFiles(state, sides, added, work) {
-	const listAll = () => sides.flatMap((side) => listPaths(sideDir(state.dir, side)));
 	const made = [];
-	const removeLater = async (act) => {
-		const before = new Set(listAll());
+	const changed = new Set();
+	const kept = new Map();
+	const track = async (act, side) => {
+		const root = sideDir(state.dir, side);
+		const before = scan(root);
 
 		try {
 			return await act();
 		} finally {
-			made.push(...listAll().filter((path) => !before.has(path)));
+			const now = scan(root);
+
+			made.push(...[...now.keys()].filter((path) => !before.has(path)));
+			[...before]
+				.filter(([path, stamp]) => stamp && now.get(path) !== stamp)
+				.forEach(([path]) => changed.add(path));
 		}
+	};
+	const keep = (side) => {
+		const root = sideDir(state.dir, side);
+		const copy = mkdtempSync(join(state.dir, 'kept-'));
+		const files = scan(root);
+
+		kept.set(side, { root, copy, files });
+
+		for (const [path, stamp] of files) {
+			if (stamp) {
+				whileThere(() => copyFile(path, join(copy, relative(root, path))));
+			}
+		}
+	};
+	const removeLater = async (act, side) => {
+		if (!kept.has(side)) {
+			keep(side);
+		}
+
+		return track(act, side);
+	};
+	const reset = (side) => {
+		if (!kept.has(side)) {
+			return;
+		}
+
+		const { root, copy, files } = kept.get(side);
+
+		made.filter((path) => path.startsWith(`${root}${sep}`) && !files.has(path)).forEach(remove);
+		[...changed]
+			.filter((path) => files.has(path))
+			.forEach((path) => whileThere(() => copyFile(join(copy, relative(root, path)), path)));
 	};
 
 	try {
-		await removeLater(async () => sides.forEach((side) => addFiles(appDir(state, side), added, side)));
+		if (added.length > 0) {
+			for (const side of sides) {
+				await track(async () => addFiles(appDir(state, side), added, side), side);
+			}
+		}
 
-		return await work(removeLater);
+		return await work(removeLater, reset);
 	} finally {
-		made.forEach((path) => rmSync(path, { recursive: true, force: true }));
+		[...kept.keys()].forEach(reset);
+		[...made, ...[...kept.values()].map(({ copy }) => copy)].forEach(remove);
 	}
 }
 
