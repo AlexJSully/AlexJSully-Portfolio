@@ -1,11 +1,18 @@
 'use client';
 
-import { logAnalyticsEvent } from '@configs/firebase';
-import { ANIMATIONS, DELAYS, THRESHOLDS } from '@constants/index';
+import { ANIMATIONS, DELAYS, PROFILE_PICTURE, THRESHOLDS } from '@constants/index';
 import { aaaahhhh } from '@helpers/aaaahhhh';
+import { logInteraction } from '@util/logInteraction';
 import { debounce } from 'lodash';
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
+
+/** The frames of a sneeze in order, each with how long it shows in milliseconds. */
+const SNEEZE_FRAMES = [
+	{ src: '/images/drawn/profile_pic_drawn_2.webp', duration: ANIMATIONS.SNEEZE_STAGE_1 },
+	{ src: '/images/drawn/profile_pic_drawn_3.webp', duration: ANIMATIONS.SNEEZE_STAGE_2 },
+	{ src: '/images/drawn/profile_pic_drawn_4.webp', duration: ANIMATIONS.SNEEZE_STAGE_3 },
+];
 
 /** Interactive profile picture; hovering or clicking triggers a sneeze animation that escalates to the aaaahhhh easter egg after a threshold. */
 export default function Avatar() {
@@ -13,61 +20,42 @@ export default function Avatar() {
 	const hoverProfilePic = useRef(0);
 	/** The total number of sneezes */
 	const totalSneeze = useRef(0);
-	/** Whether or not the profile pic is sneezing */
-	const sneezing = useRef(false);
-	/** The timeout that shows the next sneeze frame */
+	/** The timeout that shows the next sneeze frame, or `null` while the profile pic is not sneezing */
 	const sneezeTimeout = useRef<NodeJS.Timeout | null>(null);
 
-	/** The sneeze images to be rendered */
-	const imageList = {
-		default: '/images/drawn/profile_pic_drawn.webp',
-		sneeze_1: '/images/drawn/profile_pic_drawn_2.webp',
-		sneeze_2: '/images/drawn/profile_pic_drawn_3.webp',
-		sneeze_3: '/images/drawn/profile_pic_drawn_4.webp',
-	};
-
 	/** The image to be rendered */
-	const [image, setImage] = useState(imageList['default']);
+	const [image, setImage] = useState(PROFILE_PICTURE);
+
+	/** Shows a sneeze frame and schedules the next, returning to the resting image after the last */
+	const showSneezeFrame = (index: number) => {
+		if (index === SNEEZE_FRAMES.length) {
+			setImage(PROFILE_PICTURE);
+			sneezeTimeout.current = null;
+
+			return;
+		}
+
+		const { duration, src } = SNEEZE_FRAMES[index];
+		setImage(src);
+		sneezeTimeout.current = setTimeout(() => showSneezeFrame(index + 1), duration);
+	};
 
 	/** Handle the sneeze animation */
 	const handleTriggerSneeze = () => {
 		hoverProfilePic.current += 1;
 
-		if (hoverProfilePic.current % THRESHOLDS.SNEEZE_TRIGGER_INTERVAL === 0 && !sneezing.current) {
-			totalSneeze.current += 1;
+		if (hoverProfilePic.current % THRESHOLDS.SNEEZE_TRIGGER_INTERVAL !== 0 || sneezeTimeout.current) {
+			return;
+		}
 
-			if (totalSneeze.current >= THRESHOLDS.AAAAHHHH_TRIGGER_COUNT) {
-				logAnalyticsEvent('trigger_aaaahhhh', {
-					name: 'trigger_aaaahhhh',
-					type: 'hover',
-				});
+		totalSneeze.current += 1;
 
-				aaaahhhh();
-			} else {
-				// Prevent multiple sneezes at once
-				sneezing.current = true;
-
-				setImage(imageList[`sneeze_1`]);
-
-				sneezeTimeout.current = setTimeout(() => {
-					setImage(imageList[`sneeze_2`]);
-
-					sneezeTimeout.current = setTimeout(() => {
-						setImage(imageList[`sneeze_3`]);
-
-						sneezeTimeout.current = setTimeout(() => {
-							setImage(imageList[`default`]);
-
-							sneezing.current = false;
-						}, ANIMATIONS.SNEEZE_STAGE_3);
-					}, ANIMATIONS.SNEEZE_STAGE_2);
-				}, ANIMATIONS.SNEEZE_STAGE_1);
-
-				logAnalyticsEvent('trigger_sneeze', {
-					name: 'trigger_sneeze',
-					type: 'hover',
-				});
-			}
+		if (totalSneeze.current >= THRESHOLDS.AAAAHHHH_TRIGGER_COUNT) {
+			logInteraction('trigger_aaaahhhh', 'hover');
+			aaaahhhh();
+		} else {
+			showSneezeFrame(0);
+			logInteraction('trigger_sneeze', 'hover');
 		}
 	};
 

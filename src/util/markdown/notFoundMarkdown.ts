@@ -1,6 +1,6 @@
 import { ROUTES } from '@constants/routes';
 import profile from '@data/profile';
-import { absoluteUrl } from '@util/absoluteUrl';
+import { absoluteUrl } from '@util/url/absoluteUrl';
 
 /**
  * Builds the Markdown body returned to agents that request a path the site does not serve.

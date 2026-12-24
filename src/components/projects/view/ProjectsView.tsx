@@ -1,8 +1,9 @@
 'use client';
 
-import { logAnalyticsEvent } from '@configs/firebase';
+import { SECTION_IDS } from '@constants/routes';
 import { Button, Grid, Stack, Typography } from '@mui/material';
-import { focusRing } from '@styles/tokens';
+import { focusRing, sectionTitleSx } from '@styles/tokens';
+import { logInteraction } from '@util/logInteraction';
 import { type ReactElement, type ReactNode, useState } from 'react';
 
 interface ProjectsViewProps {
@@ -10,10 +11,13 @@ interface ProjectsViewProps {
 	children: ReactNode;
 }
 
+/** ID of the section's heading, which names the section. */
+const TITLE_ID = 'projects-grid-title';
+
 /** Scrolls to the projects grid when its title is out of view. */
 function scrollToProjectsGrid(): void {
-	const projectsGrid = document.getElementById('projects-grid');
-	const projectsGridTitle = document.getElementById('projects-grid-title');
+	const projectsGrid = document.getElementById(SECTION_IDS.projects);
+	const projectsGridTitle = document.getElementById(TITLE_ID);
 
 	if (!projectsGrid || !projectsGridTitle) {
 		return;
@@ -38,11 +42,10 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 
 	return (
 		<Stack
-			aria-labelledby='projects-grid-title'
-			className='projects-grid'
+			aria-labelledby={TITLE_ID}
 			component='section'
 			direction='column'
-			id='projects-grid'
+			id={SECTION_IDS.projects}
 			sx={{
 				alignItems: 'center',
 				justifyContent: 'center',
@@ -56,14 +59,7 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 				'&:focus-visible': { ...focusRing, outlineOffset: '-2px' },
 			}}
 		>
-			<Typography
-				className='projects-grid-title'
-				id='projects-grid-title'
-				sx={{
-					fontSize: 'clamp(1.5rem, 2.5vw, 2.5rem)',
-				}}
-				variant='h2'
-			>
+			<Typography id={TITLE_ID} sx={sectionTitleSx} variant='h2'>
 				{viewMore ? 'All' : 'Featured'} Projects
 			</Typography>
 
@@ -90,10 +86,7 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 			<Button
 				aria-label={`${viewMore ? 'Show Less' : 'View More'} Projects`}
 				onClick={() => {
-					logAnalyticsEvent(`projects-view-more-${viewMore ? 'less' : 'more'}`, {
-						name: `projects-view-more-${viewMore ? 'less' : 'more'}`,
-						type: 'click',
-					});
+					logInteraction(`projects-view-more-${viewMore ? 'less' : 'more'}`, 'click');
 					setViewMore(!viewMore);
 					scrollToProjectsGrid();
 				}}

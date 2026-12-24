@@ -1,5 +1,5 @@
 import { Button, type ButtonProps, type SxProps, type Theme, Typography } from '@mui/material';
-import { colors } from '@styles/tokens';
+import { colors, plainLinkStyle } from '@styles/tokens';
 import type { ElementType, ReactElement, ReactNode } from 'react';
 
 /** Accent fill and border for a primary call to action; pass it in `sx`. */
@@ -40,11 +40,7 @@ export default function PillButton<RootComponent extends ElementType = 'button'>
 }: Readonly<PillButtonProps<RootComponent>>): ReactElement {
 	return (
 		<Button {...props} size={size} sx={[pillSx, ...(Array.isArray(sx) ? sx : [sx])]} variant='contained'>
-			<Typography
-				component='span'
-				sx={{ color: 'inherit', textDecoration: 'none' }}
-				variant={size === 'small' ? 'body2' : 'body1'}
-			>
+			<Typography component='span' sx={plainLinkStyle} variant={size === 'small' ? 'body2' : 'body1'}>
 				{children}
 			</Typography>
 		</Button>

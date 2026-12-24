@@ -23,6 +23,6 @@ describe('getThumbnailRatios', () => {
 	it('rejects, naming the project, when a project has no thumbnail file', async () => {
 		jest.replaceProperty(projects[0], 'id', 'no-such-project');
 
-		await expect(getThumbnailRatios()).rejects.toThrow('no-such-project');
+		await expect(getThumbnailRatios()).rejects.toThrow('Could not read the thumbnail of project "no-such-project"');
 	});
 });

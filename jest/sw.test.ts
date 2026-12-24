@@ -233,6 +233,11 @@ describe('service worker', () => {
 		{ kind: 'a build asset', path: '/_next/static/chunk.js', method: 'GET' },
 		{ kind: 'an API call', path: '/api/data', method: 'GET' },
 		{ kind: 'a cross-origin request', path: 'https://other.test/script.js', method: 'GET' },
+		{
+			kind: "a request to a host whose name starts with this site's",
+			path: `${ORIGIN}.other.test/script.js`,
+			method: 'GET',
+		},
 		{ kind: 'a POST request', path: '/', method: 'POST' },
 	])('leaves $kind to the browser', async ({ path, method }) => {
 		const worker = startWorker(online('unused'));

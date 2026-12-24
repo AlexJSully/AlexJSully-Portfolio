@@ -30,10 +30,10 @@ flowchart LR
 
 ### 1. Smooth Scrolling Navigation
 
-On the home page, each section link calls `goToSection()`, which moves focus to the section and scrolls to it, so the next Tab press continues from there. After a key press, the section shows the site's focus ring:
+The section links come from the `SECTION_LINKS` list, each with the name and content of one link; the name picks the section's ID from `SECTION_IDS`. On the home page, each section link calls `goToSection()`, which moves focus to the section and scrolls to it, so the next Tab press continues from there. After a key press, the section shows the site's focus ring:
 
 ```tsx
-onClick={(event: MouseEvent) => handleClick(event, 'navbar_projects', () => goToSection('projects-grid'))}
+onClick={(event: MouseEvent) => handleClick(event, `navbar_${name}`, () => goToSection(SECTION_IDS[name]))}
 ```
 
 The scroll is smooth through `scroll-behavior` in [globals.scss](../../../src/styles/globals.scss), which leaves it out for a visitor who prefers reduced motion. The same file sets `scroll-padding-top`, which stops a section or a focused element from landing under the fixed navbar.
@@ -43,10 +43,7 @@ The scroll is smooth through `scroll-behavior` in [globals.scss](../../../src/st
 `handleClick()` logs each navigation action using Firebase Analytics:
 
 ```typescript
-logAnalyticsEvent(eventName, {
-	name: eventName,
-	type: 'click',
-});
+logInteraction(eventName, 'click');
 ```
 
 **Tracked Events:**
@@ -62,7 +59,7 @@ Built with Material-UI AppBar and Toolbar components:
 
 **AppBar Styling:**
 
-- `backgroundColor: '#131518'` - Dark background matching site theme
+- `backgroundColor: colors.page` - Dark background matching site theme
 - `transition: 'all 0.5s ease-in-out'` - Smooth transitions for state changes
 
 **Toolbar Styling:**
@@ -80,7 +77,7 @@ Both components use the MUI `sx` prop for styling with these properties.
 Uses Next.js `usePathname` hook to determine behavior. On the home page, `handleClick()` stops the navigation and goes to the target instead. On other pages, the link navigates to the home page first:
 
 ```typescript
-const isHome = usePathname() === '/';
+const isHome = usePathname() === ROUTES.home;
 
 if (isHome && !isModifiedClick(event)) {
 	event.preventDefault();
@@ -102,7 +99,7 @@ Prefetching is off on the home page, because every navbar link points to the hom
 
 ```tsx
 <Tooltip arrow describeChild title='Home'>
-	<IconButton aria-label='Home' component={Link} href='/'>
+	<IconButton aria-label='Home' component={Link} href={ROUTES.home}>
 		<HomeRoundedIcon />
 	</IconButton>
 </Tooltip>
@@ -126,7 +123,7 @@ Prefetching is off on the home page, because every navbar link points to the hom
 
 ```tsx
 <Link aria-label='See socials' href='/#socials'>
-	<Image alt='Logo' height={24} src='/images/drawn/profile_pic_drawn.webp' width={24} />
+	<Image alt='Logo' height={24} src={PROFILE_PICTURE} width={24} />
 </Link>
 ```
 
@@ -176,7 +173,7 @@ sequenceDiagram
 1. **ARIA Labels:** All links have descriptive `aria-label` attributes
 2. **Tooltips:** Visual feedback for icon buttons
 3. **Keyboard Navigation:** Fully keyboard accessible
-4. **Focus Management:** A section link moves focus to its section, through [`focusWithoutTabStop()`](../../../src/util/focusWithoutTabStop.ts)
+4. **Focus Management:** A section link moves focus to its section, through [`focusWithoutTabStop()`](../../../src/util/focus/focusWithoutTabStop.ts)
 5. **Semantic HTML:** The toolbar is a `<nav>` named "Main", holding `<Link>` and `<IconButton>` components
 
 ## Styling
@@ -224,12 +221,12 @@ import Navbar from '@components/navbar/Navbar';
 
 The component relies on the following element IDs:
 
-- `content` - Page container
+- `content` - Page container (`PAGE_ID`)
 - `projects-grid` - Projects section
 - `publications` - Publications section
 - `socials` - Socials section (Footer)
 
-Ensure these IDs exist in your page structure.
+They are named in [routes.ts](../../../src/constants/routes.ts), which the elements carrying them also read.
 
 ## Performance Considerations
 

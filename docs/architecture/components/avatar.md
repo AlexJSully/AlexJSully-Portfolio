@@ -26,7 +26,7 @@ The avatar triggers a multi-stage sneeze animation based on hover interactions:
 1. **Hover Counting:** Each hover/click increments a counter (debounced by 100ms)
 2. **Sneeze Trigger:** Every 5th hover triggers a 3-stage sneeze animation
 3. **Animation Lock:** While a sneeze is in progress the counter keeps advancing, but no new sneeze starts. A hover that lands on a multiple of five mid-animation is therefore counted and discarded, which is why the sneeze count can trail the hover count divided by five
-4. **Image Sequence:** Avatar cycles through 4 images (default → sneeze_1 → sneeze_2 → sneeze_3 → default)
+4. **Image Sequence:** Avatar cycles through 4 images (the resting image → the three `SNEEZE_FRAMES` → the resting image)
 5. **Timing:** Stage transitions use constants (500ms → 300ms → 1000ms)
 
 Each sneeze logs a `trigger_sneeze` analytics event via Firebase as the animation starts, not when it finishes.
@@ -44,7 +44,7 @@ This creates a playful full-page transformation. See [AAAAHHHH Helper](../helper
 
 ### State Management Strategy
 
-The component uses React refs for counters (hover count, sneeze count, animation lock) to avoid unnecessary re-renders. Only the current image is stored in React state, triggering re-renders for visual updates.
+The component uses React refs for counters (hover count, sneeze count) and for `sneezeTimeout`, which also marks a sneeze in progress, to avoid unnecessary re-renders. Only the current image is stored in React state, triggering re-renders for visual updates.
 
 This pattern keeps the component performant by limiting state updates to what affects the DOM.
 

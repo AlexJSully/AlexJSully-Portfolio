@@ -36,26 +36,28 @@ export const PURPOSE_CODES: Readonly<Record<keyof ConsentChoices, string>> = {
 export const PURPOSE_KEYS = Object.keys(PURPOSE_CODES) as (keyof ConsentChoices)[];
 
 /**
- * Builds a choice with every purpose set to one value.
- * @param granted Whether every purpose is allowed
+ * Builds a choice by asking whether each purpose is allowed.
+ * @param isGranted Tells whether a purpose is allowed
  * @returns The frozen choice
  */
-function allPurposes(granted: boolean): Readonly<ConsentChoices> {
-	return Object.freeze(Object.fromEntries(PURPOSE_KEYS.map((key) => [key, granted])) as unknown as ConsentChoices);
+function buildChoices(isGranted: (_purpose: keyof ConsentChoices) => boolean): Readonly<ConsentChoices> {
+	return Object.freeze(
+		Object.fromEntries(PURPOSE_KEYS.map((key) => [key, isGranted(key)])) as unknown as ConsentChoices,
+	);
 }
 
 /** Choices with every optional purpose refused, as saved by "Essential only". */
-export const ESSENTIAL_ONLY = allPurposes(false);
+export const ESSENTIAL_ONLY = buildChoices(() => false);
 
 /** Choices with every optional purpose granted, as saved by "Accept all". */
-export const ACCEPT_ALL = allPurposes(true);
+export const ACCEPT_ALL = buildChoices(() => true);
 
 /**
  * Serialised cookie value, such as `v2.a1.m0.o1.l0.t1791490457`: version, one flag per purpose, and the Unix time the
  * choice was made.
  */
 const COOKIE_PATTERN = new RegExp(
-	`^v(\\d+)\\.${PURPOSE_KEYS.map((key) => `${PURPOSE_CODES[key]}([01])`).join('\\.')}\\.t(\\d+)$`,
+	`^v(\\d+)\\.${PURPOSE_KEYS.map((key) => `${PURPOSE_CODES[key]}(?<${key}>[01])`).join('\\.')}\\.t\\d+$`,
 );
 
 /** Listeners notified when the stored choice changes, in this tab or another. */
@@ -118,11 +120,7 @@ function parseCookie(raw: string | null): Readonly<ConsentChoices> | null {
 		return null;
 	}
 
-	return Object.freeze(
-		Object.fromEntries(
-			PURPOSE_KEYS.map((key, index) => [key, match[index + 2] === '1']),
-		) as unknown as ConsentChoices,
-	);
+	return buildChoices((purpose) => match.groups?.[purpose] === '1');
 }
 
 /**

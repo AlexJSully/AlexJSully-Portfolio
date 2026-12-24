@@ -1,3 +1,5 @@
+import { SKY_ID } from '@constants/routes';
+
 /** Public path of the image every other image is swapped for by the easter egg. */
 export const aaaahhhhImage = '/images/aaaahhhh/aaaahhhh.webp';
 
@@ -22,7 +24,7 @@ export function imageAAAAHHHH(): void {
 	}
 
 	// The starry background paints via CSS rather than an <img>, so it needs handling separately.
-	const skyElement = document.getElementById('sky');
+	const skyElement = document.getElementById(SKY_ID);
 	if (skyElement) {
 		skyElement.style.backgroundImage = `url(${aaaahhhhImage})`;
 		skyElement.style.backgroundRepeat = 'no-repeat';
@@ -34,77 +36,37 @@ export function imageAAAAHHHH(): void {
  * Converts string characters to A or H based on position.
  * First half of characters become 'A', second half become 'H'.
  * Preserves spaces and capitalization.
- * @param aaaaahhhh - The input string to transform
+ * @param text - The input string to transform
  * @returns Transformed string with A/H characters
  */
-export function convertAAAAHH(aaaaahhhh: string): string {
-	let newAAAAHHHH = '';
+export function convertAAAAHH(text: string): string {
+	return text
+		.split('')
+		.map((character, index) => {
+			if (character === ' ') {
+				return character;
+			}
 
-	const AAAAHHHHlength: number = aaaaahhhh.length;
-	const splitAAAAHHHH = aaaaahhhh.split('');
+			const letter = index < text.length / 2 ? 'a' : 'h';
 
-	for (let i = 0; i < AAAAHHHHlength; i += 1) {
-		if (splitAAAAHHHH[i] === ' ') {
-			newAAAAHHHH += ' ';
-		} else {
-			const toUpper = splitAAAAHHHH[i].toUpperCase();
-			const isUpper = toUpper === splitAAAAHHHH[i];
-
-			let whichLetter: string = i < AAAAHHHHlength / 2 ? 'a' : 'h';
-			whichLetter = isUpper ? whichLetter.toUpperCase() : whichLetter;
-
-			newAAAAHHHH += whichLetter;
-		}
-	}
-
-	if (!newAAAAHHHH || newAAAAHHHH.length === 0) {
-		newAAAAHHHH = aaaaahhhh;
-	}
-
-	return newAAAAHHHH;
+			return character === character.toUpperCase() ? letter.toUpperCase() : letter;
+		})
+		.join('');
 }
 
 /**
  * Transforms all text elements on the page to AAAAHHHH format.
  *
  * Rewrites only the direct `#text` children of each element, so nested markup is reached through
- * its own entry in the tag list rather than through its parent. Also removes `#description-Carousel`
- * and unhides `#no-motion-description`, each behind a presence check, so a page without them is
- * transformed the same way.
+ * its own entry in the tag list rather than through its parent.
  */
 export function textAAAAHHHH(): void {
-	const docs = [
-		...document.getElementsByTagName('span'),
-		...document.getElementsByTagName('p'),
-		...document.getElementsByTagName('h1'),
-		...document.getElementsByTagName('h2'),
-		...document.getElementsByTagName('h3'),
-		...document.getElementsByTagName('button'),
-	];
-
-	for (let i = 0; i < docs.length; i += 1) {
-		if (docs[i]?.childNodes) {
-			for (let c = 0; c < docs[i].childNodes.length; c += 1) {
-				if (docs[i].childNodes[c].nodeName === '#text') {
-					const text = docs[i].childNodes[c].textContent;
-
-					if (text) {
-						const newText = convertAAAAHH(text);
-						docs[i].childNodes[c].textContent = newText;
-					}
-				}
+	for (const element of document.querySelectorAll('span, p, h1, h2, h3, button')) {
+		for (const node of element.childNodes) {
+			if (node instanceof Text) {
+				node.data = convertAAAAHH(node.data);
 			}
 		}
-	}
-
-	const carouselElement = document.getElementById('description-Carousel');
-	if (carouselElement) {
-		carouselElement.remove();
-	}
-
-	const noMotionDescriptionElement = document.getElementById('no-motion-description');
-	if (noMotionDescriptionElement) {
-		noMotionDescriptionElement.removeAttribute('hidden');
 	}
 }
 

@@ -2,11 +2,15 @@
 
 import ConsentControls from '@components/consent/controls/ConsentControls';
 import LinkIcon from '@components/link-icon/LinkIcon';
+import { NEW_TAB_PROPS } from '@constants/index';
 import policy, { INLINE_LINK, LINK_CELL, type PolicyBlock } from '@data/policy';
 import { Box, Table, TableBody, TableCell, TableHead, TableRow, type Theme, Typography } from '@mui/material';
-import { colors, focusRing } from '@styles/tokens';
+import { colors, focusRing, inlineLinkSx, panelOutlineSx } from '@styles/tokens';
 import { normaliseHostname } from '@util/linkIcon';
 import type { ReactElement, ReactNode } from 'react';
+
+/** A policy block holding a table. */
+type PolicyTable = Extract<PolicyBlock, { type: 'table' }>;
 
 /**
  * Table layout: a normal table from the `sm` breakpoint up, and on phones a stack of rows in which each cell shows its
@@ -58,10 +62,10 @@ function renderCell(cell: string): ReactElement | string {
  * @returns The link
  */
 function renderLink(href: string, label: string): ReactElement {
-	const newTab = href.startsWith('http') ? { rel: 'noopener noreferrer', target: '_blank' } : {};
+	const newTab = href.startsWith('http') ? NEW_TAB_PROPS : {};
 
 	return (
-		<Box component='a' href={href} key={href} sx={{ color: colors.link, '&:focus-visible': focusRing }} {...newTab}>
+		<Box component='a' href={href} key={href} sx={inlineLinkSx} {...newTab}>
 			<LinkIcon href={href} />
 			{label}
 		</Box>
@@ -87,6 +91,51 @@ function renderInline(text: string): ReactNode[] {
 }
 
 /**
+ * Renders a policy table.
+ * @param table The table block
+ * @param heading The heading of the section holding it, which names the table for assistive technology
+ * @returns The rendered table
+ */
+function renderTable({ columns, rows }: PolicyTable, heading: string): ReactElement {
+	return (
+		// A named, focusable region, so keyboard users can scroll a table that is wider than the dialog.
+		<Box
+			aria-label={`${heading} table`}
+			role='region'
+			sx={{ overflowX: 'auto', '&:focus-visible': focusRing }}
+			tabIndex={0}
+		>
+			<Table size='small' sx={stackedTableSx}>
+				<TableHead>
+					<TableRow>
+						{columns.map((column) => (
+							<TableCell key={column} scope='col' sx={{ fontWeight: 500 }}>
+								{column}
+							</TableCell>
+						))}
+					</TableRow>
+				</TableHead>
+				<TableBody>
+					{rows.map((row) => (
+						<TableRow key={row.join('|')}>
+							{row.map((cell, index) => (
+								<TableCell
+									data-label={columns[index]}
+									key={columns[index]}
+									sx={{ verticalAlign: 'top' }}
+								>
+									{renderCell(cell)}
+								</TableCell>
+							))}
+						</TableRow>
+					))}
+				</TableBody>
+			</Table>
+		</Box>
+	);
+}
+
+/**
  * Renders one policy block.
  * @param block The block
  * @param heading The heading of the section holding it, which names its table for assistive technology
@@ -105,49 +154,13 @@ function renderBlock(block: PolicyBlock, heading: string): ReactElement {
 				</Box>
 			);
 		case 'table':
-			return (
-				// A named, focusable region, so keyboard users can scroll a table that is wider than the dialog.
-				<Box
-					aria-label={`${heading} table`}
-					role='region'
-					sx={{ overflowX: 'auto', '&:focus-visible': focusRing }}
-					tabIndex={0}
-				>
-					<Table size='small' sx={stackedTableSx}>
-						<TableHead>
-							<TableRow>
-								{block.columns.map((column) => (
-									<TableCell key={column} scope='col' sx={{ fontWeight: 500 }}>
-										{column}
-									</TableCell>
-								))}
-							</TableRow>
-						</TableHead>
-						<TableBody>
-							{block.rows.map((row) => (
-								<TableRow key={row.join('|')}>
-									{row.map((cell, index) => (
-										<TableCell
-											data-label={block.columns[index]}
-											key={block.columns[index]}
-											sx={{ verticalAlign: 'top' }}
-										>
-											{renderCell(cell)}
-										</TableCell>
-									))}
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</Box>
-			);
+			return renderTable(block, heading);
 		case 'consentControls':
 			return (
 				<Box
 					sx={{
 						backgroundColor: colors.raised,
-						border: `1px solid ${colors.border}`,
-						borderRadius: '16px',
+						...panelOutlineSx,
 						padding: 2,
 					}}
 				>

@@ -1,9 +1,10 @@
 'use client';
 
-import { logAnalyticsEvent } from '@configs/firebase';
-import { DELAYS, MAX_STARS, THRESHOLDS } from '@constants/index';
+import { DELAYS, MAX_STARS, REDUCED_MOTION_QUERY, THRESHOLDS } from '@constants/index';
+import { SKY_ID } from '@constants/routes';
 import { Box, Fade, useMediaQuery } from '@mui/material';
-import { ReactElement, useEffect, useRef, useState } from 'react';
+import { logInteraction } from '@util/logInteraction';
+import { type CSSProperties, ReactElement, useEffect, useRef, useState } from 'react';
 
 /** One twinkle, brightening to the midpoint and back; `easing` applies between each pair of steps. */
 const TWINKLE_KEYFRAMES: PropertyIndexedKeyframes = {
@@ -21,6 +22,29 @@ const starSx = {
 	transition: 'transform 1s',
 };
 
+/** Returns how many stars to draw, capped because an unbounded field drops frames on a wide screen. */
+function randomStarCount(): number {
+	const maxStars = Math.min(window.innerWidth || 400, MAX_STARS);
+
+	return Math.floor(Math.random() * (maxStars / 2)) + 10;
+}
+
+/**
+ * Returns a star's random size and place on the screen.
+ *
+ * Sets no `background`, since `imageAAAAHHHH` in `@helpers/aaaahhhh` swaps the image of any div that sets one inline.
+ */
+function randomStarStyle(): CSSProperties {
+	const size = `${Math.random() * 5 + 1}px`;
+
+	return {
+		width: size,
+		height: size,
+		top: `${Math.random() * 100}vh`,
+		left: `${Math.random() * 100}vw`,
+	};
+}
+
 /**
  * Renders a fixed starry background whose stars twinkle and occasionally shoot, or hold still for a visitor who prefers
  * reduced motion.
@@ -31,9 +55,8 @@ export default function StarsBackground(): ReactElement | null {
 	// The randomness throughout is cosmetic: it keeps the field from looking tiled.
 
 	const [stars, setStars] = useState<ReactElement[] | null>(null);
-	const [fade, setFade] = useState(false);
 	// The stars only render in the browser, so the query is read on the first render rather than after it.
-	const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)', { noSsr: true });
+	const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY, { noSsr: true });
 	// A ref, because each star's hover handler is created once on mount and would otherwise read that render's value forever.
 	const starsTriggeredRef = useRef(false);
 
@@ -60,48 +83,34 @@ export default function StarsBackground(): ReactElement | null {
 		return () => twinkle.cancel();
 	};
 
-	const handleStarAnimation = (e: React.MouseEvent<HTMLElement> | { target: HTMLElement }): void => {
-		const target = e.target as HTMLElement;
+	const handleStarAnimation = (star: HTMLElement): void => {
 		const shootingStarSpeed = Math.random() * 4 + 1;
 
 		// A running twinkle would override the opacity `shootAway` animates.
-		twinklesRef.current.get(target)?.cancel();
-		target.style.animation = `shootAway ${shootingStarSpeed}s forwards`;
-		target.style.background = '#fff90050';
-		target.style.transform = `scale(${Math.random() * 2 + 1})`;
+		twinklesRef.current.get(star)?.cancel();
+		star.style.animation = `shootAway ${shootingStarSpeed}s forwards`;
+		star.style.background = '#fff90050';
+		star.style.transform = `scale(${Math.random() * 2 + 1})`;
 
 		// Marks the star spent once its animation finishes, so it is not picked again.
 		const spentTimeout = setTimeout(() => {
 			spentTimeoutsRef.current.delete(spentTimeout);
-			target.setAttribute('data-star-used', 'true');
+			star.setAttribute('data-star-used', 'true');
 		}, shootingStarSpeed * 1000);
 		spentTimeoutsRef.current.add(spentTimeout);
 	};
 
 	const handleForceStarAnimation = () => {
 		// Stars that have not been shot yet.
-		const allStars = Array.from(document.querySelectorAll('[data-testid="star"]')).filter(
-			(star) => star.getAttribute('data-star-used') !== 'true',
-		);
+		const unusedStars = document.querySelectorAll<HTMLElement>('[data-testid="star"]:not([data-star-used])');
 
 		// Needs a pool larger than the threshold to keep picking from without repeating.
-		if (allStars.length > THRESHOLDS.MIN_STARS_FOR_ANIMATION) {
-			const randomStar = allStars[Math.floor(Math.random() * allStars.length)] as HTMLElement;
-
-			if (randomStar) {
-				handleStarAnimation({ target: randomStar });
-			}
+		if (unusedStars.length > THRESHOLDS.MIN_STARS_FOR_ANIMATION) {
+			handleStarAnimation(unusedStars[Math.floor(Math.random() * unusedStars.length)]);
 
 			const randomTime = Math.random() * 5 + 1.5;
 
-			// Clearing first prevents an orphaned timeout leaking on every recursion.
-			if (forceAnimationTimeoutRef.current) {
-				clearTimeout(forceAnimationTimeoutRef.current);
-			}
-
-			forceAnimationTimeoutRef.current = setTimeout(() => {
-				handleForceStarAnimation();
-			}, randomTime * 1000);
+			forceAnimationTimeoutRef.current = setTimeout(handleForceStarAnimation, randomTime * 1000);
 		} else {
 			// Regenerates the field once the usable pool is exhausted, which also restarts the forced shooting.
 			createStars();
@@ -109,29 +118,13 @@ export default function StarsBackground(): ReactElement | null {
 	};
 
 	const createStars = () => {
-		setFade(false);
 		generationRef.current += 1;
 
 		const starsArray: ReactElement[] = [];
-
-		const screenWidth = typeof window !== 'undefined' && window?.innerWidth ? window?.innerWidth : 400;
-		// Capped because star count scales with width, and an unbounded field drops frames.
-		const maxStars = Math.min(screenWidth, MAX_STARS);
-
-		const numberOfStars = Math.floor(Math.random() * (maxStars / 2)) + 10;
+		const numberOfStars = randomStarCount();
 
 		for (let i = 0; i < numberOfStars; i += 1) {
-			const starSize = `${Math.random() * 5 + 1}px`;
-
 			const twinkleDuration = Math.random() * 5 * 1000;
-
-			// No `background` here: `imageAAAAHHHH` in @helpers/aaaahhhh swaps the image of any div that sets one inline.
-			const style = {
-				width: starSize,
-				height: starSize,
-				top: `${Math.random() * 100}vh`,
-				left: `${Math.random() * 100}vw`,
-			};
 
 			starsArray.push(
 				<div
@@ -145,26 +138,20 @@ export default function StarsBackground(): ReactElement | null {
 
 						if (!starsTriggeredRef.current) {
 							starsTriggeredRef.current = true;
-							logAnalyticsEvent('stars-triggered', {
-								name: 'stars-triggered',
-								type: 'hover',
-							});
+							logInteraction('stars-triggered', 'hover');
 						}
 
-						handleStarAnimation(e);
+						handleStarAnimation(e.currentTarget);
 					}}
-					style={style}
+					style={randomStarStyle()}
 				/>,
 			);
 		}
 
 		setStars(starsArray);
-		setFade(true);
 
 		if (!reducedMotion) {
-			forceAnimationTimeoutRef.current = setTimeout(() => {
-				handleForceStarAnimation();
-			}, DELAYS.STAR_ANIMATION_INITIAL);
+			forceAnimationTimeoutRef.current = setTimeout(handleForceStarAnimation, DELAYS.STAR_ANIMATION_INITIAL);
 		}
 	};
 
@@ -187,12 +174,11 @@ export default function StarsBackground(): ReactElement | null {
 
 	return (
 		stars && (
-			<Fade in={fade} timeout={50}>
+			<Fade in timeout={50}>
 				<Box
-					key='sky'
 					aria-label='Starry background'
 					component='div'
-					id='sky'
+					id={SKY_ID}
 					role='img'
 					sx={{
 						left: 0,

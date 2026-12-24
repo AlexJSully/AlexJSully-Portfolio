@@ -208,7 +208,11 @@ describe('ProjectCardFrame', () => {
 		);
 
 		act(() => screen.getByRole('link', { name: 'Project: Sample' }).focus());
-		advance(DELAYS.PROJECT_HOVER_VIDEO);
+		advance(DELAYS.PROJECT_HOVER_VIDEO - 1);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+
+		advance(1);
 
 		expect(queryVideo()).toBeInTheDocument();
 		// Escape pressed inside the player would never reach the page.
@@ -253,6 +257,47 @@ describe('ProjectCardFrame', () => {
 		fireEvent.mouseLeave(getCard());
 
 		expect(queryVideo()).not.toBeInTheDocument();
+	});
+
+	it('plays no video when keyboard focus leaves before the delay', () => {
+		render(<SampleFrame />);
+		const link = screen.getByRole('link', { name: 'Project: Sample' });
+		act(() => link.focus());
+		advance(DELAYS.PROJECT_HOVER_VIDEO - 1);
+
+		act(() => link.blur());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+	});
+
+	it('closes the video when focus leaves a card the pointer has already left', () => {
+		render(<SampleFrame />);
+		const link = screen.getByRole('link', { name: 'Project: Sample' });
+		fireEvent.mouseEnter(getCard());
+		fireEvent.mouseLeave(getCard());
+		act(() => link.focus());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		expect(queryVideo()).toBeInTheDocument();
+
+		act(() => link.blur());
+		advance(0);
+
+		expect(queryVideo()).not.toBeInTheDocument();
+	});
+
+	it('keeps the video when a blur names no next element but focus is still in the card', () => {
+		render(<SampleFrame />);
+		const link = screen.getByRole('link', { name: 'Project: Sample' });
+		act(() => link.focus());
+		advance(DELAYS.PROJECT_HOVER_VIDEO);
+
+		fireEvent.blur(link);
+		advance(0);
+
+		expect(link).toHaveFocus();
+		expect(queryVideo()).toBeInTheDocument();
 	});
 
 	it('stays closed after Escape while focus moves within the card', () => {

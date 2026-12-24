@@ -157,6 +157,38 @@ describe('ConsentBanner', () => {
 		expect(opener).toHaveFocus();
 	});
 
+	it('keeps reopened settings open when a key other than Escape is pressed', async () => {
+		saveConsent(ESSENTIAL_ONLY);
+		render(<ConsentBanner />);
+		act(() => {
+			openPanel('cookie-settings');
+		});
+		await screen.findByRole('switch', { name: 'Analytics' });
+
+		fireEvent.keyDown(screen.getByRole('region', REGION), { key: 'Tab' });
+
+		expect(screen.getByRole('region', REGION)).toBeInTheDocument();
+	});
+
+	it('returns focus after a choice to the element it entered the banner from', () => {
+		render(
+			<>
+				<button type='button'>Before the banner</button>
+				<ConsentBanner />
+			</>,
+		);
+		const before = screen.getByRole('button', { name: 'Before the banner' });
+		const accept = screen.getByRole('button', { name: 'Accept all' });
+		act(() => {
+			before.focus();
+			accept.focus();
+		});
+
+		fireEvent.click(accept);
+
+		expect(before).toHaveFocus();
+	});
+
 	it('moves focus to the main content when reopened settings close and the page body held focus', async () => {
 		saveConsent(ESSENTIAL_ONLY);
 		render(

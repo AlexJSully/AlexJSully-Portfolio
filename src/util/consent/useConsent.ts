@@ -21,3 +21,17 @@ export function useConsent(): Readonly<ConsentChoices> | null | undefined {
 		getServerSnapshot,
 	);
 }
+
+/**
+ * Tells whether the visitor allows one purpose, re-rendering only when that answer changes and not on other consent
+ * changes.
+ * @param purpose The purpose to check
+ * @returns `true` once the visitor allows the purpose; `false` while undecided and during server rendering
+ */
+export function useConsentTo(purpose: keyof ConsentChoices): boolean {
+	return useSyncExternalStore(
+		subscribeConsent,
+		() => readConsent()?.[purpose] === true,
+		() => false,
+	);
+}

@@ -1,8 +1,9 @@
 'use client';
 
-import { logAnalyticsEvent } from '@configs/firebase';
+import { NEW_TAB_PROPS } from '@constants/index';
 import { Box, Button, Tooltip } from '@mui/material';
 import { colors, visuallyHiddenSx } from '@styles/tokens';
+import { logInteraction } from '@util/logInteraction';
 import type { ReactElement, ReactNode } from 'react';
 
 interface ProjectLinkButtonProps {
@@ -38,15 +39,7 @@ export default function ProjectLinkButton({
 			<Button
 				component='a'
 				href={url}
-				onClick={() => {
-					const eventName = `project-${projectId}-${text}`;
-
-					logAnalyticsEvent(eventName, {
-						name: eventName,
-						type: 'click',
-					});
-				}}
-				rel='noopener noreferrer'
+				onClick={() => logInteraction(`project-${projectId}-${text}`, 'click')}
 				sx={{
 					alignItems: 'center',
 					backgroundColor: colors.raised,
@@ -67,7 +60,7 @@ export default function ProjectLinkButton({
 						},
 					},
 				}}
-				target='_blank'
+				{...NEW_TAB_PROPS}
 				variant='contained'
 			>
 				{icon} {text}

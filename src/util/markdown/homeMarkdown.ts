@@ -3,8 +3,9 @@ import profile from '@data/profile';
 import projects from '@data/projects';
 import publications from '@data/publications';
 import socials from '@data/socials';
-import { absoluteUrl } from '@util/absoluteUrl';
 import { buildPolicyMarkdown } from '@util/markdown/policyMarkdown';
+import { absoluteUrl } from '@util/url/absoluteUrl';
+import { doiUrl } from '@util/url/doiUrl';
 
 /**
  * Renders every project, including those the home page hides behind "view more", as Markdown sections.
@@ -13,7 +14,7 @@ import { buildPolicyMarkdown } from '@util/markdown/policyMarkdown';
 function projectSections(): string[] {
 	return projects.map((project) => {
 		const role = project.employer
-			? `${project.title} at [${project.employer}](${project.employerURL ?? project.url})`
+			? `${project.title} at [${project.employer.name}](${project.employer.url})`
 			: project.title;
 		const dates = project.dates
 			? `${project.dates.startDate} to ${project.dates.endDate === 'current' ? 'present' : project.dates.endDate}`
@@ -43,7 +44,7 @@ function publicationSections(): string[] {
 			'',
 			`- Authors: ${publication.authors.join(', ')}`,
 			`- Published: ${publication.journal}, ${publication.date}`,
-			`- DOI: [${publication.doi}](https://doi.org/${publication.doi})`,
+			`- DOI: [${publication.doi}](${doiUrl(publication.doi)})`,
 			'',
 			publication.abstract,
 		].join('\n'),

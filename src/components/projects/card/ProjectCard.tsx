@@ -3,6 +3,7 @@ import ProjectCardFrame from '@components/projects/card/frame/ProjectCardFrame';
 import ProjectLinkButton from '@components/projects/card/link-button/ProjectLinkButton';
 import type { Projects } from '@data/projects';
 import { Grid, Typography } from '@mui/material';
+import { plainLinkStyle } from '@styles/tokens';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactElement } from 'react';
@@ -42,9 +43,6 @@ function getThumbnailSizes(objectFit: Projects['objectFit'], thumbnailRatio: num
 
 // The styles every card repeats are constants, because React sends an object shared by several elements to the browser
 // once, and an object created per card once per card.
-
-/** Style of a link that reads as plain text. */
-const plainLinkStyle = { color: 'inherit', textDecoration: 'none' };
 
 /** Style of the project's name. */
 const nameSx = {
@@ -112,34 +110,32 @@ export default function ProjectCard({
 					<>
 						-{' '}
 						<Link
-							aria-label={`Employer: ${project.employer}`}
-							href={project.employerURL || '/'}
+							aria-label={`Employer: ${project.employer.name}`}
+							href={project.employer.url}
 							prefetch
 							style={plainLinkStyle}
 						>
-							<LinkIcon href={project.employerURL || '/'} />
-							{project.employer}
+							<LinkIcon href={project.employer.url} />
+							{project.employer.name}
 						</Link>
 					</>
 				) : null}
 			</Typography>
 
-			{project.urls && (
-				<Grid container direction='row' spacing={2} sx={linksSx}>
-					{project.urls.map(({ icon, text, tooltip, url }) => (
-						<Grid key={`${text}-grid-item`}>
-							<ProjectLinkButton
-								icon={icon({})}
-								projectId={project.id}
-								projectName={project.name}
-								text={text}
-								tooltip={tooltip}
-								url={url}
-							/>
-						</Grid>
-					))}
-				</Grid>
-			)}
+			<Grid container direction='row' spacing={2} sx={linksSx}>
+				{project.urls.map(({ icon, text, tooltip, url }) => (
+					<Grid key={`${text}-grid-item`}>
+						<ProjectLinkButton
+							icon={icon({})}
+							projectId={project.id}
+							projectName={project.name}
+							text={text}
+							tooltip={tooltip}
+							url={url}
+						/>
+					</Grid>
+				))}
+			</Grid>
 		</ProjectCardFrame>
 	);
 }

@@ -57,8 +57,6 @@ The `convertAAAAHH()` function splits the full string at its character midpoint:
 
 Applied to: `<span>`, `<p>`, `<h1>`, `<h2>`, `<h3>`, `<button>` elements. Within each, only direct `#text` child nodes are rewritten; a nested element is reached through its own entry in that list rather than through its parent.
 
-`textAAAAHHHH()` then looks up two elements by ID, guarding each lookup: it removes `#description-Carousel` if present, and clears the `hidden` attribute from `#no-motion-description` if present. Both lookups are guarded, so a page carrying neither element transforms the same way.
-
 **Image Transformation Logic:**
 
 The `imageAAAAHHHH()` function replaces:

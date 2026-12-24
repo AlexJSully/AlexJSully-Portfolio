@@ -1,8 +1,10 @@
 import LinkIcon from '@components/link-icon/LinkIcon';
 import PublicationLink from '@components/publications/link/PublicationLink';
+import { SECTION_IDS } from '@constants/routes';
 import publications from '@data/publications';
 import { Stack, Typography } from '@mui/material';
-import { colors, focusRing } from '@styles/tokens';
+import { colors, focusRing, inlineLinkSx, plainLinkStyle, sectionTitleSx } from '@styles/tokens';
+import { doiUrl } from '@util/url/doiUrl';
 
 // The styles every card repeats are constants, because React sends an object shared by several elements to the browser
 // once, and an object created per card once per card.
@@ -27,19 +29,15 @@ const titleSx = {
 	'& a:focus-visible::after': focusRing,
 };
 
-/** Style of the link inside a card's title, which reads as plain text. */
-const titleLinkSx = { color: 'inherit', textDecoration: 'none' };
-
 /** Style of a card's DOI link, raised above the stretched title link so that it stays clickable. */
 const doiLinkSx = {
-	color: colors.link,
+	...inlineLinkSx,
 	position: 'relative',
 	zIndex: 1,
-	'&:focus-visible': focusRing,
 };
 
 /** Style of a card's author and metadata lines. */
-const metaStyling = {
+const metaSx = {
 	fontSize: 'clamp(0.5rem, 0.75rem, 0.75rem)',
 };
 
@@ -48,10 +46,9 @@ export default function Publications() {
 	return (
 		<Stack
 			aria-label='Publications'
-			className='publications'
 			component='section'
 			direction='column'
-			id='publications'
+			id={SECTION_IDS.publications}
 			spacing={2}
 			sx={{
 				margin: 'auto',
@@ -66,13 +63,7 @@ export default function Publications() {
 				'&:focus-visible': focusRing,
 			}}
 		>
-			<Typography
-				sx={{
-					fontSize: 'clamp(1.5rem, 2.5vw, 2.5rem)',
-					textAlign: 'center',
-				}}
-				variant='h2'
-			>
+			<Typography sx={{ ...sectionTitleSx, textAlign: 'center' }} variant='h2'>
 				Featured Publications
 			</Typography>
 
@@ -83,16 +74,16 @@ export default function Publications() {
 					 * cannot nest, so the card is not itself a link, and the DOI link sits above the stretched one.
 					 */}
 					<Typography component='h3' sx={titleSx} variant='h5'>
-						<PublicationLink aria-label={`View ${title} on ${journal}`} doi={doi} sx={titleLinkSx}>
+						<PublicationLink aria-label={`View ${title} on ${journal}`} doi={doi} sx={plainLinkStyle}>
 							{title}
 						</PublicationLink>
 					</Typography>
 
-					<Typography style={metaStyling}>{authors.join(', ')}</Typography>
+					<Typography sx={metaSx}>{authors.join(', ')}</Typography>
 
-					<Typography style={metaStyling}>
+					<Typography sx={metaSx}>
 						<PublicationLink doi={doi} sx={doiLinkSx}>
-							<LinkIcon href={`https://doi.org/${doi}`} />
+							<LinkIcon href={doiUrl(doi)} />
 							{doi}
 						</PublicationLink>
 						{` | ${journal} | ${date}`}

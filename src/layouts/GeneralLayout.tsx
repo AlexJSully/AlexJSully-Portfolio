@@ -3,7 +3,7 @@ import ConsentBanner from '@components/consent/banner/ConsentBanner';
 import Footer from '@components/footer/Footer';
 import Navbar from '@components/navbar/Navbar';
 import PolicyDialogGate from '@components/policy/gate/PolicyDialogGate';
-import { MAIN_CONTENT_ID } from '@constants/routes';
+import { MAIN_CONTENT_ID, PAGE_ID } from '@constants/routes';
 import { ReactElement } from 'react';
 
 interface GeneralLayoutProps {
@@ -15,7 +15,7 @@ interface GeneralLayoutProps {
 export default function GeneralLayout({ children }: Readonly<GeneralLayoutProps>): ReactElement {
 	return (
 		<div
-			id='content'
+			id={PAGE_ID}
 			style={{
 				display: 'flex',
 				flexDirection: 'column',

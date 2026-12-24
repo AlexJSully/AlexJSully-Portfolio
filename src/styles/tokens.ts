@@ -30,6 +30,21 @@ export const focusRing = {
 	outlineWidth: '2px',
 } as const;
 
+/** Style of a link within text on a surface. */
+export const inlineLinkSx = {
+	color: colors.link,
+	'&:focus-visible': focusRing,
+} as const;
+
+/** Style of a link that reads as plain text, usable as `sx` or as `style`. */
+export const plainLinkStyle = { color: 'inherit', textDecoration: 'none' } as const;
+
+/** Outline of a raised panel, such as the policy dialog or the consent banner. */
+export const panelOutlineSx = { border: `1px solid ${colors.border}`, borderRadius: '16px' } as const;
+
+/** Size of the heading over each of the home page's sections. */
+export const sectionTitleSx = { fontSize: 'clamp(1.5rem, 2.5vw, 2.5rem)' } as const;
+
 /** Hides an element visually while leaving it in the accessibility tree, for screen-reader-only text. */
 export const visuallyHiddenSx = {
 	border: 0,

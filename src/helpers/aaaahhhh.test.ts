@@ -21,24 +21,24 @@ describe('aaaahhhh', () => {
 	});
 
 	describe('textAAAAHHHH', () => {
-		it('converts direct text, removes the carousel, and reveals the no-motion description', () => {
+		it('converts the text of the listed elements and leaves any other', () => {
 			document.body.innerHTML = `
 				<span id="span">hello</span>
 				<h1>HELLO</h1>
+				<h2>HELLO</h2>
+				<h3>HELLO</h3>
 				<button type="button">button</button>
 				<div id="untouched">untouched</div>
-				<div id="description-Carousel">carousel</div>
-				<div id="no-motion-description" hidden></div>
 			`;
 
 			textAAAAHHHH();
 
 			expect(document.getElementById('span')).toHaveTextContent('aaahh');
-			expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('AAAHH');
+			screen.getAllByRole('heading').forEach((heading) => {
+				expect(heading).toHaveTextContent('AAAHH');
+			});
 			expect(screen.getByRole('button')).toHaveTextContent('aaahhh');
 			expect(document.getElementById('untouched')).toHaveTextContent('untouched');
-			expect(document.getElementById('description-Carousel')).toBeNull();
-			expect(document.getElementById('no-motion-description')).not.toHaveAttribute('hidden');
 		});
 
 		it('converts only the direct text children of each element', () => {
@@ -47,13 +47,6 @@ describe('aaaahhhh', () => {
 			textAAAAHHHH();
 
 			expect(document.getElementById('paragraph')?.textContent).toBe('aaahh inner');
-		});
-
-		it('converts text when the carousel and no-motion elements are absent', () => {
-			document.body.innerHTML = '<span id="span">hello</span>';
-
-			expect(() => textAAAAHHHH()).not.toThrow();
-			expect(document.getElementById('span')).toHaveTextContent('aaahh');
 		});
 	});
 

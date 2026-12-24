@@ -1,7 +1,7 @@
 'use client';
 
-import GoHomeLink from '@components/go-home-link/GoHomeLink';
-import { Stack, Typography } from '@mui/material';
+import StatusPage, { statusTextSx, statusTitleSx } from '@components/status-page/StatusPage';
+import { Typography } from '@mui/material';
 import { ReactElement, memo, useEffect } from 'react';
 
 interface ErrorProps {
@@ -12,9 +12,9 @@ interface ErrorProps {
 /**
  * Renders the fallback UI for an error thrown inside a route segment.
  *
- * Logs to the browser console rather than to Sentry; the root layout is still intact here, so the
- * page keeps rendering and the reader gets a link home. Shows `error.message`, or "Unknown error."
- * when the thrown value carries none.
+ * Logs the error with `console.error`, which the Sentry setup in `src/configs/sentry.ts` reports once the visitor has
+ * allowed Analytics. The root layout is still intact here, so the page keeps rendering and the reader gets a link home.
+ * Shows `error.message`, or "Unknown error." when the thrown value carries none.
  */
 function Error({ error }: Readonly<ErrorProps>): ReactElement {
 	useEffect(() => {
@@ -22,46 +22,15 @@ function Error({ error }: Readonly<ErrorProps>): ReactElement {
 	}, [error]);
 
 	return (
-		<Stack
-			direction='column'
-			spacing={2}
-			sx={{
-				alignItems: 'center',
-				background: 'none',
-				backgroundImage: 'none',
-				flexGrow: 1,
-				justifyContent: 'center',
-				minHeight: '60vh',
-				position: 'relative',
-				width: '100vw',
-				zIndex: 100,
-			}}
-		>
-			<Typography
-				component='h1'
-				sx={{
-					color: 'error.main',
-					fontSize: 'clamp(1.5rem, 2.5rem, 2.5rem)',
-					fontWeight: 'bold',
-					textAlign: 'center',
-				}}
-			>
+		<StatusPage homeLabel='Go Home'>
+			<Typography component='h1' sx={statusTitleSx}>
 				Oops! Something went wrong.
 			</Typography>
 
-			<Typography
-				component='h2'
-				sx={{
-					fontSize: 'clamp(1rem, 1.5rem, 1.5rem)',
-					fontWeight: 'bold',
-					textAlign: 'center',
-				}}
-			>
+			<Typography component='h2' sx={statusTextSx}>
 				Error: {error.message || 'Unknown error.'}
 			</Typography>
-
-			<GoHomeLink>Go Home</GoHomeLink>
-		</Stack>
+		</StatusPage>
 	);
 }
 
