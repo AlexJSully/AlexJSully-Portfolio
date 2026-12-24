@@ -331,6 +331,39 @@ describe('skill checks', () => {
 		assert.equal(status, 0, output);
 	});
 
+	it('reports a bundled file of an offered skill with three recursive globs on one frontmatter line', () => {
+		fixture.write('.claude/skills/alpha/agents/rules.md', "---\napplyTo: '**/*.ts,src/**/*.js,docs/**'\n---\n");
+
+		fixture.assertFailsOnce('.claude/skills/alpha/agents/rules.md: frontmatter line "applyTo: ');
+	});
+
+	for (const { label, text } of [
+		{ label: 'two recursive globs on one frontmatter line', text: "---\napplyTo: '**/*.ts,**/*.js'\n---\n" },
+		{ label: 'one recursive glob with braces', text: "---\napplyTo: '**/*.{ts,tsx,js,jsx}'\n---\n" },
+		{
+			label: 'three recursive globs on separate frontmatter lines',
+			text: "---\npaths:\n    - '**/*.ts'\n    - '**/*.js'\n    - '**/*.jsx'\n---\n",
+		},
+		{ label: 'bold text in the frontmatter', text: '---\ndescription: **One**, **two**, **three**.\n---\n' },
+		{ label: 'three recursive globs in the body', text: '---\nname: rules\n---\n\n`**/*.ts,**/*.js,**/*.jsx`\n' },
+	]) {
+		it(`accepts a bundled file with ${label}`, () => {
+			fixture.write('.claude/skills/alpha/agents/rules.md', text);
+
+			const { status, output } = fixture.check();
+
+			assert.equal(status, 0, output);
+		});
+	}
+
+	it('lets an internal skill put any number of recursive globs on one frontmatter line', () => {
+		fixture.write('.claude/skills/beta/agents/rules.md', "---\napplyTo: '**/*.ts,**/*.js,**/*.jsx'\n---\n");
+
+		const { status, output } = fixture.check();
+
+		assert.equal(status, 0, output);
+	});
+
 	it('reports a bundled symbolic link whose target names a prompt file', () => {
 		fixture.write('shared/linked.md', 'See `alpha.prompt.md`.\n');
 		symlinkSync(
