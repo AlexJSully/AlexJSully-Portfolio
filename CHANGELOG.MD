@@ -11,7 +11,7 @@ To see tags and releases, please go to [Releases](https://github.com/AlexJSully/
 Feature:
 
 - Replaced the cookie notice with a consent banner that lets you accept all, keep only the essentials, or customize your choices
-- Analytics, YouTube previews, link icons and offline access now stay off until you allow them
+- Analytics, YouTube previews, icons fetched for linked sites and offline access now stay off until you allow them
 - Added a privacy and cookie policy, and "Cookie settings" in the footer to change your choices at any time
 - Added `llms.txt` and a Markdown version of the home page for AI agents
 - Added shortcuts such as `/contact` and `/privacy` that open that part of the site
@@ -22,13 +22,13 @@ UI/UX:
 - Added Farcaster and Mastodon to social links
 - Updated Verily Me and Verily Workbench videos
 - Social icons now show their brand colours by default
-- Links now show an icon for the site they lead to
+- Added an icon beside employer, publication and policy links: a globe by default, or the linked site's own icon if you allow it
 - Made spacing, hover effects and button labels consistent across the site
 
 Accessibility:
 
 - Every link and button now shows the same keyboard focus outline
-- Project videos can be opened with keyboard focus and closed with Escape
+- Project videos now play on keyboard focus, except with reduced motion, data saver or a slow connection, and close with Escape
 - Animations, smooth scrolling and video autoplay now respect the reduced motion setting
 - Screen readers now announce the name in the main heading
 
