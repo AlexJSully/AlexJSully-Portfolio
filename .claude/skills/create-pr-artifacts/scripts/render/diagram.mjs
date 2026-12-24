@@ -125,6 +125,40 @@ function wrap(text, width) {
 }
 
 /**
+ * Gives each arrow a key that an arrow of the other graph shares when both stand for the same one. Arrows with the same
+ * ends and record are paired by their words first, and then in order.
+ */
+function keyArrows(graphs) {
+	const [first] = graphs;
+	const endsOf = ({ from, to, record }) => JSON.stringify([from, to, record]);
+	const wordsAt = new Map();
+
+	for (const edge of first.edges) {
+		wordsAt.set(endsOf(edge), [...(wordsAt.get(endsOf(edge)) ?? []), edge.label]);
+	}
+
+	return graphs.map(({ edges }) => {
+		const keys = [];
+		const takeFirst = (edge, index, places) => {
+			keys[index] ??= places.map((place) => `${endsOf(edge)}${place}`).find((key) => !keys.includes(key));
+		};
+
+		edges.forEach((edge, index) => {
+			const words = wordsAt.get(endsOf(edge)) ?? [];
+
+			takeFirst(
+				edge,
+				index,
+				[...words.keys()].filter((place) => words[place] === edge.label),
+			);
+		});
+		edges.forEach((edge, index) => takeFirst(edge, index, [...edges.keys()]));
+
+		return keys;
+	});
+}
+
+/**
  * Lays versions of a graph over each other. A node or edge of the result holds one face per version, which is
  * null where that version does not have it.
  */
@@ -139,19 +173,13 @@ function stack(graphs) {
 		map.get(key).faces[version] = face;
 	};
 
+	const keys = keyArrows(graphs);
+
 	graphs.forEach((graph, version) => {
-		const repeats = new Map();
-
 		graph.nodes.forEach((node) => add(nodes, node.id, { id: node.id }, version, node));
-
-		for (const edge of graph.edges) {
-			const { from, to, record } = edge;
-			const ends = JSON.stringify([from, to, record]);
-			const nth = repeats.get(ends) ?? 0;
-
-			repeats.set(ends, nth + 1);
-			add(edges, `${ends}${nth}`, { from, to }, version, edge);
-		}
+		graph.edges.forEach((edge, index) =>
+			add(edges, keys[version][index], { from: edge.from, to: edge.to }, version, edge),
+		);
 	});
 
 	return { nodes: [...nodes.values()], edges: [...edges.values()] };
@@ -576,16 +604,13 @@ export function drawBeforeAndAfter(before, after, { id = '', attributesOf } = {}
  * @returns {{ before: Graph, after: Graph }} The same graphs, with `change` on each of those arrows.
  */
 export function markArrows(before, after) {
-	const markWith = (graph, other, change) => ({
+	const [older, newer] = keyArrows([before, after]);
+	const markWith = (graph, keys, others, change) => ({
 		...graph,
-		edges: graph.edges.map((edge) =>
-			other.edges.some(({ from, to, record }) => from === edge.from && to === edge.to && record === edge.record)
-				? edge
-				: { ...edge, change },
-		),
+		edges: graph.edges.map((edge, index) => (others.includes(keys[index]) ? edge : { ...edge, change })),
 	});
 
-	return { before: markWith(before, after, 'removed'), after: markWith(after, before, 'added') };
+	return { before: markWith(before, older, newer, 'removed'), after: markWith(after, newer, older, 'added') };
 }
 
 /** Returns text with its first letter in lower case. */

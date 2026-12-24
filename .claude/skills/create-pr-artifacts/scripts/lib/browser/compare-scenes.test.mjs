@@ -50,6 +50,8 @@ describe('compareLooks', () => {
 		'/head/late': '<button onclick="this.textContent = \'Stored\'">Save</button>',
 		'/base/look': '<button>Save</button>',
 		'/head/look': '<button style="color:red">Save</button><button id="new">Undo</button>',
+		'/base/sum': '<button onclick="this.nextSibling.textContent = 10">Add</button><p></p>',
+		'/head/sum': '<button style="color:red" onclick="this.nextSibling.textContent = 12">Add</button><p></p>',
 		'/base/panel': `<button onclick="localStorage.setItem('closed', 1)">Close</button>`,
 		'/head/panel': `<button onclick="localStorage.setItem('closed', 1)">Close</button>`,
 		'/base/after':
@@ -87,14 +89,17 @@ describe('compareLooks', () => {
 
 	it('names the step after which a page first differs, and what differs', async () => {
 		assert.deepEqual(await compareLooks(browser, [scene('late', [click])]), [
-			{ where: 'after `click button`, at button "Stored"', isRestyled: false },
+			{ where: 'after `click button`, at button "Stored"', isRestyled: false, isUnproven: false },
 		]);
 	});
 
 	it('plays on after a difference and in a scene it does not compare, for the scenes that follow', async () => {
 		const found = await compareLooks(browser, [scene('panel', [click], { compared: false }), scene('after')]);
 
-		assert.deepEqual(found, [null, { where: 'when it opens, at p "Closed"', isRestyled: false }]);
+		assert.deepEqual(found, [
+			null,
+			{ where: 'when it opens, at p "Closed"', isRestyled: false, isUnproven: false },
+		]);
 	});
 
 	it('counts a step that base cannot do', async () => {
@@ -118,5 +123,24 @@ describe('compareLooks', () => {
 
 		assert.deepEqual([same.isRestyled, added.isRestyled], [true, false]);
 		assert.match(added.where, /^when it opens, at /);
+	});
+
+	it('counts another result of a step on a page that also looks different', async () => {
+		const [found] = await compareLooks(browser, [scene('sum', [click])]);
+
+		assert.match(found.where, /^when it opens, at /);
+		assert.equal(found.isRestyled, false);
+	});
+
+	it('says when head cannot repeat a step before anything differs', async () => {
+		const missing = { action: 'click', selector: '#gone' };
+
+		assert.deepEqual(await compareLooks(browser, [scene('same', [missing])]), [
+			{
+				where: 'head could not repeat its steps after `click #gone`',
+				isRestyled: false,
+				isUnproven: true,
+			},
+		]);
 	});
 });

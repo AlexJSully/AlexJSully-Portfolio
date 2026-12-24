@@ -39,10 +39,19 @@ function statusOf(before, after) {
  */
 export function compareRecord({ before, after }) {
 	const left = new Map((before?.fields ?? []).map((field) => [field.name, field]));
-	const kept = (after?.fields ?? []).map((field) => {
-		const earlier = left.get(field.was || field.name) ?? null;
+	const fields = after?.fields ?? [];
+	const earlierOf = new Map();
 
-		left.delete(earlier?.name);
+	// Renamed fields come first, so that a new field with the old name is not taken for the old one.
+	for (const field of [...fields.filter(({ was }) => was), ...fields.filter(({ was }) => !was)]) {
+		const name = field.was || field.name;
+
+		earlierOf.set(field, left.get(name) ?? null);
+		left.delete(name);
+	}
+
+	const kept = fields.map((field) => {
+		const earlier = earlierOf.get(field);
 
 		return { status: statusOf(earlier, field), before: earlier, after: field };
 	});

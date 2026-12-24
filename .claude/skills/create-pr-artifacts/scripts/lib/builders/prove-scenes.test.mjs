@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { serve } from '../../test-support/browser.mjs';
 import { OPEN, USE, startExample } from '../../test-support/example-site.mjs';
 import { withFiles } from '../project/workspace.mjs';
 import { buildDemo } from './demo.mjs';
@@ -26,11 +27,13 @@ after(() => stop());
 
 /** Proves scenes as a demo does, once they are ready on head. */
 const prove = (scenes, running = live) =>
-	withFiles(running.run, ['base', 'head'], [], async (removeLater) => {
-		const options = { removeLater, sites: [] };
+	withFiles(running.run, ['base', 'head'], [], async (removeLater, keepFiles) => {
+		const options = { removeLater, keepFiles, sites: [] };
 
 		try {
-			return await proveScenes(running, scenes, await prepareScenes(running, scenes, 'head', options), options);
+			const head = await prepareScenes(running, scenes, 'head', options);
+
+			return await proveScenes(running, scenes, { head }, options);
 		} finally {
 			await Promise.all(options.sites.map((site) => site.stop()));
 		}
@@ -111,6 +114,81 @@ describe('proveScenes', () => {
 			(await prove([{ ...write, shows: undefined }, file])).summary,
 			/the base commit cannot show it: no command of the demo made `made\.txt`/,
 		);
+	});
+
+	it('repeats a command on base as if it had never run there', async () => {
+		for (const [side, rows] of Object.entries({ base: '3', head: '4' })) {
+			writeFileSync(join(live.run.dir, side, 'rows.txt'), rows);
+			writeFileSync(join(live.run.dir, side, 'log.txt'), '');
+		}
+
+		const read = "const fs = require('fs'); const rows = fs.readFileSync('rows.txt', 'utf8');";
+		const making = command(
+			`${read} console.log('rows ' + (fs.existsSync('done.txt') ? 0 : rows)); fs.writeFileSync('done.txt', rows)`,
+		);
+		const changing = command(
+			`${read} console.log('rows ' + (fs.readFileSync('log.txt', 'utf8') ? 0 : rows)); fs.writeFileSync('log.txt', rows)`,
+		);
+		const keeping = command(`${read} fs.existsSync('kept.txt') || fs.writeFileSync('kept.txt', rows)`, {
+			shows: undefined,
+		});
+		const file = { kind: 'file', title: 'Read', file: 'kept.txt', shows: SHOWS };
+
+		assert.match((await prove([making])).summary, /first differs: line 1 is "rows 4", and was "rows 3"/);
+		assert.match((await prove([changing])).summary, /first differs: line 1 is "rows 4", and was "rows 3"/);
+		assert.match((await prove([keeping, file])).summary, /first differs: line 1 is "4", and was "3"/);
+	});
+
+	it('refuses a file that base makes only once, because nobody can tell what changes in it by itself', async () => {
+		const outside = join(live.run.dir, 'media', 'used.txt').replaceAll('\\', '/');
+		const make = command(
+			`const fs = require('fs'); const isBase = process.cwd().endsWith('base'); if (!isBase || !fs.existsSync('${outside}')) fs.writeFileSync('single.txt', isBase ? 'a' : 'b'); if (isBase) fs.writeFileSync('${outside}', '1')`,
+			{ shows: undefined },
+		);
+		const file = { kind: 'file', title: 'Read', file: 'single.txt', shows: SHOWS };
+
+		await assert.rejects(
+			prove([make, file]),
+			/^CliError: scene 2 \("Read"\) cannot be compared: the base commit could not show it a second time: no command of the demo made `single\.txt`/,
+		);
+	});
+
+	it('refuses a page whose steps head cannot repeat before it shows a difference', async () => {
+		let uses = 0;
+		const once = await serve((request, response) => {
+			uses += request.method === 'POST' ? 1 : 0;
+			response.setHeader('content-type', 'text/html');
+			response.end(
+				uses > 0
+					? '<h1>Offer</h1>'
+					: `<h1>Offer</h1><button onclick="fetch('/', { method: 'POST' })">Claim</button>`,
+			);
+		});
+
+		try {
+			await fetch(once.url, { method: 'POST' });
+			await assert.rejects(
+				prove([{ ...menu, title: 'Claim' }], { ...live, urlOf: async () => once.url }),
+				/^CliError: scene 1 \("Claim"\) cannot be compared with the base commit: head could not repeat its steps after `click button`/,
+			);
+		} finally {
+			await once.stop();
+		}
+	});
+
+	it('takes several restyled pages when their steps do something else than on base', async () => {
+		const results = { base: ['Old', '10'], head: ['New', '12'] };
+
+		for (const [side, [heading, total]] of Object.entries(results)) {
+			writeFileSync(
+				join(live.run.dir, side, 'total.html'),
+				`<h1>${heading}</h1><button onclick="document.querySelector('p').textContent = 'Total ${total}'">Add</button><p></p>`,
+			);
+		}
+
+		const total = { ...menu, title: 'Total', path: '/total.html' };
+
+		assert.match((await prove([total, { ...total, title: 'Again' }])).summary, /scene 2 \("Again"\) first differs/);
 	});
 
 	it('compares nothing when base did not build, and says so without its log', async () => {

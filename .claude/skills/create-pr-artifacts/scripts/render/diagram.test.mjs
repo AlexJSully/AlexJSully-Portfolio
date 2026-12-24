@@ -252,6 +252,36 @@ describe('markArrows', () => {
 		assert.match(drawBeforeAndAfter(before, after).after, /class="link link--added e2"/);
 		assert.match(renderAsText(after), /<li>a → c \(added by this PR\)<\/li>/);
 	});
+
+	it('marks a second arrow between the same boxes that one side lacks', () => {
+		const changes = ({ edges }) => edges.map(({ change }) => change);
+		const added = markArrows(graph('a>b'), graph('a>b', 'a>b'));
+		const removed = markArrows(graph('a>b', 'a>b'), graph('a>b'));
+
+		assert.deepEqual([added.before, added.after].map(changes), [[undefined], [undefined, 'added']]);
+		assert.deepEqual([removed.before, removed.after].map(changes), [[undefined, 'removed'], [undefined]]);
+	});
+
+	it('pairs arrows between the same boxes by their words first, in the marks and in the picture', () => {
+		const labelled = (...labels) => ({
+			...graph('a>b'),
+			edges: labels.map((label) => ({ from: 'a', to: 'b', label })),
+		});
+		const { before, after } = markArrows(labelled('reads'), labelled('writes', 'reads'));
+		const { edges } = drawBeforeAndAfter(before, after);
+
+		assert.deepEqual(
+			after.edges.map(({ change }) => change),
+			['added', undefined],
+		);
+		assert.deepEqual(
+			edges.map(({ faces }) => faces.map((face) => face?.label)),
+			[
+				['reads', 'reads'],
+				[undefined, 'writes'],
+			],
+		);
+	});
 });
 
 describe('renderAsText', () => {

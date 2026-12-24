@@ -33,6 +33,10 @@ describe('compareRecord', () => {
 			['fullName', 'renamed'],
 			['name', 'added'],
 		]);
+		assert.deepEqual(statuses([field('name')], [field('name'), field('fullName', 'string', { was: 'name' })]), [
+			['name', 'added'],
+			['fullName', 'renamed'],
+		]);
 	});
 
 	it('takes every field of a record that is only on one side as added or removed', () => {

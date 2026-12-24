@@ -2,16 +2,21 @@
 // localhost. That code runs as the user and is not sandboxed: it can read their files and what their programs hold.
 import { createHash, randomUUID } from 'node:crypto';
 import {
+	constants,
+	copyFileSync,
 	createReadStream,
 	existsSync,
 	linkSync,
+	lstatSync,
 	mkdirSync,
+	mkdtempSync,
 	readFileSync,
 	readdirSync,
 	realpathSync,
 	renameSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
@@ -322,6 +327,24 @@ function listPaths(folder) {
 	});
 }
 
+/** Returns when each file of a folder was last changed, and its size, by its path. */
+function stampFiles(folder) {
+	const files = listPaths(folder).map((path) => [path, lstatSync(path)]);
+
+	return new Map(
+		files.filter(([, stats]) => stats.isFile()).map(([path, { mtimeMs, size }]) => [path, `${mtimeMs} ${size}`]),
+	);
+}
+
+/** Copies a file with its times, without using more space where the disk can share it. */
+function copyFile(from, to) {
+	const { atime, mtime } = statSync(from);
+
+	mkdirSync(dirname(to), { recursive: true });
+	copyFileSync(from, to, constants.COPYFILE_FICLONE);
+	utimesSync(to, atime, mtime);
+}
+
 /**
  * Does some work with the data's files in the application's folder, then removes them, so that the same work can be done
  * again. What a running server writes stays, because the server goes on using it.
@@ -330,30 +353,60 @@ function listPaths(folder) {
  * @param {Record<string, any>} state The run.
  * @param {string[]} sides The commits to add the files to.
  * @param {{ path: string, text: string }[]} added The files, by their path in that folder.
- * @param {(removeLater: <R>(act: () => Promise<R>) => Promise<R>) => Promise<T>} work What to do. It is given a function
- *     that does one part of it, whose new files are removed as well.
+ * @param {(removeLater: <R>(act: () => Promise<R>) => Promise<R>, keepFiles: (side: string) => () => void) => Promise<T>} work
+ *     What to do. It is given a function that does one part of it, whose new files are removed as well, and one that keeps
+ *     a copy of a commit's files and returns how to undo what such parts did to them since.
  * @returns {Promise<T>} What the work returns.
  * @throws {CliError} When a commit has a file of that name.
  */
 export async function withFiles(state, sides, added, work) {
-	const listAll = () => sides.flatMap((side) => listPaths(sideDir(state.dir, side)));
+	const roots = sides.map((side) => sideDir(state.dir, side));
+	const listAll = () => roots.flatMap(listPaths);
+	const stampAll = () => new Map(roots.flatMap((root) => [...stampFiles(root)]));
 	const made = [];
+	const changed = new Set();
+	const copies = [];
+	const remove = (path) => rmSync(path, { recursive: true, force: true });
 	const removeLater = async (act) => {
 		const before = new Set(listAll());
+		const stamps = stampAll();
 
 		try {
 			return await act();
 		} finally {
+			const now = stampAll();
+
 			made.push(...listAll().filter((path) => !before.has(path)));
+			[...stamps].filter(([path, stamp]) => now.get(path) !== stamp).forEach(([path]) => changed.add(path));
 		}
+	};
+	const keepFiles = (side) => {
+		const root = sideDir(state.dir, side);
+		const copy = mkdtempSync(join(state.dir, 'kept-'));
+		const known = new Set(listPaths(root));
+
+		copies.push(copy);
+
+		for (const path of stampFiles(root).keys()) {
+			copyFile(path, join(copy, relative(root, path)));
+		}
+
+		return () => {
+			const isInside = (path) => path.startsWith(`${root}${sep}`);
+
+			made.filter((path) => isInside(path) && !known.has(path)).forEach(remove);
+			[...changed]
+				.filter((path) => isInside(path) && known.has(path))
+				.forEach((path) => copyFile(join(copy, relative(root, path)), path));
+		};
 	};
 
 	try {
 		await removeLater(async () => sides.forEach((side) => addFiles(appDir(state, side), added, side)));
 
-		return await work(removeLater);
+		return await work(removeLater, keepFiles);
 	} finally {
-		made.forEach((path) => rmSync(path, { recursive: true, force: true }));
+		[...made, ...copies].forEach(remove);
 	}
 }
 

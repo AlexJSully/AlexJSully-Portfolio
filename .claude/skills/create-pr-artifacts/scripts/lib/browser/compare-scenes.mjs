@@ -4,6 +4,7 @@ import { openPage } from './browser.mjs';
 import { describeRegions, describeStep, failedStep, followSteps, settle, visit } from './capture.mjs';
 import { compareCaptures } from './compare-images.mjs';
 import { FILMED, showPicture } from './record-scenes.mjs';
+import { actsDifferently, readSnapshot } from './step-effects.mjs';
 
 /** The most characters of a line that a difference quotes. */
 const MAX_QUOTED = 80;
@@ -133,9 +134,17 @@ async function compareNow(canvas, pages) {
  *
  * @typedef {object} Difference
  * @property {string} where The moment and the place, in words.
- * @property {boolean} isRestyled Whether the page differs from the start and base can do every step too, so that the
- *     steps use nothing that only head has.
+ * @property {boolean} isRestyled Whether the page differs from the start, and base can do every step with the same
+ *     result, so that the steps use nothing that only head has.
+ * @property {boolean} isUnproven Whether nothing differed before head failed a step that it did when it was filmed.
  */
+
+/** Returns what each page said before and after a step, for the players that did it. */
+function pair(before, after) {
+	return Object.fromEntries(
+		Object.entries(after).map(([player, reading]) => [player, { before: before[player], after: reading }]),
+	);
+}
 
 /**
  * Plays one scene on every page at once, and returns where it first differs, or `null`. After that it only plays on, since
@@ -148,20 +157,39 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 		['when it opens', (player, page) => open(page, scene[commitOf(player)])],
 		...steps.map((step) => [`after \`${describeStep(step)}\``, (_, page) => act(page, step)]),
 	];
+	const read = async () =>
+		Object.fromEntries(
+			await Promise.all(
+				Object.entries(pages).map(async ([player, page]) => [
+					player,
+					readSnapshot(await page.locator('body').ariaSnapshot()),
+				]),
+			),
+		);
 	let found = null;
+	let isUnproven = false;
+	let hasOwnEffect = false;
+	let before = null;
 
 	for (const [when, work] of moments) {
 		const failed = await onEach(pages, work);
 
 		failed.forEach((player) => delete pages[player]);
 
+		if (compared && steps.length > 0 && pages.base && pages.head) {
+			const after = await read();
+
+			hasOwnEffect ||= Boolean(before) && actsDifferently(pair(before, after));
+			before = after;
+		}
+
 		if (!compared || found) {
 			continue;
 		}
 
-		// Head did every step when it was filmed, so one that fails now depends on what an earlier run left behind.
 		if (failed.includes('head')) {
-			found = `not compared to its end, because head could not repeat its steps ${when}`;
+			found = `head could not repeat its steps ${when}`;
+			isUnproven = true;
 		} else if (failed.includes('base')) {
 			found = `${when}, which the base commit cannot do`;
 		} else {
@@ -171,9 +199,11 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 		}
 	}
 
-	const isRestyled = Boolean(found?.startsWith(moments[0][0]) && steps.length > 0 && pages.base);
+	const isRestyled = Boolean(
+		found?.startsWith(moments[0][0]) && steps.length > 0 && pages.base && pages.head && !hasOwnEffect,
+	);
 
-	return found && { where: found, isRestyled };
+	return found && { where: found, isRestyled, isUnproven };
 }
 
 /**

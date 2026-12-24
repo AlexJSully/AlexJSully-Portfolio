@@ -93,7 +93,10 @@ export function renderCarried(edges, records) {
 	return `<div class="records">${shown.map(renderRecord).join('')}</div>${noteExamples(shown)}`;
 }
 
-/** Lists each place that a record starts or stops going to. */
+/**
+ * Lists each place that a record starts or stops going to. An arrow beside another one that stays is no new or dropped
+ * place, so only the number of arrows is said to change.
+ */
 function renderDestinations({ nodes, edges }, records) {
 	const labelOf = (id) => {
 		const [before, after] = nodes.find((node) => node.id === id).faces;
@@ -107,10 +110,15 @@ function renderDestinations({ nodes, edges }, records) {
 			return [];
 		}
 
-		const [sign, words] = change === 'added' ? ['+', 'now goes'] : ['−', 'no longer goes'];
+		const isBeside = edges.some(
+			(edge) => edge.from === from && edge.to === to && edge.faces.every((face) => face?.record === record),
+		);
+		const isAdded = change === 'added';
+		const goes = isAdded ? 'now goes' : 'no longer goes';
+		const count = isAdded ? 'by one more arrow' : 'by one arrow fewer';
 		const { name } = records.find(({ id }) => id === record);
 
-		return `<li><strong class="${change}">${sign}</strong> ${escapeHtml(name)} ${words} from ${labelOf(from)} to ${labelOf(to)}</li>`;
+		return `<li><strong class="${change}">${isAdded ? '+' : '−'}</strong> ${escapeHtml(name)} ${isBeside ? 'goes' : goes} from ${labelOf(from)} to ${labelOf(to)}${isBeside ? ` ${count}` : ''}</li>`;
 	});
 
 	return items.length > 0 ? `<h3>Where it goes</h3><ul class="flows">${items.join('')}</ul>` : '';

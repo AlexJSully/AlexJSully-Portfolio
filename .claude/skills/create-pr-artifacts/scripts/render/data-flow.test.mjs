@@ -54,6 +54,24 @@ describe('renderDataChanges', () => {
 		assert.ok(!html.includes('from api to db'));
 	});
 
+	it('calls no destination new or dropped when only the number of arrows to it changes', () => {
+		const sent = { record: 'user' };
+		const listed = (...faces) => {
+			const edges = [[sent, sent], faces].map((pair) => ({ from: 'api', to: 'log', faces: pair }));
+
+			return renderDataChanges({ ...MERGED, edges }, RECORDS);
+		};
+
+		assert.match(
+			listed(null, { ...sent, change: 'added' }),
+			/>\+<\/strong> User &lt;b&gt; goes from api to log by one more arrow</,
+		);
+		assert.match(
+			listed({ ...sent, change: 'removed' }, null),
+			/>−<\/strong> User &lt;b&gt; goes from api to log by one arrow fewer</,
+		);
+	});
+
 	it('says that the examples are made up, where there are any', () => {
 		assert.match(html, /such as sam[\s\S]*The examples are made up\./);
 		assert.ok(

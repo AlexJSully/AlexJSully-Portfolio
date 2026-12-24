@@ -6,7 +6,7 @@ import { REPLAY_MS, filmScenes } from '../browser/record-scenes.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { SIDES, appDir, withFiles } from '../project/workspace.mjs';
 import { code, prepareScenes } from './prepare-scenes.mjs';
-import { proveScenes } from './prove-scenes.mjs';
+import { prepareBase, proveScenes } from './prove-scenes.mjs';
 
 /**
  * One scene of a demo, as the data file describes it.
@@ -93,7 +93,9 @@ async function withScenes(live, files = [], work) {
 	const sites = [];
 
 	try {
-		return await withFiles(live.run, sides, files, (removeLater) => work({ removeLater, sites }));
+		return await withFiles(live.run, sides, files, (removeLater, keepFiles) =>
+			work({ removeLater, keepFiles, sites }),
+		);
 	} finally {
 		await Promise.all(sites.map(({ stop }) => stop()));
 	}
@@ -121,7 +123,7 @@ function filmInOrder(live, { scenes, files }) {
 				...describeCommands(recordings),
 				...(pageSteps.length > 0 ? describePages(pageSteps.flat(), found) : []),
 			],
-			proof: await proveScenes(live, scenes, ready, options),
+			proof: await proveScenes(live, scenes, { head: ready }, options),
 		};
 	});
 }
@@ -156,7 +158,13 @@ async function comparePages(live, data) {
 	}
 
 	const proof = await withScenes(live, data.files, async (options) =>
-		proveScenes(live, data.scenes, await prepareScenes(live, data.scenes, 'head', options), options, PANE),
+		proveScenes(
+			live,
+			data.scenes,
+			{ head: await prepareScenes(live, data.scenes, 'head', options) },
+			options,
+			PANE,
+		),
 	);
 
 	return {
@@ -176,18 +184,20 @@ async function comparePages(live, data) {
 /** Runs a command on both commits and films what each printed. */
 function compareCommands(live, { scenes, files }) {
 	return withScenes(live, files, async (options) => {
-		const sides = [];
+		const prepared = await prepareBase(live, scenes, options);
+		const [{ kind, reason }] = prepared.ready;
 
-		for (const side of SIDES) {
-			sides.push(await prepareScenes(live, scenes, side, options));
+		if (kind === 'unable') {
+			throw new CliError(reason);
 		}
 
+		const sides = [prepared.ready, await prepareScenes(live, scenes, 'head', options)];
 		const recordings = sides.map(([{ recording }]) => recording);
 		const [base, head] = recordings;
 
 		requireWork(scenes, [head]);
 
-		const proof = await proveScenes(live, scenes, sides[1], options);
+		const proof = await proveScenes(live, scenes, { base: prepared, head: sides[1] }, options);
 		const filmed = await Promise.all(sides.map((ready) => filmScenes(live.browser, ready, PANE)));
 
 		return {

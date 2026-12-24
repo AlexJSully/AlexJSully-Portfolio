@@ -26,6 +26,7 @@ import {
 	serveSide,
 	servedFolder,
 	servesPage,
+	withFiles,
 } from './workspace.mjs';
 
 const NODE_APP = { kind: 'node', dir: 'app', installDir: '', install: null, build: null, start: null, env: {} };
@@ -315,6 +316,55 @@ describe('ensurePrepared', () => {
 		await ensurePrepared(state, download);
 
 		assert.deepEqual(readdirSync(join(state.dir, 'head', 'app')).sort(), ['a.txt', 'new.js']);
+	});
+});
+
+describe('withFiles', () => {
+	it('puts back what its parts did to the files of one commit, and leaves the rest', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'files-'));
+		const pathOf = (...parts) => join(dir, ...parts);
+		const state = { dir, app: { dir: '' } };
+
+		for (const side of ['base', 'head']) {
+			mkdirSync(pathOf(side));
+			writeFileSync(pathOf(side, 'rows.txt'), 'old');
+			writeFileSync(pathOf(side, 'gone.txt'), 'old');
+		}
+
+		try {
+			await withFiles(
+				state,
+				['base', 'head'],
+				[{ path: 'given.txt', text: 'x' }],
+				async (removeLater, keepFiles) => {
+					const putBack = keepFiles('base');
+
+					await removeLater(async () => {
+						for (const side of ['base', 'head']) {
+							writeFileSync(pathOf(side, 'rows.txt'), 'changed');
+							writeFileSync(pathOf(side, 'made.txt'), 'x');
+							rmSync(pathOf(side, 'gone.txt'));
+						}
+					});
+					writeFileSync(pathOf('base', 'server.txt'), 'x');
+					putBack();
+
+					assert.deepEqual(readdirSync(pathOf('base')).sort(), [
+						'given.txt',
+						'gone.txt',
+						'rows.txt',
+						'server.txt',
+					]);
+					assert.equal(readFileSync(pathOf('base', 'rows.txt'), 'utf8'), 'old');
+					assert.deepEqual(readdirSync(pathOf('head')).sort(), ['given.txt', 'made.txt', 'rows.txt']);
+				},
+			);
+
+			assert.deepEqual(readdirSync(dir).sort(), ['base', 'head']);
+			assert.deepEqual(readdirSync(pathOf('base')).sort(), ['gone.txt', 'rows.txt', 'server.txt']);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
 

@@ -98,6 +98,16 @@ describe('filmDemo', () => {
 		assert.match(proof.summary, /scene 1 \("Narrow"\) first differs: when it opens/);
 	});
 
+	it('refuses to compare a command that does the same on both commits, whatever it leaves behind', async () => {
+		const command = `node -e "const fs = require('fs'); console.log(fs.existsSync('once.txt') ? 'already exists' : 'created'); fs.writeFileSync('once.txt', '1')"`;
+		const shows = { change: 'The file is made.', files: ['index.html'] };
+
+		await assert.rejects(
+			film([{ kind: 'cli', title: 'Make', command, shows }], { compare: true }),
+			/scene 1 \("Make"\) is the same on the base commit/,
+		);
+	});
+
 	it('plays both commits side by side when asked to compare', async () => {
 		const pages = await film([{ kind: 'ui', title: 'Menu', path: '/', steps: USE }], { compare: true });
 		const command = `node -p "require('fs').readFileSync('index.html','utf8').length"`;
