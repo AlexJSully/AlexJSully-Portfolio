@@ -1,3 +1,5 @@
+import ThemeRegistry from '@components/ThemeRegistry';
+import { colors } from '@styles/tokens';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { readConsent, saveConsent } from '@util/consent/consentStore';
 import ConsentControls from './ConsentControls';
@@ -8,6 +10,18 @@ describe('ConsentControls', () => {
 
 		expect(screen.getByText('Always on')).toBeInTheDocument();
 		expect(screen.queryByRole('switch', { name: 'Essential' })).not.toBeInTheDocument();
+	});
+
+	it('mutes the text beside and below each name', () => {
+		render(
+			<ThemeRegistry>
+				<ConsentControls />
+			</ThemeRegistry>,
+		);
+
+		[/^Always on$/, /^Saves pages on this device/].forEach((text) => {
+			expect(screen.getByText(text)).toHaveStyle({ color: colors.textMuted });
+		});
 	});
 
 	it('starts every optional purpose off for an undecided visitor', () => {

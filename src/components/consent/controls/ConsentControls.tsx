@@ -52,6 +52,8 @@ interface ConsentControlsProps {
 /** The site's accent on a checked switch; the track uses the lighter accent, which stays visible on the surface. */
 const switchSx: SxProps<Theme> = {
 	flexShrink: 0,
+	// Cancels the switch's own padding, so its track ends where the text of the row above does.
+	marginRight: -1.5,
 	marginTop: -0.75,
 	'& .MuiSwitch-switchBase.Mui-checked': { color: colors.link },
 	'& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { backgroundColor: colors.accentHover },
@@ -85,7 +87,7 @@ function ControlRow({ label, description, idPrefix, labelsInput, children }: Rea
 					{label}
 				</Typography>
 				<Typography
-					color='text.secondary'
+					color='textSecondary'
 					id={`${idPrefix}-description`}
 					sx={{ fontSize: '0.8125rem', letterSpacing: 0, lineHeight: 1.5, marginTop: 0.25 }}
 					variant='body2'
@@ -125,7 +127,7 @@ export default function ConsentControls({ actions, onSaved }: Readonly<ConsentCo
 					idPrefix={`${idPrefix}-essential`}
 					label='Essential'
 				>
-					<Typography color='text.secondary' sx={{ flexShrink: 0, paddingTop: 0.25 }} variant='body2'>
+					<Typography color='textSecondary' sx={{ flexShrink: 0, paddingTop: 0.25 }} variant='body2'>
 						Always on
 					</Typography>
 				</ControlRow>
@@ -177,7 +179,7 @@ export default function ConsentControls({ actions, onSaved }: Readonly<ConsentCo
 
 					{/* Spaced only while it has text, so the empty status takes no room from the action beside it. */}
 					<Typography
-						color='text.secondary'
+						color='textSecondary'
 						role='status'
 						sx={{ '&:not(:empty)': { marginInlineStart: 2 } }}
 						variant='body2'

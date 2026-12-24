@@ -30,7 +30,7 @@ flowchart LR
 
 ### 1. Smooth Scrolling Navigation
 
-The section links come from the `SECTION_LINKS` list, each with the name and content of one link; the name picks the section's ID from `SECTION_IDS`. On the home page, each section link calls `goToSection()`, which moves focus to the section and scrolls to it, so the next Tab press continues from there. After a key press, the section shows the site's focus ring:
+The section links come from the `SECTION_LINKS` list, each with the name and content of one link; the name picks the section's ID from `SECTION_IDS` and completes the link's label and tooltip. On the home page, each section link calls `goToSection()`, which moves focus to the section and scrolls to it, so the next Tab press continues from there. After a key press, the section shows the site's focus ring:
 
 ```tsx
 onClick={(event: MouseEvent) => handleClick(event, `navbar_${name}`, () => goToSection(SECTION_IDS[name]))}
@@ -108,23 +108,28 @@ Prefetching is off on the home page, because every navbar link points to the hom
 ### Projects Link
 
 **Target:** `#projects-grid` section
+**Tooltip:** "View projects"
 **Text:** "Projects"
 
 ### Publications Link
 
 **Target:** `#publications` section
+**Tooltip:** "View publications"
 **Text:** "Publications"
 
 ### Socials Link
 
 **Icon:** Profile picture (drawn avatar)
 **Target:** `#socials` section (Footer)
+**Tooltip:** "View socials"
 **Behavior:** Displays a small profile image that links to the social media links in the footer
 
 ```tsx
-<Link aria-label='See socials' href='/#socials'>
-	<Image alt='Logo' height={24} src={PROFILE_PICTURE} width={24} />
-</Link>
+<Tooltip arrow describeChild title='View socials'>
+	<Box aria-label='See socials' component={Link} href='/#socials'>
+		<Image alt='Logo' height={24} src={PROFILE_PICTURE} width={24} />
+	</Box>
+</Tooltip>
 ```
 
 ## Interaction Flow
@@ -171,7 +176,7 @@ sequenceDiagram
 ## Accessibility Features
 
 1. **ARIA Labels:** All links have descriptive `aria-label` attributes
-2. **Tooltips:** Visual feedback for icon buttons
+2. **Tooltips:** Every link has one, shown on hover and keyboard focus and exposed as the link's accessible description
 3. **Keyboard Navigation:** Fully keyboard accessible
 4. **Focus Management:** A section link moves focus to its section, through [`focusWithoutTabStop()`](../../../src/util/focus/focusWithoutTabStop.ts)
 5. **Semantic HTML:** The toolbar is a `<nav>` named "Main", holding `<Link>` and `<IconButton>` components
@@ -182,7 +187,7 @@ sequenceDiagram
 
 - Background: `#131518` (dark gray)
 - Text: Inherited from theme
-- Hover: MUI default hover state
+- Hover: `colors.hover`, a fill behind the link that is lighter than the bar
 
 **Transitions:**
 
@@ -197,6 +202,7 @@ Test file: [`src/components/navbar/Navbar.test.tsx`](../../../src/components/nav
 **Test Coverage:**
 
 - The navigation links render with their accessible names
+- Each link is described by its tooltip
 - On the homepage, each link logs its analytics event and scrolls to its section
 - On the homepage, each section link moves focus to its section
 - The links sit in the navigation landmark
@@ -215,7 +221,7 @@ import Navbar from '@components/navbar/Navbar';
 
 ## Integration with Layout
 
-[`GeneralLayout`](../../../src/layouts/GeneralLayout.tsx) renders the Navbar as the first child of its root `<div id='content'>`, ahead of the `<main>` element and the footer. That root element is also the Home button's scroll target, so the button returns the reader to the top of the whole layout rather than to the top of the page content. See [Layouts](../layouts.md) for the surrounding structure.
+[`GeneralLayout`](../../../src/layouts/GeneralLayout.tsx) renders the Navbar inside its root `<div id='content'>`, after the consent banner and ahead of the `<main>` element and the footer. That root element is also the Home button's scroll target, so the button returns the reader to the top of the whole layout rather than to the top of the page content. See [Layouts](../layouts.md) for the surrounding structure.
 
 ## Scroll Target IDs
 

@@ -26,6 +26,8 @@ declare module '@mui/material/styles' {
  *
  * `focusVisible` draws `focusRing` from `@styles/tokens` on every MUI button, icon button, and switch that has keyboard
  * focus.
+ *
+ * `typography.button` shows a button's label in the case it is written in, which names such as iOS and go.dev need.
  */
 const theme = createTheme({
 	palette: {
@@ -47,12 +49,24 @@ const theme = createTheme({
 		},
 	},
 	focusVisible: focusRing,
+	typography: {
+		button: {
+			textTransform: 'none',
+		},
+	},
 	components: {
 		MuiButtonBase: {
 			styleOverrides: {
 				// Draws the ring before hydration, when MUI has not added the class that `focusVisible` styles.
 				root: {
 					'&:focus-visible': focusRing,
+				},
+			},
+		},
+		MuiIconButton: {
+			styleOverrides: {
+				root: {
+					'&:hover': { backgroundColor: colors.hover },
 				},
 			},
 		},

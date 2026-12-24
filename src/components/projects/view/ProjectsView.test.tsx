@@ -53,12 +53,12 @@ describe('ProjectsView', () => {
 		expect(screen.getByText('Featured card')).toBeVisible();
 		expect(screen.getByText('Other card')).not.toBeVisible();
 
-		fireEvent.click(screen.getByRole('button', { name: 'View More Projects' }));
+		fireEvent.click(screen.getByRole('button', { name: 'View more projects' }));
 
 		expect(screen.getByRole('heading', { name: 'All Projects' })).toBeInTheDocument();
 		expect(screen.getByText('Other card')).toBeVisible();
 
-		fireEvent.click(screen.getByRole('button', { name: 'Show Less Projects' }));
+		fireEvent.click(screen.getByRole('button', { name: 'Show fewer projects' }));
 
 		expect(screen.getByRole('heading', { name: 'Featured Projects' })).toBeInTheDocument();
 		expect(screen.getByText('Other card')).not.toBeVisible();
@@ -71,15 +71,15 @@ describe('ProjectsView', () => {
 	it('re-renders no card when the view switches', () => {
 		onCardsRender.mockClear();
 
-		fireEvent.click(screen.getByRole('button', { name: 'View More Projects' }));
+		fireEvent.click(screen.getByRole('button', { name: 'View more projects' }));
 
 		expect(screen.getByRole('heading', { name: 'All Projects' })).toBeInTheDocument();
 		expect(onCardsRender).not.toHaveBeenCalled();
 	});
 
 	it('logs each switch to analytics', () => {
-		fireEvent.click(screen.getByRole('button', { name: 'View More Projects' }));
-		fireEvent.click(screen.getByRole('button', { name: 'Show Less Projects' }));
+		fireEvent.click(screen.getByRole('button', { name: 'View more projects' }));
+		fireEvent.click(screen.getByRole('button', { name: 'Show fewer projects' }));
 
 		expect(mockLogAnalyticsEvent.mock.calls).toEqual([
 			['projects-view-more-more', { name: 'projects-view-more-more', type: 'click' }],
@@ -90,7 +90,7 @@ describe('ProjectsView', () => {
 	it('scrolls back to the grid when its title has left the viewport', () => {
 		placeTitleAt(-500);
 
-		fireEvent.click(screen.getByRole('button', { name: 'View More Projects' }));
+		fireEvent.click(screen.getByRole('button', { name: 'View more projects' }));
 
 		expect(scrollIntoView).toHaveBeenCalledTimes(1);
 		// Without a behaviour of its own, the scroll follows the stylesheet, which drops smooth scrolling for reduced motion.
@@ -101,7 +101,7 @@ describe('ProjectsView', () => {
 	it('leaves the page where it is when the title is in view', () => {
 		placeTitleAt(100);
 
-		fireEvent.click(screen.getByRole('button', { name: 'View More Projects' }));
+		fireEvent.click(screen.getByRole('button', { name: 'View more projects' }));
 
 		expect(scrollIntoView).not.toHaveBeenCalled();
 	});

@@ -25,6 +25,7 @@ export default function Banner() {
 				justifyContent: 'center',
 				margin: '3rem auto',
 				minHeight: '60vh',
+				paddingX: 2,
 				position: 'relative',
 				width: 'fit-content',
 			}}
@@ -35,7 +36,7 @@ export default function Banner() {
 				aria-label={profile.name}
 				component='h1'
 				sx={{
-					fontSize: 'clamp(1.5rem, 2.5rem, 2.5rem)',
+					fontSize: '2.5rem',
 					fontWeight: 'bold',
 					marginTop: '1rem',
 					textAlign: 'center',
@@ -65,7 +66,7 @@ export default function Banner() {
 
 			<Typography
 				sx={{
-					fontSize: 'clamp(1.5rem, 2rem, 3rem)',
+					fontSize: 'clamp(1.5rem, 8vw, 2rem)',
 					marginTop: '1.5rem',
 					textAlign: 'center',
 					textShadow: '1px 2px 3px #000',

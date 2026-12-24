@@ -96,7 +96,7 @@ export default function PolicyDialog(): ReactElement {
 				dividers
 				sx={{ display: 'flex', flexDirection: 'column', gap: 3, overscrollBehavior: 'contain' }}
 			>
-				<Typography color='text.secondary' variant='body2'>
+				<Typography color='textSecondary' variant='body2'>
 					Last updated <time dateTime={policy.lastUpdated}>{LAST_UPDATED_TEXT}</time>
 				</Typography>
 

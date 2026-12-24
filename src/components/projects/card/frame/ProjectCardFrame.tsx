@@ -59,7 +59,7 @@ export default function ProjectCardFrame({
 				flexDirection: 'column',
 				height: '100%',
 				justifyContent: 'flex-start',
-				margin: '1rem auto auto',
+				margin: '1rem 0 auto',
 				padding: '10px',
 				transition: 'all 0.5s ease-in-out',
 				width: '100%',
@@ -85,6 +85,8 @@ export default function ProjectCardFrame({
 				}}
 				prefetch
 				style={{
+					// The card inherits this radius, so the focus ring follows its corners.
+					borderRadius: '16px',
 					display: 'flex',
 					height: '100%',
 					width: '100%',
@@ -96,7 +98,7 @@ export default function ProjectCardFrame({
 						aspectRatio: '4/3',
 						backgroundColor: 'color-mix(in srgb, var(--project-color) 12.5%, transparent)',
 						border: '1px solid color-mix(in srgb, var(--project-color) 12.5%, transparent)',
-						borderRadius: '16px',
+						borderRadius: 'inherit',
 						height: '100%',
 						position: 'relative',
 						transition: 'all 0.5s ease',

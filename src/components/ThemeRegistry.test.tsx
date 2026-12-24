@@ -57,6 +57,29 @@ describe('ThemeRegistry', () => {
 		expect(button).toHaveStyle(ringStyle);
 	});
 
+	it('draws the site focus ring on a focused link that has no style of its own', () => {
+		render(
+			<ThemeRegistry>
+				<a href='/'>Focus me</a>
+			</ThemeRegistry>,
+		);
+		const link = screen.getByText('Focus me');
+
+		link.focus();
+
+		expect(link).toHaveStyle(ringStyle);
+	});
+
+	it("shows a button's label in the case it is written in", () => {
+		render(
+			<ThemeRegistry>
+				<Button>iOS</Button>
+			</ThemeRegistry>,
+		);
+
+		expect(screen.getByRole('button', { name: 'iOS' })).toHaveStyle({ textTransform: 'none' });
+	});
+
 	it('draws the site focus ring on a focused MUI button before hydration', () => {
 		const { container, unmount } = render(
 			<ThemeRegistry>

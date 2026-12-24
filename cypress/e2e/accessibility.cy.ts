@@ -47,6 +47,13 @@ function isEntirelyHidden(element: HTMLElement, banner: HTMLElement): boolean {
 	return shownTop >= shownBottom || underBanner;
 }
 
+/** Asserts that an element starts below the fixed header. */
+function expectBelowHeader([element]: JQuery<HTMLElement>): void {
+	const [header] = element.ownerDocument.getElementsByTagName('header');
+
+	expect(element.getBoundingClientRect().top).to.be.at.least(header.getBoundingClientRect().bottom);
+}
+
 /** Opens the banner's switches. */
 function openSwitches(): void {
 	cy.contains('button', 'Customize').click();
@@ -66,6 +73,73 @@ describe('Accessibility', () => {
 		cy.contains('a', 'Go back home!').should('be.visible');
 	});
 
+	it('keeps a long 404 path inside the window and its heading below the header', () => {
+		cy.viewport(375, 667);
+		const path = `/${'a'.repeat(60)}-${'long-segment-'.repeat(9)}`;
+		cy.visit(`http://localhost:3000${path}`, { failOnStatusCode: false });
+		cy.contains('button', 'Essential only').click();
+
+		cy.contains('main span', path).should(([shown]) => {
+			const { left, right } = shown.getBoundingClientRect();
+			expect(left).to.be.at.least(0);
+			expect(right).to.be.at.most(375);
+		});
+		cy.get('main h1').should(expectBelowHeader);
+	});
+
+	it('draws the same focus ring on every kind of link', () => {
+		visitHomeWithoutBanner();
+		// After a key press, a scripted focus counts as keyboard focus.
+		cy.press(Cypress.Keyboard.Keys.TAB);
+
+		[
+			'header a[aria-label="Home"]',
+			'header a[aria-label="See projects"]',
+			'header a[aria-label="See socials"]',
+			'a[aria-label="Project: Verily Me"]',
+			'a[aria-label="Project name: Verily Me"]',
+			'a[aria-label="Employer: Verily"]',
+			'footer a[href="/#privacy"]',
+		].forEach((selector) => {
+			cy.get(selector)
+				.first()
+				.focus()
+				.should('have.css', 'outline', 'rgb(138, 180, 255) solid 2px')
+				.and('have.css', 'outline-offset', '2px');
+		});
+
+		// A publication's title link covers its whole card, so its ring is drawn around the card instead.
+		cy.get('#publications article h3 a')
+			.first()
+			.focus()
+			.should('have.css', 'outline-style', 'none')
+			.and(([link]) => {
+				const ring = getComputedStyle(link, '::after');
+				expect(ring.outlineStyle).to.equal('solid');
+				expect(ring.outlineColor).to.equal('rgb(138, 180, 255)');
+			});
+	});
+
+	it('gives the two contact buttons the same height', () => {
+		visitHomeWithoutBanner();
+
+		cy.contains('footer a', 'Email me').then(([email]) => {
+			cy.contains('footer a', 'Resume').should(([resume]) => {
+				expect(resume.getBoundingClientRect().height).to.equal(email.getBoundingClientRect().height);
+			});
+		});
+	});
+
+	it('gives the button that saves the choices a 44px touch target on a phone', () => {
+		cy.viewport(375, 667);
+		visitHome();
+		openSwitches();
+
+		cy.contains('button', 'Save choices').should(([save]) => {
+			expect(save.getBoundingClientRect().height).to.be.at.least(44);
+		});
+	});
+
 	it('passes the scan with the policy dialog open', () => {
 		visitHomeWithoutBanner();
 		cy.contains('footer a', 'Privacy').click();
@@ -76,9 +150,13 @@ describe('Accessibility', () => {
 
 	it('passes the scan with every project shown', () => {
 		visitHomeWithoutBanner();
-		cy.contains('button', 'View More Projects').click();
+		cy.contains('button', 'View more projects').click();
 
 		cy.contains('h2', 'All Projects').should('exist');
+		// The mark's own file is a single dark shape, which the button's dark fill would hide.
+		cy.get('[data-testid="project-scigrade-grid"] a svg path')
+			.first()
+			.should('have.css', 'fill', 'rgb(255, 255, 255)');
 	});
 
 	it('keeps a focused link clear of the fixed header', () => {
@@ -93,11 +171,7 @@ describe('Accessibility', () => {
 			})
 			.focus();
 
-		cy.get('header').then(([header]) => {
-			cy.focused().should(([link]) => {
-				expect(link.getBoundingClientRect().top).to.be.at.least(header.getBoundingClientRect().bottom);
-			});
-		});
+		cy.focused().should(expectBelowHeader);
 	});
 
 	it('hides no focused element behind the consent banner at 400% zoom', () => {
@@ -175,6 +249,7 @@ describe('Accessibility', () => {
 		});
 		cy.contains('button', 'Customize').click();
 		cy.get(BANNER).should('have.focus');
+		cy.contains('[role="status"]', 'Loading choices…').should('be.visible');
 		cy.contains('button', 'Save choices').should('not.exist');
 		cy.get('main a[aria-label^="Project name: "]').first().focus();
 		cy.contains('button', 'Save choices').should('exist');

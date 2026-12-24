@@ -22,7 +22,7 @@ function Error({ error }: Readonly<ErrorProps>): ReactElement {
 	}, [error]);
 
 	return (
-		<StatusPage homeLabel='Go Home'>
+		<StatusPage homeLabel='Go home'>
 			<Typography component='h1' sx={statusTitleSx}>
 				Oops! Something went wrong.
 			</Typography>
