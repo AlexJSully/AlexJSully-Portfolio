@@ -6,6 +6,62 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 To see tags and releases, please go to [Releases](https://github.com/AlexJSully/AlexJSully-Portfolio/releases) on [GitHub](https://github.com/AlexJSully/AlexJSully-Portfolio).
 
+## [2.0.16] - 2026-12-24
+
+Feature:
+
+- Replaced the cookie notice with a consent banner that lets you accept all, keep only the essentials, or customize your choices
+- Analytics, YouTube previews, icons fetched for linked sites and offline access now stay off until you allow them
+- Added a privacy and cookie policy, and "Cookie settings" in the footer to change your choices at any time
+- Added `llms.txt` and a Markdown version of the home page for AI agents
+- Added shortcuts such as `/contact` and `/privacy` that open that part of the site
+
+UI/UX:
+
+- Added Crosstown Courier and Publication Figure Retrieval to projects section
+- Added Farcaster and Mastodon to social links
+- Updated Verily Me and Verily Workbench videos
+- Social icons now show their brand colours by default
+- Added an icon beside employer, publication and policy links: a globe by default, or the linked site's own icon if you allow it
+- Made spacing, hover effects and button labels consistent across the site
+
+Accessibility:
+
+- Every link and button now shows the same keyboard focus outline
+- Project videos now play on keyboard focus, except with reduced motion, data saver or a slow connection, and close with Escape
+- Animations, smooth scrolling and video autoplay now respect the reduced motion setting
+- Screen readers now announce the name in the main heading
+
+Optimization:
+
+- Reduced the size of the home page and its images
+- Reduced CPU usage of the stars background
+- Project thumbnails now download at the size they are shown
+
+Security:
+
+- Applied security headers to every page instead of only the home page
+- Project videos now load from YouTube's privacy-enhanced domain
+
+AI tooling:
+
+- Added `create-pr-artifacts`, a skill that builds visual diffs, code tours, architecture diagrams, performance reports and a demo video for a GitHub pull request
+- Skills can now be installed as plugins in VS Code and Claude Code
+- `audit-docs` now writes shorter documentation and shortens long comments added by a pull request
+- `audit-pr` findings now give the full file path and line number, along with the corrected code
+- `audit-pr` now checks changed packages against public vulnerability databases
+- `audit-pr` and `audit-quality` now measure repeated and tightly coupled code instead of only looking for it
+- `typescript-code-and-test-standards` now covers accessibility, the TypeScript Handbook and the `node:` import prefix
+
+Bug fix:
+
+- Fixed project videos not autoplaying on fast connections
+- Fixed keyboard focus being hidden behind the header
+- Fixed long URLs running off the 404 page on mobile
+- Fixed the error page showing a white background
+- Fixed the SciGrade icon being hard to see on its button
+- Fixed offline visits showing an outdated home page
+
 ## [2.0.15] - 2026-08-05
 
 AI tooling:

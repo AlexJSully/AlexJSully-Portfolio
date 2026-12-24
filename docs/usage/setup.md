@@ -4,7 +4,7 @@ This guide walks you through installing, configuring, and running the Alexander 
 
 ## Prerequisites
 
-- Node.js 24.x, the version continuous integration installs ([`code-qa.yaml`](../../.github/workflows/code-qa.yaml))
+- Node.js 26.x, the version continuous integration installs ([`code-qa.yaml`](../../.github/workflows/code-qa.yaml))
 - npm
 - Git
 
