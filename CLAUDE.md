@@ -32,7 +32,7 @@ Claude runs `git add`, `commit`, `fetch`, `pull`, `push`, and `merge`, creates a
     - one file: `npx jest src/components/banner/Banner.test.tsx`
     - one case by name: `npx jest -t 'partial test name'`
     - (path aliases resolve in tests via `moduleNameMapper` in [`jest.config.js`](jest.config.js))
-- Install with `npm ci`. CI runs on **Node 24.x** ([`.github/workflows/code-qa.yaml`](.github/workflows/code-qa.yaml)); there are no pre-commit hooks, so `npm run validate` is what covers the same ground by hand.
+- Install with `npm ci`. CI runs on **Node 26.x** ([`.github/workflows/code-qa.yaml`](.github/workflows/code-qa.yaml)); there are no pre-commit hooks, so `npm run validate` is what covers the same ground by hand.
 
 ## Validation
 
