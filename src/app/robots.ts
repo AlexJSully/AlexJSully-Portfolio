@@ -1,5 +1,5 @@
 import { ROUTES } from '@constants/routes';
-import { absoluteUrl } from '@util/absoluteUrl';
+import { absoluteUrl } from '@util/url/absoluteUrl';
 import { MetadataRoute } from 'next';
 
 /** Generates /robots.txt allowing all crawlers and pointing to the sitemap. */

@@ -1,4 +1,4 @@
-import { SKY_ID } from '@constants/index';
+import { SKY_ID } from '@constants/routes';
 
 /** Public path of the image every other image is swapped for by the easter egg. */
 export const aaaahhhhImage = '/images/aaaahhhh/aaaahhhh.webp';

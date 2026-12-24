@@ -19,7 +19,6 @@ interface StatusPageProps {
 export default function StatusPage({ children, homeLabel }: Readonly<StatusPageProps>): ReactElement {
 	return (
 		<Stack
-			direction='column'
 			spacing={2}
 			sx={{
 				alignItems: 'center',

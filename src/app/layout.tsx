@@ -6,7 +6,7 @@ import structuredData from '@data/structuredData';
 import GeneralLayout from '@layouts/GeneralLayout';
 import '@styles/globals.scss';
 import { colors } from '@styles/tokens';
-import { absoluteUrl } from '@util/absoluteUrl';
+import { absoluteUrl } from '@util/url/absoluteUrl';
 import type { Metadata, Viewport } from 'next';
 
 const metadataValues = {

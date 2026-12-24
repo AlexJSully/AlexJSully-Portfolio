@@ -1,14 +1,14 @@
 'use client';
 
-import { ROUTES } from '@constants/routes';
+import { type PanelId, sectionHref } from '@constants/routes';
 import { Box, type SxProps, type Theme } from '@mui/material';
 import { isModifiedClick } from '@util/isModifiedClick';
 import { openPanel } from '@util/panelState';
 import type { ReactElement, ReactNode } from 'react';
 
 interface PanelLinkProps {
-	/** The panel's section ID, as in `SECTION_IDS`. */
-	panel: string;
+	/** The panel to open. */
+	panel: PanelId;
 	/** The link text. */
 	children: ReactNode;
 	/** Link styles. */
@@ -28,13 +28,11 @@ export default function PanelLink({
 	sx,
 	'aria-haspopup': ariaHasPopup,
 }: Readonly<PanelLinkProps>): ReactElement {
-	const href = `${ROUTES.home}#${panel}`;
-
 	return (
 		<Box
 			aria-haspopup={ariaHasPopup}
 			component='a'
-			href={href}
+			href={sectionHref(panel)}
 			onClick={(event) => {
 				// A modified click opens the href in a new tab or window, so leave it to the browser.
 				if (isModifiedClick(event)) {

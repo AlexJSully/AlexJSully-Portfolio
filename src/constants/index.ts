@@ -36,7 +36,7 @@ export const ANIMATIONS = {
 	SNEEZE_STAGE_3: 1000,
 } as const;
 
-/** The maximum number of stars to render in the background */
+/** The widest window, in pixels, that raises the number of stars in the background; a wider one gets no more. */
 export const MAX_STARS = 600;
 
 /** The privacy and cookie policy's title, kept out of `@data/policy` so that naming the policy does not load its text. */
@@ -53,6 +53,3 @@ export const NEW_TAB_PROPS = { rel: 'noopener noreferrer', target: '_blank' } as
 
 /** Media query matching a visitor who prefers reduced motion. */
 export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-
-/** ID of the starry background, whose image the aaaahhhh easter egg replaces. */
-export const SKY_ID = 'sky';

@@ -3,8 +3,8 @@ import profile from '@data/profile';
 import projects from '@data/projects';
 import publications from '@data/publications';
 import socials from '@data/socials';
-import { absoluteUrl } from '@util/absoluteUrl';
-import { doiUrl } from '@util/doiUrl';
+import { absoluteUrl } from '@util/url/absoluteUrl';
+import { doiUrl } from '@util/url/doiUrl';
 
 /**
  * Builds the site's `/llms.txt` in the llmstxt.org format: an H1, a blockquote summary, heading-free prose, then H2

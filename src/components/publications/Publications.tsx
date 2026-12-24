@@ -4,7 +4,7 @@ import { SECTION_IDS } from '@constants/routes';
 import publications from '@data/publications';
 import { Stack, Typography } from '@mui/material';
 import { colors, focusRing, inlineLinkSx, plainLinkStyle, sectionTitleSx } from '@styles/tokens';
-import { doiUrl } from '@util/doiUrl';
+import { doiUrl } from '@util/url/doiUrl';
 
 // The styles every card repeats are constants, because React sends an object shared by several elements to the browser
 // once, and an object created per card once per card.
@@ -46,7 +46,6 @@ export default function Publications() {
 	return (
 		<Stack
 			aria-label='Publications'
-			className='publications'
 			component='section'
 			direction='column'
 			id={SECTION_IDS.publications}

@@ -25,12 +25,15 @@ describe('useVideoPreview', () => {
 	it('gives the video, playing on load, once the hover has lasted the delay', () => {
 		const { result } = renderHook(() => useVideoPreview(videoURL));
 
-		act(() => result.current.onMouseEnter());
+		act(() => {
+			result.current.onMouseEnter();
+			jest.advanceTimersByTime(DELAYS.PROJECT_HOVER_VIDEO - 1);
+		});
 
 		expect(result.current.previewURL).toBeUndefined();
 
 		act(() => {
-			jest.advanceTimersByTime(DELAYS.PROJECT_HOVER_VIDEO);
+			jest.advanceTimersByTime(1);
 		});
 
 		expect(result.current.previewURL).toBe(`${videoURL}&autoplay=1`);
@@ -50,6 +53,15 @@ describe('useVideoPreview', () => {
 		});
 
 		expect(result.current.previewURL).toBeUndefined();
+	});
+
+	it('keeps the video when a key other than Escape is pressed', () => {
+		const { result } = renderHook(() => useVideoPreview(videoURL));
+		hoverPastDelay(result.current);
+
+		fireEvent.keyDown(document.body, { key: 'Tab' });
+
+		expect(result.current.previewURL).toBeDefined();
 	});
 
 	it('starts no wait when there is no video', () => {

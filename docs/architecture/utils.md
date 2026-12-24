@@ -16,17 +16,17 @@ Utils provide general-purpose functions for network checks, cookie consent, and 
 - [`useVideoPreview.ts`](../../src/util/useVideoPreview.ts) - Decides when a project card shows its preview video, from hover, keyboard focus, scrolling, and Escape
 - [`logInteraction.ts`](../../src/util/logInteraction.ts) - Logs a visitor's click or hover to analytics; see [Firebase configuration and usage](./configs.md#firebase-configuration-and-usage)
 - [`consent/`](../../src/util/consent/consentStore.ts) - Stores the visitor's consent choices, reads them in React, clears what a refused purpose stored, and chooses which end of the window the banner sits at; see [Consent](./consent.md) and [Consent Banner](./components/consent-banner.md)
-- [`locationHash.ts`](../../src/util/locationHash.ts) - Reads the URL fragment in React and clears it
+- [`locationHash.ts`](../../src/util/url/locationHash.ts) - Reads the URL fragment in React and clears it
 - [`linkIcon.ts`](../../src/util/linkIcon.ts) - Chooses the mark for a link and builds the generated globe, so [`LinkIcon`](../../src/components/link-icon/LinkIcon.tsx) stays a thin renderer
 - [`panelState.ts`](../../src/util/panelState.ts) - Opens and closes panels such as the policy dialog, either on request without changing the URL or from a redirect's fragment
 - [`runWhenIdle.ts`](../../src/util/runWhenIdle.ts) - Runs work once the browser is idle, falling back to the next macrotask where `requestIdleCallback` is missing
-- [`focusMainContent.ts`](../../src/util/focusMainContent.ts) - Moves focus to the `<main>` element when a closing overlay has nowhere better to return it, used by the consent banner and the policy dialog
-- [`focusWithoutTabStop.ts`](../../src/util/focusWithoutTabStop.ts) - Moves focus to an element that is not a control, such as a page section, without leaving a tab stop on it, used by the navbar and `focusMainContent()`
-- [`useFocusReturn.ts`](../../src/util/useFocusReturn.ts) - Remembers where focus was before it entered the consent banner, and returns it there when the banner closes
+- [`focusMainContent.ts`](../../src/util/focus/focusMainContent.ts) - Moves focus to the `<main>` element when a closing overlay has nowhere better to return it, used by the consent banner and the policy dialog
+- [`focusWithoutTabStop.ts`](../../src/util/focus/focusWithoutTabStop.ts) - Moves focus to an element that is not a control, such as a page section, without leaving a tab stop on it, used by the navbar and `focusMainContent()`
+- [`useFocusReturn.ts`](../../src/util/focus/useFocusReturn.ts) - Remembers where focus was before it entered the consent banner, and returns it there when the banner closes
 - [`isModifiedClick.ts`](../../src/util/isModifiedClick.ts) - Tells whether a modifier key was held during a click, so the navbar, [`PanelLink`](../../src/components/panel-link/PanelLink.tsx), and [`GoHomeLink`](../../src/components/go-home-link/GoHomeLink.tsx) leave a click that opens a new tab to the browser
 - [`getThumbnailRatios.ts`](../../src/util/getThumbnailRatios.ts) - Reads each project thumbnail's width over its height from the file on the server, so [`ProjectCard`](../../src/components/projects/card/ProjectCard.tsx) asks for the width it shows
-- [`absoluteUrl.ts`](../../src/util/absoluteUrl.ts) - Resolves a site path against the canonical site URL from [`profile.ts`](../../src/data/profile.ts)
-- [`doiUrl.ts`](../../src/util/doiUrl.ts) - Builds the `https://doi.org/` address of a publication from its Digital Object Identifier (DOI)
+- [`absoluteUrl.ts`](../../src/util/url/absoluteUrl.ts) - Resolves a site path against the canonical site URL from [`profile.ts`](../../src/data/profile.ts)
+- [`doiUrl.ts`](../../src/util/url/doiUrl.ts) - Builds the `https://doi.org/` address of a publication from its Digital Object Identifier (DOI)
 - [`negotiateContentType.ts`](../../src/util/negotiateContentType.ts) - Chooses HTML, Markdown, or 406 from an `Accept` header
 - [`markdown/`](../../src/util/markdown/homeMarkdown.ts) - Builds the Markdown home page, the policy, the Markdown 404 body, and `llms.txt` from the data modules, and wraps Markdown in a response with the negotiation headers
 

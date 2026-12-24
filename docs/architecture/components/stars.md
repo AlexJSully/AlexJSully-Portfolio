@@ -61,18 +61,17 @@ The twinkle is not a CSS animation because React listens for `animationiteration
 Stars can become shooting stars on hover or through automatic triggering:
 
 ```typescript
-const handleStarAnimation = (e: React.MouseEvent<HTMLElement> | { target: HTMLElement }): void => {
-	const target = e.target as HTMLElement;
+const handleStarAnimation = (star: HTMLElement): void => {
 	const shootingStarSpeed = Math.random() * 4 + 1;
 
-	twinklesRef.current.get(target)?.cancel();
-	target.style.animation = `shootAway ${shootingStarSpeed}s forwards`;
-	target.style.background = '#fff90050';
-	target.style.transform = `scale(${Math.random() * 2 + 1})`;
+	twinklesRef.current.get(star)?.cancel();
+	star.style.animation = `shootAway ${shootingStarSpeed}s forwards`;
+	star.style.background = '#fff90050';
+	star.style.transform = `scale(${Math.random() * 2 + 1})`;
 
 	const spentTimeout = setTimeout(() => {
 		spentTimeoutsRef.current.delete(spentTimeout);
-		target.setAttribute('data-star-used', 'true');
+		star.setAttribute('data-star-used', 'true');
 	}, shootingStarSpeed * 1000);
 	spentTimeoutsRef.current.add(spentTimeout);
 };
@@ -82,7 +81,7 @@ The twinkle is cancelled first because it would otherwise override the opacity t
 
 **Automatic Shooting Stars:**
 
-`handleForceStarAnimation()` in [StarsBackground.tsx](../../../src/components/Stars/StarsBackground.tsx) drives the unattended loop. It collects every star that has not already been shot, by filtering the `data-star-used` attribute the hover handler stamps, then branches on how many are left:
+`handleForceStarAnimation()` in [StarsBackground.tsx](../../../src/components/Stars/StarsBackground.tsx) drives the unattended loop. It collects every star that has not already been shot, meaning every star without the `data-star-used` attribute `handleStarAnimation()` stamps, then branches on how many are left:
 
 - **Above `THRESHOLDS.MIN_STARS_FOR_ANIMATION`** (15): it shoots one star chosen at random, then schedules itself again after a random 1.5 to 6.5 seconds.
 - **At or below the threshold**: it calls `createStars()` instead, discarding the spent field and generating a fresh one, which schedules the next forced shot after `DELAYS.STAR_ANIMATION_INITIAL` as on first mount.

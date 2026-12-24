@@ -43,7 +43,6 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 	return (
 		<Stack
 			aria-labelledby={TITLE_ID}
-			className='projects-grid'
 			component='section'
 			direction='column'
 			id={SECTION_IDS.projects}
@@ -60,7 +59,7 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 				'&:focus-visible': { ...focusRing, outlineOffset: '-2px' },
 			}}
 		>
-			<Typography className='projects-grid-title' id={TITLE_ID} sx={sectionTitleSx} variant='h2'>
+			<Typography id={TITLE_ID} sx={sectionTitleSx} variant='h2'>
 				{viewMore ? 'All' : 'Featured'} Projects
 			</Typography>
 

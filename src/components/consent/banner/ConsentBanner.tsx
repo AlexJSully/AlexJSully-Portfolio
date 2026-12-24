@@ -9,8 +9,8 @@ import { colors, inlineLinkSx, panelOutlineSx, visuallyHiddenSx } from '@styles/
 import { ACCEPT_ALL, type ConsentChoices, ESSENTIAL_ONLY, saveConsent } from '@util/consent/consentStore';
 import { BANNER_GAP, type BannerSide, useBannerSide } from '@util/consent/useBannerSide';
 import { useConsent } from '@util/consent/useConsent';
+import { useFocusReturn } from '@util/focus/useFocusReturn';
 import { closePanel, usePanelOpen } from '@util/panelState';
-import { useFocusReturn } from '@util/useFocusReturn';
 import dynamic from 'next/dynamic';
 import { type KeyboardEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 

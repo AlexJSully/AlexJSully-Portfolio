@@ -1,8 +1,9 @@
-import { clearLocationHash, useLocationHash } from '@util/locationHash';
+import type { PanelId } from '@constants/routes';
+import { clearLocationHash, useLocationHash } from '@util/url/locationHash';
 import { useSyncExternalStore } from 'react';
 
 /** IDs of the panels opened by a link click rather than by a URL fragment. */
-const requested = new Set<string>();
+const requested = new Set<PanelId>();
 
 /** Listeners notified when a panel is opened or closed. */
 const listeners = new Set<() => void>();
@@ -21,18 +22,18 @@ function subscribe(listener: () => void): () => void {
 
 /**
  * Opens a panel without changing the URL.
- * @param id The panel's section ID, as in `SECTION_IDS`
+ * @param id The panel
  */
-export function openPanel(id: string): void {
+export function openPanel(id: PanelId): void {
 	requested.add(id);
 	listeners.forEach((listener) => listener());
 }
 
 /**
  * Closes a panel, removing its URL fragment if a redirect or a shared link opened it that way.
- * @param id The panel's section ID, as in `SECTION_IDS`
+ * @param id The panel
  */
-export function closePanel(id: string): void {
+export function closePanel(id: PanelId): void {
 	requested.delete(id);
 	listeners.forEach((listener) => listener());
 	if (window.location.hash === `#${id}`) {
@@ -43,10 +44,10 @@ export function closePanel(id: string): void {
 /**
  * Reports whether a panel is open: requested by {@link openPanel}, or named by the URL fragment, which is how a redirect
  * such as `/privacy` opens it.
- * @param id The panel's section ID, as in `SECTION_IDS`
+ * @param id The panel
  * @returns `true` while the panel is open
  */
-export function usePanelOpen(id: string): boolean {
+export function usePanelOpen(id: PanelId): boolean {
 	const hash = useLocationHash();
 	const isRequested = useSyncExternalStore(
 		subscribe,

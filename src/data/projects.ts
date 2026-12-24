@@ -35,7 +35,7 @@ export interface Projects {
 		/** The URL of the employer's site. */
 		url: string;
 	};
-	/** The title of the project. */
+	/** The site owner's role on the project, such as `Creator`. */
 	title: string;
 	/** Publication URL for the project. */
 	publication?: string;

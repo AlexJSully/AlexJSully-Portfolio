@@ -16,6 +16,9 @@ export const PAGE_ID = 'content';
 /** ID of the `<main>` element, which receives focus when a closing overlay has nowhere better to return it. */
 export const MAIN_CONTENT_ID = 'main-content';
 
+/** ID of the starry background, which the aaaahhhh easter egg gives an image. */
+export const SKY_ID = 'sky';
+
 /** Fragments on the home page that a redirect or a link targets: an element ID, or a panel the fragment opens. */
 export const SECTION_IDS = {
 	/** The project cards, under their heading. */
@@ -32,8 +35,23 @@ export const SECTION_IDS = {
 	cookieSettings: 'cookie-settings',
 } as const;
 
+/** Any fragment in {@link SECTION_IDS}. */
+type SectionId = (typeof SECTION_IDS)[keyof typeof SECTION_IDS];
+
+/** Fragments that open a panel, rather than naming an element to scroll to. */
+export type PanelId = typeof SECTION_IDS.policy | typeof SECTION_IDS.cookieSettings;
+
+/**
+ * Builds the link to a fragment of the home page, which works from any page.
+ * @param id The fragment, from {@link SECTION_IDS}
+ * @returns The link, such as `/#contact`
+ */
+export function sectionHref(id: SectionId): string {
+	return `${ROUTES.home}#${id}`;
+}
+
 /** Link that opens the privacy and cookie policy dialog from any page. */
-export const POLICY_HREF = `${ROUTES.home}#${SECTION_IDS.policy}`;
+export const POLICY_HREF = sectionHref(SECTION_IDS.policy);
 
 /** Conventional paths for a privacy or cookie policy; each opens the policy dialog on the home page. */
 export const POLICY_PATHS = [
@@ -51,7 +69,7 @@ export const POLICY_PATHS = [
  */
 export const REDIRECTS: Readonly<Record<string, string>> = {
 	'/about': ROUTES.home,
-	'/contact': `${ROUTES.home}#${SECTION_IDS.contact}`,
+	'/contact': sectionHref(SECTION_IDS.contact),
 	...Object.fromEntries(POLICY_PATHS.map((path) => [path, POLICY_HREF])),
 };
 

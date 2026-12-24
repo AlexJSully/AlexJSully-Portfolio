@@ -24,7 +24,7 @@ export default function Avatar() {
 	const sneezeTimeout = useRef<NodeJS.Timeout | null>(null);
 
 	/** The image to be rendered */
-	const [image, setImage] = useState<string>(PROFILE_PICTURE);
+	const [image, setImage] = useState(PROFILE_PICTURE);
 
 	/** Shows a sneeze frame and schedules the next, returning to the resting image after the last */
 	const showSneezeFrame = (index: number) => {

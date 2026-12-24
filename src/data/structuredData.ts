@@ -1,6 +1,6 @@
 import profile from '@data/profile';
 import socials from '@data/socials';
-import { absoluteUrl } from '@util/absoluteUrl';
+import { absoluteUrl } from '@util/url/absoluteUrl';
 
 /** Stable `@id` of the Person node, so other nodes can reference it. */
 const personId = `${profile.url}#person`;

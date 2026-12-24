@@ -15,7 +15,7 @@ import {
 	useTheme,
 } from '@mui/material';
 import { colors, panelOutlineSx } from '@styles/tokens';
-import { focusMainContent } from '@util/focusMainContent';
+import { focusMainContent } from '@util/focus/focusMainContent';
 import { closePanel, usePanelOpen } from '@util/panelState';
 import { type ReactElement, useId } from 'react';
 

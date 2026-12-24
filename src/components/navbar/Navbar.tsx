@@ -1,11 +1,11 @@
 'use client';
 
 import { PROFILE_PICTURE } from '@constants/index';
-import { PAGE_ID, ROUTES, SECTION_IDS } from '@constants/routes';
+import { PAGE_ID, ROUTES, SECTION_IDS, sectionHref } from '@constants/routes';
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import { AppBar, IconButton, Toolbar, Tooltip, Typography } from '@mui/material';
 import { colors, plainLinkStyle } from '@styles/tokens';
-import { focusWithoutTabStop } from '@util/focusWithoutTabStop';
+import { focusWithoutTabStop } from '@util/focus/focusWithoutTabStop';
 import { isModifiedClick } from '@util/isModifiedClick';
 import { logInteraction } from '@util/logInteraction';
 import Image from 'next/image';
@@ -124,7 +124,7 @@ export default function Navbar() {
 					<Link
 						key={name}
 						aria-label={`See ${name}`}
-						href={`${ROUTES.home}#${SECTION_IDS[name]}`}
+						href={sectionHref(SECTION_IDS[name])}
 						onClick={(event: MouseEvent) =>
 							handleClick(event, `navbar_${name}`, () => goToSection(SECTION_IDS[name]))
 						}

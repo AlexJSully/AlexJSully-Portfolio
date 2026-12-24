@@ -2,8 +2,8 @@
 
 import { NEW_TAB_PROPS } from '@constants/index';
 import { Box, type SxProps, type Theme } from '@mui/material';
-import { doiUrl } from '@util/doiUrl';
 import { logInteraction } from '@util/logInteraction';
+import { doiUrl } from '@util/url/doiUrl';
 import Link from 'next/link';
 import type { ReactElement, ReactNode } from 'react';
 

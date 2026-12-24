@@ -56,9 +56,9 @@ Multi-stage animation durations in milliseconds:
 
 ### `MAX_STARS`
 
-A standalone value (600) capping the number of stars [StarsBackground](../../src/components/Stars/StarsBackground.tsx) renders. The component derives its star count from the window width but limits it to `MAX_STARS` to bound rendering cost.
+A standalone value (600) capping the window width, in pixels, from which [StarsBackground](../../src/components/Stars/StarsBackground.tsx) derives its star count. The count is 10 plus a random number below half that width, so at most 309 stars render.
 
-**Usage:** Import to change the upper bound on rendered stars.
+**Usage:** Change it to raise or lower the largest possible star count.
 
 ### `POLICY_TITLE`
 
@@ -72,7 +72,6 @@ The title of the privacy and cookie policy. [Footer](../../src/components/footer
 - `PROFILE_PICTURE` - the path of the drawn profile picture, shown by the avatar and the navbar
 - `NEW_TAB_PROPS` - the `rel` and `target` attributes of a link that opens in a new tab
 - `REDUCED_MOTION_QUERY` - the media query matching a visitor who prefers reduced motion
-- `SKY_ID` - the ID of the starry background, which the [AAAAHHHH helper](./helpers.md#aaaahhhh-easter-egg-helper) looks up
 
 Implementation: [src/constants/index.ts](../../src/constants/index.ts)
 
@@ -83,7 +82,10 @@ Implementation: [src/constants/index.ts](../../src/constants/index.ts)
 - `ROUTES` - the home page (`/`), its Markdown form (`/index.md`), `/llms.txt`, and `/sitemap.xml`
 - `PAGE_ID` - the ID of the element holding the whole page, which the navbar's Home link scrolls to
 - `MAIN_CONTENT_ID` - the ID of the `<main>` element, which receives focus when a closing overlay has nowhere better to return it
+- `SKY_ID` - the ID of the starry background, which the [AAAAHHHH helper](./helpers.md#aaaahhhh-easter-egg-helper) looks up
 - `SECTION_IDS` - the home page fragments a redirect or link targets: `projects-grid`, `publications`, `socials`, `contact`, `privacy` (opens the policy dialog), and `cookie-settings` (reopens the consent banner)
+- `PanelId` - the type of the two fragments that open a panel, `privacy` and `cookie-settings`
+- `sectionHref()` - builds the link to a fragment, such as `/#contact`
 - `POLICY_HREF` and `POLICY_PATHS` - the link that opens the policy dialog and the conventional paths that redirect to it
 - `REDIRECTS` and `REWRITES` - the tables the proxy answers before negotiating a representation; see [Agent Readiness](./agent-readiness.md)
 

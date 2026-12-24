@@ -1,4 +1,4 @@
-import { focusMainContent } from '@util/focusMainContent';
+import { focusMainContent } from '@util/focus/focusMainContent';
 import { type RefObject, useCallback, useRef } from 'react';
 
 /** What {@link useFocusReturn} gives a region that takes focus while it is open. */

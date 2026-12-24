@@ -9,7 +9,7 @@ interface VideoPreview {
 	previewURL: string | undefined;
 	/** Closes the video once focus has left the element, unless the pointer is over it. */
 	onBlur: (_event: FocusEvent<HTMLElement>) => void;
-	/** Starts the wait for the video when keyboard focus enters the element. */
+	/** Starts the wait for the video when keyboard focus enters the element, if the video may autoplay. */
 	onFocus: (_event: FocusEvent<HTMLElement>) => void;
 	/** Starts the wait for the video. */
 	onMouseEnter: () => void;

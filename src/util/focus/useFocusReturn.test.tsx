@@ -29,7 +29,7 @@ describe('useFocusReturn', () => {
 	/** Moves focus through the named buttons in order. */
 	const focusInTurn = (...names: string[]): void => names.forEach((name) => getButton(name).focus());
 
-	it('returns focus to where it entered from, not to an element inside the region', () => {
+	it('returns focus to where it entered from', () => {
 		render(<SampleRegion />);
 		focusInTurn('Opener', 'Inside', 'Close');
 
@@ -56,6 +56,16 @@ describe('useFocusReturn', () => {
 		const { rerender } = render(<SampleRegion />);
 		focusInTurn('Opener', 'Close');
 		rerender(<SampleRegion openerShown={false} />);
+
+		fireEvent.click(getButton('Close'));
+
+		expect(screen.getByRole('main')).toHaveFocus();
+	});
+
+	it('never remembers an element inside the region', () => {
+		render(<SampleRegion />);
+		// Dispatched rather than focused, because jsdom names the page body as the origin of a first real focus.
+		fireEvent.focus(getButton('Close'), { relatedTarget: getButton('Inside') });
 
 		fireEvent.click(getButton('Close'));
 

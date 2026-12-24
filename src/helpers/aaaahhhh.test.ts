@@ -25,6 +25,8 @@ describe('aaaahhhh', () => {
 			document.body.innerHTML = `
 				<span id="span">hello</span>
 				<h1>HELLO</h1>
+				<h2>HELLO</h2>
+				<h3>HELLO</h3>
 				<button type="button">button</button>
 				<div id="untouched">untouched</div>
 			`;
@@ -32,7 +34,9 @@ describe('aaaahhhh', () => {
 			textAAAAHHHH();
 
 			expect(document.getElementById('span')).toHaveTextContent('aaahh');
-			expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('AAAHH');
+			screen.getAllByRole('heading').forEach((heading) => {
+				expect(heading).toHaveTextContent('AAAHH');
+			});
 			expect(screen.getByRole('button')).toHaveTextContent('aaahhh');
 			expect(document.getElementById('untouched')).toHaveTextContent('untouched');
 		});

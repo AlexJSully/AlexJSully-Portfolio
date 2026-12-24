@@ -94,7 +94,6 @@ export default function Footer() {
 			</Stack>
 
 			<Grid
-				className='socials'
 				container
 				direction='row'
 				id={SECTION_IDS.socials}

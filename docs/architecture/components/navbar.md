@@ -173,7 +173,7 @@ sequenceDiagram
 1. **ARIA Labels:** All links have descriptive `aria-label` attributes
 2. **Tooltips:** Visual feedback for icon buttons
 3. **Keyboard Navigation:** Fully keyboard accessible
-4. **Focus Management:** A section link moves focus to its section, through [`focusWithoutTabStop()`](../../../src/util/focusWithoutTabStop.ts)
+4. **Focus Management:** A section link moves focus to its section, through [`focusWithoutTabStop()`](../../../src/util/focus/focusWithoutTabStop.ts)
 5. **Semantic HTML:** The toolbar is a `<nav>` named "Main", holding `<Link>` and `<IconButton>` components
 
 ## Styling

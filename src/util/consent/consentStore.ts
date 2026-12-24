@@ -57,7 +57,7 @@ export const ACCEPT_ALL = buildChoices(() => true);
  * choice was made.
  */
 const COOKIE_PATTERN = new RegExp(
-	`^v(\\d+)\\.${PURPOSE_KEYS.map((key) => `${PURPOSE_CODES[key]}(?<${key}>[01])`).join('\\.')}\\.t(\\d+)$`,
+	`^v(\\d+)\\.${PURPOSE_KEYS.map((key) => `${PURPOSE_CODES[key]}(?<${key}>[01])`).join('\\.')}\\.t\\d+$`,
 );
 
 /** Listeners notified when the stored choice changes, in this tab or another. */

@@ -12,7 +12,10 @@ interface GoHomeLinkProps {
 	children: ReactNode;
 }
 
-/** Renders a pill button linking to the home page, which reloads the page instead when the visitor is already at `/`. */
+/**
+ * Renders a pill button linking to the home page, which reloads the page instead when the visitor is already at `/`.
+ * A click with a modifier key held is left to the browser.
+ */
 export default function GoHomeLink({ children }: Readonly<GoHomeLinkProps>): ReactElement {
 	const pathname = usePathname();
 

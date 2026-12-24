@@ -3,9 +3,9 @@ import profile from '@data/profile';
 import projects from '@data/projects';
 import publications from '@data/publications';
 import socials from '@data/socials';
-import { absoluteUrl } from '@util/absoluteUrl';
-import { doiUrl } from '@util/doiUrl';
 import { buildPolicyMarkdown } from '@util/markdown/policyMarkdown';
+import { absoluteUrl } from '@util/url/absoluteUrl';
+import { doiUrl } from '@util/url/doiUrl';
 
 /**
  * Renders every project, including those the home page hides behind "view more", as Markdown sections.

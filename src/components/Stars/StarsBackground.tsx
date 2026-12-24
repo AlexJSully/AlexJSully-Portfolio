@@ -1,6 +1,7 @@
 'use client';
 
-import { DELAYS, MAX_STARS, REDUCED_MOTION_QUERY, SKY_ID, THRESHOLDS } from '@constants/index';
+import { DELAYS, MAX_STARS, REDUCED_MOTION_QUERY, THRESHOLDS } from '@constants/index';
+import { SKY_ID } from '@constants/routes';
 import { Box, Fade, useMediaQuery } from '@mui/material';
 import { logInteraction } from '@util/logInteraction';
 import { type CSSProperties, ReactElement, useEffect, useRef, useState } from 'react';
@@ -82,35 +83,30 @@ export default function StarsBackground(): ReactElement | null {
 		return () => twinkle.cancel();
 	};
 
-	const handleStarAnimation = (e: React.MouseEvent<HTMLElement> | { target: HTMLElement }): void => {
-		const target = e.target as HTMLElement;
+	const handleStarAnimation = (star: HTMLElement): void => {
 		const shootingStarSpeed = Math.random() * 4 + 1;
 
 		// A running twinkle would override the opacity `shootAway` animates.
-		twinklesRef.current.get(target)?.cancel();
-		target.style.animation = `shootAway ${shootingStarSpeed}s forwards`;
-		target.style.background = '#fff90050';
-		target.style.transform = `scale(${Math.random() * 2 + 1})`;
+		twinklesRef.current.get(star)?.cancel();
+		star.style.animation = `shootAway ${shootingStarSpeed}s forwards`;
+		star.style.background = '#fff90050';
+		star.style.transform = `scale(${Math.random() * 2 + 1})`;
 
 		// Marks the star spent once its animation finishes, so it is not picked again.
 		const spentTimeout = setTimeout(() => {
 			spentTimeoutsRef.current.delete(spentTimeout);
-			target.setAttribute('data-star-used', 'true');
+			star.setAttribute('data-star-used', 'true');
 		}, shootingStarSpeed * 1000);
 		spentTimeoutsRef.current.add(spentTimeout);
 	};
 
 	const handleForceStarAnimation = () => {
 		// Stars that have not been shot yet.
-		const allStars = Array.from(document.querySelectorAll('[data-testid="star"]')).filter(
-			(star) => star.getAttribute('data-star-used') !== 'true',
-		);
+		const unusedStars = document.querySelectorAll<HTMLElement>('[data-testid="star"]:not([data-star-used])');
 
 		// Needs a pool larger than the threshold to keep picking from without repeating.
-		if (allStars.length > THRESHOLDS.MIN_STARS_FOR_ANIMATION) {
-			const randomStar = allStars[Math.floor(Math.random() * allStars.length)] as HTMLElement;
-
-			handleStarAnimation({ target: randomStar });
+		if (unusedStars.length > THRESHOLDS.MIN_STARS_FOR_ANIMATION) {
+			handleStarAnimation(unusedStars[Math.floor(Math.random() * unusedStars.length)]);
 
 			const randomTime = Math.random() * 5 + 1.5;
 
@@ -145,7 +141,7 @@ export default function StarsBackground(): ReactElement | null {
 							logInteraction('stars-triggered', 'hover');
 						}
 
-						handleStarAnimation(e);
+						handleStarAnimation(e.currentTarget);
 					}}
 					style={randomStarStyle()}
 				/>,

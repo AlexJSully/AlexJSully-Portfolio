@@ -6,7 +6,9 @@ const SENTRY_DATA_COLLECTION = { userInfo: false, cookies: false, httpBodies: []
 
 /** Options of the server and edge Sentry SDKs, which report errors and trace every request. */
 export const SENTRY_SERVER_OPTIONS = {
+	/** Address of the Sentry project that receives the reports. */
 	dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+	/** What a report may carry. */
 	dataCollection: SENTRY_DATA_COLLECTION,
 	// Adjust this value in production, or use tracesSampler for greater control
 	tracesSampleRate: 1,
