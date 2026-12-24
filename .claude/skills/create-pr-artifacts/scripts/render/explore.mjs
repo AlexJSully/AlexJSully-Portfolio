@@ -1,5 +1,5 @@
 // Describes each part of a comparison: what changes there and why, what it connects to, and where its code is.
-import { KIND_NAMES } from './diagram.mjs';
+import { labelOf, markOf, shownFace } from './diagram.mjs';
 import { renderVersions } from './focus.mjs';
 import { escapeHtml, fileUrl, inlineCode } from './page.mjs';
 
@@ -8,31 +8,28 @@ const CHANGES = { added: ['+', 'added'], removed: ['−', 'removed'] };
 
 const CHIPS = { new: 'chip--green', changed: 'chip--blue', removed: 'chip--red', context: '' };
 
+/** Style of the list of a part's arrows. */
 export const EXPLORE_STYLE = `
 .connections{margin:0;padding:0;list-style:none;font-size:13px}
 .connections .added,.connections .removed{font-weight:600}
 `;
 
 /** Names a part, with both names when the change replaces one by another. */
-function nameOf([before, after]) {
-	return before && after && before.label !== after.label
-		? `${before.label} → ${after.label}`
-		: (after ?? before).label;
+function nameOf(node) {
+	const [before, after] = node.faces;
+
+	return before && after && before.label !== after.label ? `${before.label} → ${after.label}` : shownFace(node).label;
 }
 
 /** Lists the arrows of a part, with what the change does to each. */
 function renderConnections({ id }, nodes, edges) {
-	const labelOf = (other) => {
-		const [before, after] = nodes.find((node) => node.id === other).faces;
-
-		return (after ?? before).label;
-	};
 	const items = edges
 		.filter(({ from, to }) => from === id || to === id)
-		.map(({ from, to, faces: [before, after] }) => {
-			const { change, label } = after ?? before;
+		.map((edge) => {
+			const { from, to } = edge;
+			const { change, label } = shownFace(edge);
 			const [sign, word] = CHANGES[change] ?? [];
-			const where = from === id ? `to ${labelOf(to)}` : `from ${labelOf(from)}`;
+			const where = from === id ? `to ${labelOf(nodes, to)}` : `from ${labelOf(nodes, from)}`;
 
 			return `<li>${sign ? `<span class="${change}">${sign} ${word}</span> ` : ''}${escapeHtml(where)}${label ? `: ${inlineCode(label)}` : ''}</li>`;
 		});
@@ -67,7 +64,8 @@ function renderCode(pr, [before, after]) {
 export function explainParts(pr, { nodes, edges }) {
 	return nodes.map((node, index) => {
 		const [before, after] = node.faces;
-		const shown = after ?? before;
+		const name = nameOf(node);
+		const shown = shownFace(node);
 		const joined = edges.flatMap((edge, position) =>
 			edge.from === node.id || edge.to === node.id ? [{ edge, position }] : [],
 		);
@@ -77,9 +75,8 @@ export function explainParts(pr, { nodes, edges }) {
 		const why = after?.why || before?.why;
 		const says = (face) => (face ? face.detail || face.label : 'Not there.');
 		const lit = joined.map(({ position }) => ({ index: position }));
-		const mark = shown.mark ?? KIND_NAMES[shown.kind];
 		const parts = [
-			`<h3>${escapeHtml(nameOf(node.faces))} <span class="chip ${CHIPS[shown.kind]}">${escapeHtml(mark)}</span></h3>`,
+			`<h3>${escapeHtml(name)} <span class="chip ${CHIPS[shown.kind]}">${escapeHtml(markOf(shown))}</span></h3>`,
 			why ? `<p>${inlineCode(why)}</p>` : '',
 			renderVersions(says(before), says(after)),
 			renderConnections(node, nodes, edges),
@@ -88,7 +85,7 @@ export function explainParts(pr, { nodes, edges }) {
 
 		return {
 			type: 'part',
-			name: nameOf(node.faces),
+			name,
 			nodes: [index, ...new Set(others)],
 			picked: [index],
 			edges: { before: lit, after: lit },

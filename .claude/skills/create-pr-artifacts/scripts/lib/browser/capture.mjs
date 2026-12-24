@@ -314,6 +314,16 @@ export function requireSteps(results, where = '') {
 }
 
 /**
+ * Takes the screenshot of a page that a comparison uses, without what moves by itself.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @returns {Promise<Buffer>} A PNG with one pixel for each CSS pixel.
+ */
+export function takeShot(page) {
+	return page.screenshot({ animations: 'disabled', caret: 'hide', scale: 'css' });
+}
+
+/**
  * A screenshot and what the page did on the way to it.
  *
  * @typedef {object} Capture
@@ -357,7 +367,7 @@ export async function captureState(browser, origin, state, size) {
 
 		await page.waitForTimeout(PAINT_MS);
 
-		const png = await page.screenshot({ animations: 'disabled', caret: 'hide', scale: 'css' });
+		const png = await takeShot(page);
 
 		return {
 			status,

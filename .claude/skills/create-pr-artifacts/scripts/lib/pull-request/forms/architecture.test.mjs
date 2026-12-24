@@ -45,6 +45,11 @@ describe('the architecture form', () => {
 			/walk\[1\]: no arrow of `before` or `after` joins "a" and "z"/,
 		],
 		[
+			'a step of the data along no arrow',
+			() => problemsWithData({ walk: [DATA.walk[0], { ...DATA.walk[0], to: 'z' }] }),
+			/architecture\.data\.walk\[1\]: no arrow of/,
+		],
+		[
 			'a step that does not say what happened before',
 			() => problemsWith({ walk: [STEP, { ...STEP, before: '' }] }),
 			/walk\[1\]\.before: needs text/,
@@ -93,6 +98,17 @@ describe('the architecture form', () => {
 		const removed = { ...part, kind: 'removed', why: 'Not needed.', files: [{ path: 'gone.ts', lines: [1, 1] }] };
 
 		assert.deepEqual(await problemsWith({ before: { ...ARCHITECTURE.before, nodes: [removed, other] } }), []);
+	});
+
+	it('counts another store in the same place as a change of the data', async () => {
+		const [first, ...others] = DATA.after.nodes;
+		const after = { ...DATA.after, nodes: [{ ...first, label: 'Another store' }, ...others] };
+
+		assert.deepEqual(await problemsWithData({ after, records: [{ ...USER, after: USER.before }] }), []);
+	});
+
+	it('takes a file without its lines', async () => {
+		assert.deepEqual(await problemsWith(withPart({ files: [{ path: 'a.ts' }] })), []);
 	});
 
 	it('counts another destination as a change of the data', async () => {

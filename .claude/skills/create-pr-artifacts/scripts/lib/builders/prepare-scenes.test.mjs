@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { startExample } from '../../test-support/example-site.mjs';
+import { startExample, writes } from '../../test-support/example-site.mjs';
 import { FAKE_CREDENTIALS } from '../../test-support/fake-secret.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { withFiles } from '../project/workspace.mjs';
@@ -23,9 +23,6 @@ const prepare = (scenes, { files = [], ...more } = {}) =>
 		prepareScenes(live, scenes, 'head', { removeLater, sites: [], ...more }),
 	);
 
-/** Returns a command that writes a file. */
-const writes = (file, text) => `node -e "require('fs').writeFileSync('${file}', '${text}'); console.log('made')"`;
-
 describe('prepareScenes', () => {
 	it('returns one entry per scene, in which a file is what the command before it made', async () => {
 		const card = { kind: 'text', title: 'Ask', text: 'x' };
@@ -40,7 +37,7 @@ describe('prepareScenes', () => {
 		assert.deepEqual(ready[2], { kind: 'lines', title: 'Read', text: 'hello' });
 	});
 
-	it('goes on past a scene that cannot be shown when it is told what stands for it', async () => {
+	it('goes on past a file that no command made when it is told what stands for it', async () => {
 		const orElse = (error) => ({ kind: 'unable', reason: error.message });
 		const ready = await prepare(
 			[
@@ -118,11 +115,13 @@ describe('prepareScenes', () => {
 		},
 	);
 
-	it('runs no script that acts outside this computer', async () => {
+	it('runs no script that acts outside this computer, and lets nothing stand for it', async () => {
 		writeFileSync(join(live.run.dir, 'head', 'package.json'), '{"scripts":{"go":"vercel deploy"}}');
 
 		await assert.rejects(
-			prepare([{ kind: 'cli', title: 'x', command: 'npm run go' }]),
+			prepare([{ kind: 'cli', title: 'x', command: 'npm run go' }], {
+				orElse: () => assert.fail('must not go on'),
+			}),
 			/the script `go` of the head commit acts outside this computer/,
 		);
 	});

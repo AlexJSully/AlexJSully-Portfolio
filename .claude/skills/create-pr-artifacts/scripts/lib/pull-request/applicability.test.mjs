@@ -149,6 +149,7 @@ describe('assess', () => {
 		for (const line of [
 			"+await fetch('/api/orders')",
 			'-cursor.execute("SELECT id FROM orders")',
+			'+query = "UPDATE orders SET paid = 1"',
 			'+channel.publish(message)',
 			"+localStorage.setItem('seen', 1)",
 		]) {
@@ -156,7 +157,15 @@ describe('assess', () => {
 			assert.ok(!offers('tests/orders_test.py', line), line);
 		}
 
-		assert.ok(!offers('src/orders.py', '+total = price * count'));
+		for (const line of [
+			'+total = price * count',
+			"+import { Select } from './select'",
+			'+<Select label="Sent">from</Select>',
+			'+// Update the label and set the title',
+		]) {
+			assert.ok(!offers('src/orders.ts', line), line);
+		}
+
 		assert.ok(!offers('src/orders.py', " await fetch('/api/orders')"));
 	});
 

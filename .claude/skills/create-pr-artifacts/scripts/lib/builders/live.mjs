@@ -11,6 +11,7 @@ import { SIDES } from '../project/workspace.mjs';
  * @property {import('playwright-core').Browser} browser The browser.
  * @property {(side: string) => Promise<string>} urlOf Address of a commit's site, which starts on first use.
  * @property {(side: string) => string | null} failureOf Why a commit did not build, or `null` when it did.
+ * @property {(side: string) => boolean} lacksProject Whether that is because the commit does not have the application.
  * @property {() => boolean} mayContinue Whether there is time for optional work.
  */
 
@@ -57,6 +58,7 @@ export function createLive(run, services) {
 				run,
 				browser,
 				failureOf,
+				lacksProject: (side) => Boolean(sides[side].isMissing),
 				mayContinue: () => clock(run).optionalWork,
 				urlOf: async (side) => {
 					if (!sites.has(side)) {

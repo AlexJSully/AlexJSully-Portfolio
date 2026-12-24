@@ -46,6 +46,7 @@ describe('actsDifferently', () => {
 		const renamed = step('- text: Deal\n- button "Close"', '- button "Close"');
 
 		assert.equal(actsDifferently({ base: stays, head: closes }), true);
+		assert.equal(actsDifferently({ base: closes, head: stays }), true);
 		assert.equal(actsDifferently({ base: closes, head: renamed }), false);
 	});
 

@@ -69,12 +69,19 @@ async function runMeasured(command, options, folder) {
 	return result.status === 0 ? { ...result, ...reader.read(readFileSync(report, 'utf8')) } : result;
 }
 
-/** Returns the size of each file that a command wrote, by path. */
-function sizesOf(files, cwd, shown) {
-	const sizes = files.map((file) => {
-		const written = statSync(join(cwd, file), { throwIfNoEntry: false });
+const statOf = (cwd, file) => statSync(join(cwd, file), { throwIfNoEntry: false });
 
-		if (!written?.isFile()) {
+/** Returns when each file was last written or replaced, by path, for those that exist. */
+function writeTimes(files, cwd) {
+	return Object.fromEntries(files.map((file) => [file, statOf(cwd, file)?.ctimeMs]));
+}
+
+/** Returns the size of each file that a command wrote, by path. One that is as old as in `earlier` was not written. */
+function sizesOf(files, cwd, shown, earlier) {
+	const sizes = files.map((file) => {
+		const written = statOf(cwd, file);
+
+		if (!written?.isFile() || written.ctimeMs === earlier[file]) {
 			throw new CliError(`${shown} did not write \`${file}\``);
 		}
 
@@ -139,6 +146,10 @@ function isTelling({ name, base, head }) {
 export async function measureCommand({ name, command, outputFiles = [] }, sides, mayContinue) {
 	const folder = mkdtempSync(join(tmpdir(), 'create-pr-artifacts-usage-'));
 	const shown = `\`${command.replaceAll('`', "'")}\``;
+	const earlier = {
+		base: writeTimes(outputFiles, sides.base.cwd),
+		head: writeTimes(outputFiles, sides.head.cwd),
+	};
 
 	try {
 		const samples = await alternate(RUNS, mayContinue, async (side) => {
@@ -154,7 +165,7 @@ export async function measureCommand({ name, command, outputFiles = [] }, sides,
 				...result,
 				printed: Buffer.byteLength(withoutOwnFigures(result.stdout)),
 				own: readOwnFigures(result.stdout, shown),
-				files: sizesOf(outputFiles, sides[side].cwd, shown),
+				files: sizesOf(outputFiles, sides[side].cwd, shown, earlier[side]),
 			};
 		});
 		const files = {

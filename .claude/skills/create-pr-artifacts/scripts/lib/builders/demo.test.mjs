@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { USE, startExample } from '../../test-support/example-site.mjs';
+import { USE, startExample, writes } from '../../test-support/example-site.mjs';
 import { buildDemo, frameTimes } from './demo.mjs';
 
 let live;
@@ -17,9 +17,6 @@ after(() => stop());
 
 /** Builds a demo of some scenes. */
 const demoOf = (scenes, more = {}) => buildDemo(live, { title: 'Menu', summary: 'It opens.', scenes, ...more });
-
-/** Returns a command that writes a file. */
-const writes = (file, text) => `node -e "require('fs').writeFileSync('${file}', '${text}'); console.log('made')"`;
 
 describe('frameTimes', () => {
 	it('shows the start, the middle and the end of every scene, and more of a single one', () => {
@@ -94,6 +91,12 @@ process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
 		assert.match(markdown, /took 1\d seconds, and the video shortens the wait/);
 		assert.deepEqual(readdirSync(folder), []);
 		rmSync(folder, { recursive: true });
+	});
+
+	it('says on which side the code before the pull request plays', async () => {
+		const { markdown } = await demoOf([{ kind: 'ui', title: 'Open it', path: '/', steps: USE }], { compare: true });
+
+		assert.match(markdown, /Before \(`a{7}`\) is on the left/);
 	});
 
 	it('refuses a page that nothing is done with, however short its scene is', async () => {

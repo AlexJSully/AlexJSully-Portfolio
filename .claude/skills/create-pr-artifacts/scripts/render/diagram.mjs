@@ -67,7 +67,19 @@ export const KIND_NAMES = {
 };
 
 /** Returns the words that say how the pull request affects a box. */
-const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
+export const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
+
+/**
+ * Returns the version of a box or an arrow that a text names: the one after the change, or else the one before.
+ *
+ * @template T
+ * @param {{ faces: (T | null)[] }} item The box or the arrow, before and after.
+ * @returns {T} That version.
+ */
+export const shownFace = ({ faces: [before, after] }) => after ?? before;
+
+/** Returns the label of the box with an `id`. */
+export const labelOf = (nodes, id) => shownFace(nodes.find((node) => node.id === id)).label;
 
 /** Style of the diagram and of its description as text. */
 export const DIAGRAM_STYLE = `

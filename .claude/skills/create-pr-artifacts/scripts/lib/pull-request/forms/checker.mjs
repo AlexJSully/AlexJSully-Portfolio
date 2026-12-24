@@ -11,7 +11,7 @@ const MAX_STEPS = 12;
 /** The most characters of a file that the data adds. */
 export const MAX_FILE_TEXT = 6000;
 
-/** Actions that take no selector, and actions that need a value. */
+/** Actions that can do without a selector, and actions that need a value. */
 const WITHOUT_SELECTOR = ['press', 'wait', 'store'];
 const WITH_VALUE = ['fill', 'select', 'press', 'drag', 'wait', 'store'];
 

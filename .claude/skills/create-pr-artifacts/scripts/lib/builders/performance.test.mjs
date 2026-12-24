@@ -67,6 +67,13 @@ describe('buildPerformance', () => {
 		assert.ok(!html.includes('First load') && !html.includes('contentful paint'));
 	});
 
+	it('measures the first page when nothing else is asked for', async () => {
+		const { html, summary } = await buildPerformance(live, { note: 'x', timing: [] });
+
+		assert.match(html, /First load of <code>\/<\/code>/);
+		assert.match(summary, /The page `\/`: Largest contentful paint /);
+	});
+
 	it('leaves out sizes that are the same when something else was measured', async () => {
 		const run = { ...live.run, app: { ...APP, kind: 'node', outputDir: 'media' } };
 		const timing = [{ name: 'Start', command: 'node -e 0', ...METHOD }];

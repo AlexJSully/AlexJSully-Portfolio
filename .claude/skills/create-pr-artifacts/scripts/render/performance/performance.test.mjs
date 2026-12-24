@@ -70,6 +70,12 @@ describe('describeMeasurement', () => {
 			'Start: Time 110 ms → 55 ms; The page `/`: JavaScript memory shows no clear difference; compressed built files 1.1 kB → 1.6 kB; compressed first load 1.1 kB → 1.6 kB',
 		);
 	});
+
+	it('says when a figure that a command counts stays the same', () => {
+		const queries = { group: 'Report', name: 'Queries', about: 'x', unit: 'count', base: [3, 3], head: [3, 3] };
+
+		assert.match(describeMeasurement({ ...MEASUREMENT, timings: [queries] }), /^Report: Queries stays 3;/);
+	});
 });
 
 describe('sizesDiffer', () => {

@@ -125,6 +125,29 @@ describe('measureCommand', () => {
 		);
 	});
 
+	it('refuses a file that was there before and that the command left alone', async () => {
+		writeFileSync(join(root, 'old.json'), '{}');
+
+		await assert.rejects(
+			measureCommand(
+				{ name: 'x', command: 'node -e 0', outputFiles: ['old.json'] },
+				{ base: side(1), head: side(1) },
+				() => false,
+			),
+			/did not write `old\.json` on the base commit/,
+		);
+	});
+
+	it('leaves out what a command prints when it is the same on both commits', async () => {
+		const { series } = await measureCommand(
+			{ name: 'x', command: 'node -p 1' },
+			{ base: side(1), head: side(1) },
+			() => false,
+		);
+
+		assert.ok(series.every(({ name }) => name !== 'Printed text'));
+	});
+
 	it('refuses a figure that only one commit prints', async () => {
 		const print = "process.env.HOLD === '1' && console.log('measure One call: 3 ms')";
 

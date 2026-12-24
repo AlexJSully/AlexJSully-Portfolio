@@ -1,5 +1,6 @@
 // Renders what a change does to data: the fields of each record, and where each one goes.
 import { compareRecord } from '../lib/pull-request/record-changes.mjs';
+import { labelOf, shownFace } from './diagram.mjs';
 import { escapeHtml, inlineCode } from './page.mjs';
 
 /** The sign, the word and the colour of each way in which a field changes. */
@@ -11,6 +12,7 @@ const STATUS = {
 	retyped: ['~', 'New type', 'altered'],
 };
 
+/** Style of the records and of the places they go to. */
 export const DATA_STYLE = `
 .fields{font-size:13px}
 .about .fields :is(th,td){padding:5px 6px}
@@ -98,13 +100,9 @@ export function renderCarried(edges, records) {
  * place, so only the number of arrows is said to change.
  */
 function renderDestinations({ nodes, edges }, records) {
-	const labelOf = (id) => {
-		const [before, after] = nodes.find((node) => node.id === id).faces;
-
-		return escapeHtml((after ?? before).label);
-	};
-	const items = edges.flatMap(({ from, to, faces: [before, after] }) => {
-		const { change, record } = after ?? before;
+	const items = edges.flatMap((item) => {
+		const { from, to } = item;
+		const { change, record } = shownFace(item);
 
 		if (!change) {
 			return [];
@@ -118,7 +116,7 @@ function renderDestinations({ nodes, edges }, records) {
 		const count = isAdded ? 'by one more arrow' : 'by one arrow fewer';
 		const { name } = records.find(({ id }) => id === record);
 
-		return `<li><strong class="${change}">${isAdded ? '+' : '−'}</strong> ${escapeHtml(name)} ${isBeside ? 'goes' : goes} from ${labelOf(from)} to ${labelOf(to)}${isBeside ? ` ${count}` : ''}</li>`;
+		return `<li><strong class="${change}">${isAdded ? '+' : '−'}</strong> ${escapeHtml(name)} ${isBeside ? 'goes' : goes} from ${escapeHtml(labelOf(nodes, from))} to ${escapeHtml(labelOf(nodes, to))}${isBeside ? ` ${count}` : ''}</li>`;
 	});
 
 	return items.length > 0 ? `<h3>Where it goes</h3><ul class="flows">${items.join('')}</ul>` : '';

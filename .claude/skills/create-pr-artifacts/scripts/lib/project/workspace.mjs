@@ -192,6 +192,7 @@ function fingerprint({ app, added = [] }) {
  * @property {string} app Fingerprint of the commands used.
  * @property {string} [reason] Why it failed.
  * @property {number} [reportedBy] Process that a failure was returned to.
+ * @property {boolean} [isMissing] Whether it failed because the commit does not have the application's folder.
  * @property {Record<string, number>} [ms] Duration of each step.
  */
 
@@ -248,6 +249,8 @@ export async function prepareSide(state, side, download = downloadArchive) {
 		}
 
 		if (!existsSync(join(target, app.dir))) {
+			status.isMissing = true;
+
 			throw new CliError(`the ${side} commit has no folder ${app.dir}`);
 		}
 
@@ -317,9 +320,24 @@ function addFiles(folder, added, side) {
 	}
 }
 
+/** Does something with a path that a running server can remove meanwhile. Returns `undefined` when it is gone. */
+function whileThere(act) {
+	try {
+		return act();
+	} catch (error) {
+		if (error.code !== 'ENOENT') {
+			throw error;
+		}
+
+		return undefined;
+	}
+}
+
 /** Lists every path in a folder, each before what it holds, without the insides of installed packages and of Git. */
 function listPaths(folder) {
-	return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+	const entries = whileThere(() => readdirSync(folder, { withFileTypes: true })) ?? [];
+
+	return entries.flatMap((entry) => {
 		const path = join(folder, entry.name);
 		const isOpened = entry.isDirectory() && !['node_modules', '.git'].includes(entry.name);
 
@@ -327,12 +345,14 @@ function listPaths(folder) {
 	});
 }
 
-/** Returns when each file of a folder was last changed, and its size, by its path. */
-function stampFiles(folder) {
-	const files = listPaths(folder).map((path) => [path, lstatSync(path)]);
+/** Returns when each file of a folder was last changed, and its size, by its path. Any other path has `null`. */
+function scan(folder) {
+	const found = listPaths(folder).map((path) => [path, whileThere(() => lstatSync(path))]);
 
 	return new Map(
-		files.filter(([, stats]) => stats.isFile()).map(([path, { mtimeMs, size }]) => [path, `${mtimeMs} ${size}`]),
+		found
+			.filter(([, stats]) => stats)
+			.map(([path, stats]) => [path, stats.isFile() ? `${stats.mtimeMs} ${stats.size}` : null]),
 	);
 }
 
@@ -345,68 +365,98 @@ function copyFile(from, to) {
 	utimesSync(to, atime, mtime);
 }
 
+/** Removes a path. A running server can write into a folder meanwhile, which then takes another try. */
+function remove(path) {
+	for (let triesLeft = 9; ; triesLeft -= 1) {
+		try {
+			rmSync(path, { recursive: true, force: true });
+
+			return;
+		} catch (error) {
+			if (error.code !== 'ENOTEMPTY' || triesLeft === 0) {
+				throw error;
+			}
+		}
+	}
+}
+
 /**
- * Does some work with the data's files in the application's folder, then removes them, so that the same work can be done
- * again. What a running server writes stays, because the server goes on using it.
+ * Does some work with the data's files in the application's folder, then leaves each commit as it was, so that the same
+ * work can be done again. What a running server writes stays, because the server goes on using it.
  *
  * @template T
  * @param {Record<string, any>} state The run.
  * @param {string[]} sides The commits to add the files to.
  * @param {{ path: string, text: string }[]} added The files, by their path in that folder.
- * @param {(removeLater: <R>(act: () => Promise<R>) => Promise<R>, keepFiles: (side: string) => () => void) => Promise<T>} work
- *     What to do. It is given a function that does one part of it, whose new files are removed as well, and one that keeps
- *     a copy of a commit's files and returns how to undo what such parts did to them since.
+ * @param {(removeLater: <R>(act: () => Promise<R>, side: string) => Promise<R>, reset: (side: string) => void) => Promise<T>} work
+ *     What to do. It is given a function that does one part of it, whose effects on the files of a commit are undone at the
+ *     end, and one that undoes them at once.
  * @returns {Promise<T>} What the work returns.
  * @throws {CliError} When a commit has a file of that name.
  */
 export async function withFiles(state, sides, added, work) {
-	const roots = sides.map((side) => sideDir(state.dir, side));
-	const listAll = () => roots.flatMap(listPaths);
-	const stampAll = () => new Map(roots.flatMap((root) => [...stampFiles(root)]));
 	const made = [];
 	const changed = new Set();
-	const copies = [];
-	const remove = (path) => rmSync(path, { recursive: true, force: true });
-	const removeLater = async (act) => {
-		const before = new Set(listAll());
-		const stamps = stampAll();
+	const kept = new Map();
+	const track = async (act, side) => {
+		const root = sideDir(state.dir, side);
+		const before = scan(root);
 
 		try {
 			return await act();
 		} finally {
-			const now = stampAll();
+			const now = scan(root);
 
-			made.push(...listAll().filter((path) => !before.has(path)));
-			[...stamps].filter(([path, stamp]) => now.get(path) !== stamp).forEach(([path]) => changed.add(path));
+			made.push(...[...now.keys()].filter((path) => !before.has(path)));
+			[...before]
+				.filter(([path, stamp]) => stamp && now.get(path) !== stamp)
+				.forEach(([path]) => changed.add(path));
 		}
 	};
-	const keepFiles = (side) => {
+	const keep = (side) => {
 		const root = sideDir(state.dir, side);
 		const copy = mkdtempSync(join(state.dir, 'kept-'));
-		const known = new Set(listPaths(root));
+		const files = scan(root);
 
-		copies.push(copy);
+		kept.set(side, { root, copy, files });
 
-		for (const path of stampFiles(root).keys()) {
-			copyFile(path, join(copy, relative(root, path)));
+		for (const [path, stamp] of files) {
+			if (stamp) {
+				whileThere(() => copyFile(path, join(copy, relative(root, path))));
+			}
+		}
+	};
+	const removeLater = async (act, side) => {
+		if (!kept.has(side)) {
+			keep(side);
 		}
 
-		return () => {
-			const isInside = (path) => path.startsWith(`${root}${sep}`);
+		return track(act, side);
+	};
+	const reset = (side) => {
+		if (!kept.has(side)) {
+			return;
+		}
 
-			made.filter((path) => isInside(path) && !known.has(path)).forEach(remove);
-			[...changed]
-				.filter((path) => isInside(path) && known.has(path))
-				.forEach((path) => copyFile(join(copy, relative(root, path)), path));
-		};
+		const { root, copy, files } = kept.get(side);
+
+		made.filter((path) => path.startsWith(`${root}${sep}`) && !files.has(path)).forEach(remove);
+		[...changed]
+			.filter((path) => files.has(path))
+			.forEach((path) => whileThere(() => copyFile(join(copy, relative(root, path)), path)));
 	};
 
 	try {
-		await removeLater(async () => sides.forEach((side) => addFiles(appDir(state, side), added, side)));
+		if (added.length > 0) {
+			for (const side of sides) {
+				await track(async () => addFiles(appDir(state, side), added, side), side);
+			}
+		}
 
-		return await work(removeLater, keepFiles);
+		return await work(removeLater, reset);
 	} finally {
-		[...made, ...copies].forEach(remove);
+		[...kept.keys()].forEach(reset);
+		[...made, ...[...kept.values()].map(({ copy }) => copy)].forEach(remove);
 	}
 }
 

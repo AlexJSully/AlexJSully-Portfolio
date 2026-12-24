@@ -26,6 +26,7 @@ describe('the demo form', () => {
 	it('refuses a page or a file that names no part of the change', async () => {
 		await assertProblem([{ ...LOOK, shows: undefined }], /scenes\[0\]\.shows: is missing: name the `change`/);
 		await assertProblem([LOOK, { ...LOOK, shows: { files: ['a.ts'] } }], /scenes\[1\]\.shows\.change: needs text/);
+		await assertProblem([MAKE, { ...PAGE, shows: undefined }], /scenes\[1\]\.shows: is missing: name the `change`/);
 		await assertProblem([{ ...LOOK, shows: { ...SHOWS, files: [] } }], /shows\.files: has 0 items/);
 	});
 

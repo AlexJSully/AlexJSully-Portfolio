@@ -1,4 +1,5 @@
 // Describes each step of a walk through a comparison, and finds the arrows it goes along on each side.
+import { labelOf } from './diagram.mjs';
 import { renderVersions } from './focus.mjs';
 import { escapeHtml, inlineCode } from './page.mjs';
 
@@ -31,7 +32,6 @@ function arrowsOf(edges, version, from, to) {
 export function explainWalk(walk, { nodes, edges }, renderMore = () => '') {
 	return walk.map(({ title, from, to, before, after }, index) => {
 		const ends = [from, to].map((id) => nodes.findIndex((node) => node.id === id));
-		const [start, end] = ends.map((at) => (nodes[at].faces[1] ?? nodes[at].faces[0]).label);
 		const lit = { before: arrowsOf(edges, 0, from, to), after: arrowsOf(edges, 1, from, to) };
 		const used = new Set([...lit.before, ...lit.after].map(({ index: edge }) => edges[edge]));
 
@@ -41,7 +41,7 @@ export function explainWalk(walk, { nodes, edges }, renderMore = () => '') {
 			title: `Step ${index + 1} of ${walk.length}: ${title}`,
 			nodes: ends,
 			edges: lit,
-			html: `<h3><span class="muted">Step ${index + 1} of ${walk.length}</span> ${inlineCode(title)}</h3><p class="muted">${escapeHtml(start)} → ${escapeHtml(end)}</p>${renderVersions(before, after)}${renderMore([...used])}`,
+			html: `<h3><span class="muted">Step ${index + 1} of ${walk.length}</span> ${inlineCode(title)}</h3><p class="muted">${escapeHtml(labelOf(nodes, from))} → ${escapeHtml(labelOf(nodes, to))}</p>${renderVersions(before, after)}${renderMore([...used])}`,
 		};
 	});
 }

@@ -1,8 +1,6 @@
 // Checks that each scene of a demo shows something that the base commit does not, so that a demo is never a tour.
-import { existsSync } from 'node:fs';
-import { compareLooks, compareText } from '../browser/compare-scenes.mjs';
+import { compareLooks, compareText, playOnce } from '../browser/compare-scenes.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { appDir } from '../project/workspace.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
 
 /** Kinds of scenes that are compared by what they print. */
@@ -11,7 +9,7 @@ const PRINTED = ['cli', 'lines'];
 /**
  * How a demo keeps and removes files, and stops servers.
  *
- * @typedef {Pick<Parameters<typeof prepareScenes>[3], 'removeLater' | 'sites'> & { keepFiles: (side: string) => () => void }} DemoOptions
+ * @typedef {Pick<Parameters<typeof prepareScenes>[3], 'removeLater' | 'sites'> & { reset: (side: string) => void }} DemoOptions
  */
 
 /**
@@ -22,12 +20,18 @@ const PRINTED = ['cli', 'lines'];
  * @property {string[]} notes What the demo's text says about it.
  */
 
+const firstLine = (text) => text.split('\n')[0];
+
 /** Names a scene as the data file does. */
 const nameOf = (scenes, index) => `scene ${index + 1} ("${scenes[index].title}")`;
 
+/** Names the scenes whose result passes a test. A result is `null` when base shows the same. */
+const namesWith = (scenes, results, test) =>
+	[...results].filter(([index, result]) => test(result, scenes[index])).map(([index]) => nameOf(scenes, index));
+
 /** Throws when a scene that has to show the change is the same without it. */
-function requireDifferences(scenes, differences) {
-	const same = scenes.flatMap((_, index) => (differences.get(index) === null ? [nameOf(scenes, index)] : []));
+function requireDifferences(scenes, results) {
+	const same = namesWith(scenes, results, (result) => result === null);
 
 	if (same.length > 0) {
 		throw new CliError(
@@ -37,10 +41,10 @@ function requireDifferences(scenes, differences) {
 }
 
 /** Throws when head could not play a scene again, because the comparison then ended before it found anything. */
-function requireRepeats(scenes, unproven) {
-	const stuck = [...unproven].map(
-		([index, where]) => `${nameOf(scenes, index)} cannot be compared with the base commit: ${where}`,
-	);
+function requireRepeats(scenes, results) {
+	const stuck = [...results]
+		.filter(([, { isUnproven }]) => isUnproven)
+		.map(([index, { where }]) => `${nameOf(scenes, index)} cannot be compared with the base commit: ${where}`);
 
 	if (stuck.length > 0) {
 		throw new CliError(
@@ -50,8 +54,8 @@ function requireRepeats(scenes, unproven) {
 }
 
 /** Throws when several pages only look different, because a viewer who never sees base cannot tell that from a tour. */
-function requireUse(scenes, restyled) {
-	const pages = [...restyled].filter((index) => scenes[index].kind === 'ui').map((index) => nameOf(scenes, index));
+function requireUse(scenes, results) {
+	const pages = namesWith(scenes, results, ({ isRestyled }, { kind }) => isRestyled && kind === 'ui');
 
 	if (pages.length > 1) {
 		throw new CliError(
@@ -64,7 +68,7 @@ function requireUse(scenes, restyled) {
  * The scenes on the base commit.
  *
  * @typedef {object} BaseScenes
- * @property {Awaited<ReturnType<typeof prepareScenes>>} ready The scenes, where one that base cannot show says why.
+ * @property {Awaited<ReturnType<typeof prepareScenes>>} ready The scenes, where a file that base does not make says why.
  * @property {() => ReturnType<typeof prepareScenes>} again Prepares them once more, from the same files as the first time.
  */
 
@@ -75,59 +79,75 @@ function requireUse(scenes, restyled) {
  * @param {import('./film-demo.mjs').DemoScene[]} scenes The scenes.
  * @param {DemoOptions} options How to keep and remove files, and stop servers.
  * @returns {Promise<BaseScenes>} The scenes.
+ * @throws {CliError} When base cannot run a command, or serve a page.
  */
 export async function prepareBase(live, scenes, options) {
-	const orElse = (error) => ({ kind: 'unable', reason: error.message.split('\n')[0] });
+	const orElse = (error) => ({ kind: 'unable', reason: firstLine(error.message) });
 	const prepare = () => prepareScenes(live, scenes, 'base', { ...options, orElse });
-	const putBack = scenes.some(({ kind }) => kind === 'cli') ? options.keepFiles('base') : () => {};
 
 	return {
 		ready: await prepare(),
 		again: () => {
-			putBack();
+			options.reset('base');
 
 			return prepare();
 		},
 	};
 }
 
+/** Says that nothing was compared: `about` describes base to the reviewer, and `note` explains it in the demo's text. */
+const notCompared = (about, note) => ({ summary: `not compared with the base commit, which ${about}`, notes: [note] });
+
+/** The same for a base commit that could not be used, with the first line of the reason. */
+const notUsable = (what, reason) =>
+	notCompared(
+		`${what}: ${firstLine(reason)}`,
+		`The scenes were not compared with the code before the pull request, because it ${what}.`,
+	);
+
 /**
  * Plays the scenes of a demo on the base commit as well, and finds where each first differs.
  *
  * @param {import('./live.mjs').Live} live The running application.
  * @param {import('./film-demo.mjs').DemoScene[]} scenes The scenes.
- * @param {{ head: Awaited<ReturnType<typeof prepareScenes>>, base?: BaseScenes }} ready The same scenes, ready on the head
- *     commit, and on base when they are already.
+ * @param {{ head: Awaited<ReturnType<typeof prepareScenes>>, base?: BaseScenes, wasFilmed?: boolean }} ready The same scenes,
+ *     ready on the head commit, on base when they are already, and whether they were filmed on head alone. Base then plays
+ *     them once as well, so that both servers have seen the same.
  * @param {DemoOptions} options How to keep and remove files, and stop servers.
  * @param {{ width: number, height: number }} [size] Size that the pages are filmed at.
  * @returns {Promise<Proof>} What was found.
  * @throws {CliError} When a scene that has to show the change is the same on both commits or cannot be played again, or
  *     when several pages only look different.
  */
-export async function proveScenes(live, scenes, { head, base }, options, size) {
-	const reason = live.failureOf('base');
-
-	if (reason) {
-		return {
-			summary: `not compared with the base commit, which did not build: ${reason.split('\n')[0]}`,
-			notes: ['The scenes were not compared with the code before the pull request, because it did not build.'],
-		};
+export async function proveScenes(live, scenes, { head, base, wasFilmed = false }, options, size) {
+	if (live.lacksProject('base')) {
+		return notCompared(
+			'does not have this project',
+			'The code before the pull request does not have this project, so there was nothing to compare with.',
+		);
 	}
 
-	if (!existsSync(appDir(live.run, 'base'))) {
-		return {
-			summary: 'not compared with the base commit, which does not have this project',
-			notes: [
-				'The code before the pull request does not have this project, so there was nothing to compare with.',
-			],
-		};
+	const failure = live.failureOf('base');
+
+	if (failure) {
+		return notUsable('did not build', failure);
 	}
 
+	let prepared = base;
+
+	try {
+		prepared ??= await prepareBase(live, scenes, options);
+	} catch (error) {
+		if (!(error instanceof CliError)) {
+			throw error;
+		}
+
+		return notUsable('did not run', error.message);
+	}
+
+	const { ready, again } = prepared;
 	const isCompared = ({ shows, sameBefore }) => Boolean(shows) && !sameBefore;
-	const differences = new Map();
-	const restyled = new Set();
-	const unproven = new Map();
-	const { ready, again } = base ?? (await prepareBase(live, scenes, options));
+	const found = new Map();
 	let repeated;
 	const showAgain = async (index) => {
 		repeated ??= again();
@@ -147,48 +167,52 @@ export async function proveScenes(live, scenes, { head, base }, options, size) {
 
 	for (const [index, scene] of scenes.entries()) {
 		const [before, after] = [ready[index], head[index]];
+		const compared = isCompared(scene);
 
 		if (before.kind !== after.kind) {
-			differences.set(index, `the base commit cannot show it: ${before.reason ?? `it is ${before.kind} there`}`);
+			if (compared) {
+				found.set(index, { where: `the base commit cannot show it: ${before.reason}` });
+			}
 		} else if (!PRINTED.includes(after.kind) && after.kind !== 'text') {
-			looks.push({ index, base: before, head: after, compared: isCompared(scene) });
-		} else if (isCompared(scene)) {
+			looks.push({ index, base: before, head: after, compared });
+		} else if (compared) {
 			texts.push({ index, base: before, head: after });
 		}
 	}
 
 	if (looks.some(({ compared }) => compared)) {
-		const found = await compareLooks(live.browser, looks, size);
+		if (wasFilmed) {
+			await playOnce(
+				live.browser,
+				looks.map((look) => look.base),
+				size,
+			);
+		}
 
-		looks.forEach(({ index, compared }, place) => {
-			differences.set(index, found[place]?.where ?? null);
+		const differences = await compareLooks(live.browser, looks, size);
 
-			if (compared && found[place]?.isRestyled) {
-				restyled.add(index);
-			}
-
-			if (found[place]?.isUnproven) {
-				unproven.set(index, found[place].where);
-			}
-		});
+		looks.forEach(({ index, compared }, place) => compared && found.set(index, differences[place]));
 	}
 
 	// Texts come after the pages, because showing them again makes the files anew that the pages come from.
 	for (const { index, base: before, head: after } of texts) {
-		differences.set(index, await compareText(before, after, () => showAgain(index)));
+		const where = await compareText(before, after, () => showAgain(index));
+
+		found.set(index, where && { where });
 	}
 
-	const compared = scenes.flatMap((scene, index) => (isCompared(scene) ? [index] : []));
-	const proven = new Map(compared.map((index) => [index, differences.get(index)]));
+	const results = new Map([...found].sort(([first], [second]) => first - second));
 
-	requireDifferences(scenes, proven);
-	requireRepeats(scenes, unproven);
-	requireUse(scenes, restyled);
+	requireDifferences(scenes, results);
+	requireRepeats(scenes, results);
+	requireUse(scenes, results);
 
 	return {
-		summary: compared.map((index) => `${nameOf(scenes, index)} first differs: ${proven.get(index)}`).join('; '),
+		summary: [...results]
+			.map(([index, { where }]) => `${nameOf(scenes, index)} first differs: ${where}`)
+			.join('; '),
 		notes: [
-			...(compared.length > 0
+			...(results.size > 0
 				? [
 						'The same scenes were also played on the code before the pull request, to check that they show a difference.',
 					]

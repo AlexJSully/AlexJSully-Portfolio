@@ -1,7 +1,7 @@
 // The boxes and arrows that a code tour and an architecture page share, and their checks.
 
 /** The most boxes in one diagram. */
-export const MAX_NODES = 12;
+const MAX_NODES = 12;
 
 const KINDS = ['new', 'changed', 'context', 'removed'];
 

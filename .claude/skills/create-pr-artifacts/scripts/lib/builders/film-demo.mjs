@@ -1,10 +1,9 @@
 // Films a demo: its scenes in order with the pull request applied, or one scene on both commits, and says what it did.
-import { existsSync } from 'node:fs';
 import { describeStep, describeStored } from '../browser/capture.mjs';
 import { replayTimes } from '../browser/record-demo.mjs';
 import { REPLAY_MS, filmScenes } from '../browser/record-scenes.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { SIDES, appDir, withFiles } from '../project/workspace.mjs';
+import { SIDES, withFiles } from '../project/workspace.mjs';
 import { code, prepareScenes } from './prepare-scenes.mjs';
 import { prepareBase, proveScenes } from './prove-scenes.mjs';
 
@@ -89,13 +88,11 @@ function describeScene({ kind, title, text, path, file, steps = [] }, { recordin
 
 /** Does some work with the data's files, on both commits when base was built, and stops the servers it starts. */
 async function withScenes(live, files = [], work) {
-	const sides = SIDES.filter((side) => !live.failureOf(side) && existsSync(appDir(live.run, side)));
+	const sides = SIDES.filter((side) => !live.failureOf(side));
 	const sites = [];
 
 	try {
-		return await withFiles(live.run, sides, files, (removeLater, keepFiles) =>
-			work({ removeLater, keepFiles, sites }),
-		);
+		return await withFiles(live.run, sides, files, (removeLater, reset) => work({ removeLater, reset, sites }));
 	} finally {
 		await Promise.all(sites.map(({ stop }) => stop()));
 	}
@@ -123,7 +120,7 @@ function filmInOrder(live, { scenes, files }) {
 				...describeCommands(recordings),
 				...(pageSteps.length > 0 ? describePages(pageSteps.flat(), found) : []),
 			],
-			proof: await proveScenes(live, scenes, { head: ready }, options),
+			proof: await proveScenes(live, scenes, { head: ready, wasFilmed: true }, options),
 		};
 	});
 }
@@ -185,12 +182,6 @@ async function comparePages(live, data) {
 function compareCommands(live, { scenes, files }) {
 	return withScenes(live, files, async (options) => {
 		const prepared = await prepareBase(live, scenes, options);
-		const [{ kind, reason }] = prepared.ready;
-
-		if (kind === 'unable') {
-			throw new CliError(reason);
-		}
-
 		const sides = [prepared.ready, await prepareScenes(live, scenes, 'head', options)];
 		const recordings = sides.map(([{ recording }]) => recording);
 		const [base, head] = recordings;

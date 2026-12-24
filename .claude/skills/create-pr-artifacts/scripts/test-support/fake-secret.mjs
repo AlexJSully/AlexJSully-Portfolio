@@ -7,7 +7,7 @@ const ENDS = ['BEGIN', 'END'];
 /** A made-up secret that names no service, long enough to count as one when it is assigned in quotes. */
 export const FAKE_SECRET = PIECE.repeat(4);
 
-/** One made-up credential of each kind that `redact` names, by that name. */
+/** Made-up credentials, by the name that `redact` gives their kind. */
 export const FAKE_CREDENTIALS = {
 	'a GitHub token': ['ghp', PIECE.repeat(9)].join('_'),
 	'an AWS access key': ['AK', 'IA', 'ABCD1234'.repeat(2)].join(''),

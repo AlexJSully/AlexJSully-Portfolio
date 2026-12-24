@@ -16,6 +16,7 @@ import { escapeHtml, inlineCode } from './page.mjs';
  * @property {string} html What to show about it.
  */
 
+/** Style of the buttons that pick a part or a step, and of what they light and show. */
 export const FOCUS_STYLE = `
 .focus{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
 .focus .box[onclick]{cursor:pointer}

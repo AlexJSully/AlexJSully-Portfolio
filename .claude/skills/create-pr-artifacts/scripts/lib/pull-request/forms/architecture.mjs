@@ -30,7 +30,7 @@ async function checkParts(check, data, path, context) {
 		})),
 	);
 
-	for (const { side, node, at } of parts) {
+	const checkPart = async ({ side, node, at }) => {
 		if (node.why) {
 			check.text(node.why, `${at}.why`, MAX_WHY);
 		} else if (
@@ -42,23 +42,28 @@ async function checkParts(check, data, path, context) {
 
 		const places = check.list(node.files ?? [], `${at}.files`, 0, MAX_PLACES);
 
-		for (const [index, place] of places.entries()) {
-			const placeAt = `${at}.files[${index}]`;
+		await Promise.all(
+			places.map((place, index) => {
+				const placeAt = `${at}.files[${index}]`;
 
-			check.keys(place, placeAt, ['path', 'lines']);
-			await checkPlace(
-				check,
-				{ file: place.path, side: COMMIT[side], lines: place.lines },
-				{
-					file: `${placeAt}.path`,
-					lines: `${placeAt}.lines`,
-					removed: 'name removed code on the part in `before`',
-					wholeFile: place.lines === undefined,
-				},
-				context,
-			);
-		}
-	}
+				check.keys(place, placeAt, ['path', 'lines']);
+
+				return checkPlace(
+					check,
+					{ file: place.path, side: COMMIT[side], lines: place.lines },
+					{
+						file: `${placeAt}.path`,
+						lines: `${placeAt}.lines`,
+						removed: 'name removed code on the part in `before`',
+						wholeFile: place.lines === undefined,
+					},
+					context,
+				);
+			}),
+		);
+	};
+
+	await Promise.all(parts.map(checkPart));
 }
 
 /** Returns whether an arrow joins two parts, in either direction, on a side of a comparison. */
@@ -116,10 +121,13 @@ function checkFields(check, version, path, earlier) {
 	});
 }
 
-/** Returns the arrows of a side, each as text that is equal for equal ones. */
-function arrowsOf(graph) {
-	return listOf(graph?.edges)
-		.map((edge) => [edge?.from, edge?.to, edge?.record].join(' > '))
+/** Returns the parts and the arrows of a side as one text, which is equal for sides that differ only in arrow labels. */
+function flowOf(graph) {
+	return [
+		...listOf(graph?.nodes).map((node) => [node?.id, node?.kind, node?.label]),
+		...listOf(graph?.edges).map((edge) => [edge?.from, edge?.to, edge?.record]),
+	]
+		.map((entry) => entry.join(' > '))
 		.sort()
 		.join('\n');
 }
@@ -171,10 +179,13 @@ function checkData(check, data, path) {
 
 	if (
 		check.problems.length === known &&
-		arrowsOf(data.before) === arrowsOf(data.after) &&
+		flowOf(data.before) === flowOf(data.after) &&
 		records.every((record) => compareRecord(record).every(({ status }) => status === 'same'))
 	) {
-		check.add(path, 'shows no change: every record has the same fields and goes the same way. Leave out `data`');
+		check.add(
+			path,
+			'shows no change: every record has the same fields and goes the same way between the same parts. Leave out `data`',
+		);
 	}
 }
 

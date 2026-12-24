@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { USE, startExample } from '../../test-support/example-site.mjs';
+import { serve } from '../../test-support/browser.mjs';
+import { USE, startExample, writes } from '../../test-support/example-site.mjs';
 import { filmDemo } from './film-demo.mjs';
 
 let live;
@@ -16,9 +17,6 @@ after(() => stop());
 
 /** Films a demo of some scenes. */
 const film = (scenes, more = {}) => filmDemo(live, { scenes, ...more });
-
-/** Returns a command that writes a file. */
-const writes = (file, text) => `node -e "require('fs').writeFileSync('${file}', '${text}'); console.log('made')"`;
 
 describe('filmDemo', () => {
 	it('refuses a demo in which every command fails, as when a tool only says what it needs', async () => {
@@ -61,6 +59,32 @@ describe('filmDemo', () => {
 		const left = ['base/cache', 'head/cache', 'head/made.txt'].map((path) => existsSync(join(live.run.dir, path)));
 
 		assert.deepEqual(left, [true, true, false]);
+	});
+
+	it('counts no difference that comes from filming head alone on a server that saves what a page sends', async () => {
+		const start = async () => {
+			let saved = 0;
+
+			return serve((request, response) => {
+				saved += request.method === 'POST' ? 1 : 0;
+				response.setHeader('content-type', 'text/html');
+				response.end(
+					`<h1>${saved} saved</h1><button style="width:300px;height:90px" onclick="this.textContent += '!'; fetch('/', { method: 'POST' })">Save</button>`,
+				);
+			});
+		};
+		const servers = { base: await start(), head: await start() };
+		const saving = { ...live, urlOf: async (side) => servers[side].url };
+		const shows = { change: 'It saves.', files: ['index.html'] };
+
+		try {
+			await assert.rejects(
+				filmDemo(saving, { scenes: [{ kind: 'ui', title: 'Save', path: '/', steps: USE, shows }] }),
+				/scene 1 \("Save"\) is the same on the base commit/,
+			);
+		} finally {
+			await Promise.all(Object.values(servers).map((server) => server.stop()));
+		}
 	});
 
 	it('adds the files of the data to both commits when it compares a page', async () => {
@@ -106,6 +130,26 @@ describe('filmDemo', () => {
 			film([{ kind: 'cli', title: 'Make', command, shows }], { compare: true }),
 			/scene 1 \("Make"\) is the same on the base commit/,
 		);
+	});
+
+	it('plays base before head', async () => {
+		for (const [side, left] of Object.entries({ base: 0, head: 400 })) {
+			writeFileSync(
+				join(live.run.dir, side, 'moved.html'),
+				`<button style="position:absolute;left:${left}px;width:300px;height:90px" onclick="this.textContent += '!'">Go</button>`,
+			);
+		}
+
+		const page = { kind: 'ui', title: 'Moved', path: '/moved.html', steps: USE };
+		const command = `node -e "process.exit(process.cwd().endsWith('base') ? 1 : 0)"`;
+		const [{ clips }, { steps }] = [
+			await film([page], { compare: true }),
+			await film([{ kind: 'cli', title: 'Exit', command }], { compare: true }),
+		];
+		const [before, after] = clips[0].map(({ log }) => log.steps[0].box.x);
+
+		assert.ok(before < after, `${before} is not left of ${after}`);
+		assert.match(steps[0], /exits with code 1 before and 0 after/);
 	});
 
 	it('plays both commits side by side when asked to compare', async () => {

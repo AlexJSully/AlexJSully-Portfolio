@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { serve } from '../../test-support/browser.mjs';
 import { OPEN, USE, startExample } from '../../test-support/example-site.mjs';
+import { CliError } from '../core/cli-error.mjs';
 import { withFiles } from '../project/workspace.mjs';
 import { buildDemo } from './demo.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
@@ -27,8 +28,8 @@ after(() => stop());
 
 /** Proves scenes as a demo does, once they are ready on head. */
 const prove = (scenes, running = live) =>
-	withFiles(running.run, ['base', 'head'], [], async (removeLater, keepFiles) => {
-		const options = { removeLater, keepFiles, sites: [] };
+	withFiles(running.run, ['base', 'head'], [], async (removeLater, reset) => {
+		const options = { removeLater, reset, sites: [] };
 
 		try {
 			const head = await prepareScenes(running, scenes, 'head', options);
@@ -197,6 +198,36 @@ describe('proveScenes', () => {
 
 		assert.equal(summary, 'not compared with the base commit, which did not build: `make` failed:');
 		assert.match(notes[0], /were not compared with the code before the pull request, because it did not build/);
+	});
+
+	it('compares nothing when base does not have the project, and does not say that its build failed', async () => {
+		const reason = 'the base commit has no folder app';
+		const added = {
+			...live,
+			failureOf: (side) => (side === 'base' ? reason : null),
+			lacksProject: (side) => side === 'base',
+		};
+		const { summary, notes } = await prove([tour], added);
+
+		assert.equal(summary, 'not compared with the base commit, which does not have this project');
+		assert.match(notes[0], /does not have this project, so there was nothing to compare with/);
+	});
+
+	it('takes no failure to run base for a difference', async () => {
+		const noServer = {
+			...live,
+			urlOf: async (side) => {
+				if (side === 'base') {
+					throw new CliError('`npm start` did not answer:\n/secret/log');
+				}
+
+				return live.urlOf(side);
+			},
+		};
+		const { summary, notes } = await prove([tour], noServer);
+
+		assert.equal(summary, 'not compared with the base commit, which did not run: `npm start` did not answer:');
+		assert.match(notes[0], /were not compared with the code before the pull request, because it did not run/);
 	});
 });
 

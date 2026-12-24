@@ -223,7 +223,7 @@ export async function buildPerformance(live, { note, files = [], page, timing = 
 		env: isolatedEnv(run.dir, app.env),
 	});
 	const browser = website.pageLoad ? [`headless Chromium ${live.browser.version()}`] : [];
-	// Sizes that stay the same say nothing beside figures that were asked for.
+	// Sizes that stay the same say nothing beside any other figure.
 	const orNothing = (pair) => (timings.length + website.pageRuns.length === 0 || sizesDiffer(pair) ? pair : null);
 	const measurement = {
 		built: orNothing(built),

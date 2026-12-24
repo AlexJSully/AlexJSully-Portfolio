@@ -66,7 +66,10 @@ const DATA_FILE =
 
 /** An added or removed line that sends, stores or reads data. */
 const DATA_LINE =
-	/^[+-].*(?:\b(?:fetch|axios(?:\.\w+)?|requests\.\w+|urlopen|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(|\bhttp\.(?:get|post|put|patch|delete|request|NewRequest)\s*\(|\.(?:query|execute|insert\w*|upsert|save|publish|enqueue|produce|putItem|send_?message|send)\s*\(|\b(?:INSERT\s+INTO|DELETE\s+FROM|SELECT\b.+\bFROM|UPDATE\b.+\bSET)\b|\b(?:localStorage|sessionStorage|indexedDB)\b)/im;
+	/^[+-].*(?:\b(?:fetch|axios(?:\.\w+)?|requests\.\w+|urlopen|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(|\bhttp\.(?:get|post|put|patch|delete|request|NewRequest)\s*\(|\.(?:query|execute|insert\w*|upsert|save|publish|enqueue|produce|putItem|send_?message|send)\s*\(|\b(?:localStorage|sessionStorage|indexedDB)\b)/im;
+
+/** An added or removed line with a query in SQL, which is told from words such as "select" and "from" by its capitals. */
+const SQL_LINE = /^[+-].*\b(?:INSERT\s+INTO|DELETE\s+FROM|SELECT\b.+\bFROM|UPDATE\b.+\bSET)\b/m;
 
 /** Kinds in which data that is mentioned is not data that the project moves. */
 const NOT_DATA = ['lockfile', 'generated', 'test', 'docs', 'tooling'];
@@ -134,10 +137,10 @@ function assessFiles(files, app) {
 	const added = usable.filter(({ status }) => status === 'added').length;
 	const moved = code.filter(({ status }) => status !== 'modified');
 	const rewired = code.filter(({ patch }) => IMPORT_LINE.test(patch));
+	const movesData = ({ patch }) => DATA_LINE.test(patch) || SQL_LINE.test(patch);
 	const data = changed.filter(
-		({ path, patch, kind }) =>
-			!NOT_DATA.includes(kind) &&
-			(DATA_FILE.test(path) || (code.some((file) => file.path === path) && DATA_LINE.test(patch))),
+		(file) =>
+			!NOT_DATA.includes(file.kind) && (DATA_FILE.test(file.path) || (code.includes(file) && movesData(file))),
 	);
 	const visual = of('ui', 'asset');
 	const weighed = of('source', 'ui', 'asset', 'manifest', 'lockfile');

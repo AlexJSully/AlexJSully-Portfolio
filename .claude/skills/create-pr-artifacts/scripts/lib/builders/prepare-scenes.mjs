@@ -33,20 +33,23 @@ export const code = (text) => `\`${text.replaceAll('`', "'")}\``;
  * @param {import('./live.mjs').Live} live The running application.
  * @param {{ command: string }} scene The scene, in whose command `{url}` is the address of the application.
  * @param {string} side `base` or `head`.
- * @param {<R>(act: () => Promise<R>) => Promise<R>} removeLater Does the work, and removes the files it makes at the end.
+ * @param {<R>(act: () => Promise<R>, side: string) => Promise<R>} removeLater Does the work, and undoes at the end what it
+ *     does to the files of the commit.
  * @returns {Promise<import('../browser/record-demo.mjs').TerminalRecording>} What it printed.
  */
-export async function runCommand({ run, urlOf }, { command }, side, removeLater) {
+async function runCommand({ run, urlOf }, { command }, side, removeLater) {
 	const line = command.includes('{url}') ? command.replaceAll('{url}', await urlOf(side)) : command;
 
 	requireLocal(line, run.dir, side, run.app.dir);
 
-	return removeLater(() =>
-		recordCommand(line, {
-			cwd: appDir(run, side),
-			env: { ...isolatedEnv(run.dir, run.app.env), ...browserEnv() },
-			runDir: run.dir,
-		}),
+	return removeLater(
+		() =>
+			recordCommand(line, {
+				cwd: appDir(run, side),
+				env: { ...isolatedEnv(run.dir, run.app.env), ...browserEnv() },
+				runDir: run.dir,
+			}),
+		side,
 	);
 }
 
@@ -140,11 +143,11 @@ function changeTimes(run, scenes, side) {
  * @param {import('./film-demo.mjs').DemoScene[]} scenes The scenes.
  * @param {string} side `base` or `head`.
  * @param {object} options
- * @param {<R>(act: () => Promise<R>) => Promise<R>} options.removeLater Does some work, and removes the files it makes at
- *     the end.
+ * @param {<R>(act: () => Promise<R>, side: string) => Promise<R>} options.removeLater Does some work, and undoes at the end
+ *     what it does to the files of a commit.
  * @param {{ stop: () => Promise<void> }[]} options.sites Receives each server that is started, for the caller to stop.
  * @param {(error: CliError) => import('../browser/record-scenes.mjs').Scene | { kind: 'unable', reason: string }} [options.orElse]
- *     Returns what stands for a scene that this commit cannot show. Without it, the first such scene ends the work.
+ *     Returns what stands for a file that this commit cannot show. Without it, the first such file ends the work.
  * @returns {Promise<(import('../browser/record-scenes.mjs').Scene | { kind: 'unable', reason: string })[]>} One per scene.
  */
 export async function prepareScenes(live, scenes, side, { removeLater, sites, orElse }) {
@@ -173,7 +176,7 @@ export async function prepareScenes(live, scenes, side, { removeLater, sites, or
 		try {
 			ready.push(await prepare(scene));
 		} catch (error) {
-			if (!orElse || !(error instanceof CliError)) {
+			if (!orElse || scene.kind !== 'file' || !(error instanceof CliError)) {
 				throw error;
 			}
 

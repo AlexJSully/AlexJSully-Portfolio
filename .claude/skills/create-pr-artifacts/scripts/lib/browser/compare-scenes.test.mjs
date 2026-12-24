@@ -37,6 +37,16 @@ describe('compareText', () => {
 		assert.equal(await compareText(base, printed('3 rows\nin 9 ms\n'), again), null);
 		assert.match(await compareText(base, printed('4 rows\nin 9 ms\n'), again), /line 1 is "4 rows"/);
 	});
+
+	it('does not count another random id, but counts a word beside it', async () => {
+		const made = (id, name) => printed(`{"id":"${id}","name":"${name}"} in ${id.length} ms\n`);
+		const base = made('a3f9-bc', 'Sam');
+		const again = async () => made('9be2-aa', 'Sam');
+
+		assert.equal(await compareText(base, made('77d0-1f', 'Sam'), again), null);
+		assert.match(await compareText(base, made('77d0-1f', 'Kim'), again), /^line 1 is /);
+		assert.match(await compareText(base, made('none', 'Sam'), again), /^line 1 is /);
+	});
 });
 
 describe('compareLooks', () => {
@@ -50,6 +60,8 @@ describe('compareLooks', () => {
 		'/head/late': '<button onclick="this.textContent = \'Stored\'">Save</button>',
 		'/base/look': '<button>Save</button>',
 		'/head/look': '<button style="color:red">Save</button><button id="new">Undo</button>',
+		'/base/go': '<button>Save</button>',
+		'/head/go': '<button id="go">Save</button>',
 		'/base/sum': '<button onclick="this.nextSibling.textContent = 10">Add</button><p></p>',
 		'/head/sum': '<button style="color:red" onclick="this.nextSibling.textContent = 12">Add</button><p></p>',
 		'/base/panel': `<button onclick="localStorage.setItem('closed', 1)">Close</button>`,
@@ -103,16 +115,15 @@ describe('compareLooks', () => {
 	});
 
 	it('counts a step that base cannot do', async () => {
-		const [found] = await compareLooks(browser, [
-			{ base: scene('same').base, head: { ...scene('late').head, steps: [click] } },
+		assert.deepEqual(await compareLooks(browser, [scene('go', [{ action: 'click', selector: '#go' }])]), [
+			{ where: 'after `click #go`, which the base commit cannot do', isRestyled: false, isUnproven: false },
 		]);
+	});
 
-		assert.match(found.where, /^when it opens, at /);
+	it('stores the values of the steps before it opens a page', async () => {
+		const found = await compareLooks(browser, [scene('after', [{ action: 'store', value: 'closed=1' }])]);
 
-		const missing = scene('late', [{ action: 'waitFor', selector: 'text=Stored' }]);
-
-		missing.head.url = missing.base.url;
-		assert.deepEqual(await compareLooks(browser, [{ ...missing, head: { ...missing.head, steps: [] } }]), [null]);
+		assert.equal(found[0].where, 'when it opens, at p "Closed"');
 	});
 
 	it('tells a page that only looks different from one with something new to use', async () => {
