@@ -94,6 +94,8 @@ From a publisher without Verified status, the directory restricts scripts, `CLAU
 
 The directory also restricts the tools a skill pre-approves to `Read`, `Grep`, `Glob`, and `LS`, as the portal finding in [issue #627](https://github.com/AlexJSully/AlexJSully-Portfolio/issues/627) states. `check-skills` fails a listed skill whose `allowed-tools` or `allowedTools` holds anything but those bare names, so a path rule such as `Read(./docs/**)` fails too. An internal skill may pre-approve any tool.
 
+The directory refuses a frontmatter value holding more than two recursive `**` globs, as the portal finding in [issue #662](https://github.com/AlexJSully/AlexJSully-Portfolio/issues/662) states, and `claude plugin validate` does not report it. `check-skills` fails a listed skill with more than two on one frontmatter line of any Markdown file, so write several extensions as one brace pattern, such as `**/*.{ts,tsx}`.
+
 ### Secret scanners read the tests too
 
 skills.sh has Snyk [audit each skill after its first install](https://www.skills.sh/docs/api), tests included, and Snyk [reports a credential in one as a high risk](https://github.com/snyk/agent-scan/blob/main/docs/issue-codes.md#W008), a made-up one included. A test that needs one assembles it from pieces, as [`fake-secret.mjs`](../skills/create-pr-artifacts/scripts/test-support/fake-secret.mjs) does. `make -f .claude/Makefile scan-secrets` searches every skill with [gitleaks](https://github.com/gitleaks/gitleaks), which has to be installed, and fails on any match.

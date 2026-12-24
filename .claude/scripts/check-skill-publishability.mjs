@@ -81,6 +81,9 @@ const RESERVED_NAME_WORDS = ['anthropic', 'claude'];
 /** The only tools the Claude directory lets a skill pre-approve when its publisher is not Verified. */
 const DIRECTORY_TOOLS = ['Read', 'Grep', 'Glob', 'LS'];
 
+/** The most recursive `**` segments one frontmatter line may hold before the Claude directory refuses the plugin. */
+const MAX_RECURSIVE_GLOBS = 2;
+
 const failures = [];
 
 /** Each skill's state, worked out once, because the checks and the report each ask for it. */
@@ -93,7 +96,7 @@ function fail(file, message) {
 
 /** Splits a Markdown file into its frontmatter block and the body beneath it. */
 function split(text) {
-	const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n/.exec(text);
+	const match = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(text);
 
 	if (!match) {
 		return null;
@@ -173,7 +176,7 @@ function readState(name) {
 	return PUBLISHED.includes(name) ? 'published' : 'installable';
 }
 
-/** Checks one skill directory against the specification, its byte budget, the licence and invocability policies, and, unless it is internal, isolation and the tools it pre-approves. */
+/** Checks one skill directory against the specification, its byte budget, the licence and invocability policies, and, unless it is internal, isolation, the tools it pre-approves, and its frontmatter globs. */
 function checkSkill(name) {
 	const skillPath = join(SKILL_DIR, name, 'SKILL.md');
 	const label = `.claude/skills/${name}/SKILL.md`;
@@ -203,6 +206,7 @@ function checkSkill(name) {
 	checkInvocable(name, parts.frontmatter);
 	checkIsolation(name, parts.frontmatter);
 	checkAllowedTools(parts.frontmatter, label);
+	checkGlobs(name, parts.frontmatter);
 }
 
 /**
@@ -480,6 +484,35 @@ function checkAllowedTools(frontmatter, label) {
 				label,
 				`\`${key}\` lists more than the bare tool names the Claude directory accepts (${DIRECTORY_TOOLS.join(', ')})`,
 			);
+		}
+	}
+}
+
+/**
+ * Checks that no frontmatter line in a skill's Markdown files holds more than {@link MAX_RECURSIVE_GLOBS}
+ * recursive globs. An internal skill is exempt, because it is never submitted to the Claude directory.
+ *
+ * @param {string} name Directory name of the skill under `.claude/skills/`.
+ * @param {string} frontmatter The frontmatter block of the skill's SKILL.md.
+ */
+function checkGlobs(name, frontmatter) {
+	if (isInternal(frontmatter)) {
+		return;
+	}
+
+	for (const file of skillFiles(name).filter((path) => path.endsWith('.md'))) {
+		const lines = split(readFileSync(join(SKILL_DIR, name, file), 'utf8'))?.frontmatter.split('\n') ?? [];
+
+		for (const line of lines) {
+			// Only a `**` that fills a whole path segment is recursive, which leaves out bold text.
+			const globs = line.match(/(?<![^\s'",{[/])\*\*(?![^\s'",}\]/])/g) ?? [];
+
+			if (globs.length > MAX_RECURSIVE_GLOBS) {
+				fail(
+					`.claude/skills/${name}/${file}`,
+					`frontmatter line "${line.trim()}" holds ${globs.length} recursive \`**\` globs, and the Claude directory accepts ${MAX_RECURSIVE_GLOBS}; use one brace pattern`,
+				);
+			}
 		}
 	}
 }

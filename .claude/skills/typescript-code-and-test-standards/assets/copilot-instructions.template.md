@@ -1,5 +1,5 @@
 ---
-applyTo: '**/*.ts,**/*.tsx,**/*.js,**/*.jsx'
+applyTo: '**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}'
 ---
 
 # TypeScript code and test standards

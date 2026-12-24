@@ -4,6 +4,10 @@ paths:
     - '**/*.tsx'
     - '**/*.js'
     - '**/*.jsx'
+    - '**/*.mjs'
+    - '**/*.cjs'
+    - '**/*.mts'
+    - '**/*.cts'
 ---
 
 # Code and test conventions
