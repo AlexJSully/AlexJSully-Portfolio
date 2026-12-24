@@ -22,7 +22,10 @@ export const colors = {
 	textMuted: 'rgba(255, 255, 255, 0.72)',
 } as const;
 
-/** Keyboard focus outline for links and scroll regions, and for MUI buttons and switches through the theme. */
+/**
+ * Keyboard focus outline for scroll regions, for links through `ThemeRegistry`, and for MUI buttons and switches
+ * through the theme.
+ */
 export const focusRing = {
 	outlineColor: colors.link,
 	outlineOffset: '2px',
@@ -31,10 +34,7 @@ export const focusRing = {
 } as const;
 
 /** Style of a link within text on a surface. */
-export const inlineLinkSx = {
-	color: colors.link,
-	'&:focus-visible': focusRing,
-} as const;
+export const inlineLinkSx = { color: colors.link } as const;
 
 /** Style of a link that reads as plain text, usable as `sx` or as `style`. */
 export const plainLinkStyle = { color: 'inherit', textDecoration: 'none' } as const;

@@ -80,13 +80,13 @@ describe('ProjectsGrid', () => {
 		},
 	);
 
-	it('toggles view more/less projects', () => {
+	it('toggles between every project and the featured ones', () => {
 		fireEvent.click(screen.getByRole('button', { name: /view more projects/i }));
 
 		expect(cardLink(hiddenProject.name)).toBeVisible();
 		expect(screen.getByRole('heading', { name: /all projects/i })).toBeInTheDocument();
 
-		fireEvent.click(screen.getByRole('button', { name: /show less projects/i }));
+		fireEvent.click(screen.getByRole('button', { name: /show fewer projects/i }));
 
 		expect(cardLink(hiddenProject.name)).not.toBeVisible();
 		expect(screen.getByRole('heading', { name: /featured projects/i })).toBeInTheDocument();

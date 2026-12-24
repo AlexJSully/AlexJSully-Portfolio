@@ -85,9 +85,9 @@ Implementation: [src/app/page.tsx](../../src/app/page.tsx)
 
 ## Error Handling
 
-**Error Boundary** ([src/app/error.tsx](../../src/app/error.tsx)) - Catches errors in route segments and displays fallback UI with a "Go Home" button. It writes the error to the browser console and shows `error.message`, falling back to "Unknown error." when the message is empty.
+**Error Boundary** ([src/app/error.tsx](../../src/app/error.tsx)) - Catches errors in route segments and displays fallback UI with a "Go home" button. It writes the error to the browser console and shows `error.message`, falling back to "Unknown error." when the message is empty.
 
-**Global Error** ([src/app/global-error.tsx](../../src/app/global-error.tsx)) - Catches errors in root layout, including its own `<html>` and `<body>` tags and [ThemeRegistry](../../src/components/ThemeRegistry.tsx) since layout errors prevent normal rendering. It reports the error through `captureError()` from [src/configs/sentry.ts](../../src/configs/sentry.ts).
+**Global Error** ([src/app/global-error.tsx](../../src/app/global-error.tsx)) - Catches errors in root layout, including its own `<html>` and `<body>` tags and [ThemeRegistry](../../src/components/ThemeRegistry.tsx) since layout errors prevent normal rendering. It imports [`globals.scss`](../../src/styles/globals.scss) for the same reason, and tells the visitor that the page could not load. It reports the error through `captureError()` from [src/configs/sentry.ts](../../src/configs/sentry.ts).
 
 The two reach Sentry by different routes, and only once the visitor has allowed Analytics: the global boundary calls `captureError()`, while the segment boundary's `console.error` call is captured by the browser SDK that `startErrorReporting()` starts. Both are client components that accept an `error` prop. Both, and the not-found page, lay out their text with [`StatusPage`](../../src/components/status-page/StatusPage.tsx), which ends in [`GoHomeLink`](../../src/components/go-home-link/GoHomeLink.tsx), a link home that reloads the page instead of navigating when the reader is already at `/`. A click with a modifier key held, such as Cmd or Ctrl, is left to the browser.
 

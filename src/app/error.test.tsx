@@ -28,6 +28,12 @@ describe('Error', () => {
 		expect(screen.getByRole('heading', { level: 2, name: 'Error: route segment failed' })).toBeInTheDocument();
 	});
 
+	it('breaks a message with no spaces, such as a long URL, to fit the page', () => {
+		render(<ErrorPage error={segmentError} />);
+
+		expect(screen.getByRole('heading', { level: 2 })).toHaveStyle({ overflowWrap: 'anywhere' });
+	});
+
 	it('shows "Unknown error." for an error with an empty message', () => {
 		render(<ErrorPage error={blankError} />);
 
@@ -43,6 +49,6 @@ describe('Error', () => {
 	it('links back to the home page', () => {
 		render(<ErrorPage error={segmentError} />);
 
-		expect(screen.getByRole('link', { name: 'Go Home' })).toHaveAttribute('href', '/');
+		expect(screen.getByRole('link', { name: 'Go home' })).toHaveAttribute('href', '/');
 	});
 });

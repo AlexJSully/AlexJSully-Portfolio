@@ -18,12 +18,12 @@ This document describes the internal architecture, relationships, and usage of m
 - [LinkIcon](../../../src/components/link-icon/LinkIcon.tsx): The mark beside a phrase link: this site's icon for a same-site link, the linked site's icon once Link icons is allowed, a generated globe otherwise. `mailto:` links and the [PanelLink](../../../src/components/panel-link/PanelLink.tsx)s that open a dialog carry none
 - [ConsoleLogo](../../../src/components/console-logo/ConsoleLogo.tsx): Prints the ASCII logo to the browser console and renders nothing
 - [PanelLink](../../../src/components/panel-link/PanelLink.tsx): A link that opens a panel, such as the policy dialog, without changing the URL
-- [PillButton](../../../src/components/pill-button/PillButton.tsx): The site's pill-shaped contained button, whose fill alone changes on hover, used by the footer, the consent banner, and GoHomeLink
+- [PillButton](../../../src/components/pill-button/PillButton.tsx): The site's pill-shaped contained button, whose fill alone changes on hover, used by ProjectsView, the footer, the consent banner, and GoHomeLink. A small one is at least 44px tall on phones
 - [StatusPage](../../../src/components/status-page/StatusPage.tsx): The centred layout and text styles of the error and not-found pages, ending in GoHomeLink
 - [GoHomeLink](../../../src/components/go-home-link/GoHomeLink.tsx): The error and not-found pages' link home, which reloads the page instead when the reader is already at `/`, unless a modifier key is held
 - [RequestedPath](../../../src/components/requested-path/RequestedPath.tsx): The path of the current URL, shown on the not-found page
 - [ServiceWorkerRegister](../service-worker.md): PWA service worker registration
-- [ThemeRegistry](#themeregistry): Client boundary supplying the MUI theme to every component below it
+- [ThemeRegistry](#themeregistry): Client boundary supplying the MUI theme and the link focus ring to every component below it
 
 ### Component Hierarchy
 
@@ -179,7 +179,7 @@ Client component that registers the service worker for PWA functionality. [Conse
 
 Supplies the MUI theme from [`theme.ts`](../../../src/styles/theme.ts) to everything beneath it, by wrapping its children in MUI's `ThemeProvider`.
 
-It exists as a component of its own because `ThemeProvider` needs a client boundary. Taking `children` as a prop rather than importing the subtree means the components it wraps stay server-rendered: only the provider itself crosses into the client bundle. The theme it supplies adds one breakpoint, `xxl` at 2560px, past MUI's default `xl`, which is what lets [ProjectsGrid](../../../src/components/projects/ProjectsGrid.tsx) widen its card grid on ultra-wide displays. It also sets the dark palette, the site's only appearance, from the colour tokens in [`tokens.ts`](../../../src/styles/tokens.ts), keeping primary and secondary at the blue and purple the buttons were designed with. The theme draws the keyboard focus ring, `focusRing` in the same file, on every MUI button and switch.
+It exists as a component of its own because `ThemeProvider` needs a client boundary. Taking `children` as a prop rather than importing the subtree means the components it wraps stay server-rendered: only the provider itself crosses into the client bundle. The theme it supplies adds one breakpoint, `xxl` at 2560px, past MUI's default `xl`, which is what lets [ProjectsGrid](../../../src/components/projects/ProjectsGrid.tsx) widen its card grid on ultra-wide displays. It also sets the dark palette, the site's only appearance, from the colour tokens in [`tokens.ts`](../../../src/styles/tokens.ts), keeping primary and secondary at the blue and purple the buttons were designed with. The theme draws the keyboard focus ring, `focusRing` in the same file, on every MUI button and switch, and `ThemeRegistry` draws the same ring on every link through MUI's `GlobalStyles`. Button labels keep the case they are written in.
 
 ## Relationships & Composition
 

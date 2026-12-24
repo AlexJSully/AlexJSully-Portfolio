@@ -2,21 +2,23 @@ import { Button, type ButtonProps, type SxProps, type Theme, Typography } from '
 import { colors, plainLinkStyle } from '@styles/tokens';
 import type { ElementType, ReactElement, ReactNode } from 'react';
 
-/** Accent fill and border for a primary call to action; pass it in `sx`. */
+/** Accent fill for a primary call to action; pass it in `sx`. */
 export const accentFillSx = {
 	backgroundColor: colors.accent,
-	border: `3px solid ${colors.accent}`,
-	'&:hover': {
-		backgroundColor: colors.accentHover,
-		border: `3px solid ${colors.accentHover}`,
-	},
+	'&:hover': { backgroundColor: colors.accentHover },
 };
 
 /** The site's button shape: a fixed pill whose fill alone changes on hover. */
 const pillSx: SxProps<Theme> = {
+	// The fill shows through the border, which only adds to the pill's size.
+	border: '3px solid transparent',
 	borderRadius: '32px',
 	lineHeight: '2rem',
-	textTransform: 'none',
+};
+
+/** A small pill reaches a 44px touch target on phones and keeps its compact height on wider screens. */
+const smallPillSx: SxProps<Theme> = {
+	minHeight: { xs: 44, sm: 'auto' },
 };
 
 /** Props of the pill, plus those of the element or component it renders as. */
@@ -39,7 +41,12 @@ export default function PillButton<RootComponent extends ElementType = 'button'>
 	...props
 }: Readonly<PillButtonProps<RootComponent>>): ReactElement {
 	return (
-		<Button {...props} size={size} sx={[pillSx, ...(Array.isArray(sx) ? sx : [sx])]} variant='contained'>
+		<Button
+			{...props}
+			size={size}
+			sx={[pillSx, size === 'small' && smallPillSx, ...(Array.isArray(sx) ? sx : [sx])]}
+			variant='contained'
+		>
 			<Typography component='span' sx={plainLinkStyle} variant={size === 'small' ? 'body2' : 'body1'}>
 				{children}
 			</Typography>

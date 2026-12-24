@@ -1,4 +1,6 @@
+import ThemeRegistry from '@components/ThemeRegistry';
 import policy from '@data/policy';
+import { colors } from '@styles/tokens';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { closePanel, openPanel } from '@util/panelState';
 import PolicyDialog from './PolicyDialog';
@@ -25,6 +27,17 @@ describe('PolicyDialog', () => {
 		await waitFor(() => {
 			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		});
+	});
+
+	it('mutes the date it was last updated', async () => {
+		window.history.replaceState(null, '', '/#privacy');
+		render(
+			<ThemeRegistry>
+				<PolicyDialog />
+			</ThemeRegistry>,
+		);
+
+		expect(await screen.findByText(/^Last updated/)).toHaveStyle({ color: colors.textMuted });
 	});
 
 	it('is named by its heading alone, leaving out the close button beside it', async () => {

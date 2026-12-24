@@ -1,3 +1,4 @@
+import ThemeRegistry from '@components/ThemeRegistry';
 import { fireEvent, render, screen } from '@testing-library/react';
 import PillButton, { accentFillSx } from './PillButton';
 
@@ -48,8 +49,29 @@ describe('PillButton', () => {
 		expect(link).toHaveAttribute('target', '_blank');
 	});
 
+	it('takes the same border with and without the accent fill, so pills side by side are the same height', () => {
+		render(
+			<>
+				<PillButton sx={accentFillSx}>Email me</PillButton>
+				<PillButton color='secondary'>Resume</PillButton>
+			</>,
+		);
+
+		['Email me', 'Resume'].forEach((name) => {
+			expect(screen.getByRole('button', { name })).toHaveStyle({
+				borderColor: 'transparent',
+				borderStyle: 'solid',
+				borderWidth: '3px',
+			});
+		});
+	});
+
 	it('keeps the pill shape and sentence case under further sx', () => {
-		render(<PillButton sx={[accentFillSx, { minHeight: 44 }]}>Save choices</PillButton>);
+		render(
+			<ThemeRegistry>
+				<PillButton sx={[accentFillSx, { minHeight: 44 }]}>Save choices</PillButton>
+			</ThemeRegistry>,
+		);
 
 		expect(screen.getByRole('button', { name: 'Save choices' })).toHaveStyle({
 			borderRadius: '32px',

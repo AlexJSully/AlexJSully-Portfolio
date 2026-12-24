@@ -26,7 +26,6 @@ const quietLinkSx: SxProps<Theme> = {
 		color: colors.text,
 		textDecoration: 'underline',
 	},
-	'&:focus-visible': focusRing,
 };
 
 /** Style of a social link, coloured by the `--social-color` property each one sets, so all of them share one CSS class. */

@@ -44,11 +44,14 @@ function getThumbnailSizes(objectFit: Projects['objectFit'], thumbnailRatio: num
 // The styles every card repeats are constants, because React sends an object shared by several elements to the browser
 // once, and an object created per card once per card.
 
+/** Style of the link around the project's name; it holds the space above the name, so the focus ring fits the text. */
+const nameLinkStyle = { ...plainLinkStyle, marginTop: '1rem' };
+
 /** Style of the project's name. */
 const nameSx = {
 	fontSize: 'clamp(1rem, 1.5vw, 1.5rem)',
 	fontWeight: 700,
-	marginTop: '1rem',
+	'&:hover': { textDecoration: 'underline' },
 };
 
 /** Style of the line giving the project's role and employer. */
@@ -56,6 +59,9 @@ const roleSx = {
 	fontSize: 'clamp(1rem, 1.25vw, 1.25rem)',
 	marginBottom: '1rem',
 	textAlign: 'center',
+	// Wraps the employer as one block, so its icon never ends a line without its name.
+	'& a': { ...plainLinkStyle, display: 'inline-block' },
+	'& a:hover': { textDecoration: 'underline' },
 };
 
 /** Style of the row of link buttons. */
@@ -98,7 +104,7 @@ export default function ProjectCard({
 			url={project.url}
 			youtubeURL={project.youtubeURL}
 		>
-			<Link aria-label={`Project name: ${project.name}`} href={project.url} prefetch style={plainLinkStyle}>
+			<Link aria-label={`Project name: ${project.name}`} href={project.url} prefetch style={nameLinkStyle}>
 				<Typography component='h3' sx={nameSx}>
 					{project.name}
 				</Typography>
@@ -109,12 +115,7 @@ export default function ProjectCard({
 				{project.employer ? (
 					<>
 						-{' '}
-						<Link
-							aria-label={`Employer: ${project.employer.name}`}
-							href={project.employer.url}
-							prefetch
-							style={plainLinkStyle}
-						>
+						<Link aria-label={`Employer: ${project.employer.name}`} href={project.employer.url} prefetch>
 							<LinkIcon href={project.employer.url} />
 							{project.employer.name}
 						</Link>

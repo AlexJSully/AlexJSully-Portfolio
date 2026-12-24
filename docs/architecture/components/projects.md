@@ -10,7 +10,7 @@ The projects grid is displayed using the `ProjectsGrid` component located in [Pr
 
 Three client components hold the interactive parts, and receive server-rendered elements as props:
 
-- [`ProjectsView`](../../../src/components/projects/view/ProjectsView.tsx): the heading, the grid, and the View More button
+- [`ProjectsView`](../../../src/components/projects/view/ProjectsView.tsx): the heading, the grid, and the "View more projects" button
 - [`ProjectCardFrame`](../../../src/components/projects/card/frame/ProjectCardFrame.tsx): a card's layout, thumbnail link, and preview video
 - [`ProjectLinkButton`](../../../src/components/projects/card/link-button/ProjectLinkButton.tsx): one of a card's link buttons, with its tooltip
 
@@ -51,7 +51,7 @@ flowchart LR
 
 ### Showing all projects
 
-Every project is rendered into the grid, but a card whose `showcase` is not `true` is laid out with `display: 'none'` until the reader presses "View More Projects". `ProjectsView` states the view in the grid's `data-view` attribute, and each card's own style reads it, so switching re-renders no card. The heading tracks the same state, reading "Featured Projects" or "All Projects". Toggling also scrolls the grid back into view, but only when the grid title has left the viewport, so pressing the button while the heading is already on screen does not move the page.
+Every project is rendered into the grid, but a card whose `showcase` is not `true` is laid out with `display: 'none'` until the reader presses "View more projects". `ProjectsView` states the view in the grid's `data-view` attribute, and each card's own style reads it, so switching re-renders no card. The heading tracks the same state, reading "Featured Projects" or "All Projects". Toggling also scrolls the grid back into view, but only when the grid title has left the viewport, so pressing the button while the heading is already on screen does not move the page.
 
 ## Adding a project
 

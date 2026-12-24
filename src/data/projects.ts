@@ -143,7 +143,7 @@ const projects: Projects[] = [
 		url: 'https://marketplace.visualstudio.com/items?itemName=alexjsully.workspace-wiki',
 		urls: [
 			{
-				text: 'VSCode Marketplace',
+				text: 'VS Code Marketplace',
 				tooltip: 'Visit the Workspace Wiki Visual Studio Code Extension Marketplace page',
 				icon: VSCodeIcon,
 				url: 'https://marketplace.visualstudio.com/items?itemName=alexjsully.workspace-wiki',
@@ -212,7 +212,7 @@ const projects: Projects[] = [
 		urls: [
 			{
 				text: 'go.dev Package',
-				tooltip: 'Visit the FHIRPath Go package page on Go.dev',
+				tooltip: 'Visit the FHIRPath Go package page on go.dev',
 				icon: GolangGopherIcon,
 				url: 'https://pkg.go.dev/github.com/verily-src/fhirpath-go',
 			},
@@ -307,8 +307,8 @@ const projects: Projects[] = [
 				url: 'https://doi.org/10.1093/nar/gkae920',
 			},
 			{
-				text: 'Pre-print',
-				tooltip: 'Read the pre-print publication for the ePlant Plant eFP widget',
+				text: 'Preprint',
+				tooltip: 'Read the preprint publication for the ePlant Plant eFP widget',
 				icon: PublishIcon,
 				url: 'https://doi.org/10.1101/2021.04.28.441805',
 			},
@@ -469,7 +469,7 @@ const projects: Projects[] = [
 		url: 'https://smalldevtalk.net/',
 		urls: [
 			{
-				text: 'Web app',
+				text: 'Web App',
 				tooltip: 'Visit the Small Dev Talk web app',
 				icon: SmallDevTalkIcon,
 				url: 'https://smalldevtalk.net/',

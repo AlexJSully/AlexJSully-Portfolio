@@ -59,7 +59,7 @@ export default function ProjectCardFrame({
 				flexDirection: 'column',
 				height: '100%',
 				justifyContent: 'flex-start',
-				margin: '1rem auto auto',
+				margin: '1rem 0 auto',
 				padding: '10px',
 				transition: 'all 0.5s ease-in-out',
 				width: '100%',
@@ -85,6 +85,8 @@ export default function ProjectCardFrame({
 				}}
 				prefetch
 				style={{
+					// Matches the card, so the focus ring follows its corners.
+					borderRadius: '16px',
 					display: 'flex',
 					height: '100%',
 					width: '100%',

@@ -26,20 +26,21 @@ const preloadConsentControls = () => {
 };
 
 /** The per-purpose switches, kept out of the banner's first download. */
-const ConsentControls = dynamic(loadConsentControls, { ssr: false });
+const ConsentControls = dynamic(loadConsentControls, {
+	loading: () => (
+		<Typography color='textSecondary' role='status' variant='body2'>
+			Loading choices…
+		</Typography>
+	),
+	ssr: false,
+});
 
-/** Quiet text buttons beside the pills: pill-shaped like them, sentence case, with the site's hover fill. */
+/** Quiet text buttons beside the pills: pill-shaped like them, with the site's hover fill. */
 const textButtonSx = {
 	borderRadius: '32px',
 	minHeight: 44,
 	paddingInline: 2,
-	textTransform: 'none',
 	'&:hover': { backgroundColor: colors.hover },
-};
-
-/** The two choice pills reach a 44px touch target on phones and keep their compact height on wider screens. */
-const choiceSx = {
-	minHeight: { xs: 44, sm: 'auto' },
 };
 
 /** Media query for a viewport too short to show the page around the fixed banner. */
@@ -180,7 +181,7 @@ export default function ConsentBanner(): ReactElement {
 					tabIndex={-1}
 				>
 					<Stack spacing={1.5}>
-						<Typography color='text.secondary' variant='body2'>
+						<Typography color='textSecondary' variant='body2'>
 							Optional analytics, video previews, offline access, and link icons stay off until you
 							choose.{' '}
 							<PanelLink aria-haspopup='dialog' panel={SECTION_IDS.policy} sx={inlineLinkSx}>
@@ -209,19 +210,11 @@ export default function ConsentBanner(): ReactElement {
 									gridTemplateColumns: { xs: '1fr 1fr', sm: 'auto auto 1fr' },
 								}}
 							>
-								<PillButton
-									onClick={() => choose(ESSENTIAL_ONLY)}
-									size='small'
-									sx={[accentFillSx, choiceSx]}
-								>
+								<PillButton onClick={() => choose(ESSENTIAL_ONLY)} size='small' sx={accentFillSx}>
 									Essential only
 								</PillButton>
 
-								<PillButton
-									onClick={() => choose(ACCEPT_ALL)}
-									size='small'
-									sx={[accentFillSx, choiceSx]}
-								>
+								<PillButton onClick={() => choose(ACCEPT_ALL)} size='small' sx={accentFillSx}>
 									Accept all
 								</PillButton>
 

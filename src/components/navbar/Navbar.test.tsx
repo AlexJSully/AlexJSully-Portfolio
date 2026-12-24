@@ -62,6 +62,18 @@ describe('Navbar', () => {
 		expect(screen.getByAltText('Logo')).toBeInTheDocument();
 	});
 
+	it.each([
+		{ label: 'Home', tooltip: 'Home' },
+		{ label: 'See projects', tooltip: 'View projects' },
+		{ label: 'See publications', tooltip: 'View publications' },
+		{ label: 'See socials', tooltip: 'View socials' },
+	])('describes the "$label" link with the tooltip "$tooltip"', ({ label, tooltip }) => {
+		mockUsePathname.mockReturnValue('/');
+		renderWithTargets();
+
+		expect(screen.getByRole('link', { name: label })).toHaveAccessibleDescription(tooltip);
+	});
+
 	it('groups the links in a navigation landmark', () => {
 		mockUsePathname.mockReturnValue('/');
 		renderWithTargets();

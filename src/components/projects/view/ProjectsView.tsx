@@ -1,7 +1,8 @@
 'use client';
 
+import PillButton from '@components/pill-button/PillButton';
 import { SECTION_IDS } from '@constants/routes';
-import { Button, Grid, Stack, Typography } from '@mui/material';
+import { Grid, Stack, Typography } from '@mui/material';
 import { focusRing, sectionTitleSx } from '@styles/tokens';
 import { logInteraction } from '@util/logInteraction';
 import { type ReactElement, type ReactNode, useState } from 'react';
@@ -83,17 +84,15 @@ export default function ProjectsView({ children }: Readonly<ProjectsViewProps>):
 				{children}
 			</Grid>
 
-			<Button
-				aria-label={`${viewMore ? 'Show Less' : 'View More'} Projects`}
+			<PillButton
 				onClick={() => {
 					logInteraction(`projects-view-more-${viewMore ? 'less' : 'more'}`, 'click');
 					setViewMore(!viewMore);
 					scrollToProjectsGrid();
 				}}
-				variant='contained'
 			>
-				{viewMore ? 'Show Less Projects' : 'View More Projects'}
-			</Button>
+				{viewMore ? 'Show fewer projects' : 'View more projects'}
+			</PillButton>
 		</Stack>
 	);
 }

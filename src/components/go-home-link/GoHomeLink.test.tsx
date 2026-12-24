@@ -49,27 +49,27 @@ describe('GoHomeLink', () => {
 
 	it('reloads the page when clicked on the home page', () => {
 		mockUsePathname.mockReturnValue('/');
-		render(<GoHomeLink>Go Home</GoHomeLink>);
+		render(<GoHomeLink>Go home</GoHomeLink>);
 
-		fireEvent.click(screen.getByRole('link', { name: 'Go Home' }));
+		fireEvent.click(screen.getByRole('link', { name: 'Go home' }));
 
 		expect(consoleError).toHaveBeenCalledWith(reloadReport);
 	});
 
 	it('leaves a modified click on the home page to the browser, so it only opens a new tab', () => {
 		mockUsePathname.mockReturnValue('/');
-		render(<GoHomeLink>Go Home</GoHomeLink>);
+		render(<GoHomeLink>Go home</GoHomeLink>);
 
-		fireEvent.click(screen.getByRole('link', { name: 'Go Home' }), { metaKey: true });
+		fireEvent.click(screen.getByRole('link', { name: 'Go home' }), { metaKey: true });
 
 		expect(consoleError).not.toHaveBeenCalledWith(reloadReport);
 	});
 
 	it('does not reload when clicked on any other path', () => {
 		mockUsePathname.mockReturnValue('/some-path');
-		render(<GoHomeLink>Go Home</GoHomeLink>);
+		render(<GoHomeLink>Go home</GoHomeLink>);
 
-		fireEvent.click(screen.getByRole('link', { name: 'Go Home' }));
+		fireEvent.click(screen.getByRole('link', { name: 'Go home' }));
 
 		expect(consoleError).not.toHaveBeenCalledWith(reloadReport);
 	});

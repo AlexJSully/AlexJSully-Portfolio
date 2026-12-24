@@ -59,6 +59,19 @@ describe('Publications', () => {
 		});
 	});
 
+	it('cuts each long abstract after a whole word', () => {
+		publications.forEach(({ abstract }) => {
+			const shown = screen.getByText(
+				(text) => text.length > 1 && text.endsWith('…') && abstract.startsWith(text.slice(0, -1)),
+			);
+			const cutAt = (shown.textContent ?? '').length - 1;
+
+			expect(cutAt).toBeGreaterThan(500);
+			expect(cutAt).toBeLessThanOrEqual(550);
+			expect(abstract.slice(cutAt - 1, cutAt + 1)).toMatch(/^\w[\s,.;:]$/);
+		});
+	});
+
 	it('has accessible links for all publications', () => {
 		const links = screen.getAllByRole('link', { name: /view .+ on .+/i });
 

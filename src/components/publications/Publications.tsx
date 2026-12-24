@@ -5,6 +5,10 @@ import publications from '@data/publications';
 import { Stack, Typography } from '@mui/material';
 import { colors, focusRing, inlineLinkSx, plainLinkStyle, sectionTitleSx } from '@styles/tokens';
 import { doiUrl } from '@util/url/doiUrl';
+import { truncate } from 'lodash';
+
+/** How much of an abstract a card shows: up to 550 characters and an ellipsis, ending after a whole word. */
+const ABSTRACT_LIMIT = { length: 551, omission: '…', separator: /[,.;:]*\s+/ };
 
 // The styles every card repeats are constants, because React sends an object shared by several elements to the browser
 // once, and an object created per card once per card.
@@ -15,6 +19,8 @@ const cardSx = {
 	borderRadius: '1rem',
 	padding: '1rem',
 	position: 'relative',
+	transition: 'background-color .2s ease-in-out',
+	'&:hover': { backgroundColor: colors.hover },
 };
 
 /** Style of a card's title, whose link is stretched over the whole card. */
@@ -90,7 +96,7 @@ export default function Publications() {
 					</Typography>
 
 					<Typography component='p' variant='body1'>
-						{`${abstract.substring(0, 550)}...`}
+						{truncate(abstract, ABSTRACT_LIMIT)}
 					</Typography>
 				</Stack>
 			))}

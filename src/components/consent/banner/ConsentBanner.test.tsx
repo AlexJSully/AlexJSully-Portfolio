@@ -1,3 +1,4 @@
+import ThemeRegistry from '@components/ThemeRegistry';
 import { colors } from '@styles/tokens';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ACCEPT_ALL, ESSENTIAL_ONLY, readConsent, saveConsent } from '@util/consent/consentStore';
@@ -40,7 +41,7 @@ describe('ConsentBanner', () => {
 		const essential = screen.getByRole('button', { name: 'Essential only' });
 		const accept = screen.getByRole('button', { name: 'Accept all' });
 
-		expect(essential).toHaveStyle({ backgroundColor: colors.accent, borderColor: colors.accent });
+		expect(essential).toHaveStyle({ backgroundColor: colors.accent });
 		['background-color', 'border-color', 'color'].forEach((property) => {
 			expect(getComputedStyle(accept).getPropertyValue(property)).toBe(
 				getComputedStyle(essential).getPropertyValue(property),
@@ -67,6 +68,16 @@ describe('ConsentBanner', () => {
 
 		expect(readConsent()).toBeNull();
 		expect(screen.getByRole('region', REGION)).toBeInTheDocument();
+	});
+
+	it('mutes its introduction', () => {
+		render(
+			<ThemeRegistry>
+				<ConsentBanner />
+			</ThemeRegistry>,
+		);
+
+		expect(screen.getByText(/stay off until you choose/)).toHaveStyle({ color: colors.textMuted });
 	});
 
 	it('shows a switch per purpose on Customize', async () => {
