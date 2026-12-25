@@ -260,6 +260,12 @@ describe('plugin file checks', () => {
 
 			fixture.assertFailsOnce('scripts/linked.mjs: is a symbolic link');
 		});
+
+		it('still reports a missing icon', () => {
+			unlinkSync(join(fixture.root, skill, '.claude-plugin/icon.png'));
+
+			fixture.assertFailsOnce(`${skill}/.claude-plugin/icon.png: is missing`);
+		});
 	});
 
 	it('lets an internal skill bundle a script', () => {

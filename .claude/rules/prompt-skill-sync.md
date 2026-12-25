@@ -82,10 +82,10 @@ The [Claude directory](https://claude.com/docs/plugins/submit) takes one submiss
 
 **Settle the icon before the first save.** The portal takes the listing icon from `.claude-plugin/icon.png` only the first time a plugin is saved or submitted, and changing the file later does not change the listing. The icon is a square PNG of 512 to 2048 pixels per side and under 2 MB, as the portal finding in [issue #635](https://github.com/AlexJSully/AlexJSully-Portfolio/issues/635) states, and `check-skills` fails a listed skill without one.
 
-The directory's automated policy check refused `audit-docs`, `audit-pr`, `audit-quality`, and `typescript-code-and-test-standards` twice, and submission is paused:
+**Submission is paused.** The directory's policy check, which runs after validation passes, refuses `audit-docs`, `audit-pr`, `audit-quality`, and `typescript-code-and-test-standards`. Neither `check-skills` nor `claude plugin validate` reports its findings:
 
-- **Images or fonts that can't be checked** ([issue #680](https://github.com/AlexJSully/AlexJSully-Portfolio/issues/680)): refused all four plugins at `3267b50`, even though the only image in each was `.claude-plugin/icon.png` and two named no image file.
-- **Commands in the plugin's text** and **Files with commands or web addresses** ([issue #682](https://github.com/AlexJSully/AlexJSully-Portfolio/issues/682)): refused all four plugins at `583629d` (with the icons outside the plugin folders) for package manager names, install steps, shell commands, variables, settings file names, hook names, and agent file names.
+- **Images or fonts that can't be checked** ([issue #680](https://github.com/AlexJSully/AlexJSully-Portfolio/issues/680)): the finding allows only an icon, and not even that when any text names an image file or points to the icon. It also refused two plugins that name no image file. Taking the icon out of the plugin clears it, but `check-skills` requires the icon.
+- **Commands in the plugin's text** and **Files with commands or web addresses** ([issue #682](https://github.com/AlexJSully/AlexJSully-Portfolio/issues/682)): these cover package manager names, install steps, shell commands, variables, settings file names, hook names, and agent file names. The skills name those in order to review code.
 
 Check a plugin before submitting it, which needs Claude Code 2.1.305 or later. This runs a subset of the portal's checks. It passes a plugin holding a script, a nested plugin folder, a symbolic link, a restricted tool, or an icon of the wrong size, which `check-skills` catches:
 

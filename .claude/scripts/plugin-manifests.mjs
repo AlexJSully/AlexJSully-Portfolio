@@ -85,8 +85,8 @@ const ENTRY_KEYS = ['name', 'source', 'description'];
 const SKILLS_WITH_SCRIPTS = ['create-pr-artifacts'];
 
 /**
- * The file types the Claude directory accepts in a plugin whose publisher is not Verified. `.ico` is
- * left out because the directory holds a plugin containing one for a reviewer.
+ * The file types the Claude directory's validation accepts in a plugin whose publisher is not Verified.
+ * `.ico` is left out because the directory holds a plugin containing one for a reviewer.
  */
 const DIRECTORY_FILE_TYPES = ['.md', '.txt', '.json', '.yaml', '.yml', '.png', '.jpg', '.jpeg', '.gif', '.webp'];
 
@@ -496,7 +496,8 @@ function imageDataProblem(chunks) {
 
 /**
  * Returns why the Claude directory would refuse a skill's {@link PLUGIN_ICON}. The directory takes the
- * icon only the first time a plugin is saved or submitted, so a wrong one cannot be corrected later.
+ * icon only the first time a plugin is saved or submitted, so correcting the file later does not change
+ * the listing.
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @returns {string | null} The reason, or `null` when the icon is accepted, or when it or its folder is
