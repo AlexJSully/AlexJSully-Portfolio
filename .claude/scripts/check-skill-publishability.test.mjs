@@ -636,22 +636,46 @@ describe('skill authoring guide checks', () => {
 		fixture.assertFailsOnce('writes the path "scripts\\helper.py" with a backslash');
 	});
 
-	it('reports a version in the metadata of a SKILL.md', () => {
-		fixture.write(ALPHA_SKILL, skillFile({ ...ALPHA_FIELDS, metadata: "\n    version: '1.0.0'" }));
+	for (const { label, metadata } of [
+		{ label: 'on a line of its own', metadata: "\n    version: '1.0.0'" },
+		{ label: 'below another key', metadata: "\n    origin: fixture's\n    version: '1.0.0'" },
+		{ label: 'under a quoted key', metadata: "\n    'version': '1.0.0'" },
+		{ label: 'below a comment beside the key', metadata: " # notes\n    version: '1.0.0'" },
+		{ label: 'below an unindented comment', metadata: "\n# notes\n    version: '1.0.0'" },
+		{ label: 'below a blank line', metadata: "\n\n    version: '1.0.0'" },
+		{ label: 'in an inline map', metadata: "{ version: '1.0.0' }" },
+		{ label: 'in an inline map with quoted keys', metadata: '{"origin":"fixture","version":"1.0.0"}' },
+		{ label: 'in an inline map over two lines', metadata: "{ origin: fixture,\n    version: '1.0.0' }" },
+	]) {
+		it(`reports a version in the metadata of a SKILL.md, ${label}`, () => {
+			fixture.write(ALPHA_SKILL, skillFile({ ...ALPHA_FIELDS, metadata }));
+
+			fixture.assertFailsOnce('sets `metadata.version`');
+		});
+	}
+
+	it('reports a version in the metadata of a SKILL.md with CRLF line endings', () => {
+		const contents = skillFile({ ...ALPHA_FIELDS, metadata: "\n    version: '1.0.0'" });
+
+		fixture.write(ALPHA_SKILL, contents.replaceAll('\n', '\r\n'));
 
 		fixture.assertFailsOnce('sets `metadata.version`');
 	});
 
-	it('accepts metadata holding no version, and a body that shows one', () => {
-		fixture.write(
-			ALPHA_SKILL,
-			skillFile({ ...ALPHA_FIELDS, metadata: '\n    origin: fixture' }, 'metadata:\n    version: 2\n'),
-		);
+	for (const { label, metadata } of [
+		{ label: 'another key', metadata: '\n    origin: fixture' },
+		{ label: 'a key ending in "version"', metadata: "\n    schema-version: '2'" },
+		{ label: 'a comment naming one', metadata: '\n    # version: 2\n    origin: fixture' },
+		{ label: 'a quoted value naming one', metadata: '{ origin: "fixture, version: 2" }' },
+	]) {
+		it(`accepts metadata holding only ${label}, and a body that shows a version`, () => {
+			fixture.write(ALPHA_SKILL, skillFile({ ...ALPHA_FIELDS, metadata }, 'metadata:\n    version: 2\n'));
 
-		const { status, output } = fixture.check();
+			const { status, output } = fixture.check();
 
-		assert.equal(status, 0, output);
-	});
+			assert.equal(status, 0, output);
+		});
+	}
 
 	it('reports each package a bundled package.json depends on that SKILL.md does not name', () => {
 		fixture.write('.claude/skills/beta/SKILL.md', skillFile(BETA_FIELDS, 'Installs `named`.\n'));
@@ -660,6 +684,29 @@ describe('skill authoring guide checks', () => {
 		});
 
 		fixture.assertFailsOnce('does not name "named-core", which scripts/runtime/package.json installs');
+	});
+
+	it('reports a package that a package.json beside SKILL.md depends on', () => {
+		fixture.write('.claude/skills/beta/package.json', { dependencies: { unnamed: '1.0.0' } });
+
+		fixture.assertFailsOnce('does not name "unnamed", which package.json installs');
+	});
+
+	for (const field of ['devDependencies', 'optionalDependencies', 'peerDependencies']) {
+		it(`reports a package listed only in ${field}`, () => {
+			fixture.write('.claude/skills/beta/scripts/package.json', { [field]: { unnamed: '1.0.0' } });
+
+			fixture.assertFailsOnce('does not name "unnamed", which scripts/package.json installs');
+		});
+	}
+
+	it('reports a package listed in two fields once', () => {
+		fixture.write('.claude/skills/beta/scripts/package.json', {
+			devDependencies: { unnamed: '1.0.0' },
+			peerDependencies: { unnamed: '1.0.0' },
+		});
+
+		fixture.assertFailsOnce('does not name "unnamed", which scripts/package.json installs');
 	});
 
 	it('accepts a bundled package.json whose packages SKILL.md names, or that has none', () => {

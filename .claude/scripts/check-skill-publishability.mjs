@@ -81,6 +81,9 @@ const LINKED_DIRS = ['references', 'assets'];
  */
 const CONTENTS_THRESHOLD = 100;
 
+/** The `package.json` fields whose packages `npm ci` installs. */
+const INSTALLED_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
+
 /** Words the specification reserves, which no skill name may contain. */
 const RESERVED_NAME_WORDS = ['anthropic', 'claude'];
 
@@ -120,6 +123,37 @@ function frontmatterValue(frontmatter, key) {
 	}
 
 	return match[1].trim().replace(/^['"]|['"]$/g, '');
+}
+
+/**
+ * Returns every frontmatter entry written under one of `keys`, quoted or not, with the comments taken
+ * out of its value.
+ *
+ * @param {string} frontmatter The frontmatter block to read.
+ * @param {string[]} keys Top-level keys to look for.
+ * @returns {{ key: string, value: string }[]} The entries, in the order written.
+ */
+function frontmatterEntries(frontmatter, keys) {
+	// The value runs to the next key or the closing fence, so a list or map on the lines below is read too.
+	const entry = new RegExp(`^(['"]?)(${keys.join('|')})\\1[ \\t]*:([\\s\\S]*?)(?=^(?:[^\\s#-]|---))`, 'gm');
+
+	return [...frontmatter.matchAll(entry)].map(([, , key, value]) => ({
+		key,
+		// A quoted string is matched first and kept, because a "#" inside one does not start a comment.
+		value: value.replace(/("[^"]*"|'[^']*')|(?:^|\s)#.*$/gm, '$1'),
+	}));
+}
+
+/** Returns whether `metadata` holds a `version` key, on a line of its own or in an inline map. */
+function setsMetadataVersion(frontmatter) {
+	return frontmatterEntries(frontmatter, ['metadata']).some(({ value }) => {
+		// A quoted value can hold text that reads as a key, so only a quoted "version" is kept.
+		const keys = value.replace(/"([^"\n]*)"|'([^'\n]*)'/g, (_, double, single) =>
+			(double ?? single) === 'version' ? 'version' : '',
+		);
+
+		return /(?:^|[{,])[ \t]*version[ \t]*:/m.test(keys);
+	});
 }
 
 /** Returns whether a nested `metadata: internal: true` is set, which keeps the skill out of `npx skills` discovery. */
@@ -289,7 +323,7 @@ function checkFrontmatter(name, frontmatter, label) {
 	}
 
 	// Nothing here bumps a skill's version, so a number written once goes stale with the next change.
-	if (/^metadata:[ \t]*\n(?:[ \t]+.*\n)*?[ \t]+version:/m.test(frontmatter)) {
+	if (setsMetadataVersion(frontmatter)) {
 		fail(label, 'sets `metadata.version`, which nothing here keeps current');
 	}
 
@@ -430,18 +464,21 @@ function checkPaths(name) {
 }
 
 /**
- * Checks that SKILL.md names, in a code span, every package a bundled `package.json` depends on, since the
- * guide asks for required packages to be listed there.
+ * Checks that SKILL.md names, in a code span, every package that a `package.json` anywhere in the skill
+ * installs, since the guide asks for required packages to be listed there.
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @param {string} body The Markdown beneath the frontmatter.
  * @param {string} label Repository-relative path of the skill's SKILL.md, for reporting.
  */
 function checkDependencies(name, body, label) {
-	for (const file of skillFiles(name).filter((path) => basename(path) === 'package.json')) {
-		const manifest = readJsonObject(join(SKILL_DIR, name, file), `.claude/skills/${name}/${file}`, fail);
+	const root = join(SKILL_DIR, name);
 
-		for (const dependency of Object.keys(manifest?.dependencies ?? {})) {
+	for (const file of filesBeneath(root).filter((path) => basename(path) === 'package.json')) {
+		const manifest = readJsonObject(join(root, file), `.claude/skills/${name}/${file}`, fail);
+		const installed = new Set(INSTALLED_FIELDS.flatMap((field) => Object.keys(manifest?.[field] ?? {})));
+
+		for (const dependency of installed) {
 			if (!body.includes(`\`${dependency}\``)) {
 				fail(label, `does not name "${dependency}", which ${file} installs`);
 			}
@@ -505,13 +542,8 @@ function checkAllowedTools(frontmatter, label) {
 		return;
 	}
 
-	// The value runs to the next key or the closing fence, so a YAML list on the lines below is read too.
-	for (const [, , key, value] of frontmatter.matchAll(
-		/^(['"]?)(allowed-tools|allowedTools)\1[ \t]*:([\s\S]*?)(?=^(?:[^\s#-]|---))/gm,
-	)) {
-		// A quoted string is matched first and kept, because a "#" inside one does not start a comment.
-		const uncommented = value.replace(/("[^"]*"|'[^']*')|(?:^|\s)#.*$/gm, '$1');
-		const tools = uncommented.split(/[\s,[\]'"-]+/).filter(Boolean);
+	for (const { key, value } of frontmatterEntries(frontmatter, ['allowed-tools', 'allowedTools'])) {
+		const tools = value.split(/[\s,[\]'"-]+/).filter(Boolean);
 
 		if (tools.some((tool) => !DIRECTORY_TOOLS.includes(tool))) {
 			fail(
