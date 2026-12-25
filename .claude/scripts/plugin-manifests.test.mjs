@@ -292,6 +292,12 @@ describe('plugin icon checks', () => {
 		fixture.assertFailsOnce(`${ALPHA_ICON}: is a symbolic link`);
 	});
 
+	it('reports a bundled file that is a symbolic link to itself once, as a link', () => {
+		symlinkSync('loop.md', join(fixture.root, '.claude/skills/alpha/agents/loop.md'));
+
+		fixture.assertFailsOnce('.claude/skills/alpha/agents/loop.md: is a symbolic link');
+	});
+
 	it('reports a .claude-plugin that is a symbolic link once, as a link', () => {
 		const folder = join(fixture.root, '.claude/skills/alpha/.claude-plugin');
 

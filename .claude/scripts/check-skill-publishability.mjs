@@ -501,7 +501,7 @@ function checkGlobs(name, frontmatter) {
 		return;
 	}
 
-	for (const file of skillFiles(name).filter((path) => path.endsWith('.md'))) {
+	for (const file of filesBeneath(join(SKILL_DIR, name)).filter((path) => path.endsWith('.md'))) {
 		const lines = split(readFileSync(join(SKILL_DIR, name, file), 'utf8'))?.frontmatter.split('\n') ?? [];
 
 		for (const line of lines) {
@@ -530,7 +530,7 @@ function checkShellEval(name, frontmatter) {
 		return;
 	}
 
-	for (const file of skillFiles(name).filter((path) => path.endsWith('.md'))) {
+	for (const file of filesBeneath(join(SKILL_DIR, name)).filter((path) => path.endsWith('.md'))) {
 		if (/\beval[ \t]*`/.test(readFileSync(join(SKILL_DIR, name, file), 'utf8'))) {
 			fail(
 				`.claude/skills/${name}/${file}`,

@@ -365,6 +365,12 @@ describe('skill checks', () => {
 		});
 	}
 
+	it('reports three recursive globs in a folder the specification does not define', () => {
+		fixture.write('.claude/skills/alpha/docs/guide.md', "---\napplyTo: '**/*.ts,**/*.js,**/*.jsx'\n---\n");
+
+		fixture.assertFailsOnce('.claude/skills/alpha/docs/guide.md: frontmatter line "');
+	});
+
 	it('lets an internal skill put any number of recursive globs on one frontmatter line', () => {
 		fixture.write('.claude/skills/beta/agents/rules.md', "---\napplyTo: '**/*.ts,**/*.js,**/*.jsx'\n---\n");
 
@@ -398,6 +404,12 @@ describe('skill checks', () => {
 			assert.equal(status, 0, output);
 		});
 	}
+
+	it('reports `eval` as inline code in a folder the specification does not define', () => {
+		fixture.write('.claude/skills/alpha/docs/guide.md', 'Never call `eval` on input.\n');
+
+		fixture.assertFailsOnce('.claude/skills/alpha/docs/guide.md: writes "eval" directly before a backtick');
+	});
 
 	it('lets an internal skill write `eval` as inline code', () => {
 		fixture.write('.claude/skills/beta/agents/rules.md', 'Never call `eval` on input.\n');
