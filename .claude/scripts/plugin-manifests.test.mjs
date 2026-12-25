@@ -109,20 +109,21 @@ describe('plugin manifest checks', () => {
 });
 
 describe('plugin listing checks', () => {
-	for (const key of ['homepage', 'repository', 'documentationUrl', 'supportUrl', 'privacyPolicyUrl']) {
-		for (const { label, value } of [
-			{ label: 'no', value: undefined },
-			{ label: 'an http://', value: 'http://example.com' },
-			{ label: 'a relative', value: './README.md' },
-			{ label: 'a non-string', value: 7 },
-			{ label: 'a list holding an https://', value: ['https://example.com'] },
-		]) {
-			it(`reports a listed skill with ${label} ${key}`, () => {
-				fixture.write(ALPHA_MANIFEST, { ...ALPHA_PLUGIN, [key]: value });
+	for (const { label, value } of [
+		{ label: 'missing', value: undefined },
+		{ label: 'an http:// URL', value: 'http://example.com' },
+		{ label: 'a relative path', value: './README.md' },
+		{ label: 'not a string', value: 7 },
+		{ label: 'a list holding an https:// URL', value: ['https://example.com'] },
+	]) {
+		it(`reports each link of a listed skill when it is ${label}`, () => {
+			const keys = ['homepage', 'repository', 'documentationUrl', 'supportUrl', 'privacyPolicyUrl'];
+			const links = Object.fromEntries(keys.map((key) => [key, value]));
 
-				fixture.assertFailsOnce(`${ALPHA_MANIFEST}: needs an https:// \`${key}\``);
-			});
-		}
+			fixture.write(ALPHA_MANIFEST, { ...ALPHA_PLUGIN, ...links });
+
+			fixture.assertFailsOnce(...keys.map((key) => `${ALPHA_MANIFEST}: needs an https:// \`${key}\``));
+		});
 	}
 
 	for (const { label, manifest, message } of [

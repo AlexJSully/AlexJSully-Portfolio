@@ -104,7 +104,7 @@ The directory fills a listing from `plugin.json` and shows a missing value as "N
 
 - `displayName`, the name shown in place of `name`.
 - `keywords`, a list of one or more search terms.
-- `homepage`, `repository`, `documentationUrl`, `supportUrl`, and `privacyPolicyUrl`, each an `https://` URL, because the directory drops any other from the listing. `documentationUrl` ends in that skill's own `README.md`.
+- `homepage`, `repository`, `documentationUrl`, `supportUrl`, and `privacyPolicyUrl`, each an `https://` URL. The manifest reference [asks for that form](https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields) in the last three, and `check-skills` holds the first two to it as well. `documentationUrl` ends in that skill's own `README.md`.
 
 `privacyPolicyUrl` opens the site's policy, whose "Agent plugins" section in [`policy.ts`](../../src/data/policy.ts) states what the plugins send and to whom. **Update that section when a skill starts or stops contacting a service.**
 

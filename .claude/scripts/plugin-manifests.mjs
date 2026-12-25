@@ -41,7 +41,7 @@ const PLUGIN_README = 'README.md';
 /** The image the Claude directory lists a plugin with, found at this path without an `icon` key in the manifest. */
 const PLUGIN_ICON = join('.claude-plugin', 'icon.png');
 
-/** The manifest keys the Claude directory links a listing to, each dropped from it unless it is an `https://` URL. */
+/** The manifest keys that link a Claude directory listing to a page, each of which must be an `https://` URL. */
 const LISTING_URLS = ['homepage', 'repository', 'documentationUrl', 'supportUrl', 'privacyPolicyUrl'];
 
 /** The shortest and longest side, in pixels, the Claude directory accepts for an icon. */
@@ -105,6 +105,11 @@ const DIRECTORY_RESTRICTED_NAMES = [
 	'.yarnrc.yml',
 	'requirements.txt',
 ];
+
+/** Returns whether `value` is a string that is not empty. */
+function isText(value) {
+	return typeof value === 'string' && value !== '';
+}
 
 /**
  * Checks every skill's plugin manifest, then the files, icon, and listing details of each offered
@@ -211,7 +216,7 @@ function checkPluginManifest(name, fail) {
 		fail(label, 'sets a version, which pins Claude Code marketplace installs until someone bumps it');
 	}
 
-	if (typeof manifest.author?.name !== 'string' || manifest.author.name === '') {
+	if (!isText(manifest.author?.name)) {
 		fail(label, 'has no `author.name`, so the Claude directory warns that the plugin has no author');
 	}
 
@@ -232,7 +237,6 @@ function checkPluginManifest(name, fail) {
  */
 function checkListing(name, manifest, fail) {
 	const label = `.claude/skills/${name}/${PLUGIN_MANIFEST}`;
-	const isText = (value) => typeof value === 'string' && value !== '';
 	const isHttps = (key) => isText(manifest[key]) && URL.parse(manifest[key])?.protocol === 'https:';
 	const readme = `/.claude/skills/${name}/${PLUGIN_README}`;
 
@@ -575,7 +579,7 @@ function checkMarketplaceEntry(entry, offered, manifests, fail) {
 		);
 	}
 
-	const hasDescription = typeof entry.description === 'string' && entry.description !== '';
+	const hasDescription = isText(entry.description);
 
 	if (!hasDescription) {
 		fail(label, `"${name}" has no description, which is the text VS Code lists it by`);
