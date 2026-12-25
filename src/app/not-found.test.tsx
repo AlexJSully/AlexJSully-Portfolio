@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { usePathname } from 'next/navigation';
+import { renderToString } from 'react-dom/server';
 import NotFound from './not-found';
 
 jest.mock('next/navigation', () => ({
@@ -23,5 +24,19 @@ describe('NotFound', () => {
 		expect(screen.getByRole('heading')).toHaveTextContent('404');
 		expect(screen.getByRole('link', { name: 'Go back home!' })).toHaveAttribute('href', '/');
 		expect(screen.getByText('/some-path')).toBeInTheDocument();
+	});
+
+	it('hydrates without a mismatch at a path other than the prerendered one', () => {
+		const onRecoverableError = jest.fn();
+		const container = document.createElement('div');
+		// The build prerenders the page once, at this path.
+		mockUsePathname.mockReturnValue('/_not-found');
+		container.innerHTML = renderToString(<NotFound />);
+
+		mockUsePathname.mockReturnValue('/some-path');
+		render(<NotFound />, { container, hydrate: true, onRecoverableError });
+
+		expect(onRecoverableError).not.toHaveBeenCalled();
+		expect(container).toHaveTextContent('/some-path?! What is that?!');
 	});
 });

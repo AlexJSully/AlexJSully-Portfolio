@@ -93,7 +93,7 @@ The two reach Sentry by different routes, and only once the visitor has allowed 
 
 ## 404
 
-**Not Found** ([src/app/not-found.tsx](../../src/app/not-found.tsx)) - Custom 404 page displaying pathname and navigation button back to home. It is a Server Component, so that it can export its own page title; the pathname, which only the browser knows, comes from the client component [`RequestedPath`](../../src/components/requested-path/RequestedPath.tsx).
+**Not Found** ([src/app/not-found.tsx](../../src/app/not-found.tsx)) - Custom 404 page displaying pathname and navigation button back to home. It is a Server Component, so that it can export its own page title. The page is prerendered once, as `/_not-found`, so its HTML says "This page" where the pathname goes. In the browser, an inline script in [`RequestedPath`](../../src/components/requested-path/RequestedPath.tsx) replaces those words with the pathname before React loads.
 
 There is no `loading.tsx`. The home page is static, and a loading boundary would stream its content into a hidden container after the footer, out of reach of readers without JavaScript.
 
