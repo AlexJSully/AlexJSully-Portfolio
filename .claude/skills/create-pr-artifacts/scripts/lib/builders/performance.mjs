@@ -71,8 +71,8 @@ async function measureWebsite(browser, origins, { path, steps = [] }, notes) {
 }
 
 /** Shortens what a command printed and removes private values and this computer's folders. */
-function outputFor(text, cwd, runDir) {
-	const lines = cleanOutput(text, { [cwd]: '.', [runDir]: '~' })
+function outputFor(text, { cwd, env }, runDir) {
+	const lines = cleanOutput(text, { [cwd]: '.', [runDir]: '~' }, env)
 		.text.trim()
 		.split('\n');
 	const shown = lines.slice(0, MAX_OUTPUT_LINES).join('\n').slice(0, MAX_OUTPUT_CHARS);
@@ -136,7 +136,7 @@ async function timeCommand(run, item, mayContinue) {
 	SIDES.forEach((side) => requireLocal(item.command, dir, side, app.dir));
 
 	const { series, output } = await measureCommand(item, sides, mayContinue);
-	const shown = Object.fromEntries(SIDES.map((side) => [side, outputFor(output[side], sides[side].cwd, dir)]));
+	const shown = Object.fromEntries(SIDES.map((side) => [side, outputFor(output[side], sides[side], dir)]));
 
 	return { series, method: methodOf(run, item, series, { kind: 'command', target: item.command, output: shown }) };
 }

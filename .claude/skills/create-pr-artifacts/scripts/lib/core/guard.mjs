@@ -88,9 +88,14 @@ function ownMachine() {
 	return [...names, ...addresses];
 }
 
+/** Escapes the characters of a text that mean something in a pattern. */
+function escapePattern(text) {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+}
+
 /** Matches a text exactly, where it does not continue into a longer name. */
 function exactly(text, flags = 'g') {
-	return new RegExp(`(?<![\\w-])${text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\\w-])`, flags);
+	return new RegExp(`(?<![\\w-])${escapePattern(text)}(?![\\w-])`, flags);
 }
 
 /**
@@ -151,19 +156,65 @@ const TERMINAL_CODE = /\u001b(?:\[[0-9;:?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u00
 export const OUTWARD_COMMAND =
 	/\b(?:deploy|publish(?!ab)|git\s+push|destroy|migrate|terraform\s+apply|kubectl|docker\s+push|gh-pages|semantic-release|gh\s+release)/i;
 
+/** A name of an environment variable that holds a secret. A short word counts only as a whole part of the name. */
+const SECRET_NAME =
+	/secret|tokens?(?![a-z])|passw|passphrase|passcode|credential|keys?(?![a-z])|(?:^|_)(?:pass|pwd|pw|pin|pat|dsn|salt|creds?|jwt|cookie)(?:_|$)|(?:^|_)auth$/i;
+
+/** A name that holds a secret's word but says something about it, such as where it is or how long it lasts. */
+const SETTING_NAME =
+	/_(?:file|path|dir|sock|ur[il]|endpoint|host|port|name|prefix|type|mode|algorithm|length|size|count|limit|ttl|timeout|expir[a-z]*|enabled)$|(?:max|min|num|total|input|output|context)_tokens|tokens_per_/i;
+
+/** A value that switches something on or off, or says that there is none. */
+const PLAIN_VALUE = /^(?:true|false|yes|no|on|off|[01]|null|undefined|none)?$/i;
+
+/** A secret shorter than this is hidden only where no letter or digit touches it, because longer words can hold it. */
+const MIN_UNIQUE_LENGTH = 6;
+
+/** Returns a pattern that finds the secret values of an environment, or `null` when it holds none. */
+function secretPattern(env) {
+	const values = Object.entries(env)
+		.filter(
+			([name, value]) =>
+				(SECRET_NAME.test(name) && !SETTING_NAME.test(name)) ||
+				`${name}=${value}`.search(PRINTED_SECRET) !== -1,
+		)
+		.map(([, value]) => value.trim())
+		.filter((value) => !PLAIN_VALUE.test(value))
+		// The first alternative that fits wins, so a value goes before the shorter ones that it holds.
+		.sort((a, b) => b.length - a.length)
+		.map((value) =>
+			value.length < MIN_UNIQUE_LENGTH
+				? String.raw`(?<![\p{L}\p{N}])${escapePattern(value)}(?![\p{L}\p{N}])`
+				: escapePattern(value),
+		);
+
+	return values.length > 0 ? new RegExp(values.join('|'), 'gu') : null;
+}
+
 /**
  * Makes what a program printed fit to show: no terminal codes, no private values, no account name of the person
  * running it, no name or network address of their computer, and short names for its folders.
  *
  * @param {string} text What it printed.
  * @param {Record<string, string>} folders Existing folders, the innermost first, with the name to show for each.
+ * @param {NodeJS.ProcessEnv} [env] Environment it ran in, whose secret values are hidden wherever they are printed.
  * @param {string} [home] Home folder of the person running this.
  * @param {string[]} [machine] Names and network addresses of this computer, the longest first.
  * @returns {{ text: string, found: string[] }} The text, and what kinds of private value were replaced.
  */
-export function cleanOutput(text, folders, home = homedir(), machine = ownMachine()) {
+export function cleanOutput(text, folders, env = {}, home = homedir(), machine = ownMachine()) {
 	// The codes go first, because one that touches a private value hides where that value starts.
 	let result = text.replace(TERMINAL_CODE, '');
+	const kinds = new Set();
+	const secrets = secretPattern(env);
+
+	if (secrets) {
+		result = result.replace(secrets, () => {
+			kinds.add('a secret value');
+
+			return REDACTED;
+		});
+	}
 
 	for (const [path, name] of Object.entries(folders)) {
 		// The system's temporary folder can be a link, and a program prints either path.
@@ -176,8 +227,8 @@ export function cleanOutput(text, folders, home = homedir(), machine = ownMachin
 		...machine.map((value) => ['a name or address of this computer', exactly(value, 'gi')]),
 		...(COMMON_ACCOUNT.test(account) ? [] : [['an account name', exactly(account)]]),
 	];
-	const kinds = new Set(found);
 
+	found.forEach((kind) => kinds.add(kind));
 	result = clean;
 
 	for (const pattern of [PRINTED_SECRET, AUTHORIZATION]) {

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { startExample, writes } from '../../test-support/example-site.mjs';
-import { FAKE_CREDENTIALS } from '../../test-support/fake-secret.mjs';
+import { APP, startExample, writes } from '../../test-support/example-site.mjs';
+import { FAKE_CREDENTIALS, FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { withFiles } from '../project/workspace.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
@@ -35,6 +35,19 @@ describe('prepareScenes', () => {
 		assert.deepEqual(ready[0], card);
 		assert.equal(ready[1].recording.status, 0);
 		assert.deepEqual(ready[2], { kind: 'lines', title: 'Read', text: 'hello' });
+	});
+
+	it('hides a secret variable of the application in a text file that a command made', async () => {
+		const run = { ...live.run, app: { ...APP, env: { DB_TOKEN: FAKE_SECRET } } };
+		const scenes = [
+			{ kind: 'cli', title: 'Make', command: writes('secret.txt', `with ${FAKE_SECRET}`) },
+			{ kind: 'file', title: 'Read', file: 'secret.txt' },
+		];
+		const [, file] = await withFiles(run, ['head'], [], (removeLater) =>
+			prepareScenes({ ...live, run }, scenes, 'head', { removeLater, sites: [] }),
+		);
+
+		assert.equal(file.text, 'with [REDACTED]');
 	});
 
 	it('goes on past a file that no command made when it is told what stands for it', async () => {

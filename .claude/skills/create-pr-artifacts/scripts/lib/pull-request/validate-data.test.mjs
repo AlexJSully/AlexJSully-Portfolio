@@ -269,6 +269,12 @@ describe('validateData', () => {
 		['a yes in place of a form', { demo: true }, /^demo: must be its form/],
 		['a list in place of a form', { demo: [] }, /^demo: must be its form/],
 		['a folder outside the repository', { app: { dir: '../other' } }, /app\.dir: must be a folder inside/],
+		[
+			'a variable whose name holds a command',
+			{ app: { env: { 'MODE=x; touch y': 'z' } } },
+			/app\.env: must name each variable/,
+		],
+		['a text in place of variables', { app: { env: 'MODE=fast' } }, /app\.env: must name each variable/],
 		['a private value', { performance: { note: 'Ask jo@company.io.', timing: [] } }, /contains an email address/],
 	]) {
 		it(`rejects ${what}`, async () => {

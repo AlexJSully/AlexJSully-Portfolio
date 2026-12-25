@@ -50,7 +50,7 @@ export async function recordCommand(command, { cwd, env, runDir }) {
 		throw new CliError(`\`${command}\` ran for over ${COMMAND_LIMIT_MS / 60_000} minutes`);
 	}
 
-	const streams = Object.values(raw).map((pieces) => cleanPieces(pieces, { [cwd]: '.', [runDir]: '~' }));
+	const streams = Object.values(raw).map((pieces) => cleanPieces(pieces, { [cwd]: '.', [runDir]: '~' }, env));
 
 	return {
 		command,
@@ -84,9 +84,9 @@ function toLines(pieces) {
  * Cleans what one stream printed. A program can print a private value in two pieces, so whole lines are cleaned, and
  * when one spans several lines the output becomes a single piece.
  */
-function cleanPieces(pieces, folders) {
-	const lines = toLines(pieces).map(({ at, text }) => ({ at, ...cleanOutput(text, folders) }));
-	const whole = cleanOutput(pieces.map(({ text }) => text).join(''), folders);
+function cleanPieces(pieces, folders, env) {
+	const lines = toLines(pieces).map(({ at, text }) => ({ at, ...cleanOutput(text, folders, env) }));
+	const whole = cleanOutput(pieces.map(({ text }) => text).join(''), folders, env);
 	const isComplete = lines.map(({ text }) => text).join('') === whole.text;
 
 	return {
