@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { APP, OPEN, startExample } from '../../test-support/example-site.mjs';
+import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { pageProblems } from '../core/guard.mjs';
 import { buildPerformance } from './performance.mjs';
@@ -55,6 +56,15 @@ describe('buildPerformance', () => {
 		assert.match(html, /No page was measured: .* did not serve a page on the base commit\./);
 		assert.ok(!html.includes('record 42'));
 		assert.match(summary, /No page was measured/);
+	});
+
+	it('hides a secret variable of the application in what a command printed', async () => {
+		const run = { ...live.run, app: { ...none, env: { DB_TOKEN: FAKE_SECRET } } };
+		const timing = [{ name: 'Connect', command: `node -p "'with ' + process.env.DB_TOKEN"`, ...METHOD }];
+		const { html } = await buildPerformance({ ...live, run }, { note: 'x', timing });
+
+		assert.match(html, /Both commits:<\/p><pre class="block">with \[REDACTED\]<\/pre>/);
+		assert.ok(!html.includes(FAKE_SECRET));
 	});
 
 	it('measures no page and serves nothing when the change asks only for a command', async () => {

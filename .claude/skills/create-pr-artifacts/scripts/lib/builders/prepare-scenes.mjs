@@ -117,7 +117,7 @@ async function openFile({ run }, { title, file, steps = [] }, side, { madeBefore
 	}
 
 	const folders = { [dirname(path)]: '.', [run.dir]: '~' };
-	const shown = cleanOutput(text, folders).text;
+	const shown = cleanOutput(text, folders, run.app.env ?? {}).text;
 
 	return {
 		kind: 'lines',

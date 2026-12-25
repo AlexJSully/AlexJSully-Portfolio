@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { openTestBrowser } from '../../test-support/browser.mjs';
-import { fakePrivateKey } from '../../test-support/fake-secret.mjs';
+import { FAKE_SECRET, fakePrivateKey } from '../../test-support/fake-secret.mjs';
 import { run } from '../core/processes.mjs';
 import { MAX_VIDEO_BYTES, drawFrames, recordCommand, replayTimes, toPublishedVideo } from './record-demo.mjs';
 
@@ -28,6 +28,15 @@ describe('recordCommand', () => {
 		assert.match(text, /^ok \S* ?by \[REDACTED\]/);
 		assert.ok(!text.includes(basename(dir)));
 		assert.deepEqual(recording.redacted, ['an email address']);
+	});
+
+	it('hides the value of a secret variable that the command prints', async () => {
+		const env = { ...process.env, DB_TOKEN: FAKE_SECRET };
+		const command = `node -p "'with ' + process.env.DB_TOKEN"`;
+		const { pieces, redacted } = await recordCommand(command, { cwd: dir, env, runDir: dir });
+
+		assert.equal(pieces.map(({ text }) => text).join(''), 'with [REDACTED]\n');
+		assert.deepEqual(redacted, ['a secret value']);
 	});
 });
 

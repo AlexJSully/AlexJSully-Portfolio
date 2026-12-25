@@ -27,7 +27,7 @@ const APP = {
 	build: 'go build -o bench',
 	start: null,
 	outputDir: null,
-	env: { MODE: "it's" },
+	env: { MODE: 'fast' },
 };
 
 const NONE = { built: null, served: null };

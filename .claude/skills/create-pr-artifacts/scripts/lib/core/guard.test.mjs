@@ -100,6 +100,78 @@ describe('cleanOutput, around private values', () => {
 		assert.deepEqual([text, found], ['[REDACTED]', ['a GitHub token']]);
 	});
 
+	it('hides the value of a secret variable wherever it is printed, and keeps that of any other', () => {
+		const env = { DB_TOKEN: FAKE_SECRET, MODE: 'production' };
+
+		assert.deepEqual(cleanOutput(`production, connected with ${FAKE_SECRET}`, {}, env), {
+			text: 'production, connected with [REDACTED]',
+			found: ['a secret value'],
+		});
+	});
+
+	for (const name of [
+		'STRIPE_KEY',
+		'ENCRYPTION_KEYS',
+		'AWS_ACCESS_KEY_ID',
+		'APIKEY',
+		'JWT_SECRET',
+		'AUTH_TOKENS',
+		'DB_PASS',
+		'DB_PWD',
+		'SMTP_PASSWORD',
+		'LOGIN_PIN',
+		'GITHUB_PAT',
+		'NPM_AUTH',
+		'SENTRY_DSN',
+		'stripeKey',
+	]) {
+		it(`hides a value of any length in ${name}`, () => {
+			for (const value of ['x7', 'q9z', FAKE_SECRET]) {
+				assert.equal(cleanOutput(`with ${value}, ok`, {}, { [name]: value }).text, 'with [REDACTED], ok');
+			}
+		});
+	}
+
+	for (const [name, value] of [
+		['MODE', 'production'],
+		['KEYBOARD', 'qwerty'],
+		['AUTH_PROVIDER', 'google'],
+		['MAX_TOKENS', '4096'],
+		['TOKEN_URL', 'https://a.example/x'],
+		['KEY_PATH', 'certs/a.pem'],
+		['USE_TOKEN', 'true'],
+		['USE_KEY', '1'],
+		['API_KEY', ''],
+		['API_KEY', ' '],
+	]) {
+		it(`keeps what is no secret: ${name}=${JSON.stringify(value)}`, () => {
+			const text = `is ${value} here`;
+
+			assert.deepEqual(cleanOutput(text, {}, { [name]: value }), { text, found: [] });
+		});
+	}
+
+	it('hides a short secret where it stands alone, and keeps longer words that hold it', () => {
+		const env = { DB_PASS: 'test' };
+
+		assert.equal(
+			cleanOutput('12 tests as app:test@db, pass_test', {}, env).text,
+			'12 tests as app:[REDACTED]@db, pass_[REDACTED]',
+		);
+	});
+
+	it('hides a secret that holds characters of a pattern, and one that is printed without its line break', () => {
+		const env = { DB_PASS: 'a.b*c$&(d', API_KEY: 'q9z\n' };
+
+		assert.equal(cleanOutput('a.b*c$&(d and q9z', {}, env).text, '[REDACTED] and [REDACTED]');
+	});
+
+	it('hides a secret variable whole when it holds the value of another one', () => {
+		const env = { API_KEY: FAKE_SECRET, DB_TOKEN: `${FAKE_SECRET}-more` };
+
+		assert.equal(cleanOutput(`with ${env.DB_TOKEN}`, {}, env).text, 'with [REDACTED]');
+	});
+
 	it('drops window titles and links of a terminal', () => {
 		assert.equal(cleanOutput('\u001b]0;jo\u0007a \u001b]8;;https://x.example\u001b\\b', {}).text, 'a b');
 	});
@@ -107,11 +179,11 @@ describe('cleanOutput, around private values', () => {
 	it('replaces the account name of the person running it, but not a common one', () => {
 		const line = '-rw-r--r-- jolee staff jolee-app';
 
-		assert.deepEqual(cleanOutput(line, {}, '/Users/jolee'), {
+		assert.deepEqual(cleanOutput(line, {}, {}, '/Users/jolee'), {
 			text: '-rw-r--r-- [REDACTED] staff jolee-app',
 			found: ['an account name'],
 		});
-		assert.equal(cleanOutput('run by runner', {}, '/home/runner').text, 'run by runner');
+		assert.equal(cleanOutput('run by runner', {}, {}, '/home/runner').text, 'run by runner');
 	});
 
 	it('replaces the name and the network addresses of this computer', () => {
@@ -119,7 +191,7 @@ describe('cleanOutput, around private values', () => {
 		const line =
 			'host_name: jo-lees-mac.local (Jo-Lees-Mac) Network: http://192.0.2.15:3000/ http://127.0.0.1:3000/';
 
-		assert.deepEqual(cleanOutput(line, {}, '/home/runner', machine), {
+		assert.deepEqual(cleanOutput(line, {}, {}, '/home/runner', machine), {
 			text: 'host_name: [REDACTED] ([REDACTED]) Network: http://[REDACTED]:3000/ http://127.0.0.1:3000/',
 			found: ['a name or address of this computer'],
 		});
