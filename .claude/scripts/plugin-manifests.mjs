@@ -233,7 +233,7 @@ function checkPluginManifest(name, fail) {
 function checkListing(name, manifest, fail) {
 	const label = `.claude/skills/${name}/${PLUGIN_MANIFEST}`;
 	const isText = (value) => typeof value === 'string' && value !== '';
-	const isHttps = (key) => URL.parse(manifest[key])?.protocol === 'https:';
+	const isHttps = (key) => isText(manifest[key]) && URL.parse(manifest[key])?.protocol === 'https:';
 	const readme = `/.claude/skills/${name}/${PLUGIN_README}`;
 
 	if (!isText(manifest.displayName)) {

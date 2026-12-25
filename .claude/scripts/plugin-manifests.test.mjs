@@ -115,6 +115,7 @@ describe('plugin listing checks', () => {
 			{ label: 'an http://', value: 'http://example.com' },
 			{ label: 'a relative', value: './README.md' },
 			{ label: 'a non-string', value: 7 },
+			{ label: 'a list holding an https://', value: ['https://example.com'] },
 		]) {
 			it(`reports a listed skill with ${label} ${key}`, () => {
 				fixture.write(ALPHA_MANIFEST, { ...ALPHA_PLUGIN, [key]: value });
