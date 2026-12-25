@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { serveFolder } from '../lib/project/workspace.mjs';
+import { serveFolder, serveSide } from '../lib/project/workspace.mjs';
 import { openTestBrowser } from './browser.mjs';
 
 /** Settings of a static site at the root of its repository. */
@@ -77,6 +77,7 @@ export async function startExample() {
 		files: [],
 	};
 
+	const own = [];
 	const live = {
 		run,
 		browser,
@@ -84,10 +85,34 @@ export async function startExample() {
 		failureOf: () => null,
 		lacksProject: () => false,
 		mayContinue: () => true,
+		withOwn({ env = {}, start }) {
+			if (Object.keys(env).length === 0 && !start) {
+				return this;
+			}
+
+			const settings = { ...run, app: { ...APP, env, start: start ?? null } };
+			const served = {};
+
+			return {
+				...this,
+				run: settings,
+				usesServiceWorkers: Boolean(start),
+				urlOf: async (side) => {
+					if (!served[side]) {
+						served[side] = serveSide(settings, side);
+						own.push(served[side]);
+					}
+
+					return (await served[side]).url;
+				},
+			};
+		},
 	};
 
 	const stop = async () => {
-		await Promise.all([browser.close(), sites.base.stop(), sites.head.stop()]);
+		const started = await Promise.all(own);
+
+		await Promise.all([browser.close(), ...[...Object.values(sites), ...started].map((site) => site.stop())]);
 		rmSync(dir, { recursive: true, force: true });
 	};
 

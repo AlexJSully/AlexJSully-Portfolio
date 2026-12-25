@@ -152,6 +152,36 @@ describe('filmDemo', () => {
 		assert.match(steps[0], /exits with code 1 before and 0 after/);
 	});
 
+	it('prepares each commit off camera and serves the demo with its own command and values', async () => {
+		const server = `const { createServer } = require('http');
+const { readFileSync } = require('fs');
+createServer((request, response) => {
+	response.setHeader('content-type', 'text/html');
+	response.end('<button style="width:300px;height:90px" onclick="this.textContent += 1">' + process.env.WHO + ' ' + readFileSync('seed.txt', 'utf8') + '</button>');
+}).listen(Number(process.argv[2]));`;
+
+		for (const side of ['base', 'head']) {
+			writeFileSync(join(live.run.dir, side, 'host.cjs'), server);
+		}
+
+		const steps = [{ action: 'waitFor', selector: 'text=Ada seeded' }, ...USE];
+		const own = { env: { WHO: 'Ada' }, start: 'node host.cjs {port}', prepare: [writes('seed.txt', 'seeded')] };
+		const {
+			compared,
+			clips,
+			steps: told,
+		} = await film([{ kind: 'ui', title: 'Menu', path: '/', steps }], {
+			...own,
+			compare: true,
+		});
+
+		assert.equal(compared, true);
+		assert.equal(clips[0].length, 2);
+		assert.ok(!told.join(' ').includes('seed.txt'));
+		assert.ok(!existsSync(join(live.run.dir, 'head', 'seed.txt')));
+		assert.deepEqual(live.run.app.env, {});
+	});
+
 	it('plays both commits side by side when asked to compare', async () => {
 		const pages = await film([{ kind: 'ui', title: 'Menu', path: '/', steps: USE }], { compare: true });
 		const command = `node -p "require('fs').readFileSync('index.html','utf8').length"`;

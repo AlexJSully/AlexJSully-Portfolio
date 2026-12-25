@@ -98,10 +98,11 @@ export const GOOD = {
 	demo: {
 		title: 'Menu',
 		summary: 'It opens.',
+		madeUp: 'The menu data is made up.',
 		files: [{ path: 'demo/in.json', text: '{}' }],
 		scenes: [
 			{ kind: 'text', title: 'Start', text: '/menu', note: 'In your agent.' },
-			{ kind: 'cli', title: 'Run', command: 'node cli.js demo/in.json' },
+			{ kind: 'cli', title: 'Run', command: 'node cli.js demo/in.json', shows: SHOWS },
 			{ kind: 'file', title: 'Result', file: 'out/menu.html', steps: USED, shows: SHOWS },
 			{ kind: 'ui', title: 'Open it', path: '/', steps: STATE.steps, shows: SHOWS },
 		],

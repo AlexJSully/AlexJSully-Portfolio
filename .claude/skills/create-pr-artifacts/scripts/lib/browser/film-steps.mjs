@@ -1,6 +1,6 @@
 // Does the steps of a demo the way a person would, so that a viewer sees them: the pointer travels, text is typed letter
 // by letter, and scrolling glides. Notes when and where each thing happens, for the stage to point at.
-import { dragPath, followSteps } from './capture.mjs';
+import { dragPath, followSteps, locate } from './capture.mjs';
 
 /** Pause after a step, for a viewer to see what it did. */
 const AFTER_STEP_MS = 600;
@@ -24,6 +24,9 @@ const TYPED =
 
 /** Keys that act on what they move to. Any other can open another page. */
 const MOVES_FOCUS = /(?:^|\+)(?:Tab|Arrow\w+)$/;
+
+/** Returns a key as this computer's keyboard names it. */
+const keyLabel = (key) => key.replace('ControlOrMeta', process.platform === 'darwin' ? 'Cmd' : 'Ctrl');
 
 /** Returns how far a movement is that starts and ends slowly, for the part of its time that has passed. */
 export const ease = (part) => (part < 0.5 ? 4 * part ** 3 : 1 - (-2 * part + 2) ** 3 / 2);
@@ -129,12 +132,14 @@ export async function followVisibly(page, steps) {
 		down = false;
 		note();
 	};
-	const target = ({ selector }) => page.locator(selector).first();
+	const target = ({ selector }) => locate(page, selector).first();
+	const typingPause = (text) => Math.min(LETTER_MS, TYPING_LIMIT_MS / text.length);
 
 	/** Notes where an element is, and the column of the page that holds it. */
 	const measure = async (step, locator) => {
 		step.box = await locator.boundingBox();
-		step.column = await locator.evaluate((element, most) => {
+
+		const column = await locator.evaluate((element, most) => {
 			let column = element;
 
 			while (column.parentElement?.getBoundingClientRect().width < most * innerWidth) {
@@ -143,8 +148,11 @@ export async function followVisibly(page, steps) {
 
 			const { x, width } = column.getBoundingClientRect();
 
-			return { x, width };
+			return { fromElement: x - element.getBoundingClientRect().x, width };
 		}, COLUMN);
+
+		// An element in a frame measures from the frame's edge, and its box from the edge of the page.
+		step.column = step.box && { x: step.box.x + column.fromElement, width: column.width };
 	};
 	const begin = async (locator) => {
 		const step = { at: Date.now(), box: null };
@@ -174,6 +182,14 @@ export async function followVisibly(page, steps) {
 			await point(step);
 			await press(() => target(step).click());
 		}),
+		doubleClick: shown(async (step) => {
+			await point(step);
+			await press(() => target(step).dblclick());
+		}),
+		rightClick: shown(async (step) => {
+			await point(step);
+			await press(() => target(step).click({ button: 'right' }));
+		}),
 		hover: shown(async (step) => {
 			await point(step);
 			await target(step).hover();
@@ -190,12 +206,14 @@ export async function followVisibly(page, steps) {
 			if (await field.evaluate((element, typed) => element.matches(typed), TYPED)) {
 				await press(() => field.click());
 				await field.fill('');
-				await field.pressSequentially(step.value, {
-					delay: Math.min(LETTER_MS, TYPING_LIMIT_MS / step.value.length),
-				});
+				await field.pressSequentially(step.value, { delay: typingPause(step.value) });
 			} else {
 				await field.fill(step.value);
 			}
+		}),
+		type: shown(async (step) => {
+			await begin(null);
+			await page.keyboard.type(step.value, { delay: typingPause(step.value) });
 		}),
 		drag: shown(async (step) => {
 			await begin(target(step));
@@ -222,7 +240,7 @@ export async function followVisibly(page, steps) {
 
 			const noted = log.steps.at(-1);
 
-			log.keys.push({ at: Date.now(), label: step.value });
+			log.keys.push({ at: Date.now(), label: keyLabel(step.value) });
 			await (step.selector ? target(step).press(step.value) : page.keyboard.press(step.value));
 
 			const focused = page.locator(':focus');

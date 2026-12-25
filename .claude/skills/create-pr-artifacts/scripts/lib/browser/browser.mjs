@@ -11,9 +11,12 @@ import { cacheDir } from '../core/run-state.mjs';
 const RUNTIME_SOURCE = resolve(import.meta.dirname, '..', '..', 'runtime');
 
 /** Resolves every name but localhost to nothing, which also stops requests that a route handler does not see. */
-const LAUNCH_ARGS = ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'];
+const LAUNCH_ARGS = [
+	'--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE 127.0.0.1',
+];
 
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+/** The names of this computer. An editor can serve each of its panels from a name of its own under `localhost`. */
+const LOCAL_HOST = /^(?:(?:[\w-]+\.)*localhost|127\.0\.0\.1|\[::1\])$/;
 
 /** Returns the folder the browser library is installed in, named for its version. */
 function runtimeDir() {
@@ -172,7 +175,7 @@ function seedRandom() {
 
 /** Returns whether an address stays on this computer or inside the page. */
 function isLocal(url) {
-	return /^(?:data|blob|about):/.test(url) || LOCAL_HOSTS.includes(new URL(url).hostname);
+	return /^(?:data|blob|about):/.test(url) || LOCAL_HOST.test(new URL(url).hostname);
 }
 
 /**
@@ -185,10 +188,15 @@ function isLocal(url) {
  * @param {boolean} [options.mobile] Whether to act as a touch device.
  * @param {'light' | 'dark'} [options.colorScheme] The preference the page sees.
  * @param {boolean} [options.motion] Whether to keep animation, which a recording needs.
+ * @param {boolean} [options.serviceWorkers] Whether the page may use service workers, without which some editors do not
+ *     load their panels.
  * @returns {Promise<{ page: import('playwright-core').Page, log: PageLog, close: () => Promise<void> }>}
  *     The page, what it does from now on, and how to close it.
  */
-export async function openPage(browser, { viewport, mobile = false, colorScheme = 'light', motion = false }) {
+export async function openPage(
+	browser,
+	{ viewport, mobile = false, colorScheme = 'light', motion = false, serviceWorkers = false },
+) {
 	const context = await browser.newContext({
 		viewport,
 		colorScheme,
@@ -198,7 +206,7 @@ export async function openPage(browser, { viewport, mobile = false, colorScheme 
 		locale: 'en-US',
 		timezoneId: 'UTC',
 		reducedMotion: motion ? 'no-preference' : 'reduce',
-		serviceWorkers: 'block',
+		serviceWorkers: serviceWorkers ? 'allow' : 'block',
 	});
 	const log = { console: [], requests: [], blocked: [] };
 
@@ -212,7 +220,7 @@ export async function openPage(browser, { viewport, mobile = false, colorScheme 
 		},
 	);
 	await context.routeWebSocket(
-		(url) => !LOCAL_HOSTS.includes(url.hostname),
+		(url) => !LOCAL_HOST.test(url.hostname),
 		(socket) => {
 			log.blocked.push(new URL(socket.url()).hostname);
 

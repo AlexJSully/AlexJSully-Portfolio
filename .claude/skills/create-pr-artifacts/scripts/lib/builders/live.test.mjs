@@ -33,6 +33,34 @@ describe('createLive', () => {
 		assert.deepEqual(events.toSorted(), ['browser closed', 'head started', 'head stopped']);
 	});
 
+	it('serves a demo with settings of its own, beside the application, and stops both', async () => {
+		const events = [];
+		const seen = [];
+		const services = fakeServices(events);
+		const run = { ...RUN, app: { start: 'serve', env: { A: '1' } } };
+		const live = createLive(run, {
+			...services,
+			serveSide: (settings, side) => {
+				seen.push(settings.app);
+
+				return services.serveSide(settings, side);
+			},
+		});
+		const shared = await live.get();
+		const own = shared.withOwn({ env: { B: '2' }, start: 'host' });
+
+		assert.equal(shared.withOwn({}), shared);
+		await shared.urlOf('head');
+		await own.urlOf('head');
+		assert.deepEqual(seen, [run.app, { start: 'host', env: { A: '1', B: '2' } }]);
+		assert.deepEqual([own.run.app, own.usesServiceWorkers], [seen[1], true]);
+		assert.deepEqual([shared.run.app, shared.usesServiceWorkers], [run.app, undefined]);
+		assert.equal(shared.withOwn({ env: { B: '2' } }).usesServiceWorkers, false);
+		assert.equal(shared.withOwn({ env: { B: '2' } }).run.app.start, 'serve');
+		await live.stop();
+		assert.equal(events.filter((event) => event === 'head stopped').length, 2);
+	});
+
 	it('needs only the commits that an artifact shows', async () => {
 		const failed = { state: 'failed', reason: 'base did not build' };
 		const live = createLive(RUN, fakeServices([], { ensurePrepared: async () => ({ ...READY, base: failed }) }));

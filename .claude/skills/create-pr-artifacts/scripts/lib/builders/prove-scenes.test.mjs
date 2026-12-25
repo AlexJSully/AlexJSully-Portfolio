@@ -103,6 +103,22 @@ describe('proveScenes', () => {
 		assert.match((await prove([write, file])).summary, /^scene 2 \("Read"\) first differs: line \d+ is /);
 	});
 
+	it('takes a command that prints the same when the file it made differs, and no other command', async () => {
+		const write = command(
+			"require('fs').writeFileSync('made.txt', require('fs').readFileSync('index.html')); console.log('saved')",
+		);
+		const file = { kind: 'file', title: 'Read', file: 'made.txt', shows: SHOWS };
+
+		assert.match(
+			(await prove([write, file])).summary,
+			/^scene 1 \("Run"\) first differs: in the file that it makes; scene 2 \("Read"\) first differs: line/,
+		);
+		await assert.rejects(
+			prove([command('console.log(1)', { title: 'Idle' }), write, file]),
+			/^CliError: scene 1 \("Idle"\) is the same on the base commit/,
+		);
+	});
+
 	it('counts a file that base does not make', async () => {
 		const write = command(
 			"require('fs').existsSync('only-head.txt') && require('fs').writeFileSync('made.txt', '1')",

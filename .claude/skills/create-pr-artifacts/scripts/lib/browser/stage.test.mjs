@@ -19,7 +19,7 @@ const clipOf = (more = {}) => ({
 	...more,
 });
 
-const STAGE = { width: 1280, height: 800, windows: [{ x: 80, y: 78, width: 1120, height: 700 }] };
+const STAGE = { width: 1280, height: 824, windows: [{ x: 80, y: 102, width: 1120, height: 700 }] };
 
 describe('cutIdle', () => {
 	it('keeps short pauses and cuts the middle out of a long one', () => {
@@ -91,7 +91,7 @@ describe('planCamera', () => {
 
 describe('planFilm', () => {
 	it('slides scenes into each other, and says when each ends and when a page changes', () => {
-		const scenes = [[clipOf()], [clipOf({ title: 'y' })]];
+		const scenes = [[clipOf()], [clipOf({ title: 'y', change: 'It is new.' })]];
 		const change = { at: 1000, x: 0, y: 0, width: 9, height: 9 };
 		const { frames, ends, ms, changed, cut } = planFilm(scenes, [[[change]], [[change]]], STAGE);
 
@@ -100,7 +100,10 @@ describe('planFilm', () => {
 		assert.ok(ms > 4000 && ms < 6000, `${ms} ms`);
 		assert.equal(changed.length, 3);
 		assert.ok(
-			frames.some(({ slide, leaving, scene }) => slide > 0 && leaving.title === 'x' && scene.title === 'y'),
+			frames.some(
+				({ slide, leaving, scene }) =>
+					slide > 0 && leaving.title === 'x' && scene.title === 'y' && scene.change === 'It is new.',
+			),
 		);
 		assert.ok(frames.every(({ at }, index) => index === 0 || at > frames[index - 1].at));
 	});
@@ -135,12 +138,12 @@ describe('makeVideo', () => {
 	after(() => browser?.close());
 
 	/** Films a page that turns into one colour. */
-	async function filmColour(colour) {
+	async function filmColour(colour, about = {}) {
 		const { page, close } = await openPage(browser, { viewport: SIZE, motion: true });
 
 		await page.setContent('<h1>Before</h1>');
 
-		const clip = await film(page, { title: 'x', follow: true }, () =>
+		const clip = await film(page, { title: 'x', follow: true, ...about }, () =>
 			page.evaluate((shown) => {
 				document.body.style.background = shown;
 			}, colour),
@@ -187,6 +190,40 @@ describe('makeVideo', () => {
 		);
 	}
 
+	/** Counts the dark points at the start of a video, where its lines stand, and reads the colour of its last window. */
+	async function look(webm) {
+		const player = await browser.newPage();
+
+		return player.evaluate(
+			async (source) => {
+				const video = document.createElement('video');
+
+				video.src = source;
+				await new Promise((done) => video.addEventListener('loadeddata', done, { once: true }));
+
+				const moved = new Promise((done) => video.addEventListener('seeked', done, { once: true }));
+
+				video.currentTime = 0.1;
+				await moved;
+
+				const { videoWidth: width, videoHeight: height } = video;
+				const context = new OffscreenCanvas(width, height).getContext('2d');
+				const inkIn = (top, bottom) => {
+					const { data } = context.getImageData(0, top, width, bottom - top);
+
+					return data.filter((value, index) => index % 4 === 0 && value < 120).length;
+				};
+
+				context.drawImage(video, 0, 0);
+
+				const inkOf = { change: inkIn(64, 90), note: inkIn(height - 36, height - 10) };
+
+				return { height, inkOf, colour: context.getImageData(width - 200, 140, 1, 1).data.join() };
+			},
+			`data:video/webm;base64,${webm.toString('base64')}`,
+		);
+	}
+
 	it('makes a video that a browser can play and seek in, and measures how much of it moves', async () => {
 		const clip = await filmColour('red');
 
@@ -196,11 +233,35 @@ describe('makeVideo', () => {
 
 		const played = await play(webm, [[640, 400]]);
 
-		assert.deepEqual(played.size, [1280, 800]);
+		assert.deepEqual(played.size, [1280, 824]);
 		assert.ok(Math.abs(played.duration - seconds) < 0.1);
 		assert.equal(played.colours[0], 'red');
 		assert.equal(stillness.longest, 0);
 	});
+
+	for (const [layout, colours] of [
+		['one window', ['red']],
+		['two windows', ['red', 'lime']],
+	]) {
+		it(`writes what is different and what is made up around ${layout}, all the time`, async () => {
+			const about = { change: 'The page turns into one colour when it is opened.' };
+			const clips = [];
+
+			for (const colour of colours) {
+				clips.push(await filmColour(colour, about));
+			}
+
+			const plain = await makeVideo(browser, [clips.map((clip) => ({ ...clip, change: undefined }))]);
+			const told = await makeVideo(browser, [clips], { madeUp: 'The colours are made up' });
+			const [without, shown] = [await look(plain.webm), await look(told.webm)];
+
+			assert.equal(shown.height, without.height + 44);
+			assert.equal(without.inkOf.change, 0);
+			assert.ok(shown.inkOf.change > 100, `${shown.inkOf.change} dark points`);
+			assert.ok(shown.inkOf.note > 100, `${shown.inkOf.note} dark points`);
+			assert.equal(shown.colour, without.colour);
+		});
+	}
 
 	it('shows two clips side by side', async () => {
 		const { webm } = await makeVideo(browser, [[await filmColour('red'), await filmColour('lime')]]);
@@ -209,7 +270,7 @@ describe('makeVideo', () => {
 			[1470, 430],
 		]);
 
-		assert.deepEqual(size, [1960, 760]);
+		assert.deepEqual(size, [1960, 784]);
 		assert.deepEqual(colours, ['red', 'lime']);
 	});
 });

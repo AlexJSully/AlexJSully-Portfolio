@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { SHOWS, STATE, demoOf, problemsOf } from '../../../test-support/forms.mjs';
+
+const CARD = { kind: 'text', text: '/menu' };
+const PAGE = { kind: 'ui', path: '/', steps: STATE.steps, shows: SHOWS };
+const cli = (command, more) => ({ kind: 'cli', command, shows: SHOWS, ...more });
+
+/** Returns the problems of a demo that adds files, each with some text or none of its own. */
+function problemsWith(scenes, paths = [], more = {}) {
+	const files = paths.map((path) => (typeof path === 'string' ? { path, text: 'x' } : path));
+	const { demo } = demoOf(...scenes);
+
+	return problemsOf({ demo: { ...demo, files, ...more } });
+}
+
+/** Fails unless exactly one problem is found, and it matches. */
+async function assertOnly(problems, expected) {
+	const found = await problems;
+
+	assert.equal(found.length, 1, found.join('\n') || 'no problem was found');
+	assert.match(found[0], expected);
+}
+
+describe('checkOnCamera', () => {
+	for (const [command, files] of [
+		['node demo/dot.mjs', ['demo/dot.mjs']],
+		['node demo/open-page.mjs {url}/no-such-page', ['demo/open-page.mjs']],
+		['node demo/listing.mjs audit-pr name keywords', ['demo/listing.mjs']],
+		['node demo/without.mjs audit-pr displayName', ['demo/listing.mjs', 'demo/without.mjs']],
+		['node demo/search.cjs', ['demo/ncbi.cjs', 'demo/search.cjs']],
+		['node --require ./demo/ncbi.cjs build/index.js', ['demo/ncbi.cjs']],
+		['./demo/run', ['demo/run']],
+		['node demo/dot', ['demo/dot.mjs']],
+		['go run ./demo', ['demo/main.go']],
+		['npx tsx demo/a.ts', ['demo/a.ts']],
+		['cd demo && python a.py', ['demo/a.py']],
+		['make -f demo/Makefile all', ['demo/Makefile']],
+		['NODE_OPTIONS="--require ./demo/a.cjs" npm run report', ['demo/a.cjs']],
+	]) {
+		it(`refuses \`${command}\`, which runs a file that the agent wrote`, () =>
+			assertOnly(
+				problemsWith([cli(command)], files),
+				/^demo\.scenes\[0\]\.command: runs demo\/\S+, which is not in the project/,
+			));
+	}
+
+	for (const [command, files] of [
+		['npm run start', ['demo/ncbi.cjs']],
+		['mytool demo/in.json', ['demo/in.json']],
+		['node cli.js demo/sample.js', ['demo/sample.js']],
+		['INPUT=demo/in.json mytool', ['demo/in.json']],
+		['npm run demo', ['demo/a.mjs']],
+		['node . demo/a.js', ['demo/a.js']],
+	]) {
+		it(`takes \`${command}\`, which only gets made-up input`, async () => {
+			assert.deepEqual(await problemsWith([cli(command)], files), []);
+		});
+	}
+
+	it('refuses a page that the agent wrote, however its address names it', async () => {
+		for (const [path, file] of [
+			['/idle.html?files.autoSave=off', 'out/harness/idle.html'],
+			['/demo/', 'public/demo/index.html'],
+			['/demo/panel', 'demo/panel.html'],
+			['/', 'index.html'],
+		]) {
+			await assertOnly(
+				problemsWith([{ ...PAGE, path }], [file]),
+				/^demo\.scenes\[0\]\.path: opens \S+, a page that is not in the project/,
+			);
+		}
+
+		assert.deepEqual(
+			await problemsWith([PAGE, { ...PAGE, path: '/idle' }], ['demo/index.html', 'demo/in.json']),
+			[],
+		);
+	});
+
+	it('refuses to film a set-up step in the demo of a page, and takes it where the command is the change', async () => {
+		for (const command of ['npm ci', 'npm run dev', 'npx next build', 'make build', 'docker compose up', 'yarn']) {
+			await assertOnly(
+				problemsWith([cli(command), PAGE]),
+				/^demo\.scenes\[0\]\.command: only gets the project ready, .* Move it to `prepare`/,
+			);
+			assert.deepEqual(await problemsWith([cli(command)]), [], command);
+		}
+
+		assert.deepEqual(await problemsWith([cli('mytool build'), cli('npm run report'), PAGE]), []);
+	});
+
+	it('takes code in a command only as a short call of a function that the pull request changes', async () => {
+		const call = `node -p "require('.').two(1)"`;
+		const long = `node -p "two('${'x'.repeat(200)}')"`;
+
+		assert.deepEqual(await problemsWith([cli(call, { calls: 'two' })]), []);
+		await assertOnly(problemsWith([cli(call)]), /\.command: runs code that is not in the project/);
+		await assertOnly(
+			problemsWith([cli(call, { calls: 'one' })]),
+			/\.calls: names `one`, which the command does not/,
+		);
+		await assertOnly(
+			problemsWith([cli(`node -p "three()"`, { calls: 'three' })]),
+			/\.calls: names `three`, which is in none of the files that `shows` names/,
+		);
+		await assertOnly(problemsWith([cli(long, { calls: 'two' })]), /\.command: is \d+ characters, .* up to 200/);
+		await assertOnly(problemsWith([cli('mytool', { calls: 'two' })]), /\.calls: is only for a command that holds/);
+	});
+
+	it('refuses a stand-in that writes to the terminal, itself or through another file', async () => {
+		const env = { NODE_OPTIONS: '--require ./demo/a.cjs' };
+		const quiet = { path: 'demo/a.cjs', text: `require('./b.cjs'); axios.get = answer;` };
+		const loud = { path: 'demo/b.cjs', text: `process.on('exit', () => console.log('Figures saved'));` };
+
+		assert.deepEqual(await problemsWith([cli('npm run report')], [quiet], { env }), []);
+		await assertOnly(
+			problemsWith([cli('npm run report')], [quiet, loud], { env }),
+			/^demo\.env\.NODE_OPTIONS: loads demo\/b\.cjs, which writes to the terminal/,
+		);
+	});
+
+	it('refuses a title, a card and a server that name a file of the agent', async () => {
+		const files = ['demo/dot.mjs'];
+
+		await assertOnly(
+			problemsWith([{ ...PAGE, title: 'Run dot.mjs' }], files),
+			/scenes\[0\]\.title: names demo\/dot/,
+		);
+		await assertOnly(
+			problemsWith([{ ...CARD, text: 'node demo/dot.mjs' }, PAGE], files),
+			/scenes\[0\]\.text: tells the viewer to run demo\/dot\.mjs/,
+		);
+		await assertOnly(
+			problemsWith([PAGE], files, { start: 'node demo/dot.mjs --port {port}' }),
+			/^demo\.start: runs demo\/dot\.mjs/,
+		);
+	});
+});

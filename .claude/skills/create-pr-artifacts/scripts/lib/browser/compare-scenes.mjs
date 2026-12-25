@@ -9,6 +9,9 @@ import { actsDifferently, readSnapshot } from './step-effects.mjs';
 /** The most characters of a line that a difference quotes. */
 const MAX_QUOTED = 80;
 
+/** How long a page that differs when it opens gets to finish loading, in milliseconds before each further look at it. */
+const LOAD_WAITS_MS = [1000, 2000];
+
 /** The order of the pages that play a scene. The second of each commit shows what changes by itself. */
 const PLAYERS = ['base', 'head', 'baseAgain', 'headAgain'];
 
@@ -136,6 +139,12 @@ async function fromEach(pages, work) {
 	return Object.fromEntries(outcomes);
 }
 
+/** Returns how to open a page that shows scenes. */
+const pageFor = (scenes, viewport) => ({
+	viewport,
+	serviceWorkers: scenes.some(({ usesServiceWorkers }) => usesServiceWorkers),
+});
+
 /** Returns the steps of a scene that store the values its page starts from. */
 const storedSteps = ({ steps = [] }) => steps.filter(({ action }) => action === 'store');
 
@@ -147,6 +156,20 @@ async function compareNow(canvas, pages) {
 	const { regions } = await compareCaptures(canvas, await fromEach(pages, takeShot));
 
 	return regions.length > 0 ? (await describeRegions(pages.head, regions.slice(0, 1)))[0] : null;
+}
+
+/** Compares the pages as {@link compareNow} does once they are open, where a difference that loading ends is none. */
+async function compareOpened(canvas, pages) {
+	let what = await compareNow(canvas, pages);
+
+	for (const wait of LOAD_WAITS_MS) {
+		if (what) {
+			await pages.head.waitForTimeout(wait);
+			what = await compareNow(canvas, pages);
+		}
+	}
+
+	return what;
 }
 
 /**
@@ -208,7 +231,7 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 		} else if (failed.includes('base')) {
 			found = `${when}, which the base commit cannot do`;
 		} else {
-			const what = await compareNow(canvas, pages);
+			const what = await (index === 0 ? compareOpened : compareNow)(canvas, pages);
 
 			found = what && `${when}, at ${what}`;
 		}
@@ -230,7 +253,7 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
  * @param {{ width: number, height: number }} [size] Size of the page.
  */
 export async function playOnce(browser, scenes, size = FILMED) {
-	const { page, close } = await openPage(browser, { viewport: size });
+	const { page, close } = await openPage(browser, pageFor(scenes, size));
 
 	try {
 		for (const scene of scenes) {
@@ -261,8 +284,9 @@ export async function playOnce(browser, scenes, size = FILMED) {
  * @returns {Promise<(Difference | null)[]>} The first difference of each scene, or `null` when there is none.
  */
 export async function compareLooks(browser, scenes, size = FILMED) {
+	const heads = scenes.map(({ head }) => head);
 	const canvas = await browser.newPage();
-	const opened = await Promise.all(PLAYERS.map(() => openPage(browser, { viewport: size })));
+	const opened = await Promise.all(PLAYERS.map(() => openPage(browser, pageFor(heads, size))));
 	const pages = Object.fromEntries(PLAYERS.map((player, index) => [player, opened[index].page]));
 	const differences = [];
 

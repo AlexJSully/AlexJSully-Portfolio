@@ -59,8 +59,8 @@ export function frameTimes(ends) {
  * Builds the demo.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {{ title: string, summary: string, scenes: import('./film-demo.mjs').DemoScene[], files?: { path: string, text: string }[], compare?: boolean }} data
- *     What to show, the files that only the demo needs, and whether base plays beside head.
+ * @param {import('./film-demo.mjs').DemoData & { title: string, summary: string, madeUp?: string }} data What to show, and
+ *     which of its data is made up.
  * @returns {Promise<{ markdown: string, video: string, review: string, note: string | null, motion: string }>} The text,
  *     the video's path, a picture of its frames for a person to review, why it is not an MP4, and how much of it moves
  *     and where each scene differs from base.
@@ -68,7 +68,8 @@ export function frameTimes(ends) {
 export async function buildDemo(live, data) {
 	const recording = join(live.run.dir, 'media', 'demo.webm');
 	const { clips, compared, steps, notes, proof } = await filmDemo(live, data);
-	const made = await makeVideo(live.browser, clips);
+	const { madeUp } = data;
+	const made = await makeVideo(live.browser, clips, { madeUp });
 	const { seconds, ends, cut, stillness } = made;
 
 	requireDemo(made);
@@ -79,7 +80,7 @@ export async function buildDemo(live, data) {
 	const shrink = async () => {
 		const bitrate = Math.floor((FITTING_SHARE * MAX_VIDEO_BYTES * 8) / seconds);
 
-		writeFileSync(recording, (await makeVideo(live.browser, clips, bitrate)).webm);
+		writeFileSync(recording, (await makeVideo(live.browser, clips, { madeUp, bitrate })).webm);
 	};
 	const { file, note } = await toPublishedVideo(recording, out, shrink);
 	const name = note ? 'demo.webm' : 'demo.mp4';
@@ -106,7 +107,11 @@ export async function buildDemo(live, data) {
 		compared,
 		steps,
 		notes,
-		files: data.files ?? [],
+		madeUp,
+		files: data.files,
+		prepare: data.prepare,
+		env: data.env,
+		start: data.start,
 		video: name,
 	});
 

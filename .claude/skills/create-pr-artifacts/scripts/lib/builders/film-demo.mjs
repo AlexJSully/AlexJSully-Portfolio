@@ -16,11 +16,24 @@ import { prepareBase, proveScenes } from './prove-scenes.mjs';
  * @property {string} [text] What the card says to type.
  * @property {string} [note] Where to type it.
  * @property {string} [command] The command, where `{url}` is the address of the application.
+ * @property {string} [calls] The function that the command calls, when it holds code.
  * @property {string} [path] Address of the page.
  * @property {string} [file] The file, inside the application's folder.
  * @property {import('../browser/capture.mjs').Step[]} [steps] What happens on the page.
  * @property {{ change: string, files: string[] }} [shows] The part of the change it shows, and the changed files behind it.
  * @property {string} [sameBefore] Why a still picture or an output cannot show that change.
+ */
+
+/**
+ * A demo, as the data file describes it.
+ *
+ * @typedef {object} DemoData
+ * @property {DemoScene[]} scenes The scenes.
+ * @property {boolean} [compare] Whether base plays beside head.
+ * @property {{ path: string, text: string }[]} [files] Files that only the demo needs.
+ * @property {string[]} [prepare] Commands that run off camera before the first scene.
+ * @property {Record<string, string>} [env] Made-up values that hold only for the demo.
+ * @property {string} [start] What serves its pages, when that is not what serves the application.
  */
 
 /** Size of a filmed page when two stand side by side. */
@@ -87,12 +100,14 @@ function describeScene({ kind, title, text, path, file, steps = [] }, { recordin
 }
 
 /** Does some work with the data's files, on both commits when base was built, and stops the servers it starts. */
-async function withScenes(live, files = [], work) {
+async function withScenes(live, { files = [], prepare: offCamera = [] }, work) {
 	const sides = SIDES.filter((side) => !live.failureOf(side));
 	const sites = [];
 
 	try {
-		return await withFiles(live.run, sides, files, (removeLater, reset) => work({ removeLater, reset, sites }));
+		return await withFiles(live.run, sides, files, (removeLater, reset) =>
+			work({ removeLater, reset, sites, offCamera }),
+		);
 	} finally {
 		await Promise.all(sites.map(({ stop }) => stop()));
 	}
@@ -102,8 +117,10 @@ async function withScenes(live, files = [], work) {
  * Runs every command on head first, in order, then films all scenes, and then compares them with base. The film comes
  * first, so that a server which remembers what a page sent has not seen it before.
  */
-function filmInOrder(live, { scenes, files }) {
-	return withScenes(live, files, async (options) => {
+function filmInOrder(live, data) {
+	const { scenes } = data;
+
+	return withScenes(live, data, async (options) => {
 		const ready = await prepareScenes(live, scenes, 'head', options);
 		const recordings = ready.flatMap(({ recording }) => recording ?? []);
 
@@ -127,60 +144,64 @@ function filmInOrder(live, { scenes, files }) {
 
 /** Films a page on both commits, or on head alone when base cannot do a step. */
 async function comparePages(live, data) {
-	const [scene] = data.scenes;
-	const filmSide = async (side, options) =>
-		filmScenes(live.browser, await prepareScenes(live, data.scenes, side, options), PANE);
-	const [base, head] = await withScenes(live, data.files, (options) =>
-		Promise.allSettled(SIDES.map((side) => filmSide(side, options))),
-	);
+	const { scenes } = data;
+	const { impossible, ...compared } = await withScenes(live, data, async (options) => {
+		const film = async (prepared, ready) => ({
+			prepared,
+			...(await filmScenes(live.browser, ready ?? prepared, PANE)),
+		});
+		const [base, head] = await Promise.allSettled([
+			prepareBase(live, scenes, options).then((prepared) => film(prepared, prepared.ready)),
+			prepareScenes(live, scenes, 'head', options).then((ready) => film(ready)),
+		]);
 
-	if (head.status === 'rejected') {
-		throw head.reason;
-	}
-
-	if (base.status === 'rejected') {
-		if (!base.reason.step) {
-			throw base.reason;
+		if (head.status === 'rejected') {
+			throw head.reason;
 		}
 
-		const alone = await filmInOrder(live, data);
+		if (base.status === 'rejected') {
+			if (!base.reason.step) {
+				throw base.reason;
+			}
+
+			return { impossible: base.reason.step };
+		}
+
+		const filmed = [base.value, head.value];
+		const ready = { base: base.value.prepared, head: head.value.prepared };
 
 		return {
-			...alone,
-			notes: [
-				...alone.notes,
-				`The code before the pull request is not shown, because it could not do ${code(base.reason.step)}.`,
-			],
+			clips: [filmed.flatMap(({ clips }) => clips)],
+			compared: true,
+			proof: await proveScenes(live, scenes, ready, options, PANE),
+			steps: describeSteps(scenes[0].steps),
+			notes: describePages(scenes[0].steps, {
+				emails: filmed.reduce((sum, { emails }) => sum + emails, 0),
+				answers: SIDES.flatMap((side, index) => filmed[index].answers.map((answer) => `On ${side}, ${answer}`)),
+			}),
 		};
+	});
+
+	if (!impossible) {
+		return compared;
 	}
 
-	const proof = await withScenes(live, data.files, async (options) =>
-		proveScenes(
-			live,
-			data.scenes,
-			{ head: await prepareScenes(live, data.scenes, 'head', options) },
-			options,
-			PANE,
-		),
-	);
+	const alone = await filmInOrder(live, data);
 
 	return {
-		clips: [[...base.value.clips, ...head.value.clips]],
-		compared: true,
-		proof,
-		steps: describeSteps(scene.steps),
-		notes: describePages(scene.steps, {
-			emails: head.value.emails + base.value.emails,
-			answers: SIDES.flatMap((side, index) =>
-				[base, head][index].value.answers.map((answer) => `On ${side}, ${answer}`),
-			),
-		}),
+		...alone,
+		notes: [
+			...alone.notes,
+			`The code before the pull request is not shown, because it could not do ${code(impossible)}.`,
+		],
 	};
 }
 
 /** Runs a command on both commits and films what each printed. */
-function compareCommands(live, { scenes, files }) {
-	return withScenes(live, files, async (options) => {
+function compareCommands(live, data) {
+	const { scenes } = data;
+
+	return withScenes(live, data, async (options) => {
 		const prepared = await prepareBase(live, scenes, options);
 		const sides = [prepared.ready, await prepareScenes(live, scenes, 'head', options)];
 		const recordings = sides.map(([{ recording }]) => recording);
@@ -217,15 +238,16 @@ function compareCommands(live, { scenes, files }) {
  * Films a demo.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {{ scenes: DemoScene[], files?: { path: string, text: string }[], compare?: boolean }} data The scenes, the files
- *     that only the demo needs, and whether base plays beside head.
+ * @param {DemoData} data The demo.
  * @returns {Promise<FilmedDemo>} The demo.
  * @throws {CliError} When a scene cannot be shown, or shows nothing that the pull request changes.
  */
 export function filmDemo(live, data) {
+	const own = live.withOwn(data);
+
 	if (!data.compare) {
-		return filmInOrder(live, data);
+		return filmInOrder(own, data);
 	}
 
-	return data.scenes[0].kind === 'ui' ? comparePages(live, data) : compareCommands(live, data);
+	return data.scenes[0].kind === 'ui' ? comparePages(own, data) : compareCommands(own, data);
 }

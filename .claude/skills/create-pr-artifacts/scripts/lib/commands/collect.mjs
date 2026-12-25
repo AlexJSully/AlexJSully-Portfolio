@@ -36,6 +36,12 @@ const MAX_OMITTED_FILES = 10;
 /** The order files are printed in, so that a cut falls on what matters least. Removed files end their kind. */
 const PRINT_ORDER = ['source', 'ui', 'infrastructure', 'manifest', 'config', 'tooling', 'test', 'other', 'docs'];
 
+/** How a demo shows an extension of VS Code in use, in the version of VS Code that runs in a browser. */
+const WEB_EXTENSION = [
+	'This extension runs in VS Code for the web, so a demo uses it there, live, in `ui` scenes at the path `/`. Give the demo "start":"npx vscode-test-web --browserType=none --quality=stable --port={port} --extensionDevelopmentPath=. demo/workspace", and put the workspace that it opens in `files`, such as `demo/workspace/example.json`. The first start downloads VS Code. When no `build` is known above, give the command that compiles the extension.',
+	'A panel of the extension is in two frames: `iframe.webview >> frame >> iframe >> frame >> #its-selector`. Before you click an item of a menu, hover over it and wait 600 ms, because VS Code takes no click until then.',
+];
+
 const CLI = resolve(import.meta.dirname, '..', '..', 'create-pr-artifacts.mjs');
 
 /** Returns the files whose text is worth reading, in print order. */
@@ -272,7 +278,8 @@ function describeApp({ app, project, verdicts }) {
 							`Built files are looked for in ${OUTPUT_DIRS.map((folder) => `\`${folder}\``).join(', ')}, in that order. Give \`outputDir\` when they are in another folder of \`dir\`.`,
 						]
 					: []),
-				...(app.kind === 'node' && !app.start && verdicts['visual-diff']?.applies
+				...(app.isWebExtension && verdicts.demo?.applies ? WEB_EXTENSION : []),
+				...(app.kind === 'node' && !app.start && !app.isWebExtension && verdicts['visual-diff']?.applies
 					? [
 							'No command is known to serve a page. A visual diff or a `ui` demo needs `start` to serve one with {port} as its port, which can be a Storybook or the test harness of an extension or a component library.',
 						]

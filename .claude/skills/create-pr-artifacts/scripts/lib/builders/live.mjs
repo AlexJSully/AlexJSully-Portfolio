@@ -13,6 +13,9 @@ import { SIDES } from '../project/workspace.mjs';
  * @property {(side: string) => string | null} failureOf Why a commit did not build, or `null` when it did.
  * @property {(side: string) => boolean} lacksProject Whether that is because the commit does not have the application.
  * @property {() => boolean} mayContinue Whether there is time for optional work.
+ * @property {boolean} [usesServiceWorkers] Whether its pages may use service workers.
+ * @property {(own: { env?: Record<string, string>, start?: string }) => Live} withOwn Returns the same with more
+ *     variables and another command that serves, and with sites of its own when either is given.
  */
 
 /**
@@ -24,7 +27,7 @@ import { SIDES } from '../project/workspace.mjs';
  *     code may not run, the browser is missing, or one of the `needed` commits, by default both, did not build.
  */
 export function createLive(run, services) {
-	const sites = new Map();
+	const sites = [];
 	let shared;
 
 	const start = async () => {
@@ -41,6 +44,21 @@ export function createLive(run, services) {
 		return browser;
 	};
 
+	/** Returns how to find the address of a commit's site, which starts with these settings on first use. */
+	const serveWith = (settings) => {
+		const own = new Map();
+
+		return async (side) => {
+			if (!own.has(side)) {
+				own.set(side, services.serveSide(settings, side));
+				sites.push(own.get(side));
+			}
+
+			return (await own.get(side)).url;
+		};
+	};
+	const urlOf = serveWith(run);
+
 	return {
 		async get(needed = SIDES) {
 			shared ??= start();
@@ -54,24 +72,30 @@ export function createLive(run, services) {
 				throw new CliError(failure);
 			}
 
-			return {
+			const live = {
 				run,
 				browser,
 				failureOf,
 				lacksProject: (side) => Boolean(sides[side].isMissing),
 				mayContinue: () => clock(run).optionalWork,
-				urlOf: async (side) => {
-					if (!sites.has(side)) {
-						sites.set(side, services.serveSide(run, side));
+				urlOf,
+				withOwn({ env = {}, start: command }) {
+					if (Object.keys(env).length === 0 && !command) {
+						return live;
 					}
 
-					return (await sites.get(side)).url;
+					const app = { ...run.app, env: { ...run.app.env, ...env }, start: command ?? run.app.start };
+					const settings = { ...run, app };
+
+					return { ...live, run: settings, urlOf: serveWith(settings), usesServiceWorkers: Boolean(command) };
 				},
 			};
+
+			return live;
 		},
 		async stop() {
 			// A site or browser that never started was already reported by the artifact that needed it.
-			const started = await Promise.allSettled([...sites.values()]);
+			const started = await Promise.allSettled(sites);
 
 			await Promise.all(started.filter(({ status }) => status === 'fulfilled').map(({ value }) => value.stop()));
 

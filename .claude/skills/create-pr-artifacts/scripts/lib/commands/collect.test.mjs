@@ -11,7 +11,7 @@ const folders = [];
 after(() => folders.forEach((folder) => rmSync(folder, { recursive: true, force: true })));
 
 /** Answers `gh` for a pull request with the given files. */
-function fakeGh({ files, author = 'sam', viewer = 'sam', tree = ['package.json'], ...view }) {
+function fakeGh({ files, author = 'sam', viewer = 'sam', tree = ['package.json'], manifest = {}, ...view }) {
 	const answers = [
 		[
 			/^pr view/,
@@ -34,7 +34,7 @@ function fakeGh({ files, author = 'sam', viewer = 'sam', tree = ['package.json']
 		[/^repo view/, '{"viewerPermission":"WRITE"}'],
 		[/\/compare\//, 'a'.repeat(40)],
 		[/git\/trees/, tree.join('\n')],
-		[/contents\/.*package\.json/, JSON.stringify({ scripts: { build: 'x', start: 'x' } })],
+		[/contents\/.*package\.json/, JSON.stringify({ scripts: { build: 'x', start: 'x' }, ...manifest })],
 	];
 
 	return async (args) => ({
@@ -129,6 +129,21 @@ describe('collect', () => {
 
 		assert.match(text, /`npm run start` never runs/);
 		assert.match(text, /No command is known to serve a page/);
+	});
+
+	it('says how a demo opens an extension of VS Code, only when there can be a demo', async () => {
+		const manifest = {
+			engines: { vscode: '^1.100.0' },
+			browser: './web.js',
+			devDependencies: { '@vscode/test-web': '0.0.81' },
+		};
+		const { text } = await collected({ files: [PAGE], manifest });
+		const without = await collected({ files: [PAGE], manifest }, { without: 'demo' });
+
+		assert.match(text, /"start":"npx vscode-test-web [^"]*--port=\{port\} [^"]*demo\/workspace"/);
+		assert.match(text, /`iframe\.webview >> frame >> iframe >> frame >> /);
+		assert.ok(!text.includes('No command is known to serve a page'));
+		assert.ok(!without.text.includes('vscode-test-web'));
 	});
 
 	it('says where built files are looked for, and leaves out how to serve a page that no artifact needs', async () => {

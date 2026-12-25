@@ -37,8 +37,8 @@ describe('validateData', () => {
 			'code-tour.stops[0].file',
 			'architecture.before.nodes[1].label',
 			'performance.note',
-			'demo.scenes[1].command',
-			'demo.scenes[3].steps[0].selector',
+			'demo.scenes[0].steps[0].selector',
+			'demo.scenes[2].command',
 		]) {
 			assert.ok(
 				problems.some((problem) => problem.startsWith(`${path}: needs text`)),

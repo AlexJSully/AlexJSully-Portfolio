@@ -98,6 +98,31 @@ describe('followVisibly', () => {
 		assert.deepEqual(log.steps[0].box, { x: 600, y: 20, width: 80, height: 30 });
 	});
 
+	it('clicks in other ways and types where the cursor is, inside a frame of a frame', async () => {
+		const editor = `<body style="margin:0"><div id="editor" contenteditable style="position:absolute;left:20px;top:30px;width:200px;height:40px">word</div>`;
+		const quote = (html) => html.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+		const inner = `<body style="margin:0"><iframe style="position:absolute;border:0;left:10px;top:10px;width:500px;height:300px" srcdoc="${quote(editor)}"></iframe>`;
+
+		await page.setContent(
+			`<body style="margin:0"><iframe class="panel" style="position:absolute;border:0;left:100px;top:100px;width:600px;height:400px" srcdoc="${quote(inner)}"></iframe><p oncontextmenu="this.textContent = 'menu'">Row</p>`,
+		);
+
+		const selector = 'iframe.panel >> frame >> iframe >> frame >> #editor';
+		const { results, log } = await followVisibly(page, [
+			{ action: 'rightClick', selector: 'p' },
+			{ action: 'doubleClick', selector },
+			{ action: 'type', value: 'hello' },
+		]);
+
+		assert.deepEqual(
+			results.map(({ status }) => status),
+			['passed', 'passed', 'passed'],
+		);
+		assert.equal(await page.locator('p').innerText(), 'menu');
+		assert.equal(await page.frameLocator('.panel').frameLocator('iframe').locator('#editor').innerText(), 'hello');
+		assert.deepEqual(log.steps[1].box, { x: 130, y: 140, width: 200, height: 40 });
+	});
+
 	it('says which step the page could not do', async () => {
 		await page.setContent('<p>x</p>');
 		page.setDefaultTimeout(200);

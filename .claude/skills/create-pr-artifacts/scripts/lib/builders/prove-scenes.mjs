@@ -9,7 +9,7 @@ const PRINTED = ['cli', 'lines'];
 /**
  * How a demo keeps and removes files, and stops servers.
  *
- * @typedef {Pick<Parameters<typeof prepareScenes>[3], 'removeLater' | 'sites'> & { reset: (side: string) => void }} DemoOptions
+ * @typedef {Pick<Parameters<typeof prepareScenes>[3], 'removeLater' | 'sites' | 'offCamera'> & { reset: (side: string) => void }} DemoOptions
  */
 
 /**
@@ -28,6 +28,25 @@ const nameOf = (scenes, index) => `scene ${index + 1} ("${scenes[index].title}")
 /** Names the scenes whose result passes a test. A result is `null` when base shows the same. */
 const namesWith = (scenes, results, test) =>
 	[...results].filter(([index, result]) => test(result, scenes[index])).map(([index]) => nameOf(scenes, index));
+
+/**
+ * Takes a command that prints the same on base for shown when a file that it made differs, since what the change alters
+ * is then in the file. The file has to come before the next command, which can have made it as well.
+ */
+function creditCommands(scenes, results) {
+	for (const [index, result] of results) {
+		const next = scenes.findIndex(({ kind }, place) => place > index && kind === 'cli');
+		const isFile = (place) => place > index && (next === -1 || place < next) && scenes[place].kind === 'file';
+
+		if (
+			result === null &&
+			scenes[index].kind === 'cli' &&
+			[...results].some(([place, other]) => isFile(place) && other && !other.isUnproven)
+		) {
+			results.set(index, { where: 'in the file that it makes' });
+		}
+	}
+}
 
 /** Throws when a scene that has to show the change is the same without it. */
 function requireDifferences(scenes, results) {
@@ -203,6 +222,7 @@ export async function proveScenes(live, scenes, { head, base, wasFilmed = false 
 
 	const results = new Map([...found].sort(([first], [second]) => first - second));
 
+	creditCommands(scenes, results);
 	requireDifferences(scenes, results);
 	requireRepeats(scenes, results);
 	requireUse(scenes, results);
