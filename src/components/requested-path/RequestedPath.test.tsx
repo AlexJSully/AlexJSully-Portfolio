@@ -11,6 +11,11 @@ jest.mock('next/navigation', () => ({
 describe('RequestedPath', () => {
 	const mockUsePathname = usePathname as jest.MockedFunction<typeof usePathname>;
 
+	afterEach(() => {
+		document.body.replaceChildren();
+		window.history.replaceState(null, '', '/');
+	});
+
 	/** Renders the HTML that the build writes for the 404 page. */
 	function prerender(): string {
 		mockUsePathname.mockReturnValue('/_not-found');
