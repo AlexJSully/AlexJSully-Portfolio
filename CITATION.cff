@@ -31,6 +31,6 @@ keywords:
     - science
     - web application
 license: MIT
-commit: 4b81d442bda21b5f10cf7315cfc24d79f22c3011
-version: 2.0.15
-date-released: '2026-08-05'
+commit: 8afaaa5e8896ce19062ad98692d5358af389b5a4
+version: 2.0.16
+date-released: '2026-12-25'
