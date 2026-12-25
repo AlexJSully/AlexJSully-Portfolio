@@ -38,7 +38,10 @@ const COMPETING_PLUGIN_MANIFESTS = [
  */
 const PLUGIN_README = 'README.md';
 
-/** The image the Claude directory lists a plugin with, found at this path without an `icon` key in the manifest. */
+/**
+ * The image the Claude directory takes a plugin's listing icon from, found at this path without an `icon`
+ * key in the manifest. Only a skill in {@link SKILLS_WITH_SCRIPTS} carries one.
+ */
 const PLUGIN_ICON = join('.claude-plugin', 'icon.png');
 
 /** The manifest keys that link a Claude directory listing to a page, each of which must be an `https://` URL. */
@@ -79,16 +82,17 @@ export const SHADOWING_MARKETPLACES = [
 const ENTRY_KEYS = ['name', 'source', 'description'];
 
 /**
- * Listed skills that run bundled `scripts/`, so {@link directoryProblem} does not apply to them. A
- * script added to any other listed skill fails the check.
+ * Listed skills that run bundled `scripts/`, which the Claude directory accepts only from a Verified
+ * publisher. {@link directoryProblem} does not apply to them, and each carries a {@link PLUGIN_ICON}. A
+ * script or an image added to any other listed skill fails the check.
  */
 const SKILLS_WITH_SCRIPTS = ['create-pr-artifacts'];
 
 /**
- * The file types the Claude directory accepts in a plugin whose publisher is not Verified. `.ico` is
- * left out because the directory holds a plugin containing one for a reviewer.
+ * The file types the Claude directory accepts in a new plugin whose publisher is not Verified. No image
+ * type is here because the directory's policy check refuses such a plugin for holding one, its icon included.
  */
-const DIRECTORY_FILE_TYPES = ['.md', '.txt', '.json', '.yaml', '.yml', '.png', '.jpg', '.jpeg', '.gif', '.webp'];
+const DIRECTORY_FILE_TYPES = ['.md', '.txt', '.json', '.yaml', '.yml'];
 
 /**
  * Files of an accepted type that the Claude directory still restricts: agent instructions and package
@@ -127,7 +131,7 @@ export function checkPlugins(skills, offered) {
 	for (const name of offered) {
 		checkPluginFiles(name, fail);
 
-		const icon = iconProblem(name);
+		const icon = SKILLS_WITH_SCRIPTS.includes(name) ? iconProblem(name) : null;
 
 		if (icon) {
 			fail(`.claude/skills/${name}/${PLUGIN_ICON}`, icon);
@@ -495,8 +499,8 @@ function imageDataProblem(chunks) {
 }
 
 /**
- * Returns why the Claude directory would refuse a skill's {@link PLUGIN_ICON}. The directory takes the
- * icon only the first time a plugin is saved or submitted, so a wrong one cannot be corrected later.
+ * Returns why the Claude directory would refuse a skill's {@link PLUGIN_ICON}. The directory reads the
+ * file only the first time a plugin is saved or submitted, so correcting it later changes no listing.
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @returns {string | null} The reason, or `null` when the icon is accepted, or when it or its folder is
