@@ -1,6 +1,6 @@
 // Does the steps of a demo the way a person would, so that a viewer sees them: the pointer travels, text is typed letter
 // by letter, and scrolling glides. Notes when and where each thing happens, for the stage to point at.
-import { dragPath, followSteps } from './capture.mjs';
+import { dragPath, followSteps, targetOf } from './capture.mjs';
 
 /** Pause after a step, for a viewer to see what it did. */
 const AFTER_STEP_MS = 600;
@@ -25,6 +25,9 @@ const TYPED =
 /** Keys that act on what they move to. Any other can open another page. */
 const MOVES_FOCUS = /(?:^|\+)(?:Tab|Arrow\w+)$/;
 
+/** Returns a key as this computer's keyboard names it. */
+const keyLabel = (key) => key.replace('ControlOrMeta', process.platform === 'darwin' ? 'Cmd' : 'Ctrl');
+
 /** Returns how far a movement is that starts and ends slowly, for the part of its time that has passed. */
 export const ease = (part) => (part < 0.5 ? 4 * part ** 3 : 1 - (-2 * part + 2) ** 3 / 2);
 
@@ -45,23 +48,69 @@ const SCROLL_MARGIN = 0.25;
 const COLUMN = 0.88;
 
 /**
- * Scrolls an element into view, and waits until it stands still. The page moves no further than it has to, so that a
- * control stays in view together with what it controls, unless `always` asks for the element in the middle.
+ * Scrolls one document until a part of an element is in view, and waits until it stands still.
+ *
+ * @param {import('playwright-core').ElementHandle} handle The element.
+ * @param {boolean} always Whether to scroll it to the middle although it is in view.
+ * @param {{ top: number, right: number, bottom: number, left: number } | null} inside Where the part is in the document that
+ *     the element holds, when it is a frame. Without it, the part is the whole element.
+ * @returns {Promise<{ top: number, right: number, bottom: number, left: number }>} Where the part is in the window of its
+ *     document, without what is outside this window.
  */
-async function glideTo(locator, always = false) {
-	await locator.evaluate(
-		async (element, { always, margin }) => {
-			const box = () => element.getBoundingClientRect();
-			const isShown = ({ top, bottom }) => top >= 0 && bottom <= innerHeight;
+function glideInDocument(handle, always, inside) {
+	return handle.evaluate(
+		async (element, { always, margin, inside }) => {
+			const { clientTop, clientLeft } = element;
+			const part = inside && {
+				top: inside.top + clientTop,
+				right: inside.right + clientLeft,
+				bottom: inside.bottom + clientTop,
+				left: inside.left + clientLeft,
+			};
+			const box = () => {
+				const { top, right, bottom, left } = element.getBoundingClientRect();
 
-			if (!always && isShown(box())) {
-				return;
+				return part
+					? {
+							top: top + part.top,
+							right: left + part.right,
+							bottom: top + part.bottom,
+							left: left + part.left,
+						}
+					: { top, right, bottom, left };
+			};
+			const isShown = ({ top, bottom }) => top >= 0 && bottom <= innerHeight;
+			const inWindow = () => {
+				const { top, right, bottom, left } = box();
+				const within = (value, most) => Math.min(Math.max(value, 0), most);
+
+				return {
+					top: within(top, innerHeight),
+					right: within(right, innerWidth),
+					bottom: within(bottom, innerHeight),
+					left: within(left, innerWidth),
+				};
+			};
+
+			const isScrolled = always || !isShown(box());
+
+			// The page can still move with a scroll inside one of its frames.
+			if (!isScrolled && !part) {
+				return inWindow();
 			}
 
 			const { scrollMargin } = element.style;
+			const { width, height } = element.getBoundingClientRect();
+			const { top, right, bottom, left } = part ?? { top: 0, right: width, bottom: height, left: 0 };
 
-			element.style.scrollMargin = `${margin * innerHeight}px`;
-			element.scrollIntoView({ behavior: 'smooth', block: always ? 'center' : 'nearest', inline: 'nearest' });
+			// A margin below zero leaves out what is around the part.
+			element.style.scrollMargin = [-top, right - width, bottom - height, -left]
+				.map((outside) => `${margin * innerHeight + outside}px`)
+				.join(' ');
+
+			if (isScrolled) {
+				element.scrollIntoView({ behavior: 'smooth', block: always ? 'center' : 'nearest', inline: 'nearest' });
+			}
 
 			const started = performance.now();
 			const passed = () => performance.now() - started;
@@ -79,9 +128,29 @@ async function glideTo(locator, always = false) {
 			}
 
 			element.style.scrollMargin = scrollMargin;
+
+			return inWindow();
 		},
-		{ always, margin: SCROLL_MARGIN },
+		{ always, margin: SCROLL_MARGIN, inside },
 	);
+}
+
+/**
+ * Scrolls an element into view, also through the frames that hold it, and waits until it stands still. The page moves no
+ * further than it has to, so that a control stays in view together with what it controls, unless `always` asks for the
+ * element in the middle.
+ */
+async function glideTo(locator, always = false) {
+	let handle = await locator.elementHandle();
+	let shown = null;
+
+	while (handle) {
+		shown = await glideInDocument(handle, always, shown);
+
+		const frame = await handle.ownerFrame();
+
+		handle = frame?.parentFrame() ? await frame.frameElement() : null;
+	}
 }
 
 /**
@@ -129,12 +198,14 @@ export async function followVisibly(page, steps) {
 		down = false;
 		note();
 	};
-	const target = ({ selector }) => page.locator(selector).first();
+	const target = (step) => targetOf(page, step);
+	const typingPause = (text) => Math.min(LETTER_MS, TYPING_LIMIT_MS / text.length);
 
 	/** Notes where an element is, and the column of the page that holds it. */
 	const measure = async (step, locator) => {
 		step.box = await locator.boundingBox();
-		step.column = await locator.evaluate((element, most) => {
+
+		const column = await locator.evaluate((element, most) => {
 			let column = element;
 
 			while (column.parentElement?.getBoundingClientRect().width < most * innerWidth) {
@@ -143,8 +214,11 @@ export async function followVisibly(page, steps) {
 
 			const { x, width } = column.getBoundingClientRect();
 
-			return { x, width };
+			return { fromElement: x - element.getBoundingClientRect().x, width };
 		}, COLUMN);
+
+		// An element in a frame measures from the frame's edge, and its box from the edge of the page.
+		step.column = step.box && { x: step.box.x + column.fromElement, width: column.width };
 	};
 	const begin = async (locator) => {
 		const step = { at: Date.now(), box: null };
@@ -174,6 +248,14 @@ export async function followVisibly(page, steps) {
 			await point(step);
 			await press(() => target(step).click());
 		}),
+		doubleClick: shown(async (step) => {
+			await point(step);
+			await press(() => target(step).dblclick());
+		}),
+		rightClick: shown(async (step) => {
+			await point(step);
+			await press(() => target(step).click({ button: 'right' }));
+		}),
 		hover: shown(async (step) => {
 			await point(step);
 			await target(step).hover();
@@ -190,12 +272,14 @@ export async function followVisibly(page, steps) {
 			if (await field.evaluate((element, typed) => element.matches(typed), TYPED)) {
 				await press(() => field.click());
 				await field.fill('');
-				await field.pressSequentially(step.value, {
-					delay: Math.min(LETTER_MS, TYPING_LIMIT_MS / step.value.length),
-				});
+				await field.pressSequentially(step.value, { delay: typingPause(step.value) });
 			} else {
 				await field.fill(step.value);
 			}
+		}),
+		type: shown(async (step) => {
+			await begin(null);
+			await page.keyboard.type(step.value, { delay: typingPause(step.value) });
 		}),
 		drag: shown(async (step) => {
 			await begin(target(step));
@@ -222,7 +306,7 @@ export async function followVisibly(page, steps) {
 
 			const noted = log.steps.at(-1);
 
-			log.keys.push({ at: Date.now(), label: step.value });
+			log.keys.push({ at: Date.now(), label: keyLabel(step.value) });
 			await (step.selector ? target(step).press(step.value) : page.keyboard.press(step.value));
 
 			const focused = page.locator(':focus');

@@ -2,7 +2,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { serveFolder } from '../lib/project/workspace.mjs';
+import { createLive } from '../lib/builders/live.mjs';
+import { serveSide } from '../lib/project/workspace.mjs';
 import { openTestBrowser } from './browser.mjs';
 
 /** Settings of a static site at the root of its repository. */
@@ -62,9 +63,6 @@ export async function startExample() {
 	writeFileSync(join(dir, 'base', 'index.html'), page('red', ''));
 	writeFileSync(join(dir, 'head', 'index.html'), page('green', '<a id="new" href="/x">New</a>'));
 
-	const browser = await openTestBrowser();
-	const sites = { base: await serveFolder(join(dir, 'base')), head: await serveFolder(join(dir, 'head')) };
-
 	const run = {
 		dir,
 		app: APP,
@@ -75,19 +73,21 @@ export async function startExample() {
 		baseSha: 'a'.repeat(40),
 		headSha: 'b'.repeat(40),
 		files: [],
+		trusted: true,
+		workedMs: 0,
+		lastActiveAt: Date.now(),
 	};
-
-	const live = {
-		run,
-		browser,
-		urlOf: async (side) => sites[side].url,
-		failureOf: () => null,
-		lacksProject: () => false,
-		mayContinue: () => true,
-	};
+	const ready = { state: 'ready' };
+	const example = createLive(run, {
+		openBrowser: openTestBrowser,
+		ensurePrepared: async () => ({ base: ready, head: ready }),
+		serveSide,
+	});
+	const live = await example.get();
+	const sites = { base: { url: await live.urlOf('base') }, head: { url: await live.urlOf('head') } };
 
 	const stop = async () => {
-		await Promise.all([browser.close(), sites.base.stop(), sites.head.stop()]);
+		await example.stop();
 		rmSync(dir, { recursive: true, force: true });
 	};
 

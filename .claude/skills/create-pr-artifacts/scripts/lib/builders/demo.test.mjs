@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { USE, startExample, writes } from '../../test-support/example-site.mjs';
@@ -33,10 +33,24 @@ describe('frameTimes', () => {
 
 describe('buildDemo', () => {
 	it('shows how to start it, what it does and what comes out, in one video', async () => {
+		for (const side of ['base', 'head']) {
+			const file = join(live.run.dir, side, 'make.mjs');
+
+			writeFileSync(
+				file,
+				`#!/usr/bin/env node
+import { readFileSync, writeFileSync } from 'node:fs';
+const page = await fetch(process.argv[2]);
+writeFileSync('made.html', '<button style="width:300px;height:90px" onclick="this.textContent += 1">' + page.status + readFileSync(process.argv[3]) + '</button>');
+process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
+				{ mode: 0o755 },
+			);
+		}
+
 		const { markdown, video, review } = await demoOf(
 			[
 				{ kind: 'text', title: 'Ask for it', text: '/menu 7' },
-				{ kind: 'cli', title: 'Make it', command: './demo/make.mjs {url}' },
+				{ kind: 'cli', title: 'Make it', command: './make.mjs {url} demo/name.txt' },
 				{ kind: 'file', title: 'Read it', file: 'made.html', steps: USE },
 				{
 					kind: 'ui',
@@ -46,21 +60,17 @@ describe('buildDemo', () => {
 				},
 			],
 			{
-				files: [
-					{
-						path: 'demo/make.mjs',
-						text: `#!/usr/bin/env node
-import { writeFileSync } from 'node:fs';
-const page = await fetch(process.argv[2]);
-writeFileSync('made.html', '<button style="width:300px;height:90px" onclick="this.textContent += 1">' + page.status + '</button>');
-process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
-					},
-				],
+				madeUp: 'The name is made up',
+				files: [{ path: 'demo/name.txt', text: 'Ada' }],
+				prepare: ['node --version'],
 			},
 		);
 
 		assert.match(markdown, /1\. Ask for it: the card shows `\/menu 7`\./);
-		assert.match(markdown, /2\. Make it: `\.\/demo\/make\.mjs http:\/\/localhost:\d+` exits with code 0\./);
+		assert.match(
+			markdown,
+			/2\. Make it: `\.\/make\.mjs http:\/\/localhost:\d+ demo\/name\.txt` exits with code 0\./,
+		);
 		assert.match(
 			markdown,
 			/3\. Read it: opens `made\.html`, then `click button`, then `click button`, then `click button`\./,
@@ -70,10 +80,12 @@ process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
 			/4\. Open it: opens the page `\/`, then `click button`, then `click button`, then `click button`\./,
 		);
 		assert.match(markdown, /made-up saved data \(`seen`\)/);
-		assert.match(markdown, /not part of this pull request[\s\S]*<summary>demo\/make\.mjs<\/summary>/);
+		assert.match(markdown, /not part of this pull request[\s\S]*<summary>demo\/name\.txt<\/summary>/);
+		assert.match(markdown, /- The name is made up\.\n/);
+		assert.match(markdown, /## To repeat this demo[\s\S]*- Run `node --version` before the first scene\./);
 		assert.ok(readFileSync(video).length > 1000);
 		assert.ok(readFileSync(review).length > 1000);
-		assert.deepEqual(readdirSync(join(live.run.dir, 'head')), ['index.html']);
+		assert.deepEqual(readdirSync(join(live.run.dir, 'head')).toSorted(), ['index.html', 'make.mjs']);
 	});
 
 	it('leaves out nothing it shortens, and removes what a command made in a folder that was there', async () => {

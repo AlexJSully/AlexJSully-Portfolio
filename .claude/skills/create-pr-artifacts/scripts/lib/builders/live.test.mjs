@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createLive } from './live.mjs';
+import { createLive, stopSites, withOwn } from './live.mjs';
 
 const RUN = { trusted: true, author: 'sam', workedMs: 0, lastActiveAt: Date.now() };
 const READY = { base: { state: 'ready' }, head: { state: 'ready' } };
@@ -31,6 +31,59 @@ describe('createLive', () => {
 		assert.deepEqual(events, ['head started']);
 		await live.stop();
 		assert.deepEqual(events.toSorted(), ['browser closed', 'head started', 'head stopped']);
+	});
+
+	it('serves a demo with settings of its own, beside the application', async () => {
+		const events = [];
+		const seen = [];
+		const services = fakeServices(events);
+		const run = { ...RUN, app: { start: 'serve', env: { A: '1' } } };
+		const live = createLive(run, {
+			...services,
+			serveSide: (settings, side) => {
+				seen.push([settings.app, settings.requiresStart]);
+
+				return services.serveSide(settings, side);
+			},
+		});
+		const shared = await live.get();
+		const sites = [];
+		const own = withOwn(shared, { env: { B: '2' }, start: 'host' }, sites);
+
+		await shared.urlOf('head');
+		await own.urlOf('head');
+		await own.urlOf('head');
+		assert.deepEqual(seen, [
+			[run.app, undefined],
+			[{ start: 'host', env: { A: '1', B: '2' } }, true],
+		]);
+		assert.equal(own.usesServiceWorkers, true);
+		assert.deepEqual([shared.run.app, shared.usesServiceWorkers], [run.app, undefined]);
+		await stopSites(sites);
+		assert.equal(events.filter((event) => event === 'head stopped').length, 1);
+		await live.stop();
+		assert.equal(events.filter((event) => event === 'head stopped').length, 2);
+	});
+
+	it('starts another server for a demo that adds or prepares something, with the command of the application', async () => {
+		const events = [];
+		const live = createLive({ ...RUN, app: { start: 'serve', env: {} } }, fakeServices(events));
+		const shared = await live.get();
+		const sites = [];
+
+		assert.equal(withOwn(shared, {}, sites), shared);
+		await shared.urlOf('head');
+
+		for (const data of [{ env: { B: '2' } }, { prepare: ['seed'] }, { files: [{ path: 'a', text: 'a' }] }]) {
+			const own = withOwn(shared, data, sites);
+
+			await own.urlOf('head');
+			assert.deepEqual([own.run.app.start, own.usesServiceWorkers], ['serve', false]);
+		}
+
+		assert.equal(events.filter((event) => event === 'head started').length, 4);
+		await stopSites(sites);
+		await live.stop();
 	});
 
 	it('needs only the commits that an artifact shows', async () => {

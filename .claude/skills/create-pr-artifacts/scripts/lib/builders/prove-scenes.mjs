@@ -9,7 +9,7 @@ const PRINTED = ['cli', 'lines'];
 /**
  * How a demo keeps and removes files, and stops servers.
  *
- * @typedef {Pick<Parameters<typeof prepareScenes>[3], 'removeLater' | 'sites'> & { reset: (side: string) => void }} DemoOptions
+ * @typedef {Pick<Parameters<typeof prepareScenes>[3], 'removeLater' | 'sites' | 'offCamera'> & { reset: (side: string) => void }} DemoOptions
  */
 
 /**
@@ -28,6 +28,24 @@ const nameOf = (scenes, index) => `scene ${index + 1} ("${scenes[index].title}")
 /** Names the scenes whose result passes a test. A result is `null` when base shows the same. */
 const namesWith = (scenes, results, test) =>
 	[...results].filter(([index, result]) => test(result, scenes[index])).map(([index]) => nameOf(scenes, index));
+
+/**
+ * Takes a command that prints the same on base for shown when a file that it made differs, since what the change alters
+ * is then in the file. Of several commands that wrote the file, only the last one counts.
+ */
+function creditCommands(scenes, results, head) {
+	for (const [index, result] of results) {
+		const { kind, file } = scenes[index];
+
+		if (kind === 'file' && result && !result.isUnproven) {
+			const maker = head.slice(0, index).findLastIndex(({ made }) => made?.includes(file));
+
+			if (results.get(maker) === null) {
+				results.set(maker, { where: 'in the file that it makes' });
+			}
+		}
+	}
+}
 
 /** Throws when a scene that has to show the change is the same without it. */
 function requireDifferences(scenes, results) {
@@ -116,8 +134,8 @@ const notUsable = (what, reason) =>
  * @param {DemoOptions} options How to keep and remove files, and stop servers.
  * @param {{ width: number, height: number }} [size] Size that the pages are filmed at.
  * @returns {Promise<Proof>} What was found.
- * @throws {CliError} When a scene that has to show the change is the same on both commits or cannot be played again, or
- *     when several pages only look different.
+ * @throws {CliError} When a scene that has to show the change is the same on both commits or cannot be played again, when
+ *     several pages only look different, or when base cannot be prepared.
  */
 export async function proveScenes(live, scenes, { head, base, wasFilmed = false }, options, size) {
 	if (live.lacksProject('base')) {
@@ -138,7 +156,7 @@ export async function proveScenes(live, scenes, { head, base, wasFilmed = false 
 	try {
 		prepared ??= await prepareBase(live, scenes, options);
 	} catch (error) {
-		if (!(error instanceof CliError)) {
+		if (!(error instanceof CliError) || error.isPreparation) {
 			throw error;
 		}
 
@@ -203,6 +221,7 @@ export async function proveScenes(live, scenes, { head, base, wasFilmed = false 
 
 	const results = new Map([...found].sort(([first], [second]) => first - second));
 
+	creditCommands(scenes, results, head);
 	requireDifferences(scenes, results);
 	requireRepeats(scenes, results);
 	requireUse(scenes, results);

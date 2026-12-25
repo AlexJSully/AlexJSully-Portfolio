@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { APP, startExample, writes } from '../../test-support/example-site.mjs';
@@ -34,7 +34,55 @@ describe('prepareScenes', () => {
 
 		assert.deepEqual(ready[0], card);
 		assert.equal(ready[1].recording.status, 0);
+		assert.deepEqual(ready[1].made, ['a.txt']);
 		assert.deepEqual(ready[2], { kind: 'lines', title: 'Read', text: 'hello' });
+	});
+
+	it('runs what gets the demo ready first, off camera, and keeps it out of what a scene can show', async () => {
+		const offCamera = [writes('seed.txt', 'ready')];
+		const print = `node -p "require('fs').readFileSync('seed.txt', 'utf8')"`;
+		const ready = await prepare([{ kind: 'cli', title: 'Use', command: print }], { offCamera });
+
+		assert.equal(ready.length, 1);
+		assert.equal(ready[0].recording.pieces.map(({ text }) => text).join(''), 'ready\n');
+		assert.ok(!existsSync(join(live.run.dir, 'head', 'seed.txt')));
+		await assert.rejects(
+			prepare(
+				[
+					{ kind: 'cli', title: 'Use', command: print },
+					{ kind: 'file', title: 'Read', file: 'seed.txt' },
+				],
+				{ offCamera },
+			),
+			/`seed\.txt` was there before the demo/,
+		);
+	});
+
+	it('stops at the first command that cannot get the demo ready, and repeats what it printed', () =>
+		assert.rejects(
+			prepare([], { offCamera: [`node -e "console.log('no database'); process.exit(2)"`, 'node -v'] }),
+			/^CliError: the demo could not be prepared on the head commit\. `node -e .*` exited with code 2 and printed:\nno database$/,
+		));
+
+	it('says how to get the demo ready when only base cannot run a command', () =>
+		assert.rejects(
+			withFiles(live.run, ['base'], [], (removeLater) =>
+				prepareScenes(live, [], 'base', { removeLater, sites: [], offCamera: ['node -e "process.exit(2)"'] }),
+			),
+			({ message, isPreparation }) =>
+				isPreparation && /on the base commit\. `node .*` exited with code 2\. .* in `files`$/.test(message),
+		));
+
+	it('gives a scene what is different in it, and says when its page may use service workers', async () => {
+		const shows = { change: 'It is green.', files: ['index.html'] };
+		const page = { kind: 'ui', title: 'z', path: '/', shows };
+		const [first] = await prepare([page]);
+		const [second] = await withFiles(live.run, ['head'], [], (removeLater) =>
+			prepareScenes({ ...live, usesServiceWorkers: true }, [page], 'head', { removeLater, sites: [] }),
+		);
+
+		assert.deepEqual([first.change, first.usesServiceWorkers], ['It is green.', false]);
+		assert.equal(second.usesServiceWorkers, true);
 	});
 
 	it('hides a secret variable of the application in a text file that a command made', async () => {

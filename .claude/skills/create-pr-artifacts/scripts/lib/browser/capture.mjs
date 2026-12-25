@@ -34,10 +34,38 @@ const PAINT_MS = 250;
  *
  * @typedef {object} Step
  * @property {string} action One of the names in {@link ACTIONS}.
- * @property {string} [selector] Playwright selector of the element, for example `role=button[name="Send"]`.
+ * @property {string} [selector] Selector of the element, as {@link locate} reads it, for example `role=button[name="Send"]`.
  * @property {string} [value] Text to type, key to press, points to drag over, milliseconds to wait, or `key=value` to store.
  * @property {keyof typeof VIEWPORTS} [on] The only size that needs the step; every size does without it.
  */
+
+/** What stands in a selector between a frame and what is inside it. */
+const INTO_FRAME = ' >> frame >> ';
+
+/**
+ * Finds what a step names, also inside frames, as in `iframe.panel >> frame >> role=button`.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {string} selector A Playwright selector, after those of the frames around it, if any.
+ * @returns {import('playwright-core').Locator} Everything that matches, in the first frame that each selector matches.
+ */
+export function locate(page, selector) {
+	const parts = selector.split(INTO_FRAME);
+	const frame = parts.slice(0, -1).reduce((around, part) => around.frameLocator(part).first(), page);
+
+	return frame.locator(parts.at(-1));
+}
+
+/**
+ * Returns the element that a step uses, which is the first that its selector matches.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {Pick<Step, 'selector'>} step The step.
+ * @returns {import('playwright-core').Locator} The element.
+ */
+export function targetOf(page, { selector }) {
+	return locate(page, selector).first();
+}
 
 /** Puts `key=value` in the page's local storage and loads the page again, so that its scripts start with it. */
 async function store(page, { value }) {
@@ -66,7 +94,7 @@ const DRAG_MOVES = 8;
  * @returns {Promise<{ x: number, y: number }[]>} At least two points of the page's visible part.
  */
 export async function dragPath(page, { selector, value }) {
-	const target = page.locator(selector).first();
+	const target = targetOf(page, { selector });
 
 	await target.scrollIntoViewIfNeeded();
 
@@ -95,7 +123,7 @@ export async function dragPath(page, { selector, value }) {
 	};
 
 	if (!DRAG_POINTS.test(value)) {
-		return [await start(), at(await boxOf(page.locator(value).first()), 50)];
+		return [await start(), at(await boxOf(locate(page, value).first()), 50)];
 	}
 
 	const points = value.split('>').map((point) => at(box, ...point.split(',').map(Number.parseFloat)));
@@ -117,17 +145,19 @@ async function drag(page, step) {
 	await page.mouse.up();
 }
 
-/** What each action does. The first element that matches is used when a selector matches several. */
+/** What each action does. */
 const ACTIONS = {
-	click: (page, { selector }) => page.locator(selector).first().click(),
-	hover: (page, { selector }) => page.locator(selector).first().hover(),
-	focus: (page, { selector }) => page.locator(selector).first().focus(),
-	scrollTo: (page, { selector }) => page.locator(selector).first().scrollIntoViewIfNeeded(),
-	fill: (page, { selector, value }) => page.locator(selector).first().fill(value),
-	select: (page, { selector, value }) => page.locator(selector).first().selectOption(value),
-	waitFor: (page, { selector }) => page.locator(selector).first().waitFor(),
-	press: (page, { selector, value }) =>
-		selector ? page.locator(selector).first().press(value) : page.keyboard.press(value),
+	click: (page, step) => targetOf(page, step).click(),
+	hover: (page, step) => targetOf(page, step).hover(),
+	doubleClick: (page, step) => targetOf(page, step).dblclick(),
+	rightClick: (page, step) => targetOf(page, step).click({ button: 'right' }),
+	focus: (page, step) => targetOf(page, step).focus(),
+	scrollTo: (page, step) => targetOf(page, step).scrollIntoViewIfNeeded(),
+	fill: (page, step) => targetOf(page, step).fill(step.value),
+	type: (page, { value }) => page.keyboard.type(value),
+	select: (page, step) => targetOf(page, step).selectOption(step.value),
+	waitFor: (page, step) => targetOf(page, step).waitFor(),
+	press: (page, step) => (step.selector ? targetOf(page, step).press(step.value) : page.keyboard.press(step.value)),
 	drag,
 	wait: (page, { value }) => page.waitForTimeout(Number(value)),
 	store,
@@ -235,7 +265,7 @@ async function waitUntilStill(page) {
 
 /** Says why an element could not be used in time, or returns an empty string when the page shows it. */
 async function explainTimeout(page, { selector }) {
-	const found = page.locator(selector);
+	const found = locate(page, selector);
 	const count = await found.count();
 
 	if (count === 0) {

@@ -517,6 +517,19 @@ describe('serveSide', () => {
 		}
 	});
 
+	it('serves no built folder in place of a server that a demo asks for', async () => {
+		const files = { 'app/dist/index.html': 'built page' };
+		const start = `node -e "console.log('no such option'); process.exit(1)"`;
+		const { state, download } = await setUp('required', files, { start });
+
+		await prepareSide(state, 'head', download);
+
+		await assert.rejects(
+			serveSide({ ...state, requiresStart: true }, 'head'),
+			/did not serve a page on the head commit:\nno such option/,
+		);
+	});
+
 	it('repeats what the command printed when there is nothing to serve', async () => {
 		const start = `node -e "console.log('DATABASE_URL is not set'); process.exit(1)"`;
 		const { state, download } = await setUp('nothing', { 'app/a.txt': '' }, { start });

@@ -38,6 +38,9 @@ describe('the headless browser', () => {
 				response.setHeader('content-type', 'text/html');
 				response.end(`<h1>Page</h1><img src="/missing.png"><img src="https://tracker.example.com/pixel.png">
 					<script>console.warn('careful'); console.warn('jo@company.io'); fetch('https://api.example.com/').catch(() => {}); null.x</script>`);
+			} else if (request.url === '/worker.js') {
+				response.setHeader('content-type', 'text/javascript');
+				response.end('');
 			} else {
 				response.writeHead(404).end();
 			}
@@ -116,6 +119,36 @@ describe('the headless browser', () => {
 		assert.ok(log.console.some(({ level, text }) => level === 'error' && /null/.test(text)));
 		assert.ok(log.console.some(({ text }) => text === '[REDACTED]'));
 		assert.ok(!log.console.some(({ text }) => /example\.com/.test(text)));
+	});
+
+	it('reaches every name of this computer, and still nothing outside with service workers allowed', async () => {
+		const { page, log, close } = await openPage(browser, { viewport: VIEWPORT, serviceWorkers: true });
+		const named = origin.replace(/localhost|127\.0\.0\.1/, 'panel.localhost');
+
+		await visit(page, `${named}/`);
+
+		const registered = await page.evaluate(async () => {
+			const { active, installing, waiting } = await navigator.serviceWorker.register('/worker.js');
+
+			return Boolean(active ?? installing ?? waiting);
+		});
+
+		assert.equal(await page.locator('h1').innerText(), 'Page');
+		assert.equal(registered, true);
+		assert.equal(
+			await page.evaluate(() =>
+				fetch('https://api.example.com/').then(
+					() => 'reached',
+					() => 'blocked',
+				),
+			),
+			'blocked',
+		);
+		await close();
+		assert.ok(
+			log.blocked.every((host) => host.endsWith('.example.com')),
+			log.blocked.join(),
+		);
 	});
 
 	it('gives each page a context of its own', async () => {

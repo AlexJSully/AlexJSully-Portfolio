@@ -49,10 +49,10 @@ const STYLE = `
 /**
  * One scene, ready to be filmed.
  *
- * @typedef {{ title: string } & (
+ * @typedef {{ title: string, change?: string } & (
  *     | { kind: 'text', text: string, note?: string }
  *     | { kind: 'cli', recording: import('./record-demo.mjs').TerminalRecording }
- *     | { kind: 'page', url: string, steps: import('./capture.mjs').Step[], colorScheme?: 'light' | 'dark' }
+ *     | { kind: 'page', url: string, steps: import('./capture.mjs').Step[], colorScheme?: 'light' | 'dark', usesServiceWorkers?: boolean }
  *     | { kind: 'picture', data: string }
  *     | { kind: 'lines', text: string }
  * )} Scene
@@ -63,6 +63,7 @@ const STYLE = `
  *
  * @typedef {object} Clip
  * @property {string} title What it shows.
+ * @property {string} [change] What is different in it after the pull request.
  * @property {{ width: number, height: number }} size Size of its pictures.
  * @property {number} length Its length.
  * @property {{ at: number, data: Buffer }[]} frames JPEG pictures, each shown until the next. The first is at 0.
@@ -210,11 +211,12 @@ const SCENES = {
  * Films a page while something happens on it.
  *
  * @param {import('playwright-core').Page} page The page, ready to be shown.
- * @param {{ title: string, follow: boolean }} about What the clip shows, and whether the camera follows it.
+ * @param {{ title: string, change?: string, follow: boolean }} about What the clip shows, what is different in it, and
+ *     whether the camera follows it.
  * @param {() => Promise<import('./film-steps.mjs').ActionLog | void>} act What happens.
  * @returns {Promise<Clip>} The clip.
  */
-export async function film(page, { title, follow }, act) {
+export async function film(page, { title, change, follow }, act) {
 	const size = page.viewportSize();
 	const first = await page.screenshot({ type: 'jpeg', quality: QUALITY, animations: 'allow', caret: 'initial' });
 	const started = Date.now();
@@ -246,12 +248,24 @@ export async function film(page, { title, follow }, act) {
 
 	return {
 		title,
+		change,
 		size,
 		length: Date.now() - started,
 		frames,
 		log: { pointer: fromStart(log.pointer), steps: fromStart(log.steps), keys: fromStart(log.keys) },
 		follow,
 	};
+}
+
+/**
+ * Returns how to open a page that shows scenes.
+ *
+ * @param {Scene[]} scenes The scenes.
+ * @param {{ width: number, height: number }} viewport Size of the page.
+ * @returns {{ viewport: { width: number, height: number }, serviceWorkers: boolean }} Options of `openPage`.
+ */
+export function pageFor(scenes, viewport) {
+	return { viewport, serviceWorkers: scenes.some(({ usesServiceWorkers }) => usesServiceWorkers) };
 }
 
 /**
@@ -266,7 +280,7 @@ export async function film(page, { title, follow }, act) {
  * @throws {CliError} When a scene cannot be shown. Its `step` describes the step that the page could not do, if any.
  */
 export async function filmScenes(browser, scenes, size = FILMED) {
-	const { page, close } = await openPage(browser, { viewport: size, motion: true });
+	const { page, close } = await openPage(browser, { ...pageFor(scenes, size), motion: true });
 	const about = async (index, work) => {
 		try {
 			return await work();
@@ -317,7 +331,9 @@ export async function filmScenes(browser, scenes, size = FILMED) {
 				await about(index, async () => {
 					await ready(page, scene);
 
-					return film(page, { title: scene.title, follow: scene.kind === 'page' }, () => act(page, scene));
+					const { title, change, kind } = scene;
+
+					return film(page, { title, change, follow: kind === 'page' }, () => act(page, scene));
 				}),
 			);
 		}

@@ -15,7 +15,7 @@ Each one is a separate artifact, made only when it applies to the pull request, 
     - How fast a server answers a request, and how much it sends.
     - What a page costs in the browser: paint, main-thread work, script memory, and network calls.
     - The size of the built files, and what a page downloads.
-- **Demo**: one short video of how to use what the change adds or alters, what it does, and what comes out. It shows the change and not the rest of the project: every scene is also played on the base commit, and one that looks the same there is refused. It types and runs real commands, uses real pages with a pointer you can follow, and opens and uses the files they make. A demo in which too little happens is refused. Where a tool needs an account or a service, a small script gives it made-up data, and the demo shows that script. A tool that only an AI agent can run gets no demo.
+- **Demo**: one short video of how to use what the change adds or alters, what it does, and what comes out. It shows the change and not the rest of the project: every scene is also played on the base commit, and one that looks the same there is refused. It types and runs the project's own commands, uses its pages with a pointer you can follow, and opens and uses the files they make. The video says under each title what is different, and names the data that is made up. A demo in which too little happens is refused. Where a tool needs an account or a service, a small script stands in for it off camera. A script that the agent wrote is refused in the video, and is listed below it so that you can repeat the demo. A tool that only an AI agent can run gets no demo.
 
 The agent writes the words and picks what to show. Scripts take every screenshot, measure every number, and draw every page, so nothing in an artifact is mocked up. What could not be shown is reported as skipped, with the reason.
 
@@ -50,8 +50,9 @@ Run it again after each push, because GitHub shows the artifacts of the current 
 - It downloads both commits from GitHub into a temporary folder, and never touches your checkout.
 - It installs, builds, and starts the project there, without your tokens or home folder in its environment. This is not a sandbox: the project's code runs as you, so it can read your files, your saved credentials, and the environment variables of programs you are running, and it can use the network. For a pull request by someone else, or from someone else's fork, it asks you first.
 - It starts a project only with a command that serves a page, so a command-line tool is not run unless the agent picks one of its commands to time or to show.
-- A demo runs the project's commands in the downloaded copy, without your sign-ins. Files that only the demo needs are added there while it runs.
-- The browser it uses reaches only your own computer. The project's own server can still reach the network.
+- A demo runs the project's commands in the downloaded copy, without your sign-ins. Files that only the demo needs are added there while it runs, and commands that prepare its data run before the video starts.
+- A demo of a Visual Studio Code extension uses the web version of the editor, which the extension's own test tool downloads.
+- The browser it uses reaches only your own computer, whose names include every address that ends in `.localhost`. The project's own server can still reach the network.
 - A command that runs a script of `package.json` that deploys or publishes is refused, on either commit, and the output says so.
 - Email addresses in a page's text and form fields are covered with dots. Tokens, keys, home folders, your account name, and your computer's name and network address are replaced in what a command prints. Tokens, keys, and email addresses are replaced in the code that a tour shows. The performance page names the project's environment variables without their values. Each file is checked for tokens, keys, email addresses, and personal paths before you see it. No script reads the text inside a picture, a canvas, or a video, so look at those before you agree to publish.
 

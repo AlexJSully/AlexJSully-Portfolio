@@ -1,7 +1,7 @@
 // The data file that a model fills in: its blank form, its rules, and the check that reports every mistake at once.
 import { privateValueProblems } from '../core/guard.mjs';
 import { architecture } from './forms/architecture.mjs';
-import { Checker, checkCommand, isInside } from './forms/checker.mjs';
+import { Checker, checkCommand, checkEnv, isInside } from './forms/checker.mjs';
 import { codeTour } from './forms/code-tour.mjs';
 import { demo } from './forms/demo.mjs';
 import { performance } from './forms/performance.mjs';
@@ -9,9 +9,6 @@ import { visualDiff } from './forms/visual-diff.mjs';
 
 /** The name of a model, a tool or an effort level, which leaves no room for a sentence. */
 const MODEL_NAME = /^[\p{L}\d][\p{L}\d .:()/_-]{0,59}$/u;
-
-/** A name that a shell can set, because a page prints it in a command for the reader to run. */
-const VARIABLE_NAME = /^[A-Za-z_]\w*$/;
 
 /** What each artifact asks for. */
 const FORMS = { 'visual-diff': visualDiff, 'code-tour': codeTour, architecture, performance, demo };
@@ -95,16 +92,7 @@ function checkApp(check, app) {
 		}
 	}
 
-	if (!Object.keys(app.env ?? {}).every((name) => VARIABLE_NAME.test(name))) {
-		check.add(
-			'app.env',
-			'must name each variable with letters, digits and underscores, and not start with a digit',
-		);
-	}
-
-	if (Object.values(app.env ?? {}).some((value) => typeof value !== 'string')) {
-		check.add('app.env', 'must hold only text values');
-	}
+	checkEnv(check, app.env, 'app.env');
 }
 
 /**

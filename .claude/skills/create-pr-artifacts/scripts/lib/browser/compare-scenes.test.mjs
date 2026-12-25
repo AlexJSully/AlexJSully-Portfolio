@@ -64,6 +64,15 @@ describe('compareLooks', () => {
 		'/head/go': '<button id="go">Save</button>',
 		'/base/sum': '<button onclick="this.nextSibling.textContent = 10">Add</button><p></p>',
 		'/head/sum': '<button style="color:red" onclick="this.nextSibling.textContent = 12">Add</button><p></p>',
+		'/base/slow': '<h1>Ready</h1>',
+		'/head/slow':
+			'<h1>Loading</h1><script>setTimeout(() => { document.querySelector("h1").textContent = "Ready"; }, 1800)</script>',
+		'/base/restyled': '<h1>Ready</h1>',
+		'/head/restyled':
+			'<h1 style="color:red">Loading</h1><script>setTimeout(() => { document.querySelector("h1").textContent = "Ready"; }, 1200)</script>',
+		'/base/toast': '<button>Save</button><p></p>',
+		'/head/toast':
+			'<button onclick="const { nextSibling: p } = this; p.textContent = 10; setTimeout(() => { p.textContent = null; }, 1800)">Save</button><p></p>',
 		'/base/panel': `<button onclick="localStorage.setItem('closed', 1)">Close</button>`,
 		'/head/panel': `<button onclick="localStorage.setItem('closed', 1)">Close</button>`,
 		'/base/after':
@@ -105,6 +114,16 @@ describe('compareLooks', () => {
 		]);
 	});
 
+	it('does not count what one commit still loads when it opens, and counts what a step shows for a moment', async () => {
+		const [loading, passing] = await compareLooks(browser, [
+			scene('slow', [{ action: 'hover', selector: 'h1' }]),
+			scene('toast', [click]),
+		]);
+
+		assert.equal(loading, null);
+		assert.match(passing.where, /^after `click button`, at /);
+	});
+
 	it('plays on after a difference and in a scene it does not compare, for the scenes that follow', async () => {
 		const found = await compareLooks(browser, [scene('panel', [click], { compared: false }), scene('after')]);
 
@@ -134,6 +153,13 @@ describe('compareLooks', () => {
 
 		assert.deepEqual([same.isRestyled, added.isRestyled], [true, false]);
 		assert.match(added.where, /^when it opens, at /);
+	});
+
+	it('does not take what a page still loads for the effect of its first step', async () => {
+		const [found] = await compareLooks(browser, [scene('restyled', [{ action: 'hover', selector: 'h1' }])]);
+
+		assert.match(found.where, /^when it opens, at /);
+		assert.equal(found.isRestyled, true);
 	});
 
 	it('counts another result of a step on a page that also looks different', async () => {

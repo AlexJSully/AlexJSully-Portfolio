@@ -20,7 +20,7 @@ const MODERN_YARN = { settings: '.yarnrc.yml', install: 'yarn install --immutabl
 const SERVE_SCRIPTS = ['start', 'preview', 'serve', 'dev'];
 
 /** Programs and file names in a script that show it serves a page. */
-const SERVER_COMMAND =
+export const SERVER_COMMAND =
 	/(?:^|[\s/])(?:next|nuxt|nuxi|vite|vinxi|astro|gatsby|remix|remix-serve|react-router(?:-serve)?|react-scripts|vue-cli-service|webpack-dev-server|parcel|serve|http-server|live-server|browser-sync|storybook|start-storybook|eleventy|docusaurus|vitepress|vuepress|rsbuild|wrangler|sirv|ng|ember|quasar|expo)(?=\s|$)|\bwebpack\s+serve\b|--serve\b|\bserver?(?:\.[cm]?[jt]s\b|\/)/;
 
 /** Subcommands of those programs that end without serving. */
@@ -98,6 +98,7 @@ const PROJECT_FILE =
  * @property {string | null} start Command that serves; `{port}` becomes the port, which `PORT` also holds.
  * @property {string | null} [unproven] Command that is never run, because nothing shows that it serves a page.
  * @property {string | null} [refused] Build that is never run, because it acts outside this computer.
+ * @property {boolean} [isWebExtension] Whether it is an extension that VS Code can run in a browser, with the tool for it.
  * @property {string | null} outputDir Folder of built files, inside `dir`, when it is not a usual one.
  * @property {string} path Address of the first page on its site, such as `/`.
  * @property {Record<string, string>} env Extra environment variables, holding fake values only.
@@ -299,6 +300,13 @@ function parseManifest(text) {
 	}
 }
 
+/** Returns whether a project is an extension of VS Code that has a web version, and depends on the tool that opens it. */
+function isWebExtension({ engines, browser, dependencies, devDependencies }) {
+	const needed = { ...dependencies, ...devDependencies };
+
+	return Boolean(engines?.vscode && browser) && Object.hasOwn(needed, '@vscode/test-web');
+}
+
 /** Describes the Node.js project in `dir`, or returns null when it has nothing to serve or build. */
 async function nodeApp(dir, present, readFile) {
 	const manifest = parseManifest(await readFile(posix.join(dir, 'package.json')));
@@ -308,7 +316,7 @@ async function nodeApp(dir, present, readFile) {
 		(name) => servesPages(name, scripts, manifest.dependencies ?? {}) && !actsOutside(name, scripts),
 	);
 
-	if (named.length === 0 && !scripts.build) {
+	if (named.length === 0 && !scripts.build && !isWebExtension(manifest)) {
 		return null;
 	}
 
@@ -340,6 +348,7 @@ async function nodeApp(dir, present, readFile) {
 		start: serve ? `${runner} ${serve}` : null,
 		refused: isRefused ? build : null,
 		unproven: !serve && named.length > 0 ? `${runner} ${named[0]}` : null,
+		...(isWebExtension(manifest) ? { isWebExtension: true } : {}),
 	};
 }
 

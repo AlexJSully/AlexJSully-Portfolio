@@ -13,15 +13,19 @@ const MAX_STEPS = 12;
 export const MAX_FILE_TEXT = 6000;
 
 /** Actions that can do without a selector, and actions that need a value. */
-const WITHOUT_SELECTOR = ['press', 'wait', 'store'];
-const WITH_VALUE = ['fill', 'select', 'press', 'drag', 'wait', 'store'];
+const WITHOUT_SELECTOR = ['type', 'press', 'wait', 'store'];
+const WITH_VALUE = ['fill', 'type', 'select', 'press', 'drag', 'wait', 'store'];
+
+/** A name that a shell can set, because a page prints it in a command for the reader to run. */
+const VARIABLE_NAME = /^[A-Za-z_]\w*$/;
 
 /** A command that deletes, which a command of the data file has no need for. */
 const DELETING_COMMAND = /\brm\s+-/i;
 
 /** What the steps of a page may hold. Printed for every form that has some. */
 export const STEP_RULES = [
-	`Steps, up to ${MAX_STEPS}: click, hover, focus, scrollTo and waitFor take a selector. fill and select take a selector and a value. press takes a key as its value, such as "Tab" or "Shift+Tab", and a selector only to focus an element first. drag takes a selector and, as its value, the points to pass inside that element, from left and from top, such as "50% > 10% > 90%" for a slider or "20%,30% > 70%,60%" for a canvas. With one point it starts at the thumb of a slider or at the centre of the element, and with a selector as its value it drops the element there. wait takes up to ${MAX_WAIT_MS} milliseconds as its value. store takes \`key=value\` of up to ${MAX_STORED} characters, puts it in local storage, and loads the page again. A banner that a cookie remembers needs a click instead. Any other step gives up after ${STEP_TIMEOUT_MS / 1000} seconds.`,
+	`Steps, up to ${MAX_STEPS}: click, doubleClick, rightClick, hover, focus, scrollTo and waitFor take a selector. fill and select take a selector and a value. type takes only a value, and types it where the cursor is, for an editor that is no form field. press takes a key as its value, such as "Tab" or "ControlOrMeta+s", and a selector only to focus an element first. drag takes a selector and, as its value, the points to pass inside that element, from left and from top, such as "50% > 10% > 90%" for a slider or "20%,30% > 70%,60%" for a canvas. With one point it starts at the thumb of a slider or at the centre of the element, and with a selector as its value it drops the element there. wait takes up to ${MAX_WAIT_MS} milliseconds as its value. store takes \`key=value\` of up to ${MAX_STORED} characters, puts it in local storage, and loads the page again. A banner that a cookie remembers needs a click instead. Any other step gives up after ${STEP_TIMEOUT_MS / 1000} seconds.`,
+	'A selector reaches into a frame with ` >> frame >> ` after the selector of that frame, as in `iframe.panel >> frame >> role=button[name="Run"]`.',
 	'Steps run on both commits, so use selectors that both have. First dismiss a banner or dialog that covers the target. To show keyboard focus on an element: focus it, press Shift+Tab, then press Tab.',
 ];
 
@@ -158,7 +162,12 @@ export function checkPage(check, { path: address, steps, colorScheme }, path, fi
 
 /** Checks what a step of a known action needs. */
 function checkStep(check, { action, selector, value }, at) {
-	if (selector !== undefined || !WITHOUT_SELECTOR.includes(action)) {
+	if (action === 'type' && selector !== undefined) {
+		check.add(
+			`${at}.selector`,
+			'is not used by type, which types where the cursor is; click or focus the element first',
+		);
+	} else if (selector !== undefined || !WITHOUT_SELECTOR.includes(action)) {
 		check.text(selector, `${at}.selector`, 200);
 	}
 
@@ -188,6 +197,23 @@ export function checkCommand(check, command, path) {
 		[OUTWARD_COMMAND, DELETING_COMMAND].some((pattern) => pattern.test(command))
 	) {
 		check.add(path, 'may only install, build, serve or run the project on this computer');
+	}
+}
+
+/**
+ * Checks environment variables.
+ *
+ * @param {Checker} check Collects the problems.
+ * @param {Record<string, unknown> | undefined} env The variables.
+ * @param {string} path Their path in the data.
+ */
+export function checkEnv(check, env, path) {
+	if (!Object.keys(env ?? {}).every((name) => VARIABLE_NAME.test(name))) {
+		check.add(path, 'must name each variable with letters, digits and underscores, and not start with a digit');
+	}
+
+	if (Object.values(env ?? {}).some((value) => typeof value !== 'string')) {
+		check.add(path, 'must hold only text values');
 	}
 }
 

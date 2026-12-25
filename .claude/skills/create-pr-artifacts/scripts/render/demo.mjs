@@ -1,4 +1,5 @@
 // Writes the Markdown of the demo. GitHub plays an attached video only in a Markdown artifact.
+import { redact } from '../lib/core/guard.mjs';
 import { shortSha } from '../lib/core/short-sha.mjs';
 import { describeOrigin } from './origin.mjs';
 import { escapeHtml } from './page.mjs';
@@ -13,12 +14,16 @@ import { escapeHtml } from './page.mjs';
  * @param {string} demo.summary What to notice in it.
  * @param {boolean} demo.compared Whether it shows both commits side by side.
  * @param {string[]} demo.steps What happens in it, in order.
+ * @param {string} [demo.madeUp] Which data in the video is made up.
  * @param {{ path: string, text: string }[]} [demo.files] Files that only the demo needed.
+ * @param {string[]} [demo.prepare] Commands that ran before the video.
+ * @param {Record<string, string>} [demo.env] Variables that were set for the demo.
+ * @param {string} [demo.start] What served the demo's pages, when that is not what serves the application.
  * @param {string[]} demo.notes How it was made and what it leaves out.
  * @param {string} demo.video File name of the video, beside the Markdown.
  * @returns {string} Markdown.
  */
-export function renderDemo(pr, { title, summary, compared, steps, notes, files = [], video }) {
+export function renderDemo(pr, { title, summary, compared, steps, notes, madeUp, video, ...made }) {
 	const list = (items, mark) => items.map((item, index) => `${mark(index)} ${escapeMarkdown(item)}`).join('\n');
 
 	const origin = describeOrigin(pr, 'Demo', { link: (text, url) => `[${text}](${url})`, text: escapeMarkdown });
@@ -32,18 +37,33 @@ export function renderDemo(pr, { title, summary, compared, steps, notes, files =
 		`![](./${video})`,
 		...(steps.length > 0 ? ['## What happens', list(steps, (index) => `${index + 1}.`)] : []),
 		'## How it was recorded',
-		list(notes, () => '-'),
-		...(files.length > 0
-			? [
-					'## Files made for this demo',
-					'They stood in for real input while the demo ran, and are not part of this pull request.',
-					...files.map(renderFile),
-				]
-			: []),
+		list([...(madeUp ? [`${madeUp.replace(/\.$/, '')}.`] : []), ...notes], () => '-'),
+		...renderRepeat(made, list),
 		'---',
 		...origin.map((text) => `<sub>${text}</sub>`),
 		'',
 	].join('\n\n');
+}
+
+/** Says what the demo needed off camera, so that a reader can do the same. Returns nothing when it needed nothing. */
+function renderRepeat({ files = [], prepare = [], env = {}, start }, list) {
+	const code = (text) => `\`${redact(text).text.replaceAll('`', "'")}\``;
+	const needs = [
+		...Object.entries(env).map(([name, value]) => `Set ${code(`${name}=${value}`)}.`),
+		...prepare.map((command) => `Run ${code(command)} before the first scene.`),
+		...(start ? [`Serve the pages with ${code(start)}.`] : []),
+	];
+
+	if (needs.length + files.length === 0) {
+		return [];
+	}
+
+	return [
+		'## To repeat this demo',
+		'What follows got the demo ready off camera, or stood in for real input. It is not part of this pull request.',
+		...(needs.length > 0 ? [list(needs, () => '-')] : []),
+		...files.map(renderFile),
+	];
 }
 
 /** Shows a file under its name, closed. The fence is longer than any run of backticks in the file, so nothing ends it early. */

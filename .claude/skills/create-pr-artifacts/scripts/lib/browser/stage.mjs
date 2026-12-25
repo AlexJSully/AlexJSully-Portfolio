@@ -39,13 +39,17 @@ const KEY_FRAME_MS = 2000;
 /** The pointer's height in the video, in pixels. */
 const POINTER = 46;
 
-const ONE = { width: 1280, height: 800, windows: [{ x: 80, y: 78, width: 1120, height: 700 }] };
+/** Room under the windows for the line that says which data is made up. */
+const NOTE_HEIGHT = 44;
+
+/** Places of the windows. The title and what is different stand above them. */
+const ONE = { width: 1280, height: 824, windows: [{ x: 80, y: 102, width: 1120, height: 700 }] };
 const TWO = {
 	width: 1960,
-	height: 760,
+	height: 784,
 	windows: [
-		{ x: 12, y: 108, width: 960, height: 640, label: 'Before', color: '#1158c7' },
-		{ x: 988, y: 108, width: 960, height: 640, label: 'After', color: '#196c2e' },
+		{ x: 12, y: 132, width: 960, height: 640, label: 'Before', color: '#1158c7' },
+		{ x: 988, y: 132, width: 960, height: 640, label: 'After', color: '#196c2e' },
 	],
 };
 
@@ -270,7 +274,8 @@ export function planFilm(scenes, changes, stage) {
 
 			return { clip, index: index++, views: planCamera(clip, changes[number][side], width / height) };
 		});
-		const show = (at) => ({ title: clips[0].title, pictures: windows.map((window) => pictureAt(window, at)) });
+		const { title, change } = clips[0];
+		const show = (at) => ({ title, change, pictures: windows.map((window) => pictureAt(window, at)) });
 
 		if (before) {
 			for (let at = 0; at < SLIDE_MS; at += FRAME_MS) {
@@ -302,7 +307,7 @@ export function planFilm(scenes, changes, stage) {
 }
 
 /** Draws the frames and encodes them. Runs inside the page, so it uses nothing from this file. */
-async function drawFrames({ frames, stage, sources, pointer, bitrate, keyFrameMs }) {
+async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, keyFrameMs }) {
 	const { width, height, windows } = stage;
 	const canvas = new OffscreenCanvas(width, height);
 	const context = canvas.getContext('2d', { alpha: false });
@@ -432,10 +437,21 @@ async function drawFrames({ frames, stage, sources, pointer, bitrate, keyFrameMs
 		}
 	}
 
-	async function drawScene({ title, pictures: shown }, shift) {
-		context.font = '650 30px system-ui, sans-serif';
-		context.fillStyle = '#1f2328';
-		context.fillText(title, windows[0].x + 4 + shift, 50, width - windows[0].x * 2);
+	/** Writes a line as wide as the windows at most. */
+	const write = (text, font, colour, x, y) => {
+		context.font = `${font} system-ui, sans-serif`;
+		context.fillStyle = colour;
+		context.fillText(text, x, y, width - windows[0].x * 2 - 8);
+	};
+
+	async function drawScene({ title, change, pictures: shown }, shift) {
+		const left = windows[0].x + 4 + shift;
+
+		write(title, '650 30px', '#1f2328', left, 48);
+
+		if (change) {
+			write(change, '22px', '#32383f', left, 82);
+		}
 
 		for (const [side, picture] of shown.entries()) {
 			const place = { ...windows[side], x: windows[side].x + shift };
@@ -473,6 +489,10 @@ async function drawFrames({ frames, stage, sources, pointer, bitrate, keyFrameMs
 			await drawScene(scene, 0);
 		}
 
+		if (madeUp) {
+			write(madeUp, 'italic 20px', '#32383f', windows[0].x + 4, height - 18);
+		}
+
 		const picture = new VideoFrame(canvas, { timestamp: Math.round(at) * 1000 });
 		const key = at - lastKey >= keyFrameMs;
 
@@ -500,13 +520,15 @@ async function drawFrames({ frames, stage, sources, pointer, bitrate, keyFrameMs
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {import('./record-scenes.mjs').Clip[][]} scenes The scenes in order, each with one clip, or two side by side.
- * @param {number} [bitrate] Quality of the video, in bits per second.
+ * @param {{ madeUp?: string, bitrate?: number }} [options] Which data in it is made up, which it says all the time, and its
+ *     quality in bits per second.
  * @returns {Promise<{ webm: Buffer, seconds: number, ends: number[], cut: boolean, stillness: import('./measure-motion.mjs').Stillness, unused: string[] }>}
  *     The video, its length, when each scene ends, whether dead time was cut, how much of it stands still, and the titles
  *     of the scenes with a page on which nothing changes.
  */
-export async function makeVideo(browser, scenes, bitrate = BITRATE) {
-	const stage = scenes[0].length > 1 ? TWO : ONE;
+export async function makeVideo(browser, scenes, { madeUp, bitrate = BITRATE } = {}) {
+	const layout = scenes[0].length > 1 ? TWO : ONE;
+	const stage = { ...layout, height: layout.height + (madeUp ? NOTE_HEIGHT : 0) };
 	const clips = scenes.flat();
 	const sources = clips.map(({ frames }, clip) => frames.map((_, frame) => `http://localhost/${clip}/${frame}`));
 	const { page, close } = await openPage(browser, { viewport: { width: 400, height: 300 } });
@@ -540,6 +562,7 @@ export async function makeVideo(browser, scenes, bitrate = BITRATE) {
 		const chunks = await page.evaluate(drawFrames, {
 			frames,
 			stage,
+			madeUp,
 			sources,
 			pointer: POINTER,
 			bitrate,

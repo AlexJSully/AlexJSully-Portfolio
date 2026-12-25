@@ -3,11 +3,14 @@ import { CliError } from '../core/cli-error.mjs';
 import { openPage } from './browser.mjs';
 import { describeRegions, describeStep, failedStep, followSteps, settle, takeShot, visit } from './capture.mjs';
 import { compareCaptures } from './compare-images.mjs';
-import { FILMED, showPicture } from './record-scenes.mjs';
+import { FILMED, pageFor, showPicture } from './record-scenes.mjs';
 import { actsDifferently, readSnapshot } from './step-effects.mjs';
 
 /** The most characters of a line that a difference quotes. */
 const MAX_QUOTED = 80;
+
+/** How long a page that differs when it opens gets to finish loading, in milliseconds before each further look at it. */
+const LOAD_WAITS_MS = [1000, 2000];
 
 /** The order of the pages that play a scene. The second of each commit shows what changes by itself. */
 const PLAYERS = ['base', 'head', 'baseAgain', 'headAgain'];
@@ -149,6 +152,20 @@ async function compareNow(canvas, pages) {
 	return regions.length > 0 ? (await describeRegions(pages.head, regions.slice(0, 1)))[0] : null;
 }
 
+/** Compares pages that have just opened, and looks again while they differ, since one can still be loading. */
+async function compareOpened(canvas, pages) {
+	let what = await compareNow(canvas, pages);
+
+	for (const wait of LOAD_WAITS_MS) {
+		if (what) {
+			await pages.head.waitForTimeout(wait);
+			what = await compareNow(canvas, pages);
+		}
+	}
+
+	return what;
+}
+
 /**
  * Where a scene first looks different.
  *
@@ -158,6 +175,9 @@ async function compareNow(canvas, pages) {
  *     result, so that the steps use nothing that only head has.
  * @property {boolean} isUnproven Whether nothing differed before head failed a step that it did when it was filmed.
  */
+
+/** Reads what each page says now. */
+const readPages = (pages) => fromEach(pages, async (page) => readSnapshot(await page.locator('body').ariaSnapshot()));
 
 /** Returns what each page said before and after a step, for the players that did it. */
 function pair(before, after) {
@@ -189,13 +209,11 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 
 		failed.forEach((player) => delete pages[player]);
 
-		if (compared && steps.length > 0 && pages.base && pages.head) {
-			const after = await fromEach(pages, async (page) =>
-				readSnapshot(await page.locator('body').ariaSnapshot()),
-			);
+		if (before && pages.base && pages.head) {
+			const after = await readPages(pages);
 
-			hasOwnEffect ||= Boolean(before) && actsDifferently(pair(before, after));
-			before = after;
+			hasOwnEffect ||= actsDifferently(pair(before, after));
+			before = hasOwnEffect ? null : after;
 		}
 
 		if (!compared || found) {
@@ -208,12 +226,16 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 		} else if (failed.includes('base')) {
 			found = `${when}, which the base commit cannot do`;
 		} else {
-			const what = await compareNow(canvas, pages);
+			const what = await (index === 0 && scene.head.kind === 'page' ? compareOpened : compareNow)(canvas, pages);
 
 			found = what && `${when}, at ${what}`;
 		}
 
-		differsAtStart = Boolean(found) && index === 0;
+		if (index === 0) {
+			differsAtStart = Boolean(found);
+			// The pages are read once they have loaded, so that this does not count as the effect of the first step.
+			before = differsAtStart && steps.length > 0 && pages.base && pages.head ? await readPages(pages) : null;
+		}
 	}
 
 	const isRestyled = Boolean(differsAtStart && steps.length > 0 && pages.base && pages.head && !hasOwnEffect);
@@ -230,7 +252,7 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
  * @param {{ width: number, height: number }} [size] Size of the page.
  */
 export async function playOnce(browser, scenes, size = FILMED) {
-	const { page, close } = await openPage(browser, { viewport: size });
+	const { page, close } = await openPage(browser, pageFor(scenes, size));
 
 	try {
 		for (const scene of scenes) {
@@ -261,8 +283,9 @@ export async function playOnce(browser, scenes, size = FILMED) {
  * @returns {Promise<(Difference | null)[]>} The first difference of each scene, or `null` when there is none.
  */
 export async function compareLooks(browser, scenes, size = FILMED) {
+	const heads = scenes.map(({ head }) => head);
 	const canvas = await browser.newPage();
-	const opened = await Promise.all(PLAYERS.map(() => openPage(browser, { viewport: size })));
+	const opened = await Promise.all(PLAYERS.map(() => openPage(browser, pageFor(heads, size))));
 	const pages = Object.fromEntries(PLAYERS.map((player, index) => [player, opened[index].page]));
 	const differences = [];
 

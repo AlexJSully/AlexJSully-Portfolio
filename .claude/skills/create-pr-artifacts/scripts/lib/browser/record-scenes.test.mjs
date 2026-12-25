@@ -46,7 +46,7 @@ describe('filmScenes', () => {
 		const { clips, emails } = await filmScenes(browser, [
 			{ kind: 'text', title: 'Type this', text: '/go now', note: 'In your agent.' },
 			{ kind: 'cli', title: 'It works', recording },
-			{ kind: 'page', title: 'A page', url: site.url, steps },
+			{ kind: 'page', title: 'A page', change: 'It is new.', url: site.url, steps },
 			{ kind: 'picture', title: 'A picture', data: `data:image/svg+xml,${encodeURIComponent(PICTURE)}` },
 			{ kind: 'lines', title: 'A text', text: '<b>1</b>\n2\n3' },
 		]);
@@ -60,6 +60,10 @@ describe('filmScenes', () => {
 				['A picture', false],
 				['A text', false],
 			],
+		);
+		assert.deepEqual(
+			clips.map(({ change }) => change),
+			[undefined, undefined, 'It is new.', undefined, undefined],
 		);
 		assert.ok(clips[0].frames.length > 6, `${clips[0].frames.length} pictures of typing`);
 		assert.ok(clips[1].frames.length > 15, `${clips[1].frames.length} pictures of a command`);

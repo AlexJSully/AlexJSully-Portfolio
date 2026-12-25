@@ -71,6 +71,27 @@ function describeFailures(recordings) {
 		.join('');
 }
 
+/** Runs the commands that get a demo ready, which no viewer sees. The error of the first that fails `isPreparation`. */
+async function runOffCamera(live, commands, side, removeLater) {
+	for (const command of commands) {
+		const recording = await runCommand(live, { command }, side, removeLater);
+
+		if (recording.status !== 0) {
+			const advice =
+				side === 'base'
+					? '. Both commits have to be able to run it, so use a command that both have, or add what base lacks in `files`'
+					: '';
+
+			throw Object.assign(
+				new CliError(
+					`the demo could not be prepared on the ${side} commit${describeFailures([recording])}${advice}`,
+				),
+				{ isPreparation: true },
+			);
+		}
+	}
+}
+
 /** Prepares a file that a command of the demo made. A link to a file outside the commit is not followed. */
 async function openFile({ run }, { title, file, steps = [] }, side, { madeBefore, sites, recordings }) {
 	const root = realpathSync(sideDir(run.dir, side));
@@ -137,7 +158,7 @@ function changeTimes(run, scenes, side) {
 }
 
 /**
- * Runs the commands of a demo in order on one commit, and opens what each scene shows.
+ * Prepares a demo off camera on one commit, runs the commands of its scenes in order, and opens what each scene shows.
  *
  * @param {import('./live.mjs').Live} live The running application.
  * @param {import('./film-demo.mjs').DemoScene[]} scenes The scenes.
@@ -145,12 +166,16 @@ function changeTimes(run, scenes, side) {
  * @param {object} options
  * @param {<R>(act: () => Promise<R>, side: string) => Promise<R>} options.removeLater Does some work, and undoes at the end
  *     what it does to the files of a commit.
- * @param {{ stop: () => Promise<void> }[]} options.sites Receives each server that is started, for the caller to stop.
+ * @param {Parameters<typeof import('./live.mjs').stopSites>[0]} options.sites Receives each server that is started, for the caller to stop.
+ * @param {string[]} [options.offCamera] Commands to run before the first scene.
  * @param {(error: CliError) => import('../browser/record-scenes.mjs').Scene | { kind: 'unable', reason: string }} [options.orElse]
  *     Returns what stands for a file that this commit cannot show. Without it, the first such file ends the work.
- * @returns {Promise<(import('../browser/record-scenes.mjs').Scene | { kind: 'unable', reason: string })[]>} One per scene.
+ * @returns {Promise<((import('../browser/record-scenes.mjs').Scene & { made?: string[] }) | { kind: 'unable', reason: string })[]>}
+ *     One per scene. A command has the files of later scenes that it `made` or changed.
  */
-export async function prepareScenes(live, scenes, side, { removeLater, sites, orElse }) {
+export async function prepareScenes(live, scenes, side, { removeLater, sites, offCamera = [], orElse }) {
+	await runOffCamera(live, offCamera, side, removeLater);
+
 	const madeBefore = changeTimes(live.run, scenes, side);
 	const recordings = [];
 	const ready = [];
@@ -158,15 +183,22 @@ export async function prepareScenes(live, scenes, side, { removeLater, sites, or
 		const { kind, title } = scene;
 
 		if (kind === 'cli') {
+			const earlier = changeTimes(live.run, scenes, side);
 			const recording = await runCommand(live, scene, side, removeLater);
+			const changed = [...changeTimes(live.run, scenes, side)].filter(([file, at]) => at !== earlier.get(file));
 
 			recordings.push(recording);
 
-			return { kind, title, recording };
+			return { kind, title, recording, made: changed.map(([file]) => file) };
 		}
 
 		if (kind === 'ui') {
-			return { ...scene, kind: 'page', url: `${await live.urlOf(side)}${scene.path}` };
+			return {
+				...scene,
+				kind: 'page',
+				url: `${await live.urlOf(side)}${scene.path}`,
+				usesServiceWorkers: Boolean(live.usesServiceWorkers),
+			};
 		}
 
 		return kind === 'file' ? openFile(live, scene, side, { madeBefore, sites, recordings }) : scene;
@@ -174,7 +206,9 @@ export async function prepareScenes(live, scenes, side, { removeLater, sites, or
 
 	for (const scene of scenes) {
 		try {
-			ready.push(await prepare(scene));
+			const shown = await prepare(scene);
+
+			ready.push(scene.shows ? { ...shown, change: scene.shows.change } : shown);
 		} catch (error) {
 			if (!orElse || scene.kind !== 'file' || !(error instanceof CliError)) {
 				throw error;

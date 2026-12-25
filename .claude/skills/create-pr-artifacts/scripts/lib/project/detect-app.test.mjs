@@ -90,6 +90,20 @@ describe('detectApp', () => {
 		assert.equal((await detect({ 'site/index.html': '', 'site/css/a.css': '' }, ['site/css/a.css'])).dir, 'site');
 	});
 
+	it('recognizes an extension that VS Code runs in a browser, whatever its scripts are', async () => {
+		const extension = {
+			engines: { vscode: '^1.100.0' },
+			browser: './dist/web.js',
+			devDependencies: { '@vscode/test-web': '0.0.81' },
+		};
+		const find = (more) => detect({ 'package.json': JSON.stringify({ ...extension, ...more }) }, ['src/a.ts']);
+
+		assert.equal((await find()).isWebExtension, true);
+		assert.equal((await find()).build, null);
+		assert.equal(await find({ browser: undefined }), null);
+		assert.equal((await find({ devDependencies: {}, scripts: { build: 'x' } })).isWebExtension, undefined);
+	});
+
 	it('never starts a tool, and names the command it left out', async () => {
 		const scripts = { build: 'tsc', start: 'npm run build && node ./build/index.js' };
 		const app = await detect({ 'package.json': manifest(scripts, { axios: '1.0.0' }) }, ['src/index.ts']);

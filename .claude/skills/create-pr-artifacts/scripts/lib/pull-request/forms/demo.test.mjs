@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SHOWS, STATE, USED, demoOf, problemsOf } from '../../../test-support/forms.mjs';
 
-const MAKE = { kind: 'cli', command: 'make' };
+const MAKE = { kind: 'cli', command: 'make', shows: SHOWS };
 const PAGE = { kind: 'file', file: 'a.html', steps: USED, shows: { ...SHOWS, files: ['new.ts'] } };
 const LOOK = { kind: 'ui', path: '/', steps: STATE.steps, shows: SHOWS };
 
@@ -17,13 +17,12 @@ async function assertProblem(scenes, expected) {
 }
 
 describe('the demo form', () => {
-	it('accepts a command without `shows` only as preparation for a scene that has it', async () => {
+	it('refuses a command, a page or a file that names no part of the change', async () => {
 		assert.deepEqual(await problemsOf(demoOf(MAKE, PAGE)), []);
-		assert.deepEqual(await problemsOf(demoOf(MAKE, { ...MAKE, shows: SHOWS })), []);
-		await assertProblem([MAKE], /demo\.scenes: do not say what they show: add `shows`/);
-	});
-
-	it('refuses a page or a file that names no part of the change', async () => {
+		await assertProblem(
+			[{ ...MAKE, shows: undefined }, PAGE],
+			/scenes\[0\]\.shows: is missing: name the `change`.*gets the demo ready in `prepare`/,
+		);
 		await assertProblem([{ ...LOOK, shows: undefined }], /scenes\[0\]\.shows: is missing: name the `change`/);
 		await assertProblem([LOOK, { ...LOOK, shows: { files: ['a.ts'] } }], /scenes\[1\]\.shows\.change: needs text/);
 		await assertProblem([MAKE, { ...PAGE, shows: undefined }], /scenes\[1\]\.shows: is missing: name the `change`/);
@@ -48,6 +47,47 @@ describe('the demo form', () => {
 			[{ kind: 'text', text: 'x', sameBefore: 'x' }, LOOK],
 			/scenes\[0\]\.sameBefore: is not a known field/,
 		);
+	});
+
+	it('has to say in the video which data is made up, and keeps each line of it short', async () => {
+		const problemsWith = (more, scene = LOOK) =>
+			problemsOf({ demo: { ...demoOf(scene).demo, files: [], madeUp: undefined, ...more } });
+		const stored = { ...LOOK, steps: [{ action: 'store', value: 'seen=1' }, ...STATE.steps] };
+
+		assert.deepEqual(await problemsWith({}), []);
+
+		for (const [more, scene] of [
+			[{ files: [{ path: 'demo/in.json', text: '{}' }] }],
+			[{ env: { MODE: 'test' } }],
+			[{}, stored],
+		]) {
+			const problems = await problemsWith(more, scene);
+
+			assert.equal(problems.length, 1, problems.join('\n'));
+			assert.match(problems[0], /^demo\.madeUp: is missing: say which data in the video is not real/);
+			assert.deepEqual(await problemsWith({ ...more, madeUp: 'The menu is made up.' }, scene), []);
+		}
+
+		assert.match((await problemsWith({ madeUp: 'x'.repeat(81) })).join(), /madeUp: is 81 characters, .* is 80/);
+		await assertProblem([{ ...LOOK, shows: { ...SHOWS, change: 'x'.repeat(111) } }], /the limit is 110/);
+	});
+
+	it('takes up to three commands that run off camera, and a server only for a page', async () => {
+		const problemsWith = (more, scene = LOOK) => problemsOf({ demo: { ...demoOf(scene).demo, ...more } });
+		const prepare = ['npm run build', 'node demo/seed.mjs', 'npm run seed'];
+
+		assert.deepEqual(await problemsWith({ prepare, start: 'npm run host -- {port}' }), []);
+		assert.match(
+			(await problemsWith({ prepare: [...prepare, 'make'] })).join(),
+			/prepare: has 4 items, and 0 to 3/,
+		);
+		assert.match((await problemsWith({ prepare: ['vercel deploy'] })).join(), /prepare\[0\]: may only install/);
+		assert.match((await problemsWith({ start: 'rm -rf x' })).join(), /demo\.start: may only install/);
+		assert.match(
+			(await problemsWith({ start: 'npm start' }, MAKE)).join(),
+			/start: serves the page of a `ui` scene/,
+		);
+		assert.match((await problemsWith({ env: { 'A B': '1' } })).join(), /demo\.env: must name each variable/);
 	});
 
 	it('needs one use of a page whose maker changed, and three different ones when the maker is new', async () => {
