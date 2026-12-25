@@ -16,6 +16,7 @@ export const MAX_SECONDS = 60;
 /** A pause in a terminal recording longer than this is shortened. */
 const LONGEST_PAUSE_MS = 1000;
 
+/** How long a command of the demo may run before it is stopped. */
 const COMMAND_LIMIT_MS = 120_000;
 
 /** Quality levels of `-crf` tried in turn until the MP4 fits. A higher one makes a smaller file. */

@@ -10,6 +10,7 @@ import {
 	isInside,
 } from './checker.mjs';
 
+/** Limits of the form: the most measurements, input, output, and added files, and the most characters that describe a method. */
 const MAX_TIMINGS = 4;
 const MAX_METHOD = 300;
 const MAX_INPUT_FILES = 5;

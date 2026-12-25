@@ -4,6 +4,7 @@ import { ease } from './film-steps.mjs';
 import { findChanges, measureStillness } from './measure-motion.mjs';
 import { toWebm } from './webm.mjs';
 
+/** Frames in each second of the video, and how long one lasts. */
 const FPS = 30;
 const FRAME_MS = 1000 / FPS;
 

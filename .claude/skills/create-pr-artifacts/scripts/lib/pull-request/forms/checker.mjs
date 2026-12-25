@@ -3,6 +3,7 @@ import { ACTION_NAMES, STEP_TIMEOUT_MS } from '../../browser/capture.mjs';
 import { OUTWARD_COMMAND } from '../../core/guard.mjs';
 import { lineCount } from '../excerpts.mjs';
 
+/** The longest `wait` step, the most characters of a `store` value and of a command, and the most steps in one list. */
 const MAX_WAIT_MS = 5000;
 const MAX_STORED = 4000;
 const MAX_COMMAND = 300;

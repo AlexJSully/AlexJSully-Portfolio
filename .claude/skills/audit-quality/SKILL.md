@@ -207,7 +207,7 @@ raise DeliveryError(url)
 ```
 ````
 
-**Before sending, check these five points and correct any that fails:**
+**Before sending, check these five points, correcting and rechecking until all hold:**
 
 1. It holds the three parts above, in that order, and nothing else.
 2. Every 🔴, 🟡, and 🔵 block about code has a fenced `Recommendation` in the file's language, apart from the findings the `Recommendation` rule exempts, and no ✅ block has one.

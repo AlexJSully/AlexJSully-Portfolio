@@ -6,6 +6,7 @@ import { EXAMPLE_GRAPH, GRAPH_RULE, checkGraph } from './graph.mjs';
 const SIDES = ['before', 'after'];
 const COMMIT = { before: 'base', after: 'head' };
 
+/** Limits of the form: how many entries each list holds, and how many characters each text has. */
 const MAX_POINTS = 5;
 const MAX_WHY = 200;
 const MAX_PLACES = 3;

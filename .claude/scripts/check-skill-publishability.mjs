@@ -11,9 +11,15 @@
 //
 // Run with no arguments. Reports every failure, then exits 1 if there were any.
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { isDirectory, isFile, isInside } from './file-system.mjs';
-import { MARKETPLACE_MANIFEST, PLUGIN_MANIFEST, SHADOWING_MARKETPLACES, checkPlugins } from './plugin-manifests.mjs';
+import {
+	MARKETPLACE_MANIFEST,
+	PLUGIN_MANIFEST,
+	SHADOWING_MARKETPLACES,
+	checkPlugins,
+	readJsonObject,
+} from './plugin-manifests.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
 const PROMPT_DIR = join(REPO_ROOT, '.github', 'prompts');
@@ -75,6 +81,9 @@ const LINKED_DIRS = ['references', 'assets'];
  */
 const CONTENTS_THRESHOLD = 100;
 
+/** The `package.json` fields whose packages `npm ci` installs. */
+const INSTALLED_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
+
 /** Words the specification reserves, which no skill name may contain. */
 const RESERVED_NAME_WORDS = ['anthropic', 'claude'];
 
@@ -116,9 +125,46 @@ function frontmatterValue(frontmatter, key) {
 	return match[1].trim().replace(/^['"]|['"]$/g, '');
 }
 
+/**
+ * Returns every frontmatter entry written under one of `keys`, quoted or not, with the comments taken
+ * out of its value.
+ *
+ * @param {string} frontmatter The frontmatter block to read.
+ * @param {string[]} keys Top-level keys to look for.
+ * @returns {{ key: string, value: string }[]} The entries, in the order written.
+ */
+function frontmatterEntries(frontmatter, keys) {
+	// The value runs to the next key or the closing fence, so a list or map on the lines below is read too.
+	const entry = new RegExp(`^(['"]?)(${keys.join('|')})\\1[ \\t]*:([\\s\\S]*?)(?=^(?:[^\\s#-]|---))`, 'gm');
+
+	return [...frontmatter.matchAll(entry)].map(([, , key, value]) => ({
+		key,
+		// A quoted string is matched first and kept, because a "#" inside one does not start a comment.
+		value: value.replace(/("[^"]*"|'[^']*')|(?:^|\s)#.*$/gm, '$1'),
+	}));
+}
+
+/**
+ * Returns the unquoted value that `metadata` gives `key`, on a line of its own or in an inline map. A quoted
+ * value reads as an empty string, and a missing key as null.
+ *
+ * @param {string} frontmatter The frontmatter block to read.
+ * @param {string} key Key to look for inside `metadata`.
+ * @returns {string | null} The value.
+ */
+function metadataValue(frontmatter, key) {
+	const [metadata] = frontmatterEntries(frontmatter, ['metadata']);
+	// A quoted string can hold text that reads as a key, so only a quoted `key` is kept.
+	const quoted = new RegExp(`(['"])(${key})\\1|"[^"\\n]*"|'[^'\\n]*'`, 'g');
+	const text = metadata?.value.replace(quoted, '$2') ?? '';
+	const setting = new RegExp(`(?:^|[{,])[ \\t]*${key}[ \\t]*:([^,}\\n]*)`, 'm').exec(text);
+
+	return setting?.[1].trim() ?? null;
+}
+
 /** Returns whether a nested `metadata: internal: true` is set, which keeps the skill out of `npx skills` discovery. */
 function isInternal(frontmatter) {
-	return /^metadata:\s*$[\s\S]*?^\s+internal:[ \t]*true\s*$/m.test(frontmatter);
+	return metadataValue(frontmatter, 'internal') === 'true';
 }
 
 /**
@@ -176,7 +222,7 @@ function readState(name) {
 	return PUBLISHED.includes(name) ? 'published' : 'installable';
 }
 
-/** Checks one skill directory against the specification, its byte budget, the licence and invocability policies, and, unless it is internal, isolation, the tools it pre-approves, its frontmatter globs, and text that reads as a shell `eval`. */
+/** Checks one skill directory against the specification, its byte budget, the packages it bundles, the licence and invocability policies, and, unless it is internal, isolation, the tools it pre-approves, its frontmatter globs, and text that reads as a shell `eval`. */
 function checkSkill(name) {
 	const skillPath = join(SKILL_DIR, name, 'SKILL.md');
 	const label = `.claude/skills/${name}/SKILL.md`;
@@ -202,6 +248,7 @@ function checkSkill(name) {
 	checkReferenceDepth(name, parts.body, label);
 	checkContents(name);
 	checkPaths(name);
+	checkDependencies(name, parts.body, label);
 	checkLicence(name, parts.frontmatter, label);
 	checkInvocable(name, parts.frontmatter);
 	checkIsolation(name, parts.frontmatter);
@@ -230,7 +277,8 @@ function checkSizes(name) {
 
 /**
  * Checks the frontmatter keys the specification constrains: a `name` matching the directory in the
- * allowed format and length, a `description` within its limit, and every value parsing as YAML.
+ * allowed format and length, a `description` within its limit, and every value parsing as YAML. It also
+ * refuses a `metadata.version`, which is this repository's own rule.
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @param {string} frontmatter The skill's frontmatter block.
@@ -278,6 +326,11 @@ function checkFrontmatter(name, frontmatter, label) {
 		fail(label, 'no description, which is how an agent decides when to use the skill');
 	} else if (description.length > MAX_DESCRIPTION) {
 		fail(label, `description is ${description.length} characters, over the ${MAX_DESCRIPTION} allowed`);
+	}
+
+	// Nothing here bumps a skill's version, so a number written once goes stale with the next change.
+	if (metadataValue(frontmatter, 'version') !== null) {
+		fail(label, 'sets `metadata.version`, which nothing here keeps current');
 	}
 
 	for (const key of unparseableScalars(frontmatter)) {
@@ -417,6 +470,29 @@ function checkPaths(name) {
 }
 
 /**
+ * Checks that SKILL.md names, in a code span, every package that a `package.json` anywhere in the skill
+ * installs, since the guide asks for required packages to be listed there.
+ *
+ * @param {string} name Directory name of the skill under `.claude/skills/`.
+ * @param {string} body The Markdown beneath the frontmatter.
+ * @param {string} label Repository-relative path of the skill's SKILL.md, for reporting.
+ */
+function checkDependencies(name, body, label) {
+	const root = join(SKILL_DIR, name);
+
+	for (const file of filesBeneath(root).filter((path) => basename(path) === 'package.json')) {
+		const manifest = readJsonObject(join(root, file), `.claude/skills/${name}/${file}`, fail);
+		const installed = new Set(INSTALLED_FIELDS.flatMap((field) => Object.keys(manifest?.[field] ?? {})));
+
+		for (const dependency of installed) {
+			if (!body.includes(`\`${dependency}\``)) {
+				fail(label, `does not name "${dependency}", which ${file} installs`);
+			}
+		}
+	}
+}
+
+/**
  * Checks that a skill carries its licence twice over: a `license` key in its frontmatter and a
  * `LICENSE.txt` beside it.
  *
@@ -472,13 +548,8 @@ function checkAllowedTools(frontmatter, label) {
 		return;
 	}
 
-	// The value runs to the next key or the closing fence, so a YAML list on the lines below is read too.
-	for (const [, , key, value] of frontmatter.matchAll(
-		/^(['"]?)(allowed-tools|allowedTools)\1[ \t]*:([\s\S]*?)(?=^(?:[^\s#-]|---))/gm,
-	)) {
-		// A quoted string is matched first and kept, because a "#" inside one does not start a comment.
-		const uncommented = value.replace(/("[^"]*"|'[^']*')|(?:^|\s)#.*$/gm, '$1');
-		const tools = uncommented.split(/[\s,[\]'"-]+/).filter(Boolean);
+	for (const { key, value } of frontmatterEntries(frontmatter, ['allowed-tools', 'allowedTools'])) {
+		const tools = value.split(/[\s,[\]'"-]+/).filter(Boolean);
 
 		if (tools.some((tool) => !DIRECTORY_TOOLS.includes(tool))) {
 			fail(

@@ -28,6 +28,7 @@ const MIN_DIFF = 6000;
 const MAX_FILE_DIFF = 5000;
 const SHORTEST_PART = 400;
 
+/** The most characters of the description printed, and the most files named in the list and among those left out of the diff. */
 const MAX_BODY = 1500;
 const MAX_LISTED_FILES = 60;
 const MAX_OMITTED_FILES = 10;

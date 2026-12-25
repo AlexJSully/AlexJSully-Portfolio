@@ -3,7 +3,6 @@ name: typescript-code-and-test-standards
 description: "Applies TypeScript and JavaScript standards that formatters and linters cannot catch: comment discipline, JSDoc on every exported symbol, naming, language and type-system defects such as an unhandled promise, accessibility in UI components, logic changes shipping with tests, one colocated test per source file, mocking only at a boundary, reuse of what a dependency provides, and structure measured rather than sensed. Detects the project's own tooling configuration rather than imposing one. Use when writing or reviewing a .ts, .tsx, .js, .jsx, .mjs, .cjs, .mts, or .cts file or a UI component, when adding or repairing a Jest, Vitest, Mocha, or Cypress test, when fixing a failing test, above all one that tempts a mock or a skip, when a behaviour is about to be hand-written, and whenever a file, interface, function, or parameter list grows or logic repeats, even when SOLID, DRY, or accessibility are never named."
 license: MIT
 metadata:
-    version: '1.0.0'
     origin: 'https://github.com/AlexJSully/AlexJSully-Portfolio'
 ---
 
@@ -24,6 +23,16 @@ The host project's own tooling owns everything it is **configured** to check, an
 This skill owns comments, documentation blocks, readability judgement, naming, structure, the test mandate, and mocking. It reports and follows configuration. **It never creates or edits a configuration file to make a project match itself**, which is not the same as setting a value the change itself requires at the level the tool reads it.
 
 **What makes a finding this skill's**, and the test that keeps it from drifting into a review it cannot do: you can show the code is wrong by pointing at the language, the runtime's documented behaviour, or the type system, **without knowing what the program is for**. A `for...in` over an array, an array-spread of a non-iterable, a `parseInt` with no radix, an `as` that lies: each is provable from TypeScript or JavaScript alone. A wrong threshold, a wrong business rule, a wrong status code: each needs the intended behaviour to prove it, and this skill does not have that. So every finding names the language fact behind it, and one that would read identically against a file in another language has been written at the wrong altitude.
+
+Copy this checklist into your notes and tick each step as you finish it.
+
+```text
+Standards progress:
+- [ ] Step 1: project detected
+- [ ] Step 2: one procedure chosen, and each of its numbered steps done in order
+- [ ] Bundled procedures run for the tests and public surfaces touched
+- [ ] After the last edit, the project's own commands exit 0, or each failure left was there before the change and is reported
+```
 
 ## Step 1: Detect the project
 
@@ -62,7 +71,7 @@ Pick one.
 4. Keep a documentation block on every exported symbol, including members of exported structures, and never delete or cut one below its public floor. See **Documentation blocks** below.
 5. Reread every comment you wrote and delete any that narrates the change rather than describing the code.
 6. If the change is logic, a bug fix, or a feature, its test lands in the same change. If it is a pure rename, move, or refactor, add no test and weaken none.
-7. Run the detected format, lint, type check, and test commands, and confirm the exit codes. Reading the output is not confirming the exit code.
+7. Run the detected format, lint, type check, and test commands, and confirm the exit codes. Reading the output is not confirming the exit code. Fix each failure your change caused, and run them again until none is left. Report a failure that was there before, and leave it.
 
 ### Reviewing code or a diff
 
@@ -102,7 +111,7 @@ Pick one.
     - **Every new mock.** Require the change to name the boundary it crosses in one line. If it cannot, the finding is an unjustified mock.
 
 4. Run the bundled procedure for each subject the review touched: the test-quality pass wherever it touched a test, the comment pass wherever it touched a public surface. See **Bundled procedures** below.
-5. **Only where the caller asked for a fix**, apply the findings in the order above, then run the detected format, lint, type check, and test commands and confirm the exit codes.
+5. **Only where the caller asked for a fix**, apply the findings in the order above, then run the detected format, lint, type check, and test commands, fixing each failure your change caused and running them again until none is left. Report a failure that was there before, and leave it.
 
 ### Fixing a failing test
 
@@ -110,7 +119,7 @@ Pick one.
 2. Decide which side is wrong. If the source is wrong, fix the source. If the test encodes a behaviour the change deliberately replaced, rewrite the test to assert the new behaviour and say so explicitly.
 3. These are never the fix: `.skip`, deleting the test, deleting an assertion, loosening an assertion to something that cannot fail, adding a mock, adding a production fallback such as `?? defaultValue`, widening a type, or an `eslint-disable`.
 4. If a mock seems necessary, restart the escalation ladder from the top.
-5. Re-run the single test, then the suite. **Confirm the reported test count**, because a runner configured to pass with no tests exits 0 on zero tests.
+5. Re-run the single test, then the suite. If the test still fails, or your change made another one fail, return to step 1. **Confirm the reported test count**, because a runner configured to pass with no tests exits 0 on zero tests.
 
 ## Comments
 
