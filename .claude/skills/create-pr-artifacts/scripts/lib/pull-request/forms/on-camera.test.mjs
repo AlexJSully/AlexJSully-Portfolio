@@ -40,6 +40,17 @@ describe('checkOnCamera', () => {
 		['cd demo && python a.py', ['demo/a.py']],
 		['make -f demo/Makefile all', ['demo/Makefile']],
 		['NODE_OPTIONS="--require ./demo/a.cjs" npm run report', ['demo/a.cjs']],
+		['cat demo/a.mjs | node', ['demo/a.mjs']],
+		['npm exec -c "node demo/a.mjs"', ['demo/a.mjs']],
+		['node $PWD/demo/a.mjs', ['demo/a.mjs']],
+		['nice node demo/a.mjs', ['demo/a.mjs']],
+		['timeout --signal KILL 5 node demo/a.mjs', ['demo/a.mjs']],
+		['npx vitest demo/a.mjs', ['demo/a.mjs']],
+		['pytest tests demo/a.py', ['demo/a.py']],
+		['python -m pytest demo/a.py', ['demo/a.py']],
+		['cd demo && make report', ['demo/Makefile']],
+		['make -C demo report', ['demo/Makefile']],
+		['npm --prefix demo run report', ['demo/package.json']],
 	]) {
 		it(`refuses \`${command}\`, which runs a file that the agent wrote`, () =>
 			assertOnly(
@@ -55,11 +66,30 @@ describe('checkOnCamera', () => {
 		['INPUT=demo/in.json mytool', ['demo/in.json']],
 		['npm run demo', ['demo/a.mjs']],
 		['node . demo/a.js', ['demo/a.js']],
+		['cat demo/in.json | mytool', ['demo/in.json']],
+		['cat demo/a.js | node cli.js', ['demo/a.js']],
+		['mytool --lang node demo/in.js', ['demo/in.js']],
+		['npm run report -- demo/workspace', ['demo/workspace/package.json']],
+		['cd demo && npx mytool', ['demo/package.json']],
+		['npm --prefix demo install', ['demo/package.json']],
 	]) {
 		it(`takes \`${command}\`, which only gets made-up input`, async () => {
 			assert.deepEqual(await problemsWith([cli(command)], files), []);
 		});
 	}
+
+	it('refuses a task that only a file of the agent holds', async () => {
+		for (const [command, file] of [
+			['make report', 'Makefile'],
+			['npm run report', 'package.json'],
+			['just report', 'justfile'],
+		]) {
+			await assertOnly(
+				problemsWith([cli(command)], [file]),
+				/^demo\.scenes\[0\]\.command: runs (?:Makefile|package\.json|justfile),/,
+			);
+		}
+	});
 
 	it('refuses a page that the agent wrote, however its address names it', async () => {
 		for (const [path, file] of [
@@ -67,6 +97,7 @@ describe('checkOnCamera', () => {
 			['/demo/', 'public/demo/index.html'],
 			['/demo/panel', 'demo/panel.html'],
 			['/', 'index.html'],
+			['/report', 'web/public/report.html'],
 		]) {
 			await assertOnly(
 				problemsWith([{ ...PAGE, path }], [file]),
@@ -80,8 +111,26 @@ describe('checkOnCamera', () => {
 		);
 	});
 
+	it('takes a page of the project that is only named like an input file, unless `start` serves its folder', async () => {
+		const scene = { ...PAGE, path: '/report' };
+
+		assert.deepEqual(await problemsWith([scene], ['demo/report.html']), []);
+		await assertOnly(
+			problemsWith([scene], ['demo/report.html'], { start: 'npx serve ./demo/ -l {port}' }),
+			/^demo\.scenes\[0\]\.path: opens demo\/report\.html/,
+		);
+	});
+
 	it('refuses to film a set-up step in the demo of a page, and takes it where the command is the change', async () => {
-		for (const command of ['npm ci', 'npm run dev', 'npx next build', 'make build', 'docker compose up', 'yarn']) {
+		for (const command of [
+			'npm ci',
+			'npm run dev',
+			'npx next build',
+			'make build',
+			'docker compose up',
+			'yarn',
+			'npm --prefix web run build',
+		]) {
 			await assertOnly(
 				problemsWith([cli(command), PAGE]),
 				/^demo\.scenes\[0\]\.command: only gets the project ready, .* Move it to `prepare`/,
@@ -89,7 +138,14 @@ describe('checkOnCamera', () => {
 			assert.deepEqual(await problemsWith([cli(command)]), [], command);
 		}
 
-		assert.deepEqual(await problemsWith([cli('mytool build'), cli('npm run report'), PAGE]), []);
+		for (const command of [
+			'mytool build',
+			'npm run report',
+			'cargo run -- add milk',
+			'dotnet run -- check in.json',
+		]) {
+			assert.deepEqual(await problemsWith([cli(command), PAGE]), [], command);
+		}
 	});
 
 	it('takes code in a command only as a short call of a function that the pull request changes', async () => {
@@ -98,6 +154,10 @@ describe('checkOnCamera', () => {
 
 		assert.deepEqual(await problemsWith([cli(call, { calls: 'two' })]), []);
 		await assertOnly(problemsWith([cli(call)]), /\.command: runs code that is not in the project/);
+		await assertOnly(
+			problemsWith([cli('echo "two(1)" | node')]),
+			/\.command: runs code that is not in the project/,
+		);
 		await assertOnly(
 			problemsWith([cli(call, { calls: 'one' })]),
 			/\.calls: names `one`, which the command does not/,
@@ -144,6 +204,24 @@ describe('checkOnCamera', () => {
 			problemsWith([cli('npm run report')], [quiet, loud], { env }),
 			/^demo\.env\.NODE_OPTIONS: loads demo\/b\.cjs, which writes to the terminal/,
 		);
+	});
+
+	it('refuses a stand-in that writes to the terminal and is found through its folder', async () => {
+		const files = [
+			{ path: 'demo/sitecustomize.py', text: 'from lib import helper' },
+			{ path: 'demo/lib/helper.py', text: `print('Figures saved')` },
+		];
+
+		await assertOnly(
+			problemsWith([cli('mytool')], files, { env: { PYTHONPATH: 'lib:./demo' } }),
+			/^demo\.env\.PYTHONPATH: loads demo\/lib\/helper\.py, which writes to the terminal/,
+		);
+	});
+
+	it('takes made-up data in a variable, whatever its text says', async () => {
+		const files = [{ path: 'demo/in.txt', text: 'echo hello' }];
+
+		assert.deepEqual(await problemsWith([cli('mytool')], files, { env: { INPUT: 'demo/in.txt' } }), []);
 	});
 
 	it('follows what a stand-in loads through any number of files, also when they load each other', async () => {

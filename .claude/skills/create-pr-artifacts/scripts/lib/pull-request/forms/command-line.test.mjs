@@ -29,6 +29,19 @@ describe('readCommandLine', () => {
 		['mytool "a && b" | sort; echo done', ['mytool', 'sort', 'echo']],
 		[`bash -lc 'cd x && node "a b.mjs"'`, ['bash', 'node', 'a b.mjs']],
 		[String.raw`node a\ b.mjs "say \"hi\""`, ['node', 'a b.mjs']],
+		['node <a.mjs', ['node', 'a.mjs']],
+		['cat a.mjs 2>&1 | node -', ['cat', 'node', 'a.mjs']],
+		['cat in.txt | node a.mjs', ['cat', 'node', 'a.mjs']],
+		['cat in.txt || node', ['cat', 'node']],
+		[
+			'node "${PWD}/a.mjs"; node $(pwd)/b.mjs; node $INIT_CWD/c.mjs',
+			['node', 'a.mjs', 'node', 'b.mjs', 'node', 'c.mjs'],
+		],
+		['npx --call "node a.mjs"', ['npx', 'node', 'a.mjs']],
+		['nice -n 5 stdbuf -o L node a.mjs', ['nice', 'stdbuf', 'node', 'a.mjs']],
+		['timeout --kill-after 5 9 node a.mjs', ['timeout', 'node', 'a.mjs']],
+		['npx jest --config a.js -t "adds x" b.js c.js', ['npx', 'jest', 'a.js', 'b.js', 'c.js']],
+		['npx playwright test a.spec.ts', ['npx', 'playwright', 'a.spec.ts']],
 	]) {
 		it(`finds what \`${line}\` runs`, () => {
 			assert.deepEqual(filesOf(line), files);
@@ -68,6 +81,12 @@ describe('readCommandLine', () => {
 			assert.equal(readCommandLine(line)[0].code, code);
 		});
 	}
+
+	it('finds code that is printed into a program', () => {
+		assert.equal(readCommandLine('echo "two(1) // one()" | node').at(-1).code, 'two(1) ');
+		assert.equal(readCommandLine('echo "two(1)" | node a.mjs').at(-1).code, null);
+		assert.equal(readCommandLine('mytool gen | node').at(-1).code, null);
+	});
 
 	it('follows a change of folder, and keeps the variables of each command', () => {
 		const [first, second] = readCommandLine('A=1 one; cd sub/dir && B=2 two');

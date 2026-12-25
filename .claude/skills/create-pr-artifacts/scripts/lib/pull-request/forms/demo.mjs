@@ -232,7 +232,7 @@ export const demo = {
 		});
 		checkScenes(check, scenes, `${path}.scenes`, files);
 		checkPreparation(check, { ...data, scenes }, path);
-		await checkOnCamera(check, data, path, { getFile });
+		await checkOnCamera(check, { ...data, scenes }, path, { getFile });
 
 		if (data.compare !== undefined && typeof data.compare !== 'boolean') {
 			check.add(`${path}.compare`, 'must be true or false');

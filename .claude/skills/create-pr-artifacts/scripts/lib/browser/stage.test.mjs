@@ -154,12 +154,12 @@ describe('makeVideo', () => {
 		return clip;
 	}
 
-	/** Opens a video near its end, and returns its length, its size, and the colour at each of some points. */
-	async function play(webm, points) {
+	/** Opens a video at some seconds from its start, or from its end when that is below zero. Returns a frame to read. */
+	async function openFrame(webm, seconds) {
 		const player = await browser.newPage();
 
-		return player.evaluate(
-			async ({ source, points }) => {
+		return player.evaluateHandle(
+			async ({ source, seconds }) => {
 				const video = document.createElement('video');
 				const happens = (name) => new Promise((done) => video.addEventListener(name, done, { once: true }));
 				const loaded = happens('loadeddata');
@@ -169,59 +169,55 @@ describe('makeVideo', () => {
 
 				const moved = happens('seeked');
 
-				video.currentTime = video.duration - 0.1;
+				video.currentTime = seconds < 0 ? video.duration + seconds : seconds;
 				await moved;
 
-				const context = new OffscreenCanvas(video.videoWidth, video.videoHeight).getContext('2d');
+				const { duration, videoWidth: width, videoHeight: height } = video;
+				const context = new OffscreenCanvas(width, height).getContext('2d');
 
 				context.drawImage(video, 0, 0);
 
-				return {
-					duration: video.duration,
-					size: [video.videoWidth, video.videoHeight],
-					colours: points.map((point) => {
-						const [red, green] = context.getImageData(...point, 1, 1).data;
-
-						return red > 200 && green < 60 ? 'red' : green > 200 && red < 60 ? 'lime' : `${red},${green}`;
-					}),
-				};
+				return { context, duration, width, height };
 			},
-			{ source: `data:video/webm;base64,${webm.toString('base64')}`, points },
+			{ source: `data:video/webm;base64,${webm.toString('base64')}`, seconds },
+		);
+	}
+
+	/** Returns the length of a video, its size, and the colour at each of some points near its end. */
+	async function play(webm, points) {
+		const frame = await openFrame(webm, -0.1);
+
+		return frame.evaluate(
+			({ context, duration, width, height }, points) => ({
+				duration,
+				size: [width, height],
+				colours: points.map((point) => {
+					const [red, green] = context.getImageData(...point, 1, 1).data;
+
+					return red > 200 && green < 60 ? 'red' : green > 200 && red < 60 ? 'lime' : `${red},${green}`;
+				}),
+			}),
+			points,
 		);
 	}
 
 	/** Counts the dark points at the start of a video, where its lines stand, and reads the colour of its last window. */
 	async function look(webm) {
-		const player = await browser.newPage();
+		const frame = await openFrame(webm, 0.1);
 
-		return player.evaluate(
-			async (source) => {
-				const video = document.createElement('video');
+		return frame.evaluate(({ context, width, height }) => {
+			const inkIn = (top, bottom) => {
+				const { data } = context.getImageData(0, top, width, bottom - top);
 
-				video.src = source;
-				await new Promise((done) => video.addEventListener('loadeddata', done, { once: true }));
+				return data.filter((value, index) => index % 4 === 0 && value < 120).length;
+			};
 
-				const moved = new Promise((done) => video.addEventListener('seeked', done, { once: true }));
-
-				video.currentTime = 0.1;
-				await moved;
-
-				const { videoWidth: width, videoHeight: height } = video;
-				const context = new OffscreenCanvas(width, height).getContext('2d');
-				const inkIn = (top, bottom) => {
-					const { data } = context.getImageData(0, top, width, bottom - top);
-
-					return data.filter((value, index) => index % 4 === 0 && value < 120).length;
-				};
-
-				context.drawImage(video, 0, 0);
-
-				const inkOf = { change: inkIn(64, 90), note: inkIn(height - 36, height - 10) };
-
-				return { height, inkOf, colour: context.getImageData(width - 200, 140, 1, 1).data.join() };
-			},
-			`data:video/webm;base64,${webm.toString('base64')}`,
-		);
+			return {
+				height,
+				inkOf: { change: inkIn(64, 90), note: inkIn(height - 36, height - 10) },
+				colour: context.getImageData(width - 200, 140, 1, 1).data.join(),
+			};
+		});
 	}
 
 	it('makes a video that a browser can play and seek in, and measures how much of it moves', async () => {

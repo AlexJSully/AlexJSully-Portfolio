@@ -56,6 +56,17 @@ export function locate(page, selector) {
 	return frame.locator(parts.at(-1));
 }
 
+/**
+ * Returns the element that a step uses, which is the first that its selector matches.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {Pick<Step, 'selector'>} step The step.
+ * @returns {import('playwright-core').Locator} The element.
+ */
+export function targetOf(page, { selector }) {
+	return locate(page, selector).first();
+}
+
 /** Puts `key=value` in the page's local storage and loads the page again, so that its scripts start with it. */
 async function store(page, { value }) {
 	const split = value.indexOf('=');
@@ -83,7 +94,7 @@ const DRAG_MOVES = 8;
  * @returns {Promise<{ x: number, y: number }[]>} At least two points of the page's visible part.
  */
 export async function dragPath(page, { selector, value }) {
-	const target = locate(page, selector).first();
+	const target = targetOf(page, { selector });
 
 	await target.scrollIntoViewIfNeeded();
 
@@ -134,20 +145,19 @@ async function drag(page, step) {
 	await page.mouse.up();
 }
 
-/** What each action does. The first element that matches is used when a selector matches several. */
+/** What each action does. */
 const ACTIONS = {
-	click: (page, { selector }) => locate(page, selector).first().click(),
-	hover: (page, { selector }) => locate(page, selector).first().hover(),
-	doubleClick: (page, { selector }) => locate(page, selector).first().dblclick(),
-	rightClick: (page, { selector }) => locate(page, selector).first().click({ button: 'right' }),
-	focus: (page, { selector }) => locate(page, selector).first().focus(),
-	scrollTo: (page, { selector }) => locate(page, selector).first().scrollIntoViewIfNeeded(),
-	fill: (page, { selector, value }) => locate(page, selector).first().fill(value),
+	click: (page, step) => targetOf(page, step).click(),
+	hover: (page, step) => targetOf(page, step).hover(),
+	doubleClick: (page, step) => targetOf(page, step).dblclick(),
+	rightClick: (page, step) => targetOf(page, step).click({ button: 'right' }),
+	focus: (page, step) => targetOf(page, step).focus(),
+	scrollTo: (page, step) => targetOf(page, step).scrollIntoViewIfNeeded(),
+	fill: (page, step) => targetOf(page, step).fill(step.value),
 	type: (page, { value }) => page.keyboard.type(value),
-	select: (page, { selector, value }) => locate(page, selector).first().selectOption(value),
-	waitFor: (page, { selector }) => locate(page, selector).first().waitFor(),
-	press: (page, { selector, value }) =>
-		selector ? locate(page, selector).first().press(value) : page.keyboard.press(value),
+	select: (page, step) => targetOf(page, step).selectOption(step.value),
+	waitFor: (page, step) => targetOf(page, step).waitFor(),
+	press: (page, step) => (step.selector ? targetOf(page, step).press(step.value) : page.keyboard.press(step.value)),
 	drag,
 	wait: (page, { value }) => page.waitForTimeout(Number(value)),
 	store,

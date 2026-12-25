@@ -7,6 +7,7 @@ import { OPEN, USE, startExample } from '../../test-support/example-site.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { withFiles } from '../project/workspace.mjs';
 import { buildDemo } from './demo.mjs';
+import { filmDemo } from './film-demo.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
 import { proveScenes } from './prove-scenes.mjs';
 
@@ -244,6 +245,15 @@ describe('proveScenes', () => {
 
 		assert.equal(summary, 'not compared with the base commit, which does not have this project');
 		assert.match(notes[0], /does not have this project, so there was nothing to compare with/);
+	});
+
+	it('refuses a demo that cannot be prepared on base, since nothing is then compared', async () => {
+		const prepare = [`node -e "process.exit(process.cwd().endsWith('base') ? 1 : 0)"`];
+
+		await assert.rejects(
+			filmDemo(live, { scenes: [{ ...menu, steps: USE }], prepare }),
+			/^CliError: the demo could not be prepared on the base commit/,
+		);
 	});
 
 	it('takes no failure to run base for a difference', async () => {

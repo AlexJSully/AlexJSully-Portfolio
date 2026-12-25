@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
+import { escapeHtml } from '../../render/page.mjs';
 import { openTestBrowser } from '../../test-support/browser.mjs';
 import { openPage } from './browser.mjs';
 import { followVisibly } from './film-steps.mjs';
@@ -100,11 +101,10 @@ describe('followVisibly', () => {
 
 	it('clicks in other ways and types where the cursor is, inside a frame of a frame', async () => {
 		const editor = `<body style="margin:0"><div id="editor" contenteditable style="position:absolute;left:20px;top:30px;width:200px;height:40px">word</div>`;
-		const quote = (html) => html.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-		const inner = `<body style="margin:0"><iframe style="position:absolute;border:0;left:10px;top:10px;width:500px;height:300px" srcdoc="${quote(editor)}"></iframe>`;
+		const inner = `<body style="margin:0"><iframe style="position:absolute;border:0;left:10px;top:10px;width:500px;height:300px" srcdoc="${escapeHtml(editor)}"></iframe>`;
 
 		await page.setContent(
-			`<body style="margin:0"><iframe class="panel" style="position:absolute;border:0;left:100px;top:100px;width:600px;height:400px" srcdoc="${quote(inner)}"></iframe><p oncontextmenu="this.textContent = 'menu'">Row</p>`,
+			`<body style="margin:0"><iframe class="panel" style="position:absolute;border:0;left:100px;top:100px;width:600px;height:400px" srcdoc="${escapeHtml(inner)}"></iframe><p oncontextmenu="this.textContent = 'menu'">Row</p>`,
 		);
 
 		const selector = 'iframe.panel >> frame >> iframe >> frame >> #editor';
@@ -124,9 +124,8 @@ describe('followVisibly', () => {
 	});
 
 	it('scrolls to what is in a frame outside the window, and only as far as it has to', async () => {
-		const quote = (html) => html.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 		const frameOf = (html, style) =>
-			`<iframe style="position:absolute;border:5px solid;left:50px;${style}" srcdoc="${quote(html)}"></iframe>`;
+			`<iframe style="position:absolute;border:5px solid;left:50px;${style}" srcdoc="${escapeHtml(html)}"></iframe>`;
 		const button =
 			'<body style="margin:0;height:2000px"><button style="position:absolute;left:0;top:900px;width:80px;height:40px" onclick="this.textContent = 1">Go</button>';
 		const inner = `<body style="margin:0;height:1500px">${frameOf(button, 'top:700px;width:300px;height:300px')}`;

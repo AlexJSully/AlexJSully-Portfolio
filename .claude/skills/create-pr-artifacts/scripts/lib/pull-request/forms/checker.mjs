@@ -162,7 +162,12 @@ export function checkPage(check, { path: address, steps, colorScheme }, path, fi
 
 /** Checks what a step of a known action needs. */
 function checkStep(check, { action, selector, value }, at) {
-	if (selector !== undefined || !WITHOUT_SELECTOR.includes(action)) {
+	if (action === 'type' && selector !== undefined) {
+		check.add(
+			`${at}.selector`,
+			'is not used by type, which types where the cursor is; click or focus the element first',
+		);
+	} else if (selector !== undefined || !WITHOUT_SELECTOR.includes(action)) {
 		check.text(selector, `${at}.selector`, 200);
 	}
 

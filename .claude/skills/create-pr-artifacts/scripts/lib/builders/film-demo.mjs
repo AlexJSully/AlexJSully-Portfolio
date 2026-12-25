@@ -4,6 +4,7 @@ import { replayTimes } from '../browser/record-demo.mjs';
 import { REPLAY_MS, filmScenes } from '../browser/record-scenes.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { SIDES, withFiles } from '../project/workspace.mjs';
+import { stopSites, withOwn } from './live.mjs';
 import { code, prepareScenes } from './prepare-scenes.mjs';
 import { prepareBase, proveScenes } from './prove-scenes.mjs';
 
@@ -99,28 +100,33 @@ function describeScene({ kind, title, text, path, file, steps = [] }, { recordin
 	return `${title}: ${[`opens ${what}`, ...describeSteps(steps)].join(', then ')}.`;
 }
 
-/** Does some work with the data's files, on both commits when base was built, and stops the servers it starts. */
-async function withScenes(live, { files = [], prepare: offCamera = [] }, work) {
+/**
+ * Does some work with the application as the demo needs it and with the data's files, on both commits when base was
+ * built. The servers that it starts stop before the files are removed.
+ */
+function withScenes(live, data, work) {
+	const { files = [], prepare: offCamera = [] } = data;
 	const sides = SIDES.filter((side) => !live.failureOf(side));
-	const sites = [];
 
-	try {
-		return await withFiles(live.run, sides, files, (removeLater, reset) =>
-			work({ removeLater, reset, sites, offCamera }),
-		);
-	} finally {
-		await Promise.all(sites.map(({ stop }) => stop()));
-	}
+	return withFiles(live.run, sides, files, async (removeLater, reset) => {
+		const sites = [];
+
+		try {
+			return await work(withOwn(live, data, sites), { removeLater, reset, sites, offCamera });
+		} finally {
+			await stopSites(sites);
+		}
+	});
 }
 
 /**
  * Runs every command on head first, in order, then films all scenes, and then compares them with base. The film comes
  * first, so that a server which remembers what a page sent has not seen it before.
  */
-function filmInOrder(live, data) {
+function filmInOrder(shared, data) {
 	const { scenes } = data;
 
-	return withScenes(live, data, async (options) => {
+	return withScenes(shared, data, async (live, options) => {
 		const ready = await prepareScenes(live, scenes, 'head', options);
 		const recordings = ready.flatMap(({ recording }) => recording ?? []);
 
@@ -143,16 +149,13 @@ function filmInOrder(live, data) {
 }
 
 /** Films a page on both commits, or on head alone when base cannot do a step. */
-async function comparePages(live, data) {
+async function comparePages(shared, data) {
 	const { scenes } = data;
-	const { impossible, ...compared } = await withScenes(live, data, async (options) => {
-		const film = async (prepared, ready) => ({
-			prepared,
-			...(await filmScenes(live.browser, ready ?? prepared, PANE)),
-		});
+	const { impossible, ...compared } = await withScenes(shared, data, async (live, options) => {
+		const film = async (prepared, ready) => ({ prepared, ...(await filmScenes(live.browser, ready, PANE)) });
 		const [base, head] = await Promise.allSettled([
 			prepareBase(live, scenes, options).then((prepared) => film(prepared, prepared.ready)),
-			prepareScenes(live, scenes, 'head', options).then((ready) => film(ready)),
+			prepareScenes(live, scenes, 'head', options).then((ready) => film(ready, ready)),
 		]);
 
 		if (head.status === 'rejected') {
@@ -176,7 +179,7 @@ async function comparePages(live, data) {
 			proof: await proveScenes(live, scenes, ready, options, PANE),
 			steps: describeSteps(scenes[0].steps),
 			notes: describePages(scenes[0].steps, {
-				emails: filmed.reduce((sum, { emails }) => sum + emails, 0),
+				emails: base.value.emails + head.value.emails,
 				answers: SIDES.flatMap((side, index) => filmed[index].answers.map((answer) => `On ${side}, ${answer}`)),
 			}),
 		};
@@ -186,7 +189,7 @@ async function comparePages(live, data) {
 		return compared;
 	}
 
-	const alone = await filmInOrder(live, data);
+	const alone = await filmInOrder(shared, data);
 
 	return {
 		...alone,
@@ -198,10 +201,10 @@ async function comparePages(live, data) {
 }
 
 /** Runs a command on both commits and films what each printed. */
-function compareCommands(live, data) {
+function compareCommands(shared, data) {
 	const { scenes } = data;
 
-	return withScenes(live, data, async (options) => {
+	return withScenes(shared, data, async (live, options) => {
 		const prepared = await prepareBase(live, scenes, options);
 		const sides = [prepared.ready, await prepareScenes(live, scenes, 'head', options)];
 		const recordings = sides.map(([{ recording }]) => recording);
@@ -243,11 +246,9 @@ function compareCommands(live, data) {
  * @throws {CliError} When a scene cannot be shown, or shows nothing that the pull request changes.
  */
 export function filmDemo(live, data) {
-	const own = live.withOwn(data);
-
 	if (!data.compare) {
-		return filmInOrder(own, data);
+		return filmInOrder(live, data);
 	}
 
-	return data.scenes[0].kind === 'ui' ? comparePages(own, data) : compareCommands(own, data);
+	return data.scenes[0].kind === 'ui' ? comparePages(live, data) : compareCommands(live, data);
 }

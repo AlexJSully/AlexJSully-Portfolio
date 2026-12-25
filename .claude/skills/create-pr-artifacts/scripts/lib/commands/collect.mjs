@@ -38,7 +38,7 @@ const PRINT_ORDER = ['source', 'ui', 'infrastructure', 'manifest', 'config', 'to
 
 /** How a demo shows an extension of VS Code in use, in the version of VS Code that runs in a browser. */
 const WEB_EXTENSION = [
-	'This extension runs in VS Code for the web, so a demo uses it there, live, in `ui` scenes at the path `/`. Give the demo "start":"npx vscode-test-web --browserType=none --quality=stable --port={port} --extensionDevelopmentPath=. demo/workspace", and put the workspace that it opens in `files`, such as `demo/workspace/example.json`. The first start downloads VS Code. When no `build` is known above, give the command that compiles the extension.',
+	'This extension runs in VS Code for the web, so a demo uses it there, live, in `ui` scenes at the path `/`. Give the demo "start":"npx --no -- vscode-test-web --browserType=none --quality=stable --port={port} --extensionDevelopmentPath=. demo/workspace", and put the workspace that it opens in `files`, such as `demo/workspace/example.json`. The first start downloads VS Code. When no `build` is known above, give the command that compiles the extension.',
 	'A panel of the extension is in two frames: `iframe.webview >> frame >> iframe >> frame >> #its-selector`. Before you click an item of a menu, hover over it and wait 600 ms, because VS Code takes no click until then.',
 ];
 

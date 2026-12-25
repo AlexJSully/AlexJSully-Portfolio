@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { serve } from '../../test-support/browser.mjs';
@@ -180,6 +180,36 @@ createServer((request, response) => {
 		assert.ok(!told.join(' ').includes('seed.txt'));
 		assert.ok(!existsSync(join(live.run.dir, 'head', 'seed.txt')));
 		assert.deepEqual(live.run.app.env, {});
+	});
+
+	it('films head alone on a server that nobody used, and stops each before it removes the files', async () => {
+		const told = join(live.run.dir, 'media', 'files-at-stop.txt');
+		const server = `const { appendFileSync, existsSync } = require('fs');
+let saved = 0;
+process.on('SIGTERM', () => {
+	appendFileSync(${JSON.stringify(told)}, existsSync('demo/a.txt') + ' ');
+	process.exit();
+});
+require('http').createServer((request, response) => {
+	saved += request.method === 'POST' ? 1 : 0;
+	response.setHeader('content-type', 'text/html');
+	response.end('<h1>' + saved + ' saved</h1><button style="width:300px;height:90px" onclick="this.textContent += 1; fetch(\\'/\\', { method: \\'POST\\' })">Save</button>' + (process.cwd().endsWith('base') ? '' : '<p id="new">New</p>'));
+}).listen(Number(process.argv[2]));`;
+
+		for (const side of ['base', 'head']) {
+			writeFileSync(join(live.run.dir, side, 'saving.cjs'), server);
+		}
+
+		const steps = [{ action: 'waitFor', selector: 'text=0 saved' }, ...USE, { action: 'hover', selector: '#new' }];
+		const { compared, notes } = await film([{ kind: 'ui', title: 'Save', path: '/', steps }], {
+			files: [{ path: 'demo/a.txt', text: 'x' }],
+			start: 'node saving.cjs {port}',
+			compare: true,
+		});
+
+		assert.equal(compared, false);
+		assert.match(notes.at(-1), /because it could not do `hover #new`/);
+		assert.match(readFileSync(told, 'utf8'), /^(?:true ){3,}$/);
 	});
 
 	it('plays both commits side by side when asked to compare', async () => {

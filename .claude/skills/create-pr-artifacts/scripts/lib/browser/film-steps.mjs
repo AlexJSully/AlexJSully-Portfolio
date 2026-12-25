@@ -1,6 +1,6 @@
 // Does the steps of a demo the way a person would, so that a viewer sees them: the pointer travels, text is typed letter
 // by letter, and scrolling glides. Notes when and where each thing happens, for the stage to point at.
-import { dragPath, followSteps, locate } from './capture.mjs';
+import { dragPath, followSteps, targetOf } from './capture.mjs';
 
 /** Pause after a step, for a viewer to see what it did. */
 const AFTER_STEP_MS = 600;
@@ -52,14 +52,21 @@ const COLUMN = 0.88;
  *
  * @param {import('playwright-core').ElementHandle} handle The element.
  * @param {boolean} always Whether to scroll it to the middle although it is in view.
- * @param {{ top: number, right: number, bottom: number, left: number } | null} part Where the part is, from the element's
- *     corner. Without it, the part is the whole element.
+ * @param {{ top: number, right: number, bottom: number, left: number } | null} inside Where the part is in the document that
+ *     the element holds, when it is a frame. Without it, the part is the whole element.
  * @returns {Promise<{ top: number, right: number, bottom: number, left: number }>} Where the part is in the window of its
  *     document, without what is outside this window.
  */
-function glideInDocument(handle, always, part) {
+function glideInDocument(handle, always, inside) {
 	return handle.evaluate(
-		async (element, { always, margin, part }) => {
+		async (element, { always, margin, inside }) => {
+			const { clientTop, clientLeft } = element;
+			const part = inside && {
+				top: inside.top + clientTop,
+				right: inside.right + clientLeft,
+				bottom: inside.bottom + clientTop,
+				left: inside.left + clientLeft,
+			};
 			const box = () => {
 				const { top, right, bottom, left } = element.getBoundingClientRect();
 
@@ -124,7 +131,7 @@ function glideInDocument(handle, always, part) {
 
 			return inWindow();
 		},
-		{ always, margin: SCROLL_MARGIN, part },
+		{ always, margin: SCROLL_MARGIN, inside },
 	);
 }
 
@@ -135,24 +142,14 @@ function glideInDocument(handle, always, part) {
  */
 async function glideTo(locator, always = false) {
 	let handle = await locator.elementHandle();
-	let part = null;
+	let shown = null;
 
 	while (handle) {
-		const shown = await glideInDocument(handle, always, part);
+		shown = await glideInDocument(handle, always, shown);
+
 		const frame = await handle.ownerFrame();
 
 		handle = frame?.parentFrame() ? await frame.frameElement() : null;
-		part =
-			handle &&
-			(await handle.evaluate(
-				({ clientTop, clientLeft }, { top, right, bottom, left }) => ({
-					top: top + clientTop,
-					right: right + clientLeft,
-					bottom: bottom + clientTop,
-					left: left + clientLeft,
-				}),
-				shown,
-			));
 	}
 }
 
@@ -201,7 +198,7 @@ export async function followVisibly(page, steps) {
 		down = false;
 		note();
 	};
-	const target = ({ selector }) => locate(page, selector).first();
+	const target = (step) => targetOf(page, step);
 	const typingPause = (text) => Math.min(LETTER_MS, TYPING_LIMIT_MS / text.length);
 
 	/** Notes where an element is, and the column of the page that holds it. */

@@ -85,6 +85,11 @@ describe('checkPage', () => {
 		['a stored value without a key', { action: 'store', value: '=1' }, 'value: must be key=value'],
 		['a click on nothing', { action: 'click' }, 'selector: needs text'],
 		['an empty field', { action: 'fill', selector: '#name' }, 'value: needs text'],
+		[
+			'a selector that typing ignores',
+			{ action: 'type', selector: '#name', value: 'x' },
+			'selector: is not used by type, which types where the cursor is; click or focus the element first',
+		],
 		['another size', { action: 'click', selector: 'a', on: 'watch' }, 'on: must be mobile or desktop'],
 	]) {
 		it(`refuses a step with ${what}`, async () => {

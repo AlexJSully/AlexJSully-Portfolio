@@ -134,8 +134,8 @@ const notUsable = (what, reason) =>
  * @param {DemoOptions} options How to keep and remove files, and stop servers.
  * @param {{ width: number, height: number }} [size] Size that the pages are filmed at.
  * @returns {Promise<Proof>} What was found.
- * @throws {CliError} When a scene that has to show the change is the same on both commits or cannot be played again, or
- *     when several pages only look different.
+ * @throws {CliError} When a scene that has to show the change is the same on both commits or cannot be played again, when
+ *     several pages only look different, or when base cannot be prepared.
  */
 export async function proveScenes(live, scenes, { head, base, wasFilmed = false }, options, size) {
 	if (live.lacksProject('base')) {
@@ -156,7 +156,7 @@ export async function proveScenes(live, scenes, { head, base, wasFilmed = false 
 	try {
 		prepared ??= await prepareBase(live, scenes, options);
 	} catch (error) {
-		if (!(error instanceof CliError)) {
+		if (!(error instanceof CliError) || error.isPreparation) {
 			throw error;
 		}
 

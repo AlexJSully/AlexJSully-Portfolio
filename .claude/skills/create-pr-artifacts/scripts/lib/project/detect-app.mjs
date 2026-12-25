@@ -20,7 +20,7 @@ const MODERN_YARN = { settings: '.yarnrc.yml', install: 'yarn install --immutabl
 const SERVE_SCRIPTS = ['start', 'preview', 'serve', 'dev'];
 
 /** Programs and file names in a script that show it serves a page. */
-const SERVER_COMMAND =
+export const SERVER_COMMAND =
 	/(?:^|[\s/])(?:next|nuxt|nuxi|vite|vinxi|astro|gatsby|remix|remix-serve|react-router(?:-serve)?|react-scripts|vue-cli-service|webpack-dev-server|parcel|serve|http-server|live-server|browser-sync|storybook|start-storybook|eleventy|docusaurus|vitepress|vuepress|rsbuild|wrangler|sirv|ng|ember|quasar|expo)(?=\s|$)|\bwebpack\s+serve\b|--serve\b|\bserver?(?:\.[cm]?[jt]s\b|\/)/;
 
 /** Subcommands of those programs that end without serving. */

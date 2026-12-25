@@ -34,8 +34,9 @@ export const SIDES = ['base', 'head'];
 /** The longest an install or a build may take before it counts as stuck. */
 const COMMAND_TIMEOUT_MS = 8 * 60_000;
 
-/** The longest a server may take to answer. */
+/** The longest a server may take to answer, and one that a demo asks for, which can download what it runs first. */
 const READY_TIMEOUT_MS = 60_000;
+const REQUIRED_TIMEOUT_MS = 180_000;
 
 /** Variables of the user's environment that are passed on, because a program needs them to start at all. */
 const PASSED_THROUGH = [
@@ -684,7 +685,8 @@ export function servedFolder({ app, dir }, side) {
 
 /**
  * Serves one prepared commit on localhost, through its own command where it has one and as plain files
- * otherwise. When the command exits without answering, a built folder with an `index.html` is served.
+ * otherwise. When the command does not answer, a built folder with an `index.html` is served, unless the run
+ * `requiresStart`.
  *
  * @param {Record<string, any>} state The run.
  * @param {string} side `base` or `head`.
@@ -705,7 +707,11 @@ export async function serveSide(state, side) {
 	requireLocal(command, runDir, side, app.dir);
 
 	const env = { ...isolatedEnv(runDir, app.env), PORT: String(port), HOST: '127.0.0.1', BROWSER: 'none' };
-	const { server, url } = await startOwnServer(() => start(command, { cwd: root, env }), port);
+	const { server, url } = await startOwnServer(
+		() => start(command, { cwd: root, env }),
+		port,
+		state.requiresStart ? REQUIRED_TIMEOUT_MS : READY_TIMEOUT_MS,
+	);
 
 	if (url) {
 		return { url, stop: server.stop };
@@ -713,7 +719,7 @@ export async function serveSide(state, side) {
 
 	await server.stop();
 
-	if (built) {
+	if (built && !state.requiresStart) {
 		return serveFolder(built);
 	}
 
@@ -724,13 +730,13 @@ export async function serveSide(state, side) {
  * Starts a server and finds its address. A port that it only prints can belong to another program of the user, or to
  * the other commit, so the server is stopped once: a port that still answers is not its own and is never used.
  */
-async function startOwnServer(launch, port) {
+async function startOwnServer(launch, port, limitMs) {
 	const foreign = new Set();
 	let proven = false;
 
 	for (;;) {
 		const server = launch();
-		const found = await waitUntilReady(server, port, foreign);
+		const found = await waitUntilReady(server, port, foreign, limitMs);
 
 		if (found === null || found === port || proven) {
 			return { server, url: found && `http://localhost:${found}` };
@@ -748,10 +754,10 @@ async function startOwnServer(launch, port) {
 
 /**
  * Waits for a server to answer, on the port it was given or on one it prints, and returns that port.
- * Returns null when it exits or stays silent for {@link READY_TIMEOUT_MS}.
+ * Returns null when it exits or stays silent for `limitMs`.
  */
-async function waitUntilReady(server, port, foreign) {
-	const deadline = Date.now() + READY_TIMEOUT_MS;
+async function waitUntilReady(server, port, foreign, limitMs) {
+	const deadline = Date.now() + limitMs;
 
 	while (Date.now() < deadline && !server.exited()) {
 		const printed = [

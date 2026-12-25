@@ -71,13 +71,23 @@ function describeFailures(recordings) {
 		.join('');
 }
 
-/** Runs the commands that get a demo ready, which no viewer sees. The first that fails ends the work. */
+/** Runs the commands that get a demo ready, which no viewer sees. The error of the first that fails `isPreparation`. */
 async function runOffCamera(live, commands, side, removeLater) {
 	for (const command of commands) {
 		const recording = await runCommand(live, { command }, side, removeLater);
 
 		if (recording.status !== 0) {
-			throw new CliError(`the demo could not be prepared on the ${side} commit${describeFailures([recording])}`);
+			const advice =
+				side === 'base'
+					? '. Both commits have to be able to run it, so use a command that both have, or add what base lacks in `files`'
+					: '';
+
+			throw Object.assign(
+				new CliError(
+					`the demo could not be prepared on the ${side} commit${describeFailures([recording])}${advice}`,
+				),
+				{ isPreparation: true },
+			);
 		}
 	}
 }
@@ -156,7 +166,7 @@ function changeTimes(run, scenes, side) {
  * @param {object} options
  * @param {<R>(act: () => Promise<R>, side: string) => Promise<R>} options.removeLater Does some work, and undoes at the end
  *     what it does to the files of a commit.
- * @param {{ stop: () => Promise<void> }[]} options.sites Receives each server that is started, for the caller to stop.
+ * @param {Parameters<typeof import('./live.mjs').stopSites>[0]} options.sites Receives each server that is started, for the caller to stop.
  * @param {string[]} [options.offCamera] Commands to run before the first scene.
  * @param {(error: CliError) => import('../browser/record-scenes.mjs').Scene | { kind: 'unable', reason: string }} [options.orElse]
  *     Returns what stands for a file that this commit cannot show. Without it, the first such file ends the work.

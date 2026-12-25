@@ -140,7 +140,7 @@ describe('collect', () => {
 		const { text } = await collected({ files: [PAGE], manifest });
 		const without = await collected({ files: [PAGE], manifest }, { without: 'demo' });
 
-		assert.match(text, /"start":"npx vscode-test-web [^"]*--port=\{port\} [^"]*demo\/workspace"/);
+		assert.match(text, /"start":"npx --no -- vscode-test-web [^"]*--port=\{port\} [^"]*demo\/workspace"/);
 		assert.match(text, /`iframe\.webview >> frame >> iframe >> frame >> /);
 		assert.ok(!text.includes('No command is known to serve a page'));
 		assert.ok(!without.text.includes('vscode-test-web'));

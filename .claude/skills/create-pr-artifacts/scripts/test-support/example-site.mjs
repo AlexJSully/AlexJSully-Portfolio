@@ -2,7 +2,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { serveFolder, serveSide } from '../lib/project/workspace.mjs';
+import { createLive } from '../lib/builders/live.mjs';
+import { serveSide } from '../lib/project/workspace.mjs';
 import { openTestBrowser } from './browser.mjs';
 
 /** Settings of a static site at the root of its repository. */
@@ -62,9 +63,6 @@ export async function startExample() {
 	writeFileSync(join(dir, 'base', 'index.html'), page('red', ''));
 	writeFileSync(join(dir, 'head', 'index.html'), page('green', '<a id="new" href="/x">New</a>'));
 
-	const browser = await openTestBrowser();
-	const sites = { base: await serveFolder(join(dir, 'base')), head: await serveFolder(join(dir, 'head')) };
-
 	const run = {
 		dir,
 		app: APP,
@@ -75,44 +73,21 @@ export async function startExample() {
 		baseSha: 'a'.repeat(40),
 		headSha: 'b'.repeat(40),
 		files: [],
+		trusted: true,
+		workedMs: 0,
+		lastActiveAt: Date.now(),
 	};
-
-	const own = [];
-	const live = {
-		run,
-		browser,
-		urlOf: async (side) => sites[side].url,
-		failureOf: () => null,
-		lacksProject: () => false,
-		mayContinue: () => true,
-		withOwn({ env = {}, start }) {
-			if (Object.keys(env).length === 0 && !start) {
-				return this;
-			}
-
-			const settings = { ...run, app: { ...APP, env, start: start ?? null } };
-			const served = {};
-
-			return {
-				...this,
-				run: settings,
-				usesServiceWorkers: Boolean(start),
-				urlOf: async (side) => {
-					if (!served[side]) {
-						served[side] = serveSide(settings, side);
-						own.push(served[side]);
-					}
-
-					return (await served[side]).url;
-				},
-			};
-		},
-	};
+	const ready = { state: 'ready' };
+	const example = createLive(run, {
+		openBrowser: openTestBrowser,
+		ensurePrepared: async () => ({ base: ready, head: ready }),
+		serveSide,
+	});
+	const live = await example.get();
+	const sites = { base: { url: await live.urlOf('base') }, head: { url: await live.urlOf('head') } };
 
 	const stop = async () => {
-		const started = await Promise.all(own);
-
-		await Promise.all([browser.close(), ...[...Object.values(sites), ...started].map((site) => site.stop())]);
+		await example.stop();
 		rmSync(dir, { recursive: true, force: true });
 	};
 

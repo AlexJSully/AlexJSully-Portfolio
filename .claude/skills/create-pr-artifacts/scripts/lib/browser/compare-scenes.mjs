@@ -3,7 +3,7 @@ import { CliError } from '../core/cli-error.mjs';
 import { openPage } from './browser.mjs';
 import { describeRegions, describeStep, failedStep, followSteps, settle, takeShot, visit } from './capture.mjs';
 import { compareCaptures } from './compare-images.mjs';
-import { FILMED, showPicture } from './record-scenes.mjs';
+import { FILMED, pageFor, showPicture } from './record-scenes.mjs';
 import { actsDifferently, readSnapshot } from './step-effects.mjs';
 
 /** The most characters of a line that a difference quotes. */
@@ -139,12 +139,6 @@ async function fromEach(pages, work) {
 	return Object.fromEntries(outcomes);
 }
 
-/** Returns how to open a page that shows scenes. */
-const pageFor = (scenes, viewport) => ({
-	viewport,
-	serviceWorkers: scenes.some(({ usesServiceWorkers }) => usesServiceWorkers),
-});
-
 /** Returns the steps of a scene that store the values its page starts from. */
 const storedSteps = ({ steps = [] }) => steps.filter(({ action }) => action === 'store');
 
@@ -158,7 +152,7 @@ async function compareNow(canvas, pages) {
 	return regions.length > 0 ? (await describeRegions(pages.head, regions.slice(0, 1)))[0] : null;
 }
 
-/** Compares the pages as {@link compareNow} does once they are open, where a difference that loading ends is none. */
+/** Compares pages that have just opened, and looks again while they differ, since one can still be loading. */
 async function compareOpened(canvas, pages) {
 	let what = await compareNow(canvas, pages);
 
@@ -219,7 +213,7 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 			const after = await readPages(pages);
 
 			hasOwnEffect ||= actsDifferently(pair(before, after));
-			before = after;
+			before = hasOwnEffect ? null : after;
 		}
 
 		if (!compared || found) {
@@ -232,7 +226,7 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 		} else if (failed.includes('base')) {
 			found = `${when}, which the base commit cannot do`;
 		} else {
-			const what = await (index === 0 ? compareOpened : compareNow)(canvas, pages);
+			const what = await (index === 0 && scene.head.kind === 'page' ? compareOpened : compareNow)(canvas, pages);
 
 			found = what && `${when}, at ${what}`;
 		}
@@ -240,7 +234,7 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 		if (index === 0) {
 			differsAtStart = Boolean(found);
 			// The pages are read once they have loaded, so that this does not count as the effect of the first step.
-			before = steps.length > 0 && pages.base && pages.head ? await readPages(pages) : null;
+			before = differsAtStart && steps.length > 0 && pages.base && pages.head ? await readPages(pages) : null;
 		}
 	}
 

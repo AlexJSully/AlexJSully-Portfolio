@@ -88,8 +88,13 @@ function ownMachine() {
 	return [...names, ...addresses];
 }
 
-/** Escapes the characters of a text that mean something in a pattern. */
-function escapePattern(text) {
+/**
+ * Escapes the characters of a text that mean something in a pattern.
+ *
+ * @param {string} text The text.
+ * @returns {string} A pattern that matches it.
+ */
+export function escapePattern(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 

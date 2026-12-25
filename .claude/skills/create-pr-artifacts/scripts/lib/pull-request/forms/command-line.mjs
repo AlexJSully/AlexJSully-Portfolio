@@ -4,59 +4,99 @@ import { posix } from 'node:path';
 /** A variable that is set for one command. */
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 
+/** The folder that a command runs in, as a shell writes it at the start of a path. */
+const HERE = /\$(?:PWD|\{PWD\}|INIT_CWD|\{INIT_CWD\}|\(pwd\))\//g;
+
+/** Programs that print the text they are given. */
+const PRINTERS = ['echo', 'printf'];
+
+/**
+ * How a program that runs another file or program reads what it is given.
+ *
+ * @typedef {object} Runner
+ * @property {string[]} [loads] Options that name a file to run first.
+ * @property {string[]} [inline] Options, or a word, before code that it runs.
+ * @property {RegExp} [scripts] Options before a command line that it runs.
+ * @property {string} [module] The option that names a module to run.
+ * @property {string[]} [takes] Options with a value that is none of these.
+ * @property {string[] | RegExp} [words] Words that stand before what it runs.
+ * @property {string} [comment] What starts a comment in its code, when that is not `#`.
+ * @property {boolean} [isByName] Whether it takes the name of a program or a script, which is a file only with a slash in it.
+ * @property {boolean} [isOnlyFlags] Whether only its options name files.
+ * @property {boolean} [isForFiles] Whether it runs every file that it is given.
+ * @property {boolean} [readsInput] Whether it runs the code in its input when it is given no other.
+ */
+
 /** What Node.js and the programs that stand in for it take before the file they run. */
 const NODE = {
+	readsInput: true,
 	comment: '//',
 	loads: ['-r', '--require', '--import', '--loader', '--experimental-loader', '--preload'],
 	inline: ['-e', '--eval', '-p', '--print', '-pe'],
 	takes: ['-C', '--conditions', '--env-file', '--env-file-if-exists', '--input-type', '--tsconfig', '--title'],
 };
-const SHELL = { scripts: /^-[a-z]*c$|^-command$/i, loads: ['--rcfile', '--init-file'] };
+const SHELL = { readsInput: true, scripts: /^-[a-z]*c$|^-command$/i, loads: ['--rcfile', '--init-file'] };
 const PACKAGE_RUNNER = {
 	isByName: true,
+	scripts: /^(?:-c|--call)$/,
 	words: ['run', 'run-script', 'exec', 'x', 'dlx', 'tool'],
 	takes: ['-p', '--package', '-w', '--workspace', '--prefix', '--dir', '--filter', '--with', '--python'],
 };
 const TASK_RUNNER = { isByName: true, isOnlyFlags: true, loads: ['-f', '--file', '--makefile', '--justfile'] };
-const WRAPPER = { isByName: true, takes: ['-n', '-s', '-k', '-u'], words: /^\d+[smh]?$/ };
+const TEST_RUNNER = {
+	isForFiles: true,
+	loads: ['-r', '--require', '-c', '--config'],
+	takes: ['-t', '--testNamePattern', '-g', '--grep', '-k', '-m', '-p', '--project', '--reporter'],
+	words: ['run', 'test', 'watch'],
+};
+const WRAPPER = {
+	isByName: true,
+	takes: ['-n', '-s', '-k', '-u', '-I', '--signal', '--kill-after', '--adjustment'],
+	words: /^\d+[smh]?$/,
+};
 
-/**
- * Programs that run another file or program. `loads` name a file to run first, `inline` holds code, `takes` has a value
- * that is neither, `comment` starts a comment in that code when it is not `#`, and `words` stand before what runs. A
- * runner `isByName` when it takes the name of a program or a script, which is a file only with a slash in it.
- */
+/** @type {Map<string, Runner>} */
 const RUNNERS = new Map([
 	...['node', 'nodejs', 'tsx', 'ts-node', 'nodemon', 'electron'].map((name) => [name, NODE]),
 	['bun', { ...NODE, words: ['run', 'x', 'exec'] }],
-	['deno', { ...NODE, words: ['run'], inlineWord: 'eval' }],
+	['deno', { ...NODE, words: ['run'], inline: [...NODE.inline, 'eval'] }],
 	...['npm', 'pnpm', 'yarn', 'npx', 'pnpx', 'bunx', 'uvx', 'uv', 'poetry', 'pipenv', 'pdm', 'bundle', 'pipx'].map(
 		(name) => [name, PACKAGE_RUNNER],
 	),
-	['python', { inline: ['-c'], module: '-m', takes: ['-W', '-X'] }],
-	['ruby', { inline: ['-e'], loads: ['-r'], takes: ['-I'] }],
-	['perl', { inline: ['-e', '-E'], takes: ['-I', '-M', '-m'] }],
-	['php', { comment: '//|#', inline: ['-r'], takes: ['-d', '-c'] }],
-	['lua', { comment: '--', inline: ['-e'], loads: ['-l'] }],
+	['python', { readsInput: true, inline: ['-c'], module: '-m', takes: ['-W', '-X'] }],
+	['ruby', { readsInput: true, inline: ['-e'], loads: ['-r'], takes: ['-I'] }],
+	['perl', { readsInput: true, inline: ['-e', '-E'], takes: ['-I', '-M', '-m'] }],
+	['php', { readsInput: true, comment: '//|#', inline: ['-r'], takes: ['-d', '-c'] }],
+	['lua', { readsInput: true, comment: '--', inline: ['-e'], loads: ['-l'] }],
 	['rscript', { inline: ['-e'] }],
 	['go', { words: ['run'], takes: ['-tags', '-C'] }],
 	['java', { takes: ['-cp', '-classpath', '--class-path'] }],
 	...['bash', 'sh', 'zsh', 'fish', 'dash', 'ksh', 'pwsh', 'powershell'].map((name) => [name, SHELL]),
 	...['source', '.'].map((name) => [name, {}]),
 	...['make', 'gmake', 'just', 'task', 'rake'].map((name) => [name, TASK_RUNNER]),
-	...['env', 'cross-env', 'time', 'timeout', 'nohup', 'sudo', 'exec', 'command', 'xargs'].map((name) => [
+	...['jest', 'vitest', 'mocha', 'ava', 'playwright', 'pytest', 'rspec', 'phpunit'].map((name) => [
 		name,
-		WRAPPER,
+		TEST_RUNNER,
 	]),
+	...'env cross-env time timeout nohup sudo doas exec command xargs nice setsid watch'
+		.split(' ')
+		.map((name) => [name, WRAPPER]),
+	['ionice', { isByName: true, takes: ['-c', '-n'] }],
+	['stdbuf', { isByName: true, takes: ['-i', '-o', '-e'] }],
+	['caffeinate', { isByName: true, takes: ['-t', '-w'] }],
 ]);
 
-/** Splits a command line into commands, and each of those into words without their quotes. */
+/**
+ * Splits a command line into commands, each with its words without their quotes, and whether it reads what the one
+ * before it prints.
+ */
 function splitLine(line) {
-	const commands = [[]];
+	const commands = [{ words: [], isPiped: false }];
 	let word = null;
 	let quote = null;
 	const endWord = () => {
 		if (word !== null) {
-			commands.at(-1).push(word);
+			commands.at(-1).words.push(word);
 			word = null;
 		}
 	};
@@ -79,9 +119,16 @@ function splitLine(line) {
 		} else if (letter === '\\' && index + 1 < line.length) {
 			index += 1;
 			word = (word ?? '') + line[index];
+		} else if (letter === '&' && (word?.endsWith('>') || line[index + 1] === '>')) {
+			word = (word ?? '') + letter;
 		} else if (/[;&|()`\n]/.test(letter)) {
+			const [operator] = /^(?:\|[|&]|&&|.)/s.exec(line.slice(index));
+
 			endWord();
-			commands.push([]);
+			commands.push({ words: [], isPiped: ['|', '|&'].includes(operator) });
+			index += operator.length - 1;
+		} else if (letter === '<' && word === null && line[index + 1] !== '<') {
+			commands.at(-1).words.push(letter);
 		} else if (/\s/.test(letter)) {
 			endWord();
 		} else {
@@ -91,7 +138,7 @@ function splitLine(line) {
 
 	endWord();
 
-	return commands.filter(({ length }) => length > 0);
+	return commands.filter(({ words }) => words.length > 0);
 }
 
 /** Returns the name of a program without its folder, its version and the ending that Windows adds. */
@@ -164,7 +211,7 @@ function readRunner(runner, words, found) {
 
 		if (matches(runner.loads, flag)) {
 			found.files.push({ word: next(), isFile: true });
-		} else if (matches(runner.inline, flag) || flag === runner.inlineWord) {
+		} else if (matches(runner.inline, flag)) {
 			found.code = bareCode(next(), runner.comment);
 
 			return [];
@@ -178,22 +225,34 @@ function readRunner(runner, words, found) {
 
 			return [];
 		} else if (flag === runner.module) {
-			found.files.push({ word: next().replaceAll('.', '/'), isFile: true });
+			const module = next();
+
+			if (RUNNERS.has(module)) {
+				return [module, ...words.slice(index + 1)];
+			}
+
+			found.files.push({ word: module.replaceAll('.', '/'), isFile: true });
 
 			return [];
 		} else if (matches(runner.takes, flag)) {
 			next();
 		} else if (!(flag.startsWith('-') || flag === '<' || matches(runner.words, flag) || runner.isOnlyFlags)) {
-			return words.slice(index);
+			if (!runner.isForFiles) {
+				return words.slice(index);
+			}
+
+			found.files.push({ word: flag, isFile: true });
 		}
 	}
+
+	found.runsInput = Boolean(runner.readsInput);
 
 	return [];
 }
 
 /** Follows one command from the program it names to the one that does the work. */
 function follow(command, folder) {
-	const found = { programs: [], files: [], variables: [], scripts: [], code: null, folder };
+	const found = { programs: [], files: [], variables: [], scripts: [], code: null, runsInput: false, folder };
 	let isFile = false;
 
 	for (let words = command; words.length > 0;) {
@@ -219,6 +278,19 @@ function follow(command, folder) {
 	return found;
 }
 
+/** Adds to a run what the commands before it in its pipeline give it to run: the files that they name, or a printed text. */
+function addInput(run, pipeline) {
+	const [printer, ...text] = pipeline.at(-1) ?? [];
+
+	const given = pipeline.flatMap(([, ...words]) => words).filter((word) => !/^-|[<>]/.test(word));
+
+	run.files.push(...given.map((word) => ({ word, isFile: true })));
+
+	if (PRINTERS.includes(printer)) {
+		run.code ??= bareCode(text.join(' '), RUNNERS.get(run.programs.at(-1).name).comment);
+	}
+}
+
 /**
  * Returns what each command of a line runs, also inside a line that is given to a shell.
  *
@@ -229,14 +301,23 @@ function follow(command, folder) {
 export function readCommandLine(line, start = '') {
 	const runs = [];
 	let folder = start;
+	let pipeline = [];
 
-	for (const command of splitLine(line)) {
-		if (command[0] === 'cd') {
-			folder = posix.join(folder, command[1] ?? '');
+	for (const { words, isPiped } of splitLine(line.replace(HERE, ''))) {
+		if (words[0] === 'cd') {
+			folder = posix.join(folder, words[1] ?? '');
 			continue;
 		}
 
-		const { scripts, ...run } = follow(command, folder);
+		const { scripts, runsInput, ...run } = follow(words, folder);
+
+		pipeline = isPiped ? pipeline : [];
+
+		if (runsInput) {
+			addInput(run, pipeline);
+		}
+
+		pipeline.push(words);
 
 		runs.push(run, ...scripts.flatMap((script) => readCommandLine(script, folder)));
 	}

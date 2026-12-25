@@ -14,9 +14,58 @@ import { SIDES } from '../project/workspace.mjs';
  * @property {(side: string) => boolean} lacksProject Whether that is because the commit does not have the application.
  * @property {() => boolean} mayContinue Whether there is time for optional work.
  * @property {boolean} [usesServiceWorkers] Whether its pages may use service workers.
- * @property {(own: { env?: Record<string, string>, start?: string }) => Live} withOwn Returns the same with more
- *     variables and another command that serves, and with sites of its own when either is given.
+ * @property {(run: Record<string, any>, side: string) => Promise<import('../project/workspace.mjs').Site>} serve Starts
+ *     a site of a commit with the settings of a run.
  */
+
+/** Returns how to find the address of a commit's site, which starts on first use and is then added to `sites`. */
+function serveOnce(serve, run, sites) {
+	const started = new Map();
+
+	return async (side) => {
+		if (!started.has(side)) {
+			started.set(side, serve(run, side));
+			sites.push(started.get(side));
+		}
+
+		return (await started.get(side)).url;
+	};
+}
+
+/**
+ * Stops sites. One that never started was already reported by the artifact that needed it.
+ *
+ * @param {(import('../project/workspace.mjs').Site | Promise<import('../project/workspace.mjs').Site>)[]} sites The sites.
+ */
+export async function stopSites(sites) {
+	const started = await Promise.allSettled(sites);
+
+	await Promise.all(started.filter(({ status }) => status === 'fulfilled').map(({ value }) => value.stop()));
+}
+
+/**
+ * Returns the running application with the settings of a demo, and with sites of its own when the demo changes what a
+ * site starts from.
+ *
+ * @param {Live} live The running application.
+ * @param {Pick<import('./film-demo.mjs').DemoData, 'env' | 'start' | 'files' | 'prepare'>} data The demo.
+ * @param {Parameters<typeof stopSites>[0]} sites Receives each site that starts, for the caller to stop.
+ * @returns {Live} The application.
+ */
+export function withOwn(live, { env = {}, start, files = [], prepare = [] }, sites) {
+	if (Object.keys(env).length === 0 && !start && files.length === 0 && prepare.length === 0) {
+		return live;
+	}
+
+	const { app } = live.run;
+	const run = {
+		...live.run,
+		app: { ...app, env: { ...app.env, ...env }, start: start ?? app.start },
+		requiresStart: Boolean(start),
+	};
+
+	return { ...live, run, urlOf: serveOnce(live.serve, run, sites), usesServiceWorkers: Boolean(start) };
+}
 
 /**
  * Starts what the live artifacts share when the first of them asks for it, and stops it at the end.
@@ -44,20 +93,7 @@ export function createLive(run, services) {
 		return browser;
 	};
 
-	/** Returns how to find the address of a commit's site, which starts with these settings on first use. */
-	const serveWith = (settings) => {
-		const own = new Map();
-
-		return async (side) => {
-			if (!own.has(side)) {
-				own.set(side, services.serveSide(settings, side));
-				sites.push(own.get(side));
-			}
-
-			return (await own.get(side)).url;
-		};
-	};
-	const urlOf = serveWith(run);
+	const urlOf = serveOnce(services.serveSide, run, sites);
 
 	return {
 		async get(needed = SIDES) {
@@ -72,33 +108,20 @@ export function createLive(run, services) {
 				throw new CliError(failure);
 			}
 
-			const live = {
+			return {
 				run,
 				browser,
 				failureOf,
 				lacksProject: (side) => Boolean(sides[side].isMissing),
 				mayContinue: () => clock(run).optionalWork,
 				urlOf,
-				withOwn({ env = {}, start: command }) {
-					if (Object.keys(env).length === 0 && !command) {
-						return live;
-					}
-
-					const app = { ...run.app, env: { ...run.app.env, ...env }, start: command ?? run.app.start };
-					const settings = { ...run, app };
-
-					return { ...live, run: settings, urlOf: serveWith(settings), usesServiceWorkers: Boolean(command) };
-				},
+				serve: services.serveSide,
 			};
-
-			return live;
 		},
 		async stop() {
-			// A site or browser that never started was already reported by the artifact that needed it.
-			const started = await Promise.allSettled(sites);
+			await stopSites(sites);
 
-			await Promise.all(started.filter(({ status }) => status === 'fulfilled').map(({ value }) => value.stop()));
-
+			// A browser that never started was already reported by the artifact that needed it.
 			const [browser] = await Promise.allSettled([shared]);
 
 			await browser.value?.close();

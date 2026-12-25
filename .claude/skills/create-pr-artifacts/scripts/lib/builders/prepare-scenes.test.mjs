@@ -64,6 +64,15 @@ describe('prepareScenes', () => {
 			/^CliError: the demo could not be prepared on the head commit\. `node -e .*` exited with code 2 and printed:\nno database$/,
 		));
 
+	it('says how to get the demo ready when only base cannot run a command', () =>
+		assert.rejects(
+			withFiles(live.run, ['base'], [], (removeLater) =>
+				prepareScenes(live, [], 'base', { removeLater, sites: [], offCamera: ['node -e "process.exit(2)"'] }),
+			),
+			({ message, isPreparation }) =>
+				isPreparation && /on the base commit\. `node .*` exited with code 2\. .* in `files`$/.test(message),
+		));
+
 	it('gives a scene what is different in it, and says when its page may use service workers', async () => {
 		const shows = { change: 'It is green.', files: ['index.html'] };
 		const page = { kind: 'ui', title: 'z', path: '/', shows };

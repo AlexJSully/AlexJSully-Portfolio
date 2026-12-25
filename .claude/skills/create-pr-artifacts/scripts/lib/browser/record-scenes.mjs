@@ -258,6 +258,17 @@ export async function film(page, { title, change, follow }, act) {
 }
 
 /**
+ * Returns how to open a page that shows scenes.
+ *
+ * @param {Scene[]} scenes The scenes.
+ * @param {{ width: number, height: number }} viewport Size of the page.
+ * @returns {{ viewport: { width: number, height: number }, serviceWorkers: boolean }} Options of `openPage`.
+ */
+export function pageFor(scenes, viewport) {
+	return { viewport, serviceWorkers: scenes.some(({ usesServiceWorkers }) => usesServiceWorkers) };
+}
+
+/**
  * Films scenes in order on one page. Every page is opened once before the first clip, to store the values that its steps
  * store and to let a development server compile it.
  *
@@ -269,8 +280,7 @@ export async function film(page, { title, change, follow }, act) {
  * @throws {CliError} When a scene cannot be shown. Its `step` describes the step that the page could not do, if any.
  */
 export async function filmScenes(browser, scenes, size = FILMED) {
-	const serviceWorkers = scenes.some(({ usesServiceWorkers }) => usesServiceWorkers);
-	const { page, close } = await openPage(browser, { viewport: size, motion: true, serviceWorkers });
+	const { page, close } = await openPage(browser, { ...pageFor(scenes, size), motion: true });
 	const about = async (index, work) => {
 		try {
 			return await work();
