@@ -138,6 +138,15 @@ function inPlace(command) {
 	return /\bcd\s/.test(command) ? `(${command})` : command;
 }
 
+/** Returns the lines that set environment variables, with a placeholder for each value because the page is published. */
+function exportsOf(env) {
+	const names = Object.keys(env);
+
+	return names.length > 0
+		? ["# Put your own value in place of each '...'.", ...names.map((name) => `export ${name}='...'`)]
+		: [];
+}
+
 /** Returns the commands that repeat one method. */
 function commandsOf({ kind, target, runs }) {
 	const rounds = Array.from({ length: runs.head + 1 }, (_, index) => index + 1).join(' ');
@@ -189,7 +198,7 @@ export function renderRepeat(pr, app, methods, added, { built, served }) {
 		'',
 		`# Do the rest twice: in ${folder('before')} and in ${folder('after')}.`,
 		`cd ${folder('before')}`,
-		...Object.entries(app.env ?? {}).map(([key, value]) => `export ${key}=${quote(value)}`),
+		...exportsOf(app.env ?? {}),
 		...(app.install ? [inPlace(app.install)] : []),
 		...(toApp ? [`cd ${toApp}`] : []),
 		...added.map(({ path }) => `# Save the source of ${path}, shown above, at that path.`),

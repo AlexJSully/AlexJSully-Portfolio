@@ -88,7 +88,7 @@ describe('renderRepeat', () => {
 			`git worktree add ../app-before ${'a'.repeat(40)}`,
 			`git worktree add ../app-after ${'b'.repeat(40)}`,
 			'cd ../app-before/packages\n',
-			String.raw`export MODE='it'\''s'`,
+			`export MODE='...'`,
 			'go mod download',
 			'cd go\n',
 			'# Save the source of bench/main.go',
@@ -101,6 +101,21 @@ describe('renderRepeat', () => {
 			order.join(),
 		);
 		assert.ok(!text.includes('http.server') && !text.includes('gzip'));
+	});
+
+	it('names each environment variable without its value', () => {
+		const env = { DB_TOKEN: 'first value', MODE: 'second value' };
+		const text = textOf(renderRepeat(PR, { ...APP, env }, [METHOD], [], NONE));
+
+		assert.match(text, /^# Put your own value .*\nexport DB_TOKEN='\.\.\.'\nexport MODE='\.\.\.'$/m);
+		assert.equal(text.match(/Put your own value/g).length, 1);
+		assert.ok(!text.includes('first value') && !text.includes('second value'));
+	});
+
+	it('asks for no value when the application needs no environment variable', () => {
+		const text = textOf(renderRepeat(PR, { ...APP, env: {} }, [METHOD], [], NONE));
+
+		assert.ok(!text.includes('Put your own value') && !text.includes("'...'"));
 	});
 
 	it('keeps a build that changes folder from moving the commands after it', () => {
