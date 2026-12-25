@@ -373,6 +373,40 @@ describe('skill checks', () => {
 		assert.equal(status, 0, output);
 	});
 
+	for (const { label, text } of [
+		{ label: '`eval` as inline code', text: 'Never call `eval` on input.\n' },
+		{ label: 'a code span ending in "eval"', text: 'Run `tool eval` first.\n' },
+		{ label: 'a code span straight after "eval"', text: 'Never eval `input`.\n' },
+	]) {
+		it(`reports a bundled file with ${label}`, () => {
+			fixture.write('.claude/skills/alpha/agents/rules.md', text);
+
+			fixture.assertFailsOnce('.claude/skills/alpha/agents/rules.md: writes "eval" directly before a backtick');
+		});
+	}
+
+	for (const { label, text } of [
+		{ label: '`eval()` as inline code', text: 'Never call `eval()` on input.\n' },
+		{ label: 'the plain word "eval"', text: 'Run the eval suite, then read `report.md`.\n' },
+		{ label: 'a code span ending in a longer word', text: 'The `medieval` theme.\n' },
+	]) {
+		it(`accepts a bundled file with ${label}`, () => {
+			fixture.write('.claude/skills/alpha/agents/rules.md', text);
+
+			const { status, output } = fixture.check();
+
+			assert.equal(status, 0, output);
+		});
+	}
+
+	it('lets an internal skill write `eval` as inline code', () => {
+		fixture.write('.claude/skills/beta/agents/rules.md', 'Never call `eval` on input.\n');
+
+		const { status, output } = fixture.check();
+
+		assert.equal(status, 0, output);
+	});
+
 	it('reports a bundled symbolic link whose target names a prompt file', () => {
 		fixture.write('shared/linked.md', 'See `alpha.prompt.md`.\n');
 		symlinkSync(

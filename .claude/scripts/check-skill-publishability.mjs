@@ -176,7 +176,7 @@ function readState(name) {
 	return PUBLISHED.includes(name) ? 'published' : 'installable';
 }
 
-/** Checks one skill directory against the specification, its byte budget, the licence and invocability policies, and, unless it is internal, isolation, the tools it pre-approves, and its frontmatter globs. */
+/** Checks one skill directory against the specification, its byte budget, the licence and invocability policies, and, unless it is internal, isolation, the tools it pre-approves, its frontmatter globs, and text that reads as a shell `eval`. */
 function checkSkill(name) {
 	const skillPath = join(SKILL_DIR, name, 'SKILL.md');
 	const label = `.claude/skills/${name}/SKILL.md`;
@@ -207,6 +207,7 @@ function checkSkill(name) {
 	checkIsolation(name, parts.frontmatter);
 	checkAllowedTools(parts.frontmatter, label);
 	checkGlobs(name, parts.frontmatter);
+	checkShellEval(name, parts.frontmatter);
 }
 
 /**
@@ -518,6 +519,28 @@ function checkGlobs(name, frontmatter) {
 }
 
 /**
+ * Checks that no Markdown file in a skill writes "eval" directly before a backtick, which a shell reads as
+ * running a command's output. An internal skill is exempt, because it is never submitted to the Claude directory.
+ *
+ * @param {string} name Directory name of the skill under `.claude/skills/`.
+ * @param {string} frontmatter The frontmatter block of the skill's SKILL.md.
+ */
+function checkShellEval(name, frontmatter) {
+	if (isInternal(frontmatter)) {
+		return;
+	}
+
+	for (const file of skillFiles(name).filter((path) => path.endsWith('.md'))) {
+		if (/\beval[ \t]*`/.test(readFileSync(join(SKILL_DIR, name, file), 'utf8'))) {
+			fail(
+				`.claude/skills/${name}/${file}`,
+				'writes "eval" directly before a backtick, which the Claude directory can report as a download-and-run command; write `eval()` or reword it',
+			);
+		}
+	}
+}
+
+/**
  * Checks that a published skill can still be invoked by name.
  *
  * This is a policy of this repository rather than a rule of the specification, which defines
@@ -672,7 +695,10 @@ function report(skills, prompts) {
 		}
 
 		console.error(`\n${failures.length} problem(s).`);
-		process.exit(1);
+		// `process.exit()` can hang in Node while it waits for its worker threads.
+		process.exitCode = 1;
+
+		return;
 	}
 
 	const byState = Object.groupBy(skills, state);
@@ -696,17 +722,16 @@ const prompts = isDirectory(PROMPT_DIR)
 
 if (skills.length === 0 && prompts.length === 0) {
 	console.log('No skills or prompts found. Nothing to check.');
-	process.exit(0);
+} else {
+	skills.forEach(checkSkill);
+	prompts.forEach(checkPrompt);
+
+	// Only an internal skill is withheld from the marketplace. Every other one is already offered by
+	// `npx skills`, so leaving it out there would make the two catalogues disagree without anyone
+	// deciding they should.
+	const offered = skills.filter((name) => isFile(join(SKILL_DIR, name, 'SKILL.md')) && state(name) !== 'internal');
+
+	failures.push(...checkPlugins(skills, offered));
+
+	report(skills, prompts);
 }
-
-skills.forEach(checkSkill);
-prompts.forEach(checkPrompt);
-
-// Only an internal skill is withheld from the marketplace. Every other one is already offered by
-// `npx skills`, so leaving it out there would make the two catalogues disagree without anyone
-// deciding they should.
-const offered = skills.filter((name) => isFile(join(SKILL_DIR, name, 'SKILL.md')) && state(name) !== 'internal');
-
-failures.push(...checkPlugins(skills, offered));
-
-report(skills, prompts);
