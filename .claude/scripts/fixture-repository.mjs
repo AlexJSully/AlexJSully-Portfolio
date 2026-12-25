@@ -62,14 +62,8 @@ export const ALPHA_MANIFEST = '.claude/skills/alpha/.claude-plugin/plugin.json';
 /** Repository-relative path of `alpha`'s README, the page VS Code shows for the plugin. */
 export const ALPHA_README = '.claude/skills/alpha/README.md';
 
-/** Repository-relative path where `alpha`, like any skill without scripts, must hold no icon. */
+/** Repository-relative path of `alpha`'s icon. */
 export const ALPHA_ICON = '.claude/skills/alpha/.claude-plugin/icon.png';
-
-/** An offered skill the checker lets bundle scripts, and so requires an icon from. */
-export const SCRIPTED_SKILL = 'create-pr-artifacts';
-
-/** Repository-relative path of the icon of {@link SCRIPTED_SKILL}. */
-export const SCRIPTED_ICON = `.claude/skills/${SCRIPTED_SKILL}/.claude-plugin/icon.png`;
 
 /** Repository-relative path of the marketplace. */
 export const MARKETPLACE = '.claude-plugin/marketplace.json';
@@ -83,9 +77,8 @@ export const MARKETPLACE = '.claude-plugin/marketplace.json';
  *     the repository-relative `path`, creating its directory. Anything but a string or a buffer is
  *     written as JSON.
  * @property {(name: string, fields?: Record<string, string | undefined>) => void} addOfferedSkill
- *     Adds a skill that passes every rule an offered skill meets, with a licence, a README, a plugin
- *     manifest, and a marketplace entry, and with `fields` overriding its frontmatter. The one named
- *     {@link SCRIPTED_SKILL} also gets an icon.
+ *     Adds a skill that passes every rule an offered skill meets, with a licence, a README, an icon, a
+ *     plugin manifest, and a marketplace entry, and with `fields` overriding its frontmatter.
  * @property {(name: string, fields?: Record<string, string | undefined>) => void} addInternalSkill
  *     Adds an internal skill with a licence, and with `fields` overriding its frontmatter.
  * @property {() => { status: number | null, output: string }} check Runs the checker and returns its
@@ -218,12 +211,8 @@ export function createFixtureRepository() {
 		write(`.claude/skills/${name}/SKILL.md`, skillFile({ ...passingFields(name), ...fields }));
 		write(`.claude/skills/${name}/LICENSE.txt`, 'MIT');
 		write(`.claude/skills/${name}/README.md`, `# ${name}\n`);
+		write(`.claude/skills/${name}/.claude-plugin/icon.png`, pngFile(512, 512));
 		write(`.claude/skills/${name}/.claude-plugin/plugin.json`, manifestFor(name));
-
-		if (name === SCRIPTED_SKILL) {
-			write(SCRIPTED_ICON, pngFile(512, 512));
-		}
-
 		offered.push(entryFor(name));
 		write(MARKETPLACE, marketplace({ plugins: offered }));
 	};

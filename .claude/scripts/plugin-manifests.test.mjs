@@ -13,8 +13,6 @@ import {
 	ALPHA_PLUGIN,
 	ALPHA_README,
 	MARKETPLACE,
-	SCRIPTED_ICON,
-	SCRIPTED_SKILL,
 	createFixtureRepository,
 	marketplace,
 	pngFile,
@@ -178,11 +176,6 @@ describe('plugin file checks', () => {
 		{ file: '.npmrc', message: 'is not a file type the Claude directory accepts' },
 		{ file: '.claude-plugin/icon.svg', message: 'is not a file type the Claude directory accepts' },
 		{ file: 'agents/icon.ico', message: 'is not a file type the Claude directory accepts' },
-		{ file: 'agents/photo.jpg', message: 'is not a file type the Claude directory accepts' },
-		{ file: 'agents/photo.jpeg', message: 'is not a file type the Claude directory accepts' },
-		{ file: 'agents/photo.gif', message: 'is not a file type the Claude directory accepts' },
-		{ file: 'agents/photo.webp', message: 'is not a file type the Claude directory accepts' },
-		{ file: 'agents/PHOTO.PNG', message: 'is not a file type the Claude directory accepts' },
 	]) {
 		it(`reports ${file} in an offered skill`, () => {
 			fixture.write(`.claude/skills/alpha/${file}`, '{}');
@@ -196,6 +189,11 @@ describe('plugin file checks', () => {
 		'agents/data.json',
 		'agents/data.yaml',
 		'agents/data.yml',
+		'agents/photo.jpg',
+		'agents/photo.jpeg',
+		'agents/photo.gif',
+		'agents/photo.webp',
+		'agents/PHOTO.PNG',
 		'agents/.DS_Store',
 	]) {
 		it(`accepts ${file} in an offered skill`, () => {
@@ -236,9 +234,9 @@ describe('plugin file checks', () => {
 	});
 
 	describe('in a listed skill that runs bundled scripts', () => {
-		const skill = `.claude/skills/${SCRIPTED_SKILL}`;
+		const skill = '.claude/skills/create-pr-artifacts';
 
-		beforeEach(() => fixture.addOfferedSkill(SCRIPTED_SKILL));
+		beforeEach(() => fixture.addOfferedSkill('create-pr-artifacts'));
 
 		it('accepts scripts, HTML, and a lockfile', () => {
 			fixture.write(`${skill}/scripts/run.mjs`, 'export {};\n');
@@ -274,16 +272,6 @@ describe('plugin file checks', () => {
 });
 
 describe('plugin icon checks', () => {
-	const skill = `.claude/skills/${SCRIPTED_SKILL}`;
-
-	beforeEach(() => fixture.addOfferedSkill(SCRIPTED_SKILL));
-
-	it('reports a valid icon in a skill without scripts', () => {
-		fixture.write(ALPHA_ICON, pngFile(512, 512));
-
-		fixture.assertFailsOnce(`${ALPHA_ICON}: is not a file type the Claude directory accepts`);
-	});
-
 	for (const { label, contents, message } of [
 		{ label: 'is not a PNG', contents: 'contents', message: 'is not a PNG' },
 		{ label: 'is not square', contents: pngFile(1024, 512), message: 'is 1024 by 512 pixels' },
@@ -298,57 +286,61 @@ describe('plugin icon checks', () => {
 		{ label: 'has no closing chunk', contents: pngFile(512, 512).subarray(0, -12), message: 'is damaged' },
 	]) {
 		it(`reports an icon that ${label}`, () => {
-			fixture.write(SCRIPTED_ICON, contents);
+			fixture.write(ALPHA_ICON, contents);
 
-			fixture.assertFailsOnce(`${SCRIPTED_ICON}: ${message}`);
+			fixture.assertFailsOnce(`${ALPHA_ICON}: ${message}`);
 		});
 	}
 
-	it('reports a skill with scripts and no icon', () => {
-		unlinkSync(join(fixture.root, SCRIPTED_ICON));
+	it('reports a listed skill with no icon', () => {
+		unlinkSync(join(fixture.root, ALPHA_ICON));
 
-		fixture.assertFailsOnce(`${SCRIPTED_ICON}: is missing`);
+		fixture.assertFailsOnce(`${ALPHA_ICON}: is missing`);
 	});
 
 	it('reports a missing icon when the marketplace is missing too', () => {
-		unlinkSync(join(fixture.root, SCRIPTED_ICON));
+		unlinkSync(join(fixture.root, ALPHA_ICON));
 		unlinkSync(join(fixture.root, MARKETPLACE));
 
-		fixture.assertFailsOnce(`${SCRIPTED_ICON}: is missing`, 'missing, so no skill is installable');
+		fixture.assertFailsOnce(`${ALPHA_ICON}: is missing`, 'missing, so no skill is installable');
 	});
 
 	it('reports a missing icon when .claude-plugin is a file', () => {
-		const folder = `${skill}/.claude-plugin`;
+		const folder = '.claude/skills/alpha/.claude-plugin';
 
 		rmSync(join(fixture.root, folder), { recursive: true });
 		fixture.write(folder, 'contents');
 
-		fixture.assertFailsOnce(`${SCRIPTED_ICON}: is missing`, 'has no .claude-plugin/plugin.json');
+		fixture.assertFailsOnce(
+			`${ALPHA_ICON}: is missing`,
+			`${folder}: is not a file type`,
+			'has no .claude-plugin/plugin.json',
+		);
 	});
 
 	it('reports an icon whose name differs from icon.png only in case', () => {
-		renameSync(join(fixture.root, SCRIPTED_ICON), join(fixture.root, skill, '.claude-plugin/Icon.png'));
+		renameSync(join(fixture.root, ALPHA_ICON), join(fixture.root, '.claude/skills/alpha/.claude-plugin/Icon.png'));
 
-		fixture.assertFailsOnce(`${SCRIPTED_ICON}: is missing`);
+		fixture.assertFailsOnce(`${ALPHA_ICON}: is missing`);
 	});
 
 	// A case-sensitive file system also reports the manifest in that folder as missing.
 	it('reports an icon whose folder differs from .claude-plugin only in case', () => {
-		const root = join(fixture.root, skill);
+		const skill = join(fixture.root, '.claude/skills/alpha');
 
-		renameSync(join(root, '.claude-plugin'), join(root, '.Claude-Plugin'));
+		renameSync(join(skill, '.claude-plugin'), join(skill, '.Claude-Plugin'));
 
 		const { status, output } = fixture.check();
 
 		assert.equal(status, 1, output);
-		assert.ok(output.includes(`${SCRIPTED_ICON}: is missing`), output);
+		assert.ok(output.includes(`${ALPHA_ICON}: is missing`), output);
 	});
 
 	it('reports an icon that is a symbolic link to itself once, as a link', () => {
-		unlinkSync(join(fixture.root, SCRIPTED_ICON));
-		symlinkSync('icon.png', join(fixture.root, SCRIPTED_ICON));
+		unlinkSync(join(fixture.root, ALPHA_ICON));
+		symlinkSync('icon.png', join(fixture.root, ALPHA_ICON));
 
-		fixture.assertFailsOnce(`${SCRIPTED_ICON}: is a symbolic link`);
+		fixture.assertFailsOnce(`${ALPHA_ICON}: is a symbolic link`);
 	});
 
 	it('reports a bundled file that is a symbolic link to itself once, as a link', () => {
@@ -358,12 +350,12 @@ describe('plugin icon checks', () => {
 	});
 
 	it('reports a .claude-plugin that is a symbolic link once, as a link', () => {
-		const folder = join(fixture.root, skill, '.claude-plugin');
+		const folder = join(fixture.root, '.claude/skills/alpha/.claude-plugin');
 
 		renameSync(folder, join(fixture.root, 'moved'));
 		symlinkSync(join(fixture.root, 'moved'), folder);
 
-		fixture.assertFailsOnce(`${skill}/.claude-plugin: is a symbolic link`);
+		fixture.assertFailsOnce('.claude/skills/alpha/.claude-plugin: is a symbolic link');
 	});
 
 	for (const { label, contents } of [
@@ -372,7 +364,7 @@ describe('plugin icon checks', () => {
 		{ label: 'one byte under 2 MB', contents: pngFile(512, 512, 1_999_999) },
 	]) {
 		it(`accepts an icon of ${label}`, () => {
-			fixture.write(SCRIPTED_ICON, contents);
+			fixture.write(ALPHA_ICON, contents);
 
 			const { status, output } = fixture.check();
 
