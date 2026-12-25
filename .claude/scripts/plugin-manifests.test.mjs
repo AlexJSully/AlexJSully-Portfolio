@@ -108,6 +108,55 @@ describe('plugin manifest checks', () => {
 	}
 });
 
+describe('plugin listing checks', () => {
+	for (const key of ['homepage', 'repository', 'documentationUrl', 'supportUrl', 'privacyPolicyUrl']) {
+		for (const { label, value } of [
+			{ label: 'no', value: undefined },
+			{ label: 'an http://', value: 'http://example.com' },
+			{ label: 'a relative', value: './README.md' },
+			{ label: 'a non-string', value: 7 },
+		]) {
+			it(`reports a listed skill with ${label} ${key}`, () => {
+				fixture.write(ALPHA_MANIFEST, { ...ALPHA_PLUGIN, [key]: value });
+
+				fixture.assertFailsOnce(`${ALPHA_MANIFEST}: needs an https:// \`${key}\``);
+			});
+		}
+	}
+
+	for (const { label, manifest, message } of [
+		{ label: 'no displayName', manifest: { displayName: undefined }, message: 'needs a `displayName`' },
+		{ label: 'an empty displayName', manifest: { displayName: '' }, message: 'needs a `displayName`' },
+		{ label: 'a non-string displayName', manifest: { displayName: 7 }, message: 'needs a `displayName`' },
+		{ label: 'no keywords', manifest: { keywords: undefined }, message: 'needs `keywords`' },
+		{ label: 'an empty keywords list', manifest: { keywords: [] }, message: 'needs `keywords`' },
+		{ label: 'keywords that are a string', manifest: { keywords: 'docs' }, message: 'needs `keywords`' },
+		{ label: 'an empty keyword', manifest: { keywords: ['docs', ''] }, message: 'needs `keywords`' },
+		{ label: 'a non-string keyword', manifest: { keywords: ['docs', 7] }, message: 'needs `keywords`' },
+		{
+			label: "another skill's README as its documentation",
+			manifest: { documentationUrl: 'https://example.com/fixture/.claude/skills/beta/README.md' },
+			message: 'must end in /.claude/skills/alpha/README.md',
+		},
+	]) {
+		it(`reports a listed skill with ${label}`, () => {
+			fixture.write(ALPHA_MANIFEST, { ...ALPHA_PLUGIN, ...manifest });
+
+			fixture.assertFailsOnce(message);
+		});
+	}
+
+	it('lets an internal skill carry a manifest with no listing fields', () => {
+		const manifest = { name: 'beta', description: 'Beta plugin.', author: { name: 'Fixture' } };
+
+		fixture.write('.claude/skills/beta/.claude-plugin/plugin.json', manifest);
+
+		const { status, output } = fixture.check();
+
+		assert.equal(status, 0, output);
+	});
+});
+
 describe('plugin file checks', () => {
 	for (const { file, message } of [
 		{ file: 'vendor/.claude-plugin/plugin.json', message: 'sits in a plugin folder nested inside this one' },

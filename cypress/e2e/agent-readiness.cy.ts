@@ -136,6 +136,8 @@ describe('Privacy redirect', () => {
 		cy.visit('http://localhost:3000/privacy');
 
 		cy.get('[role="dialog"]').should('be.visible').and('contain.text', 'Privacy & cookie policy');
+		// The plugins published from this repository give this URL as their privacy policy.
+		cy.contains('[role="dialog"] h3', 'Agent plugins').should('exist');
 		cy.get('button[aria-label="Close privacy and cookie policy"]').click();
 		cy.get('[role="dialog"]').should('not.exist');
 		cy.location('hash').should('eq', '');

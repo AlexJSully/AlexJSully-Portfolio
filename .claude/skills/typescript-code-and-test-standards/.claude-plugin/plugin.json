@@ -1,8 +1,15 @@
 {
 	"name": "typescript-code-and-test-standards",
+	"displayName": "TypeScript Code and Test Standards",
 	"description": "Applies TypeScript and JavaScript standards that formatters and linters cannot catch, covering comment discipline, JSDoc, type-system defects, accessibility, the test mandate, and the mocking policy.",
 	"author": {
 		"name": "Alexander Sullivan",
 		"url": "https://github.com/AlexJSully"
-	}
+	},
+	"homepage": "https://alexjsully.me",
+	"repository": "https://github.com/AlexJSully/AlexJSully-Portfolio",
+	"documentationUrl": "https://github.com/AlexJSully/AlexJSully-Portfolio/blob/main/.claude/skills/typescript-code-and-test-standards/README.md",
+	"supportUrl": "https://github.com/AlexJSully/AlexJSully-Portfolio/issues",
+	"privacyPolicyUrl": "https://alexjsully.me/privacy",
+	"keywords": ["typescript", "javascript", "testing", "jsdoc", "accessibility", "coding-standards"]
 }

@@ -1,8 +1,15 @@
 {
 	"name": "audit-pr",
+	"displayName": "Audit PR",
 	"description": "Reviews a pull request or working-branch diff across triaged categories and returns one report whose findings quote the changed line and show the corrected code.",
 	"author": {
 		"name": "Alexander Sullivan",
 		"url": "https://github.com/AlexJSully"
-	}
+	},
+	"homepage": "https://alexjsully.me",
+	"repository": "https://github.com/AlexJSully/AlexJSully-Portfolio",
+	"documentationUrl": "https://github.com/AlexJSully/AlexJSully-Portfolio/blob/main/.claude/skills/audit-pr/README.md",
+	"supportUrl": "https://github.com/AlexJSully/AlexJSully-Portfolio/issues",
+	"privacyPolicyUrl": "https://alexjsully.me/privacy",
+	"keywords": ["pull-request", "code-review", "security", "testing", "audit"]
 }
