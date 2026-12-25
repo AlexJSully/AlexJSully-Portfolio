@@ -5,25 +5,45 @@ import { statSync } from 'node:fs';
 import { isAbsolute, relative, sep } from 'node:path';
 
 /**
+ * Returns what `path` resolves to once any symbolic link is followed, or `undefined` when it is missing or is a
+ * link to nothing or to itself.
+ *
+ * @param {string} path Absolute path to read.
+ * @returns {import('node:fs').Stats | undefined} The resolved entry's details.
+ */
+function statOf(path) {
+	try {
+		return statSync(path, { throwIfNoEntry: false });
+	} catch (error) {
+		// `throwIfNoEntry` covers a link to nothing but not one that loops.
+		if (error.code === 'ELOOP') {
+			return undefined;
+		}
+
+		throw error;
+	}
+}
+
+/**
  * Returns whether `path` is a regular file once any symbolic link is followed. A missing path or a
- * link to nothing is not a file.
+ * link to nothing or to itself is not a file.
  *
  * @param {string} path Absolute path to test.
  * @returns {boolean} True when `path` resolves to a regular file.
  */
 export function isFile(path) {
-	return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+	return statOf(path)?.isFile() ?? false;
 }
 
 /**
  * Returns whether `path` is a directory once any symbolic link is followed. A missing path or a
- * link to nothing is not a directory.
+ * link to nothing or to itself is not a directory.
  *
  * @param {string} path Absolute path to test.
  * @returns {boolean} True when `path` resolves to a directory.
  */
 export function isDirectory(path) {
-	return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+	return statOf(path)?.isDirectory() ?? false;
 }
 
 /**
