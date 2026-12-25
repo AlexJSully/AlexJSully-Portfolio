@@ -5,6 +5,7 @@ import { redact } from '../core/guard.mjs';
 import { run } from '../core/processes.mjs';
 import { shortSha } from '../core/short-sha.mjs';
 
+/** The oldest major version of Node.js that the skill runs on. */
 const MIN_NODE_MAJOR = 22;
 
 /** GitHub's extension for the Artifacts tab. */

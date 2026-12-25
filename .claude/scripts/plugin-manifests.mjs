@@ -140,7 +140,7 @@ export function checkPlugins(skills, offered) {
  * @param {(file: string, message: string) => void} fail Records one failure.
  * @returns {Record<string, unknown> | null} The parsed object, or `null` once the reason is reported.
  */
-function readJsonObject(path, label, fail) {
+export function readJsonObject(path, label, fail) {
 	let value;
 
 	try {

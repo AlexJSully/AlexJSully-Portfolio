@@ -209,7 +209,7 @@ After you write a paragraph or a comment, reread each sentence once. If it does 
 
 ## Final check
 
-Before you write the report, confirm each item and fix what fails inside the scope.
+Before you write the report, confirm each item and fix what fails inside the scope. After a fix, confirm every item again, until each one holds or the report will say why it does not.
 
 - Every sentence you wrote or changed, in pages and comments, still matches its proof string in the file as it now reads. Delete a sentence you wrote that does not; restore a sentence you changed that does not.
 - Phase 3 ran over every code file in scope, and the report names each one.

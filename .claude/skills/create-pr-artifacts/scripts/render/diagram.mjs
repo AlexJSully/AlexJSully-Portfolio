@@ -35,6 +35,7 @@ import { escapeHtml, inlineCode } from './page.mjs';
  * @property {{ from: string, to: string, faces: (DiagramEdge | null)[] }[]} edges Each arrow before and after.
  */
 
+/** Width of a box in pixels, the most characters in a line of its name, of its detail, and of the words on an arrow, then the height of a line and the space inside a box. */
 const NODE_WIDTH = 178;
 const LABEL_CHARS = 21;
 const DETAIL_CHARS = 26;
@@ -49,6 +50,7 @@ const LAYER_GAP = { right: { plain: 54, labelled: 118 }, down: { plain: 46, labe
 /** Width a virtual node takes, which is where a long arrow passes between boxes. */
 const LANE = 26;
 
+/** How many passes over the layers, each in the other direction, order the boxes and then line them up. */
 const SWEEPS = 6;
 
 /** How far words move at a time to get clear, in pixels, and how often in each direction. */

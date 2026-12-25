@@ -10,6 +10,7 @@ import { alternate, median, toSeries } from './series.mjs';
 /** Counted runs of a command or a request on each commit: the fewest, and the most when the budget allows. */
 const RUNS = { fewest: 3, most: 7 };
 
+/** How long one run of a command may take before it is stopped. */
 const COMMAND_LIMIT_MS = 60_000;
 
 /** One run of a request asks this many times in a row, or for this long when it is slow. */

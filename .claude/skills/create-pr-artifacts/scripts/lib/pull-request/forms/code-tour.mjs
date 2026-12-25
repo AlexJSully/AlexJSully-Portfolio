@@ -3,6 +3,7 @@ import { MAX_EXCERPT_LINES } from '../excerpts.mjs';
 import { checkPlace } from './checker.mjs';
 import { EXAMPLE_GRAPH, GRAPH_RULE, checkGraph } from './graph.mjs';
 
+/** The most stops of a tour, and the most risks it names. */
 const MAX_STOPS = 10;
 const MAX_RISKS = 5;
 

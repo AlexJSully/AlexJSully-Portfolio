@@ -10,6 +10,7 @@ import {
 	isInside,
 } from './checker.mjs';
 
+/** Limits of the form: the most scenes and files, and the most characters of a card, a change, and a reason. */
 const MAX_SCENES = 6;
 const MAX_CARD = 300;
 const MAX_FILES = 3;

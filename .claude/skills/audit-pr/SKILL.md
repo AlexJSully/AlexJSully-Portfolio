@@ -283,7 +283,7 @@ Worked blocks for the other evidence shapes, one carrying `Measured` and one car
 - [ ] [Action item: the change to make, and where]
 ```
 
-**Before sending, check the report against these five points and correct it where one fails:**
+**Before sending, check the report against these five points, correcting and rechecking until all hold:**
 
 1. It holds the three parts above, in that order, and nothing else.
 2. Every 🔴, 🟡, and 🔵 block about code has a fenced `Suggested fix` in the file's language, apart from the fix-less findings section 2 names, and no ✅ block has one.

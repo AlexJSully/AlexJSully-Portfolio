@@ -1,6 +1,7 @@
 // The form of the visual comparison, and its checks.
 import { STEP_RULES, checkPage } from './checker.mjs';
 
+/** The most states compared on the page. */
 const MAX_STATES = 3;
 
 /** What to fill in, what the form does not show, and how it is checked. */

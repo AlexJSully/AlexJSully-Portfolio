@@ -636,6 +636,50 @@ describe('skill authoring guide checks', () => {
 		fixture.assertFailsOnce('writes the path "scripts\\helper.py" with a backslash');
 	});
 
+	it('reports a version in the metadata of a SKILL.md', () => {
+		fixture.write(ALPHA_SKILL, skillFile({ ...ALPHA_FIELDS, metadata: "\n    version: '1.0.0'" }));
+
+		fixture.assertFailsOnce('sets `metadata.version`');
+	});
+
+	it('accepts metadata holding no version, and a body that shows one', () => {
+		fixture.write(
+			ALPHA_SKILL,
+			skillFile({ ...ALPHA_FIELDS, metadata: '\n    origin: fixture' }, 'metadata:\n    version: 2\n'),
+		);
+
+		const { status, output } = fixture.check();
+
+		assert.equal(status, 0, output);
+	});
+
+	it('reports each package a bundled package.json depends on that SKILL.md does not name', () => {
+		fixture.write('.claude/skills/beta/SKILL.md', skillFile(BETA_FIELDS, 'Installs `named`.\n'));
+		fixture.write('.claude/skills/beta/scripts/runtime/package.json', {
+			dependencies: { named: '1.0.0', 'named-core': '1.0.0' },
+		});
+
+		fixture.assertFailsOnce('does not name "named-core", which scripts/runtime/package.json installs');
+	});
+
+	it('accepts a bundled package.json whose packages SKILL.md names, or that has none', () => {
+		fixture.write('.claude/skills/beta/SKILL.md', skillFile(BETA_FIELDS, 'Installs `@scope/named`.\n'));
+		fixture.write('.claude/skills/beta/scripts/runtime/package.json', {
+			dependencies: { '@scope/named': '1.0.0' },
+		});
+		fixture.write('.claude/skills/beta/scripts/other/package.json', { private: true });
+
+		const { status, output } = fixture.check();
+
+		assert.equal(status, 0, output);
+	});
+
+	it('reports a bundled package.json that does not parse', () => {
+		fixture.write('.claude/skills/beta/scripts/package.json', '{');
+
+		fixture.assertFailsOnce('scripts/package.json: does not parse as JSON');
+	});
+
 	it('counts a reference linked with a leading "./" as linked', () => {
 		fixture.write(ALPHA_SKILL, skillFile(ALPHA_FIELDS, '[guide](./references/guide.md)\n'));
 		fixture.write('.claude/skills/alpha/references/guide.md', '# Guide\n');

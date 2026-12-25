@@ -11,9 +11,15 @@
 //
 // Run with no arguments. Reports every failure, then exits 1 if there were any.
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { isDirectory, isFile, isInside } from './file-system.mjs';
-import { MARKETPLACE_MANIFEST, PLUGIN_MANIFEST, SHADOWING_MARKETPLACES, checkPlugins } from './plugin-manifests.mjs';
+import {
+	MARKETPLACE_MANIFEST,
+	PLUGIN_MANIFEST,
+	SHADOWING_MARKETPLACES,
+	checkPlugins,
+	readJsonObject,
+} from './plugin-manifests.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
 const PROMPT_DIR = join(REPO_ROOT, '.github', 'prompts');
@@ -176,7 +182,7 @@ function readState(name) {
 	return PUBLISHED.includes(name) ? 'published' : 'installable';
 }
 
-/** Checks one skill directory against the specification, its byte budget, the licence and invocability policies, and, unless it is internal, isolation, the tools it pre-approves, its frontmatter globs, and text that reads as a shell `eval`. */
+/** Checks one skill directory against the specification, its byte budget, the packages it bundles, the licence and invocability policies, and, unless it is internal, isolation, the tools it pre-approves, its frontmatter globs, and text that reads as a shell `eval`. */
 function checkSkill(name) {
 	const skillPath = join(SKILL_DIR, name, 'SKILL.md');
 	const label = `.claude/skills/${name}/SKILL.md`;
@@ -202,6 +208,7 @@ function checkSkill(name) {
 	checkReferenceDepth(name, parts.body, label);
 	checkContents(name);
 	checkPaths(name);
+	checkDependencies(name, parts.body, label);
 	checkLicence(name, parts.frontmatter, label);
 	checkInvocable(name, parts.frontmatter);
 	checkIsolation(name, parts.frontmatter);
@@ -230,7 +237,8 @@ function checkSizes(name) {
 
 /**
  * Checks the frontmatter keys the specification constrains: a `name` matching the directory in the
- * allowed format and length, a `description` within its limit, and every value parsing as YAML.
+ * allowed format and length, a `description` within its limit, no `metadata.version`, and every value
+ * parsing as YAML.
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @param {string} frontmatter The skill's frontmatter block.
@@ -278,6 +286,11 @@ function checkFrontmatter(name, frontmatter, label) {
 		fail(label, 'no description, which is how an agent decides when to use the skill');
 	} else if (description.length > MAX_DESCRIPTION) {
 		fail(label, `description is ${description.length} characters, over the ${MAX_DESCRIPTION} allowed`);
+	}
+
+	// Nothing here bumps a skill's version, so a number written once goes stale with the next change.
+	if (/^metadata:[ \t]*\n(?:[ \t]+.*\n)*?[ \t]+version:/m.test(frontmatter)) {
+		fail(label, 'sets `metadata.version`, which nothing here keeps current');
 	}
 
 	for (const key of unparseableScalars(frontmatter)) {
@@ -412,6 +425,26 @@ function checkPaths(name) {
 				`.claude/skills/${name}/${file}`,
 				`writes the path "${match[0]}" with a backslash; use forward slashes`,
 			);
+		}
+	}
+}
+
+/**
+ * Checks that SKILL.md names, in a code span, every package a bundled `package.json` depends on, since the
+ * guide asks for required packages to be listed there.
+ *
+ * @param {string} name Directory name of the skill under `.claude/skills/`.
+ * @param {string} body The Markdown beneath the frontmatter.
+ * @param {string} label Repository-relative path of the skill's SKILL.md, for reporting.
+ */
+function checkDependencies(name, body, label) {
+	for (const file of skillFiles(name).filter((path) => basename(path) === 'package.json')) {
+		const manifest = readJsonObject(join(SKILL_DIR, name, file), `.claude/skills/${name}/${file}`, fail);
+
+		for (const dependency of Object.keys(manifest?.dependencies ?? {})) {
+			if (!body.includes(`\`${dependency}\``)) {
+				fail(label, `does not name "${dependency}", which ${file} installs`);
+			}
 		}
 	}
 }

@@ -1,5 +1,5 @@
 ---
-name: checking-skills
+name: check-skills
 description: Validates every skill against the Agent Skills specification and checks that each published audit's prompt half and skill half still work alone, then delegates any semantic divergence to the prompt-skill-sync subagent. Use after editing any file under .github/prompts/, .claude/skills/, or .claude-plugin/.
 argument-hint: '[skill name to focus on; omit to check everything]'
 license: MIT

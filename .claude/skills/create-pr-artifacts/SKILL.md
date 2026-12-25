@@ -57,6 +57,17 @@ node "${CLAUDE_SKILL_DIR}/scripts/create-pr-artifacts.mjs" <command>
 
 ## Steps
 
+Copy this checklist into your notes and tick each step as you finish it.
+
+```text
+Artifact progress:
+- [ ] 1. Collect. Stop for a yes before running code by another author
+- [ ] 2. Fill in data.json, with every artifact that could apply
+- [ ] 3. Build, fixing the data file until build accepts it
+- [ ] 4. Look at every picture, show the user the result, and stop for an answer
+- [ ] 5. Publish, only after a yes
+```
+
 ### 1. Collect
 
 ```bash
@@ -136,7 +147,7 @@ Allow this command ten minutes, or run it in the background. An artifact whose f
 
 If it pauses at ten minutes of work, tell the user what is left and ask whether to go on.
 
-If it needs the headless browser, ask the user before running `setup --yes`, which downloads the browser into their cache once.
+If it needs the headless browser, ask the user before running `setup --yes`. It installs the `playwright-core` package and downloads its headless Chromium into their cache once.
 
 ### 4. Review, show, and wait
 
