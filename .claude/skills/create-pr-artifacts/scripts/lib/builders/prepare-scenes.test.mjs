@@ -34,6 +34,7 @@ describe('prepareScenes', () => {
 
 		assert.deepEqual(ready[0], card);
 		assert.equal(ready[1].recording.status, 0);
+		assert.deepEqual(ready[1].made, ['a.txt']);
 		assert.deepEqual(ready[2], { kind: 'lines', title: 'Read', text: 'hello' });
 	});
 

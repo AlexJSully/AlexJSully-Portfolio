@@ -34,6 +34,9 @@ describe('checkOnCamera', () => {
 		['node demo/dot', ['demo/dot.mjs']],
 		['go run ./demo', ['demo/main.go']],
 		['npx tsx demo/a.ts', ['demo/a.ts']],
+		['ruby -r./demo/a.rb cli.rb', ['demo/a.rb']],
+		['python -mdemo.a', ['demo/a.py']],
+		['make -sfdemo/Makefile all', ['demo/Makefile']],
 		['cd demo && python a.py', ['demo/a.py']],
 		['make -f demo/Makefile all', ['demo/Makefile']],
 		['NODE_OPTIONS="--require ./demo/a.cjs" npm run report', ['demo/a.cjs']],
@@ -107,6 +110,30 @@ describe('checkOnCamera', () => {
 		await assertOnly(problemsWith([cli('mytool', { calls: 'two' })]), /\.calls: is only for a command that holds/);
 	});
 
+	it('refuses code that only names the function that it is to call', async () => {
+		for (const command of [
+			`node -p "'two: invented result'"`,
+			`node -p "'two(1): invented result'"`,
+			'node -p "7 // two(1)"',
+			`node -p "require('.').two"`,
+			`node -p "function two() { return 7 } 7"`,
+			`node -p "two(1)" && node -p "'invented'"`,
+		]) {
+			await assertOnly(
+				problemsWith([cli(command, { calls: 'two' })]),
+				/\.calls: names `two`, which the command does not call/,
+			);
+		}
+
+		for (const command of [
+			"node -p '`${two(1)} rows`'",
+			`node -p "new (require('.').two)(1), two?.(1)"`,
+			`python -c "from lib import two; print(f'{two(1)}')"`,
+		]) {
+			assert.deepEqual(await problemsWith([cli(command, { calls: 'two' })]), [], command);
+		}
+	});
+
 	it('refuses a stand-in that writes to the terminal, itself or through another file', async () => {
 		const env = { NODE_OPTIONS: '--require ./demo/a.cjs' };
 		const quiet = { path: 'demo/a.cjs', text: `require('./b.cjs'); axios.get = answer;` };
@@ -116,6 +143,20 @@ describe('checkOnCamera', () => {
 		await assertOnly(
 			problemsWith([cli('npm run report')], [quiet, loud], { env }),
 			/^demo\.env\.NODE_OPTIONS: loads demo\/b\.cjs, which writes to the terminal/,
+		);
+	});
+
+	it('follows what a stand-in loads through any number of files, also when they load each other', async () => {
+		const env = { NODE_OPTIONS: '--require ./demo/a.cjs' };
+		const files = [
+			{ path: 'demo/c.cjs', text: `require('./a.cjs'); console.log('Figures saved');` },
+			{ path: 'demo/b.cjs', text: `require('./c.cjs');` },
+			{ path: 'demo/a.cjs', text: `require('./b.cjs');` },
+		];
+
+		await assertOnly(
+			problemsWith([cli('npm run report')], files, { env }),
+			/^demo\.env\.NODE_OPTIONS: loads demo\/c\.cjs, which writes to the terminal/,
 		);
 	});
 

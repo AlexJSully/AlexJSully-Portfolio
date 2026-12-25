@@ -119,6 +119,23 @@ describe('proveScenes', () => {
 		);
 	});
 
+	it('credits a file to the command that made it, whatever runs between them', async () => {
+		const write = command(
+			"require('fs').writeFileSync('made.txt', require('fs').readFileSync('index.html')); console.log('saved')",
+		);
+		const idle = command('console.log(1)', { title: 'Idle' });
+		const file = { kind: 'file', title: 'Read', file: 'made.txt', shows: SHOWS };
+
+		await assert.rejects(
+			prove([write, idle, file]),
+			/^CliError: scene 2 \("Idle"\) is the same on the base commit/,
+		);
+		assert.match(
+			(await prove([write, { ...idle, shows: undefined }, file])).summary,
+			/^scene 1 \("Run"\) first differs: in the file that it makes; scene 3 \("Read"\) first differs: line/,
+		);
+	});
+
 	it('counts a file that base does not make', async () => {
 		const write = command(
 			"require('fs').existsSync('only-head.txt') && require('fs').writeFileSync('made.txt', '1')",

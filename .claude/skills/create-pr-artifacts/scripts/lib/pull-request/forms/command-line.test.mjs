@@ -17,6 +17,12 @@ describe('readCommandLine', () => {
 		['go run ./cmd/tool in.json', ['go', './cmd/tool']],
 		['A=1 env B=2 timeout 10s ./run.sh in.txt', ['env', 'timeout', './run.sh']],
 		['make -f other.mk all', ['make', 'other.mk']],
+		['make -sfother.mk all', ['make', 'other.mk']],
+		['ruby -W0 -r./a.rb -Ilib b.rb', ['ruby', './a.rb', 'b.rb']],
+		['python -Imtools.load in.csv', ['python', 'tools/load']],
+		['python -Xdev -W ignore a.py', ['python', 'a.py']],
+		['npx -ptsx tsx a.ts', ['npx', 'tsx', 'a.ts']],
+		['java -cp lib Main in.txt', ['java', 'Main']],
 		['node < a.mjs', ['node', 'a.mjs']],
 		['node . in.js', ['node', '.']],
 		['. ./a.sh', ['.', './a.sh']],
@@ -37,12 +43,31 @@ describe('readCommandLine', () => {
 			'deno eval "x()"',
 			'ruby -e x',
 			'node <<EOF',
+			'python -Bc "x()"',
+			`perl -e'x()'`,
+			'perl -lne "x()" in.txt',
+			'node <<< "x()"',
 		]) {
-			assert.equal(readCommandLine(line)[0].isInline, true, line);
+			assert.notEqual(readCommandLine(line)[0].code, null, line);
 		}
 
-		assert.equal(readCommandLine('node cli.js -e x')[0].isInline, false);
+		assert.equal(readCommandLine('node cli.js -e x')[0].code, null);
 	});
+
+	for (const [line, code] of [
+		[`node -p "two('one(1)') // one(2)"`, "two('') "],
+		[`node -p '/* one() */ two("a \\" one()", 7)'`, ' two("", 7)'],
+		['node -p \'`one() ${two("one()")}`\'', '` two("") `'],
+		[`python -c "two('#') # one()"`, "two('') "],
+		[`python -c "print(f'one() {two(1)}')"`, "print(f' two(1) ')"],
+		[`ruby -e 'puts "one() #{two(1)}"'`, 'puts " two(1) "'],
+		[`lua -e "two(1) -- one()"`, 'two(1) '],
+		[`node <<< "two(1)"`, 'two(1)'],
+	]) {
+		it(`leaves out the comments and the text of \`${line}\``, () => {
+			assert.equal(readCommandLine(line)[0].code, code);
+		});
+	}
 
 	it('follows a change of folder, and keeps the variables of each command', () => {
 		const [first, second] = readCommandLine('A=1 one; cd sub/dir && B=2 two');

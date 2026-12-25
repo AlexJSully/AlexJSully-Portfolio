@@ -67,6 +67,9 @@ describe('compareLooks', () => {
 		'/base/slow': '<h1>Ready</h1>',
 		'/head/slow':
 			'<h1>Loading</h1><script>setTimeout(() => { document.querySelector("h1").textContent = "Ready"; }, 1800)</script>',
+		'/base/restyled': '<h1>Ready</h1>',
+		'/head/restyled':
+			'<h1 style="color:red">Loading</h1><script>setTimeout(() => { document.querySelector("h1").textContent = "Ready"; }, 1200)</script>',
 		'/base/toast': '<button>Save</button><p></p>',
 		'/head/toast':
 			'<button onclick="const { nextSibling: p } = this; p.textContent = 10; setTimeout(() => { p.textContent = null; }, 1800)">Save</button><p></p>',
@@ -150,6 +153,13 @@ describe('compareLooks', () => {
 
 		assert.deepEqual([same.isRestyled, added.isRestyled], [true, false]);
 		assert.match(added.where, /^when it opens, at /);
+	});
+
+	it('does not take what a page still loads for the effect of its first step', async () => {
+		const [found] = await compareLooks(browser, [scene('restyled', [{ action: 'hover', selector: 'h1' }])]);
+
+		assert.match(found.where, /^when it opens, at /);
+		assert.equal(found.isRestyled, true);
 	});
 
 	it('counts another result of a step on a page that also looks different', async () => {

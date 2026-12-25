@@ -81,13 +81,21 @@ function isSetUp(command) {
 	);
 }
 
-/** Returns whether a text holds a name as a word of its own. */
-const holdsName = (text, name) =>
-	new RegExp(`(?<![\\w$])${name.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\\w$])`).test(text);
+/** Returns the pattern of a name as a word of its own. */
+const nameIn = (name) => `(?<![\\w$])${name.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\\w$])`;
+
+/** Returns whether a text holds a name. */
+const holdsName = (text, name) => new RegExp(nameIn(name)).test(text);
+
+/** Returns whether code calls a function with parentheses, and does not only name or define it. */
+const callsName = (code, name) =>
+	new RegExp(String.raw`(?<!\b(?:function\*?|def|func|sub)\s+)${nameIn(name)}\s*\)?\s*(?:\?\.)?\(`).test(code);
 
 /** Checks a command that holds code of its own, which is allowed only to call what the pull request changes. */
 async function checkCall(check, { command, calls, shows }, path, getFile) {
-	if (!readCommandLine(command).some(({ isInline }) => isInline)) {
+	const codes = readCommandLine(command).flatMap(({ code }) => code ?? []);
+
+	if (codes.length === 0) {
 		if (calls !== undefined) {
 			check.add(`${path}.calls`, 'is only for a command that holds the code of a call; leave it out');
 		}
@@ -115,7 +123,7 @@ async function checkCall(check, { command, calls, shows }, path, getFile) {
 		return;
 	}
 
-	if (!holdsName(command, calls)) {
+	if (!codes.every((code) => callsName(code, calls))) {
 		check.add(`${path}.calls`, `names ${quoted(calls)}, which the command does not call`);
 	}
 
@@ -140,14 +148,17 @@ function madePageAt(address, files) {
 		: files.find((file) => file === 'index.html');
 }
 
-/** Returns the demo's files that a value names, and those that these name in turn. */
+/** Returns the demo's files that a value names, and all that these name in turn. */
 function standInsIn(value, files) {
-	const direct = files.filter(({ path }) => value.includes(path));
+	const found = files.filter(({ path }) => value.includes(path));
 	const nameOf = (path) => posix.basename(path, posix.extname(path));
 
-	return files.filter(
-		(file) => direct.includes(file) || direct.some(({ text }) => String(text).includes(`/${nameOf(file.path)}`)),
-	);
+	// The loop also reaches the files that it adds.
+	for (const { text } of found) {
+		found.push(...files.filter((file) => !found.includes(file) && String(text).includes(`/${nameOf(file.path)}`)));
+	}
+
+	return found;
 }
 
 /**

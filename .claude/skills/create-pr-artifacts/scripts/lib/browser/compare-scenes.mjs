@@ -182,6 +182,9 @@ async function compareOpened(canvas, pages) {
  * @property {boolean} isUnproven Whether nothing differed before head failed a step that it did when it was filmed.
  */
 
+/** Reads what each page says now. */
+const readPages = (pages) => fromEach(pages, async (page) => readSnapshot(await page.locator('body').ariaSnapshot()));
+
 /** Returns what each page said before and after a step, for the players that did it. */
 function pair(before, after) {
 	return Object.fromEntries(
@@ -212,12 +215,10 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 
 		failed.forEach((player) => delete pages[player]);
 
-		if (compared && steps.length > 0 && pages.base && pages.head) {
-			const after = await fromEach(pages, async (page) =>
-				readSnapshot(await page.locator('body').ariaSnapshot()),
-			);
+		if (before && pages.base && pages.head) {
+			const after = await readPages(pages);
 
-			hasOwnEffect ||= Boolean(before) && actsDifferently(pair(before, after));
+			hasOwnEffect ||= actsDifferently(pair(before, after));
 			before = after;
 		}
 
@@ -236,7 +237,11 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 			found = what && `${when}, at ${what}`;
 		}
 
-		differsAtStart = Boolean(found) && index === 0;
+		if (index === 0) {
+			differsAtStart = Boolean(found);
+			// The pages are read once they have loaded, so that this does not count as the effect of the first step.
+			before = steps.length > 0 && pages.base && pages.head ? await readPages(pages) : null;
+		}
 	}
 
 	const isRestyled = Boolean(differsAtStart && steps.length > 0 && pages.base && pages.head && !hasOwnEffect);

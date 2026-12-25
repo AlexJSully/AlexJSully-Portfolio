@@ -160,7 +160,8 @@ function changeTimes(run, scenes, side) {
  * @param {string[]} [options.offCamera] Commands to run before the first scene.
  * @param {(error: CliError) => import('../browser/record-scenes.mjs').Scene | { kind: 'unable', reason: string }} [options.orElse]
  *     Returns what stands for a file that this commit cannot show. Without it, the first such file ends the work.
- * @returns {Promise<(import('../browser/record-scenes.mjs').Scene | { kind: 'unable', reason: string })[]>} One per scene.
+ * @returns {Promise<((import('../browser/record-scenes.mjs').Scene & { made?: string[] }) | { kind: 'unable', reason: string })[]>}
+ *     One per scene. A command has the files of later scenes that it `made` or changed.
  */
 export async function prepareScenes(live, scenes, side, { removeLater, sites, offCamera = [], orElse }) {
 	await runOffCamera(live, offCamera, side, removeLater);
@@ -172,11 +173,13 @@ export async function prepareScenes(live, scenes, side, { removeLater, sites, of
 		const { kind, title } = scene;
 
 		if (kind === 'cli') {
+			const earlier = changeTimes(live.run, scenes, side);
 			const recording = await runCommand(live, scene, side, removeLater);
+			const changed = [...changeTimes(live.run, scenes, side)].filter(([file, at]) => at !== earlier.get(file));
 
 			recordings.push(recording);
 
-			return { kind, title, recording };
+			return { kind, title, recording, made: changed.map(([file]) => file) };
 		}
 
 		if (kind === 'ui') {

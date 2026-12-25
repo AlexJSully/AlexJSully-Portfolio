@@ -48,23 +48,62 @@ const SCROLL_MARGIN = 0.25;
 const COLUMN = 0.88;
 
 /**
- * Scrolls an element into view, and waits until it stands still. The page moves no further than it has to, so that a
- * control stays in view together with what it controls, unless `always` asks for the element in the middle.
+ * Scrolls one document until a part of an element is in view, and waits until it stands still.
+ *
+ * @param {import('playwright-core').ElementHandle} handle The element.
+ * @param {boolean} always Whether to scroll it to the middle although it is in view.
+ * @param {{ top: number, right: number, bottom: number, left: number } | null} part Where the part is, from the element's
+ *     corner. Without it, the part is the whole element.
+ * @returns {Promise<{ top: number, right: number, bottom: number, left: number }>} Where the part is in the window of its
+ *     document, without what is outside this window.
  */
-async function glideTo(locator, always = false) {
-	await locator.evaluate(
-		async (element, { always, margin }) => {
-			const box = () => element.getBoundingClientRect();
-			const isShown = ({ top, bottom }) => top >= 0 && bottom <= innerHeight;
+function glideInDocument(handle, always, part) {
+	return handle.evaluate(
+		async (element, { always, margin, part }) => {
+			const box = () => {
+				const { top, right, bottom, left } = element.getBoundingClientRect();
 
-			if (!always && isShown(box())) {
-				return;
+				return part
+					? {
+							top: top + part.top,
+							right: left + part.right,
+							bottom: top + part.bottom,
+							left: left + part.left,
+						}
+					: { top, right, bottom, left };
+			};
+			const isShown = ({ top, bottom }) => top >= 0 && bottom <= innerHeight;
+			const inWindow = () => {
+				const { top, right, bottom, left } = box();
+				const within = (value, most) => Math.min(Math.max(value, 0), most);
+
+				return {
+					top: within(top, innerHeight),
+					right: within(right, innerWidth),
+					bottom: within(bottom, innerHeight),
+					left: within(left, innerWidth),
+				};
+			};
+
+			const isScrolled = always || !isShown(box());
+
+			// The page can still move with a scroll inside one of its frames.
+			if (!isScrolled && !part) {
+				return inWindow();
 			}
 
 			const { scrollMargin } = element.style;
+			const { width, height } = element.getBoundingClientRect();
+			const { top, right, bottom, left } = part ?? { top: 0, right: width, bottom: height, left: 0 };
 
-			element.style.scrollMargin = `${margin * innerHeight}px`;
-			element.scrollIntoView({ behavior: 'smooth', block: always ? 'center' : 'nearest', inline: 'nearest' });
+			// A margin below zero leaves out what is around the part.
+			element.style.scrollMargin = [-top, right - width, bottom - height, -left]
+				.map((outside) => `${margin * innerHeight + outside}px`)
+				.join(' ');
+
+			if (isScrolled) {
+				element.scrollIntoView({ behavior: 'smooth', block: always ? 'center' : 'nearest', inline: 'nearest' });
+			}
 
 			const started = performance.now();
 			const passed = () => performance.now() - started;
@@ -82,9 +121,39 @@ async function glideTo(locator, always = false) {
 			}
 
 			element.style.scrollMargin = scrollMargin;
+
+			return inWindow();
 		},
-		{ always, margin: SCROLL_MARGIN },
+		{ always, margin: SCROLL_MARGIN, part },
 	);
+}
+
+/**
+ * Scrolls an element into view, also through the frames that hold it, and waits until it stands still. The page moves no
+ * further than it has to, so that a control stays in view together with what it controls, unless `always` asks for the
+ * element in the middle.
+ */
+async function glideTo(locator, always = false) {
+	let handle = await locator.elementHandle();
+	let part = null;
+
+	while (handle) {
+		const shown = await glideInDocument(handle, always, part);
+		const frame = await handle.ownerFrame();
+
+		handle = frame?.parentFrame() ? await frame.frameElement() : null;
+		part =
+			handle &&
+			(await handle.evaluate(
+				({ clientTop, clientLeft }, { top, right, bottom, left }) => ({
+					top: top + clientTop,
+					right: right + clientLeft,
+					bottom: bottom + clientTop,
+					left: left + clientLeft,
+				}),
+				shown,
+			));
+	}
 }
 
 /**

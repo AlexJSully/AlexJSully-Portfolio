@@ -31,19 +31,18 @@ const namesWith = (scenes, results, test) =>
 
 /**
  * Takes a command that prints the same on base for shown when a file that it made differs, since what the change alters
- * is then in the file. The file has to come before the next command, which can have made it as well.
+ * is then in the file. Of several commands that wrote the file, only the last one counts.
  */
-function creditCommands(scenes, results) {
+function creditCommands(scenes, results, head) {
 	for (const [index, result] of results) {
-		const next = scenes.findIndex(({ kind }, place) => place > index && kind === 'cli');
-		const isFile = (place) => place > index && (next === -1 || place < next) && scenes[place].kind === 'file';
+		const { kind, file } = scenes[index];
 
-		if (
-			result === null &&
-			scenes[index].kind === 'cli' &&
-			[...results].some(([place, other]) => isFile(place) && other && !other.isUnproven)
-		) {
-			results.set(index, { where: 'in the file that it makes' });
+		if (kind === 'file' && result && !result.isUnproven) {
+			const maker = head.slice(0, index).findLastIndex(({ made }) => made?.includes(file));
+
+			if (results.get(maker) === null) {
+				results.set(maker, { where: 'in the file that it makes' });
+			}
 		}
 	}
 }
@@ -222,7 +221,7 @@ export async function proveScenes(live, scenes, { head, base, wasFilmed = false 
 
 	const results = new Map([...found].sort(([first], [second]) => first - second));
 
-	creditCommands(scenes, results);
+	creditCommands(scenes, results, head);
 	requireDifferences(scenes, results);
 	requireRepeats(scenes, results);
 	requireUse(scenes, results);

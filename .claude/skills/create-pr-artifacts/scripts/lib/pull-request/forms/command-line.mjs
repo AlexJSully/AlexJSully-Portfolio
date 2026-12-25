@@ -6,6 +6,7 @@ const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 
 /** What Node.js and the programs that stand in for it take before the file they run. */
 const NODE = {
+	comment: '//',
 	loads: ['-r', '--require', '--import', '--loader', '--experimental-loader', '--preload'],
 	inline: ['-e', '--eval', '-p', '--print', '-pe'],
 	takes: ['-C', '--conditions', '--env-file', '--env-file-if-exists', '--input-type', '--tsconfig', '--title'],
@@ -21,8 +22,8 @@ const WRAPPER = { isByName: true, takes: ['-n', '-s', '-k', '-u'], words: /^\d+[
 
 /**
  * Programs that run another file or program. `loads` name a file to run first, `inline` holds code, `takes` has a value
- * that is neither, and `words` stand before what runs. A runner `isByName` when it takes the name of a program or a
- * script, which is a file only with a slash in it.
+ * that is neither, `comment` starts a comment in that code when it is not `#`, and `words` stand before what runs. A
+ * runner `isByName` when it takes the name of a program or a script, which is a file only with a slash in it.
  */
 const RUNNERS = new Map([
 	...['node', 'nodejs', 'tsx', 'ts-node', 'nodemon', 'electron'].map((name) => [name, NODE]),
@@ -33,9 +34,9 @@ const RUNNERS = new Map([
 	),
 	['python', { inline: ['-c'], module: '-m', takes: ['-W', '-X'] }],
 	['ruby', { inline: ['-e'], loads: ['-r'], takes: ['-I'] }],
-	['perl', { inline: ['-e', '-E'], takes: ['-I'] }],
-	['php', { inline: ['-r'], takes: ['-d', '-c'] }],
-	['lua', { inline: ['-e'], loads: ['-l'] }],
+	['perl', { inline: ['-e', '-E'], takes: ['-I', '-M', '-m'] }],
+	['php', { comment: '//|#', inline: ['-r'], takes: ['-d', '-c'] }],
+	['lua', { comment: '--', inline: ['-e'], loads: ['-l'] }],
 	['rscript', { inline: ['-e'] }],
 	['go', { words: ['run'], takes: ['-tags', '-C'] }],
 	['java', { takes: ['-cp', '-classpath', '--class-path'] }],
@@ -113,20 +114,63 @@ const matches = (words, word) => (words instanceof RegExp ? words.test(word) : B
  *     what follows it.
  * @property {{ word: string, isFile: boolean }[]} files Everything that is run or loaded, and whether it has to be a file.
  * @property {string[]} variables The variables that are set for it, each with its value.
- * @property {boolean} isInline Whether it runs code that is written into the command.
+ * @property {string | null} code The code that is written into the command and that it runs, without its comments and
+ *     the text of its strings.
  * @property {string} folder Folder that it runs in, relative to where the line starts.
  */
+
+/** Leaves the comments and the text of strings out of code, but keeps the code that a string holds, as in `${call()}`. */
+function bareCode(code, comment = '#') {
+	const skipped = new RegExp(
+		String.raw`/\*.*?\*/|(?:${comment})[^\n]*|(?<format>\b(?:r?f|fr))?(?<quote>["'\`])(?<text>(?:\\.|(?!\k<quote>).)*)\k<quote>`,
+		'gis',
+	);
+
+	return code.replace(skipped, (...found) => {
+		const { format = '', quote, text } = found.at(-1);
+
+		if (!quote) {
+			return '';
+		}
+
+		const holes = { '`': /\$\{(.*?)\}/gs, '"': /#\{(.*?)\}/gs };
+		const held = [...text.matchAll(format ? /\{(.*?)\}/gs : (holes[quote] ?? /$^/g))];
+
+		return `${format}${quote}${held.map(([, inner]) => ` ${bareCode(inner, comment)} `).join('')}${quote}`;
+	});
+}
+
+/**
+ * Splits an option from a value that is written onto it, such as `--file=a` or `-fa`. Of short options that are written
+ * together, such as `-sfa`, only the one with a value counts.
+ */
+function splitOption(runner, word) {
+	if (word.startsWith('--')) {
+		return word.split(/=(.*)/s);
+	}
+
+	const known = [runner.loads, runner.inline, runner.takes, runner.module].flat();
+	const letters = /^-([a-z\d]*)/i.exec(word)?.[1] ?? '';
+	const at = known.includes(word) ? -1 : [...letters].findIndex((letter) => known.includes(`-${letter}`));
+
+	return at === -1 ? [word] : [`-${letters[at]}`, word.slice(at + 2) || undefined];
+}
 
 /** Reads what a runner is given, notes it in `found`, and returns the words from the program that it starts. */
 function readRunner(runner, words, found) {
 	for (let index = 0; index < words.length; index += 1) {
-		const [flag, value] = words[index].startsWith('--') ? words[index].split(/=(.*)/s) : [words[index]];
+		const [flag, value] = splitOption(runner, words[index]);
 		const next = () => value ?? words[(index += 1)] ?? '';
 
 		if (matches(runner.loads, flag)) {
 			found.files.push({ word: next(), isFile: true });
-		} else if (matches(runner.inline, flag) || flag === runner.inlineWord || flag.startsWith('<<')) {
-			found.isInline = true;
+		} else if (matches(runner.inline, flag) || flag === runner.inlineWord) {
+			found.code = bareCode(next(), runner.comment);
+
+			return [];
+		} else if (flag.startsWith('<<')) {
+			// The lines of a here-document are commands of their own to this reader, so only a here-string has its code.
+			found.code = flag.startsWith('<<<') ? bareCode(flag.slice(3) || next(), runner.comment) : '';
 
 			return [];
 		} else if (runner.scripts?.test(flag)) {
@@ -149,7 +193,7 @@ function readRunner(runner, words, found) {
 
 /** Follows one command from the program it names to the one that does the work. */
 function follow(command, folder) {
-	const found = { programs: [], files: [], variables: [], scripts: [], isInline: false, folder };
+	const found = { programs: [], files: [], variables: [], scripts: [], code: null, folder };
 	let isFile = false;
 
 	for (let words = command; words.length > 0;) {
