@@ -144,21 +144,27 @@ function frontmatterEntries(frontmatter, keys) {
 	}));
 }
 
-/** Returns whether `metadata` holds a `version` key, on a line of its own or in an inline map. */
-function setsMetadataVersion(frontmatter) {
-	return frontmatterEntries(frontmatter, ['metadata']).some(({ value }) => {
-		// A quoted value can hold text that reads as a key, so only a quoted "version" is kept.
-		const keys = value.replace(/"([^"\n]*)"|'([^'\n]*)'/g, (_, double, single) =>
-			(double ?? single) === 'version' ? 'version' : '',
-		);
+/**
+ * Returns the unquoted value that `metadata` gives `key`, on a line of its own or in an inline map. A quoted
+ * value reads as an empty string, and a missing key as null.
+ *
+ * @param {string} frontmatter The frontmatter block to read.
+ * @param {string} key Key to look for inside `metadata`.
+ * @returns {string | null} The value.
+ */
+function metadataValue(frontmatter, key) {
+	const [metadata] = frontmatterEntries(frontmatter, ['metadata']);
+	// A quoted string can hold text that reads as a key, so only a quoted `key` is kept.
+	const quoted = new RegExp(`(['"])(${key})\\1|"[^"\\n]*"|'[^'\\n]*'`, 'g');
+	const text = metadata?.value.replace(quoted, '$2') ?? '';
+	const setting = new RegExp(`(?:^|[{,])[ \\t]*${key}[ \\t]*:([^,}\\n]*)`, 'm').exec(text);
 
-		return /(?:^|[{,])[ \t]*version[ \t]*:/m.test(keys);
-	});
+	return setting?.[1].trim() ?? null;
 }
 
 /** Returns whether a nested `metadata: internal: true` is set, which keeps the skill out of `npx skills` discovery. */
 function isInternal(frontmatter) {
-	return /^metadata:\s*$[\s\S]*?^\s+internal:[ \t]*true\s*$/m.test(frontmatter);
+	return metadataValue(frontmatter, 'internal') === 'true';
 }
 
 /**
@@ -271,8 +277,8 @@ function checkSizes(name) {
 
 /**
  * Checks the frontmatter keys the specification constrains: a `name` matching the directory in the
- * allowed format and length, a `description` within its limit, no `metadata.version`, and every value
- * parsing as YAML.
+ * allowed format and length, a `description` within its limit, and every value parsing as YAML. It also
+ * refuses a `metadata.version`, which is this repository's own rule.
  *
  * @param {string} name Directory name of the skill under `.claude/skills/`.
  * @param {string} frontmatter The skill's frontmatter block.
@@ -323,7 +329,7 @@ function checkFrontmatter(name, frontmatter, label) {
 	}
 
 	// Nothing here bumps a skill's version, so a number written once goes stale with the next change.
-	if (setsMetadataVersion(frontmatter)) {
+	if (metadataValue(frontmatter, 'version') !== null) {
 		fail(label, 'sets `metadata.version`, which nothing here keeps current');
 	}
 

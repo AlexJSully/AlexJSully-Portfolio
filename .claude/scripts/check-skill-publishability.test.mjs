@@ -204,6 +204,33 @@ describe('skill checks', () => {
 		assert.match(output, /ok {3}gamma +internal/);
 	});
 
+	for (const { label, metadata } of [
+		{ label: 'below a comment beside `metadata`', metadata: ' # notes\n    internal: true' },
+		{ label: 'with a comment beside it', metadata: '\n    internal: true # notes' },
+		{ label: 'in an inline map', metadata: "{ origin: 'fixture', internal: true }" },
+	]) {
+		it(`reads \`internal: true\` ${label}`, () => {
+			fixture.addInternalSkill('gamma', { metadata });
+
+			const { status, output } = fixture.check();
+
+			assert.equal(status, 0, output);
+			assert.match(output, /ok {3}gamma +internal/);
+		});
+	}
+
+	it('ignores `internal: true` under a key other than `metadata`', () => {
+		fixture.write(
+			ALPHA_SKILL,
+			skillFile({ ...ALPHA_FIELDS, metadata: '\n    origin: fixture', other: '\n    internal: true' }),
+		);
+
+		const { status, output } = fixture.check();
+
+		assert.equal(status, 0, output);
+		assert.match(output, /ok {3}alpha +installable/);
+	});
+
 	it('reports a skill directory whose SKILL.md is a directory', () => {
 		mkdirSync(join(fixture.root, '.claude/skills/empty/SKILL.md'), { recursive: true });
 

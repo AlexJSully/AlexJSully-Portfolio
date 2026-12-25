@@ -214,7 +214,7 @@ None of these are expressible in the type system, so each one adds information:
 ## Form
 
 - Open a function or component block with a third-person verb phrase: "Returns the parsed config", not "Return the parsed config" and not "Parses config".
-- A documentation block is a complete sentence, capitalized and punctuated. A short trailing comment may be a fragment.
+- Write a documentation block in complete sentences, capitalized and punctuated. A short trailing comment may be a fragment.
 - One tag per line, tag at line start.
 - A block stays on one line until it overflows, at which point the delimiters move to their own lines.
 - Bodies are Markdown, so an enumeration needs a real list. Indented plain text collapses into one run-on line when rendered.

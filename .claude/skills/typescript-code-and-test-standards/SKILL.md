@@ -31,7 +31,7 @@ Standards progress:
 - [ ] Step 1: project detected
 - [ ] Step 2: one procedure chosen, and each of its numbered steps done in order
 - [ ] Bundled procedures run for the tests and public surfaces touched
-- [ ] After the last edit, the project's own commands exit 0
+- [ ] After the last edit, the project's own commands exit 0, or each failure left was there before the change and is reported
 ```
 
 ## Step 1: Detect the project
@@ -71,7 +71,7 @@ Pick one.
 4. Keep a documentation block on every exported symbol, including members of exported structures, and never delete or cut one below its public floor. See **Documentation blocks** below.
 5. Reread every comment you wrote and delete any that narrates the change rather than describing the code.
 6. If the change is logic, a bug fix, or a feature, its test lands in the same change. If it is a pure rename, move, or refactor, add no test and weaken none.
-7. Run the detected format, lint, type check, and test commands, and confirm the exit codes. Reading the output is not confirming the exit code. Fix what fails, and run them again until each exits 0.
+7. Run the detected format, lint, type check, and test commands, and confirm the exit codes. Reading the output is not confirming the exit code. Fix each failure your change caused, and run them again until none is left. Report a failure that was there before, and leave it.
 
 ### Reviewing code or a diff
 
@@ -111,7 +111,7 @@ Pick one.
     - **Every new mock.** Require the change to name the boundary it crosses in one line. If it cannot, the finding is an unjustified mock.
 
 4. Run the bundled procedure for each subject the review touched: the test-quality pass wherever it touched a test, the comment pass wherever it touched a public surface. See **Bundled procedures** below.
-5. **Only where the caller asked for a fix**, apply the findings in the order above, then run the detected format, lint, type check, and test commands, fixing what fails and running them again until each exits 0.
+5. **Only where the caller asked for a fix**, apply the findings in the order above, then run the detected format, lint, type check, and test commands, fixing each failure your change caused and running them again until none is left. Report a failure that was there before, and leave it.
 
 ### Fixing a failing test
 
@@ -119,7 +119,7 @@ Pick one.
 2. Decide which side is wrong. If the source is wrong, fix the source. If the test encodes a behaviour the change deliberately replaced, rewrite the test to assert the new behaviour and say so explicitly.
 3. These are never the fix: `.skip`, deleting the test, deleting an assertion, loosening an assertion to something that cannot fail, adding a mock, adding a production fallback such as `?? defaultValue`, widening a type, or an `eslint-disable`.
 4. If a mock seems necessary, restart the escalation ladder from the top.
-5. Re-run the single test, then the suite. If either fails, return to step 1. **Confirm the reported test count**, because a runner configured to pass with no tests exits 0 on zero tests.
+5. Re-run the single test, then the suite. If the test still fails, or your change made another one fail, return to step 1. **Confirm the reported test count**, because a runner configured to pass with no tests exits 0 on zero tests.
 
 ## Comments
 

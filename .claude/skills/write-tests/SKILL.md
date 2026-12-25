@@ -29,4 +29,4 @@ Test progress:
 2. **Check the exemption list** in [`testing.md`](../../rules/testing.md) before adding a file. Components are never exempt, and a source that already has a test never gets a second one.
 3. **Write the test**, applying the `typescript-code-and-test-standards` rules for shape, naming, assertions, and mocking.
 4. **Validate.** Run the file first (`npx jest path/to/file.test.tsx`), then the suite (`npm run test:jest`), confirming each exit code with `echo "EXIT: $?"`. `--passWithNoTests` means exit code 0 alone does not prove your test ran, so check the reported test count. Fix the cause of a failure and run both again until they pass.
-5. **Run the remaining gates** per [`CLAUDE.md`](../../../CLAUDE.md), or delegate to the `validator` subagent. After a fix, run the failed gate again, and repeat step 4 if the fix touched the source or the test.
+5. **Run the remaining gates** per [`CLAUDE.md`](../../../CLAUDE.md), or delegate to the `validator` subagent. After a fix, run step 4 and every gate again, because a fix can break one that had passed.
