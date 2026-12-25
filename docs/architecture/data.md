@@ -39,7 +39,7 @@ sequenceDiagram
 
 **Profile** ([src/data/profile.ts](../../src/data/profile.ts)) - Name, site title, description, contact email, country, résumé path, source repository, and the profiles that have no footer icon (ORCID, Google Scholar, Instagram, Threads), shared by the footer, the page metadata, the web app manifest, the structured data, and the Markdown builders.
 
-**Policy** ([src/data/policy.ts](../../src/data/policy.ts)) - The privacy and cookie policy as sections of paragraphs, lists, and tables, rendered in the policy dialog and in the Markdown home page. It reads the consent cookie's name and lifetime from the consent store rather than restating them.
+**Policy** ([src/data/policy.ts](../../src/data/policy.ts)) - The privacy and cookie policy as sections of paragraphs, lists, and tables, rendered in the policy dialog and in the Markdown home page. It covers visits to the site and the agent plugins published from this repository. It reads the consent cookie's name and lifetime from the consent store rather than restating them.
 
 **Structured data** ([src/data/structuredData.ts](../../src/data/structuredData.ts)) - The schema.org JSON-LD array the root layout renders. Its `sameAs` list is built from the socials and the profile's external profiles, so it cannot drift from the footer.
 

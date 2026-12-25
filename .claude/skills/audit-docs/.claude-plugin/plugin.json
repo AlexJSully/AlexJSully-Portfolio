@@ -1,8 +1,15 @@
 {
 	"name": "audit-docs",
+	"displayName": "Audit Docs",
 	"description": "Audits and updates a project's documentation, both its Markdown pages and the comments in its code, so they match the current code, grounding every claim in a file opened this run.",
 	"author": {
 		"name": "Alexander Sullivan",
 		"url": "https://github.com/AlexJSully"
-	}
+	},
+	"homepage": "https://alexjsully.me",
+	"repository": "https://github.com/AlexJSully/AlexJSully-Portfolio",
+	"documentationUrl": "https://github.com/AlexJSully/AlexJSully-Portfolio/blob/main/.claude/skills/audit-docs/README.md",
+	"supportUrl": "https://github.com/AlexJSully/AlexJSully-Portfolio/issues",
+	"privacyPolicyUrl": "https://alexjsully.me/privacy",
+	"keywords": ["documentation", "markdown", "code-comments", "fact-checking", "audit"]
 }

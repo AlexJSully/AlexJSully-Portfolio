@@ -27,7 +27,18 @@ function entryFor(name) {
 
 /** Returns the plugin manifest the fixture skill named `name` passes every rule with. */
 function manifestFor(name) {
-	return { name, description: entryFor(name).description, author: { name: 'Fixture' } };
+	return {
+		name,
+		displayName: name,
+		description: entryFor(name).description,
+		author: { name: 'Fixture' },
+		homepage: 'https://example.com',
+		repository: 'https://example.com/fixture',
+		documentationUrl: `https://example.com/fixture/.claude/skills/${name}/README.md`,
+		supportUrl: 'https://example.com/fixture/issues',
+		privacyPolicyUrl: 'https://example.com/privacy',
+		keywords: ['fixture'],
+	};
 }
 
 /** The frontmatter of `alpha`, the fixture's installable skill, for a case to override one key of. */

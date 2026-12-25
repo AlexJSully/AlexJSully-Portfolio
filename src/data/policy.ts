@@ -84,14 +84,14 @@ const policy: {
 	sections: PolicySection[];
 } = {
 	title: POLICY_TITLE,
-	lastUpdated: '2026-10-09',
+	lastUpdated: '2026-12-25',
 	sections: [
 		{
 			heading: 'Summary',
 			blocks: [
 				{
 					type: 'paragraph',
-					text: `[${host}](${profile.url}) is the personal portfolio of ${profile.name}. It showcases past work and provides no services. This policy describes what happens to information when you visit, and the choices you have.`,
+					text: `[${host}](${profile.url}) is the personal portfolio of ${profile.name}. It showcases past work and provides no services. This policy describes what happens to information when you visit, and the choices you have. It also covers the agent plugins published with this site's source code.`,
 				},
 				{
 					type: 'list',
@@ -309,6 +309,24 @@ const policy: {
 						'Security headers help stop the site being framed by other sites and browsers guessing file types.',
 						'Only the information listed above is knowingly collected.',
 						'Access to the analytics and error dashboards is limited to the site owner.',
+					],
+				},
+			],
+		},
+		{
+			heading: 'Agent plugins',
+			blocks: [
+				{
+					type: 'paragraph',
+					text: `The agent plugins in [this site's source repository](${profile.sourceRepository}) run inside the coding agent you install them in. They include no analytics and send nothing to this site or to ${profile.name}, who receives and keeps no information from them.`,
+				},
+				{
+					type: 'list',
+					items: [
+						'Your agent and its model provider process what a plugin has the agent read, such as your code, pull requests, and tickets, under their own privacy policies.',
+						'The audit-pr plugin looks up packages in the OSV database, the GitHub Advisory Database, and the National Vulnerability Database, sending only public package names, versions, and vulnerability identifiers. It also reads published documentation and package registries.',
+						"The create-pr-artifacts plugin downloads the pull request from GitHub, and its own packages and browser from npm and Playwright. It installs and runs the pull request's code on your computer, and that code can use the network. It publishes to GitHub only after you agree.",
+						`Anything you post to the plugins' [issues page](${profile.sourceRepository}/issues) is public and is handled by GitHub.`,
 					],
 				},
 			],

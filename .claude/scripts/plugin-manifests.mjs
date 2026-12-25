@@ -41,6 +41,9 @@ const PLUGIN_README = 'README.md';
 /** The image the Claude directory lists a plugin with, found at this path without an `icon` key in the manifest. */
 const PLUGIN_ICON = join('.claude-plugin', 'icon.png');
 
+/** The manifest keys that link a Claude directory listing to a page, each of which must be an `https://` URL. */
+const LISTING_URLS = ['homepage', 'repository', 'documentationUrl', 'supportUrl', 'privacyPolicyUrl'];
+
 /** The shortest and longest side, in pixels, the Claude directory accepts for an icon. */
 const ICON_SIDE = { min: 512, max: 2048 };
 
@@ -103,9 +106,14 @@ const DIRECTORY_RESTRICTED_NAMES = [
 	'requirements.txt',
 ];
 
+/** Returns whether `value` is a string that is not empty. */
+function isText(value) {
+	return typeof value === 'string' && value !== '';
+}
+
 /**
- * Checks every skill's plugin manifest, then the files and icon of each offered skill, then the
- * marketplace that lists them.
+ * Checks every skill's plugin manifest, then the files, icon, and listing details of each offered
+ * skill, then the marketplace that lists them.
  *
  * @param {string[]} skills Directory names under `.claude/skills/`.
  * @param {string[]} offered The skills an installer may offer, which the marketplace must list exactly.
@@ -123,6 +131,12 @@ export function checkPlugins(skills, offered) {
 
 		if (icon) {
 			fail(`.claude/skills/${name}/${PLUGIN_ICON}`, icon);
+		}
+
+		const manifest = manifests.get(name);
+
+		if (manifest) {
+			checkListing(name, manifest, fail);
 		}
 	}
 
@@ -202,7 +216,7 @@ function checkPluginManifest(name, fail) {
 		fail(label, 'sets a version, which pins Claude Code marketplace installs until someone bumps it');
 	}
 
-	if (typeof manifest.author?.name !== 'string' || manifest.author.name === '') {
+	if (!isText(manifest.author?.name)) {
 		fail(label, 'has no `author.name`, so the Claude directory warns that the plugin has no author');
 	}
 
@@ -211,6 +225,36 @@ function checkPluginManifest(name, fail) {
 	}
 
 	return manifest;
+}
+
+/**
+ * Checks that an offered skill's manifest fills in its Claude directory listing, which shows a missing
+ * value as "Not set" and which `claude plugin validate` does not report.
+ *
+ * @param {string} name Directory name of the skill under `.claude/skills/`.
+ * @param {Record<string, unknown>} manifest The skill's parsed manifest.
+ * @param {(file: string, message: string) => void} fail Records one failure.
+ */
+function checkListing(name, manifest, fail) {
+	const label = `.claude/skills/${name}/${PLUGIN_MANIFEST}`;
+	const isHttps = (key) => isText(manifest[key]) && URL.parse(manifest[key])?.protocol === 'https:';
+	const readme = `/.claude/skills/${name}/${PLUGIN_README}`;
+
+	if (!isText(manifest.displayName)) {
+		fail(label, 'needs a `displayName`, the name the Claude directory lists it by');
+	}
+
+	if (!Array.isArray(manifest.keywords) || manifest.keywords.length === 0 || !manifest.keywords.every(isText)) {
+		fail(label, 'needs `keywords`, a list of one or more search terms');
+	}
+
+	for (const key of LISTING_URLS.filter((key) => !isHttps(key))) {
+		fail(label, `needs an https:// \`${key}\` for its Claude directory listing`);
+	}
+
+	if (isHttps('documentationUrl') && !manifest.documentationUrl.endsWith(readme)) {
+		fail(label, `\`documentationUrl\` must end in ${readme}, the page that documents this plugin`);
+	}
 }
 
 /**
@@ -535,7 +579,7 @@ function checkMarketplaceEntry(entry, offered, manifests, fail) {
 		);
 	}
 
-	const hasDescription = typeof entry.description === 'string' && entry.description !== '';
+	const hasDescription = isText(entry.description);
 
 	if (!hasDescription) {
 		fail(label, `"${name}" has no description, which is the text VS Code lists it by`);
