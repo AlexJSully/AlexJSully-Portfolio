@@ -82,6 +82,14 @@ describe('renderArchitecture', () => {
 		assert.ok(!page.includes('What changes in the data'));
 	});
 
+	it('says as text what both diagrams of the data show', () => {
+		const [, card] = renderArchitecture(PR, ARCHITECTURE).split('<h2>How the data flows</h2>');
+		const [before, after] = card.split('</section>')[0].split('<details class="as-text">').slice(1);
+
+		assert.match(before, /<pre class="sample">name: sam<\/pre>/);
+		assert.match(after, /<pre class="sample">saved: yes<\/pre>/);
+	});
+
 	it('explains terms and shows how data flows only when there are any', () => {
 		const full = renderArchitecture(PR, ARCHITECTURE);
 
@@ -166,6 +174,21 @@ describe('the page in use', () => {
 			assert.equal((await shown('data')).length, 1);
 			await letGo();
 			assert.deepEqual(await shown('data'), []);
+		}
+	});
+
+	it('announces what a reader picks in the data, after the parts moved it in silence', async () => {
+		const live = () => page.locator('.focus:has([name=data]) .abouts').getAttribute('aria-live');
+
+		for (const choose of [
+			() => page.locator('.focus:has([name=data]) .shot--after .n0').click(),
+			() => pick('data-none'),
+		]) {
+			await pick('parts-none');
+			await pick('parts-0');
+			assert.equal(await live(), 'off');
+			await choose();
+			assert.equal(await live(), 'polite');
 		}
 	});
 

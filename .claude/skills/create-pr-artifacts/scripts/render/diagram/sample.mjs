@@ -11,9 +11,41 @@ export const SAMPLE_STYLE = `
 .samples h4{color:var(--fg)}
 `;
 
+/** Returns the position in each version of the lines that both have in the same order, as many as there are. */
+function matchLines(before, after) {
+	// The cell at two positions is the most lines that the rest of both versions share.
+	const shared = Array.from({ length: before.length + 1 }, () => Array(after.length + 1).fill(0));
+
+	for (let older = before.length - 1; older >= 0; older -= 1) {
+		for (let newer = after.length - 1; newer >= 0; newer -= 1) {
+			shared[older][newer] =
+				before[older] === after[newer]
+					? shared[older + 1][newer + 1] + 1
+					: Math.max(shared[older + 1][newer], shared[older][newer + 1]);
+		}
+	}
+
+	const matches = [];
+	let [older, newer] = [0, 0];
+
+	while (older < before.length && newer < after.length) {
+		if (before[older] === after[newer]) {
+			matches.push([older, newer]);
+			older += 1;
+			newer += 1;
+		} else if (shared[older + 1][newer] >= shared[older][newer + 1]) {
+			older += 1;
+		} else {
+			newer += 1;
+		}
+	}
+
+	return matches;
+}
+
 /**
- * Returns the lines of a sample, each with whether the other version lacks it. Nothing is marked when the box is on one
- * side only, because the box itself says so.
+ * Returns the lines of a sample, each with whether the other version lacks it at that place in the order. Nothing is
+ * marked when the box is on one side only, because the box itself says so.
  *
  * @param {{ sample?: string[] }} face The box.
  * @param {{ sample?: string[] } | null | undefined} other The same box in the other version.
@@ -21,17 +53,14 @@ export const SAMPLE_STYLE = `
  * @returns {{ text: string, change?: 'added' | 'removed' }[]} The lines.
  */
 export function markSample({ sample = [] }, other, change) {
-	const left = [...(other?.sample ?? [])];
+	const others = other?.sample ?? [];
+	// Both sides match before with after, so that they agree on which of two swapped lines moved.
+	const kept =
+		change === 'removed'
+			? matchLines(sample, others).map(([older]) => older)
+			: matchLines(others, sample).map(([, newer]) => newer);
 
-	return sample.map((text) => {
-		const index = left.indexOf(text);
-
-		if (index >= 0) {
-			left.splice(index, 1);
-		}
-
-		return other && index < 0 ? { text, change } : { text };
-	});
+	return sample.map((text, index) => (other && !kept.includes(index) ? { text, change } : { text }));
 }
 
 /** Returns a line with its sign, or with the same room where it has none. */

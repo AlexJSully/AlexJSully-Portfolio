@@ -94,6 +94,9 @@ export function focusStyle(view, picks) {
 /** Finds the text about what is picked, which a screen reader announces when it changes. */
 const ABOUTS = `.closest('.focus').querySelector('.abouts')`;
 
+/** Returns a script that makes a screen reader announce the next pick in the comparison that holds `element`. */
+const announce = (element) => `${element}${ABOUTS}.setAttribute('aria-live','polite')`;
+
 /**
  * Returns a script that picks something in another comparison. That fires no change event, so the page does not scroll
  * there, and a screen reader does not announce it beside what the reader picked.
@@ -127,7 +130,7 @@ export function renderJump(view, index, text) {
  * @returns {string} Attributes, with a space before them.
  */
 export function pickOnClick(view, index, follower) {
-	const handler = `var r=document.getElementById('${idOf(view, index)}');(r.checked?document.getElementById('${idOf(view, 'none')}'):r).checked=true${follow(follower)}`;
+	const handler = `var r=document.getElementById('${idOf(view, index)}');${announce('r')};(r.checked?document.getElementById('${idOf(view, 'none')}'):r).checked=true${follow(follower)}`;
 
 	return ` onclick="${escapeHtml(handler)}"`;
 }
@@ -149,7 +152,7 @@ function placeOf({ picked, edges }) {
 /** Renders the button of one pick, which brings its place in the diagram into view. */
 function renderPick(view, pick, index, follower) {
 	const { type, name, title } = pick;
-	const handler = `this${ABOUTS}.setAttribute('aria-live','polite');this.closest('.focus').querySelector('${placeOf(pick)}').scrollIntoView({block:'center'})${follow(follower, pick.follows)}`;
+	const handler = `${announce('this')};this.closest('.focus').querySelector('${placeOf(pick)}').scrollIntoView({block:'center'})${follow(follower, pick.follows)}`;
 
 	return `<label${title ? ` title="${escapeHtml(title)}"` : ''}><input class="sr pick pick--${type}" type="radio" name="${view}" id="${idOf(view, index)}" value="${index}" autocomplete="off" onchange="${escapeHtml(handler)}"${title ? ` aria-label="${escapeHtml(title)}"` : ''}>${escapeHtml(name)}</label>`;
 }
@@ -168,7 +171,7 @@ export function renderFocus(view, picks, comparison, follower) {
 		picks.map((pick, index) => (pick.type === type ? renderPick(view, pick, index, follower) : '')).join('');
 	const abouts = picks.map(({ html }, index) => `<div class="about about--${index}">${html}</div>`);
 	const steps = picks.filter(({ type }) => type === 'step').length;
-	const none = `<label><input class="sr pick--none" type="radio" name="${view}" id="${idOf(view, 'none')}" value="none" autocomplete="off" checked${follower ? ` onchange="${escapeHtml(follow(follower).slice(1))}"` : ''}>All</label>`;
+	const none = `<label><input class="sr pick--none" type="radio" name="${view}" id="${idOf(view, 'none')}" value="none" autocomplete="off" checked onchange="${escapeHtml(`${announce('this')}${follow(follower)}`)}">All</label>`;
 
 	return `<div class="focus">${comparison}<div class="panel"><fieldset class="picks"><legend>Walk</legend>${moveButton('‹ Back', -1)}${moveButton('Next ›', 1)}${buttonsOf('step')}</fieldset><fieldset class="picks"><legend>Parts</legend>${none}${buttonsOf('part')}</fieldset><div class="abouts" aria-live="polite" tabindex="0" role="group" aria-label="What is picked"><p class="about about--none muted">Press Next to follow it in ${steps} steps, or select a part, here or in the diagram, to see what changes there and why.</p>${abouts.join('')}</div></div></div>`;
 }

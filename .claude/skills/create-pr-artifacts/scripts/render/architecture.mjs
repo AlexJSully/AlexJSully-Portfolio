@@ -25,6 +25,7 @@ main{max-width:1480px}
 .controls{justify-content:space-between;margin-bottom:10px}
 .shot{background:var(--inset);padding:12px}
 .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:14px;align-items:start}
+.shapes+.sides{margin-top:16px}
 .points{padding-left:20px;display:grid;gap:4px}
 .key{display:inline-block;width:14px;height:14px;border:1.5px solid var(--muted);border-radius:4px;background:var(--card)}
 .key--new{border-color:var(--green);background:var(--green-bg)}
@@ -65,6 +66,13 @@ function renderSide(name, side) {
 	const list = side.points.map((point) => `<li>${inlineCode(point)}</li>`).join('');
 
 	return `<section class="card"><h2>${name}</h2>${list ? `<ul class="points">${list}</ul>` : ''}${renderAsText(side)}</section>`;
+}
+
+/** Renders both sides of a comparison as text. */
+function renderSidesAsText({ before, after }) {
+	const part = (name, graph) => `<div><h3>${name}</h3>${renderAsText(graph)}</div>`;
+
+	return `<div class="sides">${part('Before', before)}${part('After', after)}</div>`;
 }
 
 /**
@@ -171,7 +179,7 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, te
 	const parts = compareParts(pr, { title, before, after, walk }, data, flow);
 	const shown = [parts, ...(flow ? [flow] : [])];
 	const flowCards = flow
-		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p><p class="muted">The data in the boxes is made up. A line with − is there only before, and one with + only after.</p>${flow.html}</section>${renderDataChanges(flow.merged, data.records ?? [])}`
+		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p><p class="muted">The data in the boxes is made up. A line with − is there only before, and one with + only after.</p>${flow.html}${renderSidesAsText(flow)}</section>${renderDataChanges(flow.merged, data.records ?? [])}`
 		: '';
 
 	return renderPage(pr, {

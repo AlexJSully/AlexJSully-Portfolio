@@ -38,7 +38,39 @@ describe('the architecture form', () => {
 		assert.deepEqual(await problemsWithData({ before, after, records: undefined }), []);
 	});
 
+	it('counts lines that are split another way as a change of the data', async () => {
+		const edges = [{ from: 'a', to: 'b' }];
+		const before = { ...withSample(DATA.before, 1, ['a > b']), edges };
+		const after = { ...withSample(DATA.after, 1, ['a', 'b']), edges };
+
+		assert.deepEqual(await problemsWithData({ before, after, records: undefined }), []);
+	});
+
+	it('goes on with the other checks when the data is not an object', async () => {
+		for (const data of ['unchanged', 5, true, ['skip']]) {
+			assert.deepEqual(await problemsWith({ data, title: '' }), [
+				'architecture.title: needs text',
+				'architecture.data: must be an object: show how the data flows, or write {"skip": "the reason"} when the change treats all data as before',
+			]);
+		}
+	});
+
 	for (const [what, problems, expected] of [
+		[
+			'null in place of the terms, which may only be left out',
+			() => problemsWith({ terms: null }),
+			/architecture\.terms: must be a list/,
+		],
+		[
+			'null in place of the records, which may only be left out',
+			() => problemsWithData({ records: null }),
+			/architecture\.data\.records: must be a list/,
+		],
+		[
+			'two lines of a sample in one item',
+			() => problemsWithData({ after: withSample(DATA.after, 1, ['first\nsecond']) }),
+			/data\.after\.nodes\[1\]\.sample\[0\]: holds a line break: make each line an item of its own/,
+		],
 		[
 			'a part that differs without a reason on either side',
 			() => problemsWith(withPart({ why: '' })),

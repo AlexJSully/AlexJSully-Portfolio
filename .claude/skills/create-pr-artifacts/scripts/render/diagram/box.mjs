@@ -86,7 +86,7 @@ const textWidthOf = (faces) => (faces.some((face) => face?.sample) ? SAMPLE_WIDT
 
 /**
  * Returns the lines of text in one version of a box, each with its style. A sample takes as many lines as the
- * longer version of it, so that the mark below it stays in place.
+ * longer version of it, so that the mark below it stays in place. A decision holds no sample, and has no room for one.
  */
 function rowsOf(faces, version) {
 	const face = faces[version];
@@ -94,9 +94,10 @@ function rowsOf(faces, version) {
 	const linesOf = (style, text) => wrap(text, Math.floor(width / CHAR_WIDTH[style])).map((line) => [style, line]);
 	const other = faces.length > 1 ? faces[1 - version] : null;
 	const length = Math.max(...faces.map((item) => item?.sample?.length ?? 0));
+	const padding = face.shape === 'decision' ? 0 : length - (face.sample?.length ?? 0);
 	const sample = [
 		...markSample(face, other, LINE_CHANGES[version]).map((line) => ({ ...line, text: signLine(line) })),
-		...Array(length - (face.sample?.length ?? 0)).fill({ text: '' }),
+		...Array(padding).fill({ text: '' }),
 	];
 
 	return [

@@ -30,7 +30,8 @@ export const GRAPH_RULE = `Diagrams: up to ${MAX_NODES} boxes, with 48 character
 
 /** Checks the boundaries of a diagram, and that each box names one of them or none. */
 function checkGroups(check, graph, path) {
-	const groups = check.list(graph?.groups ?? [], `${path}.groups`, 0, MAX_GROUPS);
+	const { groups: listed = [] } = graph ?? {};
+	const groups = check.list(listed, `${path}.groups`, 0, MAX_GROUPS);
 	const used = (Array.isArray(graph?.nodes) ? graph.nodes : []).map((node) => node?.group);
 	const ids = groups.map(({ id }) => id);
 

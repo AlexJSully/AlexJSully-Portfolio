@@ -56,6 +56,13 @@ describe('drawBox', () => {
 		assert.equal(before, after);
 	});
 
+	it('puts no paper behind a decision, though its other version has data', () => {
+		const node = { faces: [face({ shape: 'decision' }), face({ sample: ['a', 'b'] })] };
+		const [before, after] = [0, 1].map((version) => drawBox(node, version, CELL, { index: 0, attributes: '' }));
+
+		assert.ok(!before.includes('paper') && after.includes('paper'));
+	});
+
 	it('puts no paper behind a box without data, and no mark on one that does not change', () => {
 		const html = drawBox({ faces: [face({ kind: 'context' })] }, 0, CELL, { index: 0, attributes: '' });
 

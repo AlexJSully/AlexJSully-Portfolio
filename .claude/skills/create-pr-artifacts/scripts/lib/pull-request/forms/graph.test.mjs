@@ -51,6 +51,7 @@ describe('checkGraph', () => {
 			{ nodes: [{ ...FIRST, group: 'net' }, SECOND] },
 			'nodes[0].group: "net" is not the id of a group',
 		],
+		['null in place of the boundaries', { groups: null }, 'groups: must be a list'],
 		['a boundary around nothing', { groups: [{ id: 'net', label: 'Network' }] }, 'groups[0]: holds no box'],
 		[
 			'two boundaries with one id',

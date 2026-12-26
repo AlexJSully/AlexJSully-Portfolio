@@ -4,9 +4,11 @@ import { SHAPES } from '../../lib/pull-request/shapes.mjs';
 import { openTestBrowser } from '../../test-support/browser.mjs';
 import { LINE, SHAPE_STYLE, drawShape, insetOf, renderShapes, sizeOfShape, textAreaOf } from './shapes.mjs';
 
-/** Width of the text, and of each of its lines, in pixels. */
+/** Width of the text, in pixels. */
 const TEXT = 156;
-const LINES = [150, 90, 156, 60];
+
+/** Width of each line of a tall box, and of the lowest box there is, in pixels. */
+const HEIGHTS = { 'four lines': [150, 90, 156, 60], 'one line': [60] };
 
 describe('the shapes', () => {
 	let browser;
@@ -19,12 +21,16 @@ describe('the shapes', () => {
 
 	after(() => browser.close());
 
-	for (const shape of Object.keys(SHAPES)) {
-		it(`holds its text and is met by arrows on all four sides: ${shape}`, async () => {
-			const size = sizeOfShape(shape, TEXT, LINES);
-			const area = textAreaOf(shape, size, LINES.length);
+	const cases = Object.keys(SHAPES).flatMap((shape) =>
+		Object.entries(HEIGHTS).map(([height, lines]) => ({ shape, height, lines })),
+	);
+
+	for (const { shape, height, lines } of cases) {
+		it(`holds its text and is met by arrows on all four sides: ${shape} with ${height}`, async () => {
+			const size = sizeOfShape(shape, TEXT, lines);
+			const area = textAreaOf(shape, size, lines.length);
 			const inset = insetOf(shape);
-			const corners = LINES.flatMap((width, row) => {
+			const corners = lines.flatMap((width, row) => {
 				const left = area.isCentred ? area.x - width / 2 : area.x;
 				const top = area.y + row * LINE;
 

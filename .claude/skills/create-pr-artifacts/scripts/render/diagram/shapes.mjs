@@ -143,9 +143,16 @@ const DRAWINGS = {
 	},
 	person: {
 		room: { top: 24 },
-		draw: (w, h) =>
-			path(`M0 ${round(h)}V42Q0 24 18 24H${round(w - 18)}Q${round(w)} 24 ${round(w)} 42V${round(h)}Z`) +
-			`<circle class="outline" cx="${round(w / 2)}" cy="12" r="12"/>`,
+		draw: (w, h) => {
+			// The shoulders end above the middle of a low box, where an arrow meets its side.
+			const side = round(Math.min(42, h / 2));
+
+			return (
+				path(
+					`M0 ${round(h)}V${side}Q0 24 18 24H${round(w - 18)}Q${round(w)} 24 ${round(w)} ${side}V${round(h)}Z`,
+				) + `<circle class="outline" cx="${round(w / 2)}" cy="12" r="12"/>`
+			);
+		},
 	},
 };
 

@@ -167,9 +167,13 @@ function checkSamples(check, graph, path) {
 			check.add(at, 'does not fit in a decision: show the data in the box before or after it');
 		}
 
-		check
-			.list(node.sample, at, 1, SAMPLE.lines)
-			.forEach((line, position) => check.text(line, `${at}[${position}]`, SAMPLE.characters));
+		check.list(node.sample, at, 1, SAMPLE.lines).forEach((line, position) => {
+			const lineAt = `${at}[${position}]`;
+
+			if (check.text(line, lineAt, SAMPLE.characters) && /[\r\n]/.test(line)) {
+				check.add(lineAt, 'holds a line break: make each line an item of its own');
+			}
+		});
 	});
 }
 
@@ -180,9 +184,9 @@ function checkSamples(check, graph, path) {
 function flowOf(graph) {
 	return [
 		...listOf(graph?.nodes).map((node) => [node?.id, node?.kind, node?.label, ...listOf(node?.sample)]),
-		...listOf(graph?.edges).map((edge) => [edge?.from, edge?.to, edge?.record]),
+		...listOf(graph?.edges).map((edge) => [edge?.from, edge?.to, edge?.record || null]),
 	]
-		.map((entry) => entry.join(' > '))
+		.map((entry) => JSON.stringify(entry))
 		.sort()
 		.join('\n');
 }
@@ -194,7 +198,8 @@ function checkData(check, data, path) {
 	check.keys(data, path, ['summary', ...SIDES, 'records', 'walk']);
 	check.text(data.summary, `${path}.summary`, 400);
 
-	const records = check.list(data.records ?? [], `${path}.records`, 0, MAX_RECORDS);
+	const { records: listed = [] } = data;
+	const records = check.list(listed, `${path}.records`, 0, MAX_RECORDS);
 	const ids = records.map(({ id }) => id);
 
 	records.forEach((record, index) => {
@@ -298,7 +303,7 @@ export const architecture = {
 		GRAPH_RULE,
 		`Architecture: a part that is new, changed or removed says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`. \`points\` holds up to ${MAX_POINTS} sentences for each side.`,
 		`\`walk\` has ${WALK.fewest} to ${WALK.most} steps. Each goes along an arrow, in either direction, that joins \`from\` and \`to\` on at least one side. \`before\` and \`after\` say in up to ${MAX_STEP_TEXT} characters what happens there, with the same text in both where nothing changes. \`terms\` holds up to ${MAX_TERMS}, and may be left out.`,
-		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. \`sample\` is made-up data as it is at a box, never a real value: up to ${SAMPLE.lines} lines of ${SAMPLE.characters} characters, in ${SAMPLE.fewestBoxes} boxes or more, with spaces to indent. Follow one input that the change treats differently, and write equal lines alike on both sides, because the page marks each line that only one side has. Its \`walk\` has the same form.`,
+		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. \`sample\` is made-up data as it is at a box, never a real value: up to ${SAMPLE.lines} lines of ${SAMPLE.characters} characters, each an item of the list, in ${SAMPLE.fewestBoxes} boxes or more, with spaces to indent. Follow one input that the change treats differently, and write equal lines alike on both sides, because the page marks each line that only one side has. Its \`walk\` has the same form.`,
 		`\`dataStep\` on a step of the architecture's own \`walk\` is the number of the step in \`data.walk\` that shows what happens to the data then, or null where none does. A reader who goes through the parts sees that step of the data beside them. It is left out when \`data\` is skipped.`,
 		`\`records\` of \`data\` may be left out, and is for data whose fields change: up to ${MAX_RECORDS}, each with up to ${MAX_FIELDS} fields \`before\` and \`after\`, or null on the side without it. An arrow may name the \`record\` it carries. \`example\` is made up, and \`was\` is the earlier name of a renamed field. The page works out what is new, removed, renamed or of another type.`,
 	],
@@ -315,20 +320,22 @@ export const architecture = {
 				.forEach((point, index) => check.text(point, `${path}.${side}.points[${index}]`, 200));
 		}
 
-		const isSkipped = Boolean(data.data) && 'skip' in data.data;
-		const steps = isSkipped ? 0 : listOf(data.data?.walk).length;
+		const { terms = [] } = data;
+		const flow = typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : null;
+		const isSkipped = flow !== null && 'skip' in flow;
+		const steps = isSkipped ? 0 : listOf(flow?.walk).length;
 
 		await checkParts(check, data, path, context);
 		checkMoves(check, data, path);
 		checkWalk(check, data, path, ['dataStep']);
 
-		if (data.data) {
+		if (flow) {
 			listOf(data.walk).forEach((step, index) =>
 				checkDataStep(check, step ?? {}, `${path}.walk[${index}].dataStep`, steps),
 			);
 		}
 
-		check.list(data.terms ?? [], `${path}.terms`, 0, MAX_TERMS).forEach((item, index) => {
+		check.list(terms, `${path}.terms`, 0, MAX_TERMS).forEach((item, index) => {
 			const at = `${path}.terms[${index}]`;
 
 			check.keys(item, at, ['term', 'meaning']);
@@ -337,14 +344,14 @@ export const architecture = {
 		});
 
 		if (isSkipped) {
-			check.keys(data.data, `${path}.data`, ['skip']);
-			check.text(data.data.skip, `${path}.data.skip`, MAX_SKIP);
-		} else if (data.data) {
-			checkData(check, data.data, `${path}.data`);
+			check.keys(flow, `${path}.data`, ['skip']);
+			check.text(flow.skip, `${path}.data.skip`, MAX_SKIP);
+		} else if (flow) {
+			checkData(check, flow, `${path}.data`);
 		} else {
 			check.add(
 				`${path}.data`,
-				'is missing: show how the data flows, or write {"skip": "the reason"} when the change treats all data as before',
+				`${data.data ? 'must be an object' : 'is missing'}: show how the data flows, or write {"skip": "the reason"} when the change treats all data as before`,
 			);
 		}
 	},

@@ -4,10 +4,26 @@ import { markSample, renderSample, signLine } from './sample.mjs';
 
 describe('markSample', () => {
 	it('marks each line that the other version lacks, and counts a repeated line', () => {
-		const lines = markSample({ sample: ['id: 1', 'x', 'x'] }, { sample: ['x', 'id: 1'] }, 'added');
+		const lines = markSample({ sample: ['id: 1', 'x', 'x'] }, { sample: ['id: 1', 'x'] }, 'added');
 
 		assert.deepEqual(lines, [{ text: 'id: 1' }, { text: 'x' }, { text: 'x', change: 'added' }]);
 		assert.deepEqual(lines.map(signLine), ['  id: 1', '  x', '+ x']);
+	});
+
+	it('marks a line that moved, and leaves the same lines unmarked on both sides', () => {
+		const keptOf = (lines) => lines.filter(({ change }) => !change).map(({ text }) => text);
+
+		for (const [before, after, kept] of [
+			[['a', 'b'], ['b', 'a'], 1],
+			[['a', 'b', 'c'], ['c', 'a', 'b'], 2],
+			[['a', 'b', 'c', 'd'], ['b', 'a', 'd', 'c'], 2],
+		]) {
+			const older = keptOf(markSample({ sample: before }, { sample: after }, 'removed'));
+			const newer = keptOf(markSample({ sample: after }, { sample: before }, 'added'));
+
+			assert.equal(older.length, kept);
+			assert.deepEqual(older, newer);
+		}
 	});
 
 	it('marks nothing where the box is on one side only', () => {
