@@ -17,9 +17,25 @@ const withPart = (changes) => ({
 	},
 });
 
+/** Returns a side of the data with the sample of one box replaced. */
+const withSample = (graph, index, sample) => ({
+	...graph,
+	nodes: graph.nodes.map((node, position) => (position === index ? { ...node, sample } : node)),
+});
+
 describe('the architecture form', () => {
-	it('needs no terms and no data', async () => {
-		assert.deepEqual(await problemsWith({ terms: undefined, data: undefined }), []);
+	it('needs no terms, and takes a reason in place of the data', async () => {
+		const walk = ARCHITECTURE.walk.map(({ dataStep: _dataStep, ...step }) => step);
+
+		assert.deepEqual(await problemsWith({ terms: undefined, walk, data: { skip: 'It only renames.' } }), []);
+	});
+
+	it('takes data that is read differently, though no field, box or arrow changes', async () => {
+		const edges = [{ from: 'a', to: 'b' }];
+		const before = { ...DATA.before, edges };
+		const after = { ...withSample(DATA.after, 1, ['saved: no', 'error: line 3']), edges };
+
+		assert.deepEqual(await problemsWithData({ before, after, records: undefined }), []);
 	});
 
 	for (const [what, problems, expected] of [
@@ -78,6 +94,61 @@ describe('the architecture form', () => {
 			/after\.fields\[0\]\.was: "post" is not a field of this record before/,
 		],
 		[
+			'data that is left out without a word',
+			() => problemsWith({ data: undefined }),
+			/architecture\.data: is missing: show how the data flows, or write \{"skip": "the reason"\}/,
+		],
+		['an empty reason', () => problemsWith({ data: { skip: '' } }), /architecture\.data\.skip: needs text/],
+		[
+			'data that is shown at one box only',
+			() =>
+				problemsWithData({
+					before: withSample(DATA.before, 1, undefined),
+					after: withSample(DATA.after, 1, undefined),
+				}),
+			/architecture\.data: needs a `sample` in 2 boxes or more/,
+		],
+		[
+			'a line of data that is too long',
+			() => problemsWithData({ after: withSample(DATA.after, 0, ['ok', 'x'.repeat(37)]) }),
+			/data\.after\.nodes\[0\]\.sample\[1\]: is 37 characters, and the limit is 36/,
+		],
+		[
+			'data in a decision, which has no room for it',
+			() =>
+				problemsWithData({
+					after: {
+						...DATA.after,
+						nodes: [{ ...DATA.after.nodes[0], shape: 'decision' }, DATA.after.nodes[1]],
+					},
+				}),
+			/data\.after\.nodes\[0\]\.sample: does not fit in a decision/,
+		],
+		[
+			'a part that moves to another boundary under the same id',
+			() => {
+				const groups = [{ id: 'net', label: 'Network' }];
+
+				return problemsWith({ after: { ...withPart({ group: 'net' }).after, groups } });
+			},
+			/after\.nodes\[0\]\.group: differs from the group before/,
+		],
+		[
+			'a step that does not say which data belongs to it',
+			() => problemsWith({ walk: [STEP, { ...STEP, dataStep: undefined }] }),
+			/architecture\.walk\[1\]\.dataStep: must be the number of the step in `data\.walk`.*from 1 to 2, or null/,
+		],
+		[
+			'a step of the data that is not there',
+			() => problemsWith({ walk: [STEP, { ...STEP, dataStep: 3 }] }),
+			/walk\[1\]\.dataStep: must be the number/,
+		],
+		[
+			'a step of the data when the data is left out',
+			() => problemsWith({ data: { skip: 'It only renames.' } }),
+			/walk\[0\]\.dataStep: names a step of the data, but there is no data diagram/,
+		],
+		[
 			'data that does not change',
 			() => problemsWithData({ records: [{ ...USER, after: USER.before }] }),
 			/architecture\.data: shows no change/,
@@ -113,7 +184,7 @@ describe('the architecture form', () => {
 
 	it('counts another destination as a change of the data', async () => {
 		const after = {
-			nodes: [...DATA.after.nodes, { id: 'c', label: 'C', kind: 'new' }],
+			nodes: [...DATA.after.nodes, { id: 'c', label: 'C', shape: 'cloud', kind: 'new' }],
 			edges: [{ from: 'a', to: 'c', record: 'user' }],
 		};
 

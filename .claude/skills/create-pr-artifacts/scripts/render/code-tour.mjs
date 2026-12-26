@@ -1,5 +1,6 @@
 // Renders the code tour: what to verify, how the change flows, and ordered stops that show the code.
 import { DIAGRAM_STYLE, renderDiagram } from './diagram.mjs';
+import { renderShapes } from './diagram/shapes.mjs';
 import { escapeHtml, fileUrl, inlineCode, plural, renderPage } from './page.mjs';
 
 /**
@@ -106,7 +107,7 @@ export function renderCodeTour(pr, { summary, verify, flow, stops }, reviewable)
 			? `<section class="card"><h2>Verify</h2><ul class="verify">${checks.join('')}</ul></section>`
 			: '',
 		flow
-			? `<section class="card"><h2>${inlineCode(flow.title)}</h2>${renderDiagram(flow, { id: 'flow', title: flow.title })}</section>`
+			? `<section class="card"><h2>${inlineCode(flow.title)}</h2>${renderDiagram(flow, { id: 'flow', title: flow.title })}${renderShapes(flow.nodes)}</section>`
 			: '',
 		`<section class="card"><div class="row" style="justify-content:space-between"><h2>Stops</h2><span class="chip progress"></span></div><div class="stops">${stops.map((stop, index) => renderStop(pr, stop, index)).join('')}</div></section>`,
 		rest.length > 0

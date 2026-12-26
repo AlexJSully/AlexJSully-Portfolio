@@ -1,5 +1,8 @@
 // Describes each part of a comparison: what changes there and why, what it connects to, and where its code is.
-import { labelOf, markOf, shownFace } from './diagram.mjs';
+import { SHAPES } from '../lib/pull-request/shapes.mjs';
+import { labelOf, shownFace } from './diagram.mjs';
+import { markOf } from './diagram/box.mjs';
+import { renderSample } from './diagram/sample.mjs';
 import { renderVersions } from './focus.mjs';
 import { escapeHtml, fileUrl, inlineCode } from './page.mjs';
 
@@ -76,9 +79,10 @@ export function explainParts(pr, { nodes, edges }) {
 		const says = (face) => (face ? face.detail || face.label : 'Not there.');
 		const lit = joined.map(({ position }) => ({ index: position }));
 		const parts = [
-			`<h3>${escapeHtml(name)} <span class="chip ${CHIPS[shown.kind]}">${escapeHtml(markOf(shown))}</span></h3>`,
+			`<h3>${escapeHtml(name)} <span class="chip ${CHIPS[shown.kind]}">${escapeHtml(markOf(shown))}</span></h3><p class="muted">${escapeHtml(SHAPES[shown.shape].name)}</p>`,
 			why ? `<p>${inlineCode(why)}</p>` : '',
 			renderVersions(says(before), says(after)),
+			renderSample('The data here', node),
 			renderConnections(node, nodes, edges),
 			renderCode(pr, node.faces),
 		];

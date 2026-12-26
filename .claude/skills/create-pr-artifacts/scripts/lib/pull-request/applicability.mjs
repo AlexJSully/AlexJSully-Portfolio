@@ -64,9 +64,9 @@ const IMPORT_LINE =
 const DATA_FILE =
 	/\.(?:sql|proto|graphqls?|gql|avsc|prisma|xsd|thrift)$|(?:^|\/)(?:migrations?|migrate|schemas?|models?|entities|dtos?)\/|(?:^|[._/-])(?:schema|model|migration|dto|entity|entities|models)\.\w+$/i;
 
-/** An added or removed line that sends, stores or reads data. */
+/** An added or removed line that sends, stores, reads, parses or serializes data. */
 const DATA_LINE =
-	/^[+-].*(?:\b(?:fetch|axios(?:\.\w+)?|requests\.\w+|urlopen|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(|\bhttp\.(?:get|post|put|patch|delete|request|NewRequest)\s*\(|\.(?:query|execute|insert\w*|upsert|save|publish|enqueue|produce|putItem|send_?message|send)\s*\(|\b(?:localStorage|sessionStorage|indexedDB)\b)/im;
+	/^[+-].*(?:\b(?:fetch|axios(?:\.\w+)?|requests\.\w+|urlopen|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(|\bhttp\.(?:get|post|put|patch|delete|request|NewRequest)\s*\(|\.(?:query|execute|insert\w*|upsert|save|publish|enqueue|produce|putItem|send_?message|send)\s*\(|\b(?:localStorage|sessionStorage|indexedDB)\b|\bJSON\.(?:parse|stringify)\s*\(|\bjson\.(?:loads?|dumps?|Unmarshal|Marshal|NewDecoder|NewEncoder)\s*\(|\b(?:de)?seriali[sz]e\w*\s*(?:<[^()]*>)?\s*\()/im;
 
 /** An added or removed line with a query in SQL, which is told from words such as "select" and "from" by its capitals. */
 const SQL_LINE = /^[+-].*\b(?:INSERT\s+INTO|DELETE\s+FROM|SELECT\b.+\bFROM|UPDATE\b.+\bSET)\b/m;

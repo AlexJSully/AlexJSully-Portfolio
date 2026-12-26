@@ -25,8 +25,8 @@ export const STATE = {
 /** A diagram of two parts, of which the first is new. */
 export const GRAPH = {
 	nodes: [
-		{ id: 'a', label: 'A', kind: 'new' },
-		{ id: 'b', label: 'B', kind: 'context' },
+		{ id: 'a', label: 'A', shape: 'function', kind: 'new' },
+		{ id: 'b', label: 'B', shape: 'database', kind: 'context' },
 	],
 	edges: [{ from: 'a', to: 'b' }],
 };
@@ -57,7 +57,11 @@ const EXPLAINED = [
 	{ ...GRAPH.nodes[0], why: 'Parses input.', files: [{ path: 'a.ts', lines: [1, 2] }] },
 	GRAPH.nodes[1],
 ];
-const FLOW = { nodes: GRAPH.nodes, edges: [{ from: 'a', to: 'b', record: 'user' }] };
+const SAMPLES = { a: ['name: sam'], b: ['saved: yes'] };
+const FLOW = {
+	nodes: GRAPH.nodes.map((node) => ({ ...node, sample: SAMPLES[node.id] })),
+	edges: [{ from: 'a', to: 'b', record: 'user' }],
+};
 
 /** The architecture form, with its data. */
 export const ARCHITECTURE = {
@@ -65,7 +69,10 @@ export const ARCHITECTURE = {
 	summary: 'Moves.',
 	before: { ...GRAPH, points: [] },
 	after: { ...GRAPH, nodes: EXPLAINED, points: ['Less.'] },
-	walk: [STEP, { ...STEP, title: 'Answer', from: 'b', to: 'a' }],
+	walk: [
+		{ ...STEP, dataStep: 2 },
+		{ ...STEP, title: 'Answer', from: 'b', to: 'a', dataStep: null },
+	],
 	terms: [{ term: 'Parser', meaning: 'Turns text into data.' }],
 	data: {
 		summary: 'The name becomes an address.',
@@ -79,7 +86,7 @@ export const ARCHITECTURE = {
 				after: { fields: [{ name: 'email', type: 'string', was: 'mail' }] },
 			},
 		],
-		walk: [STEP, STEP],
+		walk: [STEP, { ...STEP, title: 'Save' }],
 	},
 };
 

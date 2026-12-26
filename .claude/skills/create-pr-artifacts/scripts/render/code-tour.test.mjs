@@ -40,8 +40,8 @@ const TOUR = {
 	flow: {
 		title: 'Search',
 		nodes: [
-			{ id: 'a', label: 'Box', kind: 'new' },
-			{ id: 'b', label: 'Index', kind: 'context' },
+			{ id: 'a', label: 'Box', shape: 'screen', kind: 'new' },
+			{ id: 'b', label: 'Index', shape: 'database', kind: 'context' },
 		],
 		edges: [{ from: 'a', to: 'b' }],
 	},
@@ -52,6 +52,10 @@ describe('renderCodeTour', () => {
 	const html = renderCodeTour(PR, TOUR, FILES);
 
 	it('can be published', () => assert.deepEqual(pageProblems(html), []));
+
+	it('names the shapes in its diagram', () => {
+		assert.match(html, /<strong>Shapes<\/strong>.*Database.*Screen/);
+	});
 
 	it('links a stop to its lines at the head commit and escapes the code', () => {
 		assert.ok(html.includes(`href="https://github.com/octo/app/blob/${PR.headSha}/src/parse.ts#L4-L5"`));

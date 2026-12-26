@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { openPage } from '../lib/browser/browser.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
-import { compareStyle, renderChoices, renderComparison, renderModes } from './compare.mjs';
+import { compareStyle, renderChoices, renderComparison, renderModes, stackStyle } from './compare.mjs';
 
 /** A picture with an image in it, because a browser tries to drag an image that is pulled. */
 const picture = (colour) =>
@@ -105,9 +105,9 @@ describe('renderComparison', () => {
 	it('names what is compared', () => assert.match(COMPARISON, /aria-label="Menu &lt;open&gt;"/));
 });
 
-describe('compareStyle', () => {
-	it('stacks the split under the given width', () =>
-		assert.match(compareStyle(900), /@container \(max-width:900px\)/));
+describe('stackStyle', () => {
+	it('stacks the split under the given width, in one comparison alone', () =>
+		assert.match(stackStyle(900, '.wide'), /^@container \(max-width:900px\)\{main:has[^ ]* \.wide \.panes\{/));
 });
 
 describe('renderChoices', () => {

@@ -19,16 +19,16 @@ const DATA = {
 	summary: 'The page no longer blocks.',
 	before: {
 		nodes: [
-			{ id: 'a', label: 'Page', kind: 'context' },
-			{ id: 'b', label: 'Inline search', kind: 'removed' },
+			{ id: 'a', label: 'Page', shape: 'screen', kind: 'context' },
+			{ id: 'b', label: 'Inline search', shape: 'function', kind: 'removed' },
 		],
 		edges: [{ from: 'a', to: 'b' }],
 		points: ['Runs on `main` thread'],
 	},
 	after: {
 		nodes: [
-			{ id: 'a', label: 'Page', kind: 'context' },
-			{ id: 'b', label: 'Worker', kind: 'new' },
+			{ id: 'a', label: 'Page', shape: 'screen', kind: 'context' },
+			{ id: 'b', label: 'Worker', shape: 'process', kind: 'new' },
 		],
 		edges: [{ from: 'a', to: 'b' }],
 		points: [],
@@ -37,6 +37,7 @@ const DATA = {
 		{ title: 'Ask', from: 'a', to: 'b', before: 'Waits.', after: 'Goes on.' },
 		{ title: 'Answer', from: 'b', to: 'a', before: 'Returns.', after: 'Returns.' },
 	],
+	data: { skip: 'The same data goes to the same places.' },
 };
 
 describe('renderArchitecture', () => {
@@ -61,6 +62,26 @@ describe('renderArchitecture', () => {
 		assert.ok(!/<span class="key key--changed">/.test(html));
 	});
 
+	it('compares the data itself, and marks each line that only one side has', () => {
+		const { data } = ARCHITECTURE;
+		const [first, second] = data.after.nodes;
+		const edges = [{ from: 'a', to: 'b' }];
+		const changed = {
+			...data,
+			before: { ...data.before, edges },
+			after: { edges, nodes: [first, { ...second, sample: ['saved: no'] }] },
+			records: undefined,
+		};
+		const page = renderArchitecture(PR, { ...ARCHITECTURE, data: changed });
+		const [, before, after] = page.split(/id="data-(?:before|after)-tip"/);
+
+		assert.deepEqual(pageProblems(page), []);
+		assert.match(before, /class="data data--removed"[^>]*>−\u00a0saved:\u00a0yes</);
+		assert.match(after, /class="data data--added"[^>]*>\+\u00a0saved:\u00a0no</);
+		assert.match(page, /The data in the boxes is made up/);
+		assert.ok(!page.includes('What changes in the data'));
+	});
+
 	it('explains terms and shows how data flows only when there are any', () => {
 		const full = renderArchitecture(PR, ARCHITECTURE);
 
@@ -77,13 +98,17 @@ describe('the page in use', () => {
 
 	before(async () => {
 		browser = await openTestBrowser();
-		page = await browser.newPage();
+		// Without motion, the page is at its place as soon as it scrolls.
+		page = await browser.newPage({ reducedMotion: 'reduce' });
 		await page.setContent(renderArchitecture(PR, ARCHITECTURE));
 	});
 
 	after(() => browser.close());
 
 	const shown = (view) => page.locator(`.focus:has([name=${view}]) .about h3:visible`).allTextContents();
+
+	/** Picks a step, a part or the whole, whose radio button is behind its label. */
+	const pick = (id) => page.locator(`label:has(#${id})`).click();
 
 	it('explains the part that is clicked, and lets go of it on a second click', async () => {
 		const part = page.locator('.focus:has([name=parts]) .shot--after .n0');
@@ -106,6 +131,87 @@ describe('the page in use', () => {
 		await back.click();
 		assert.match((await shown('data')).join(), /Step 1 of 2/);
 		assert.deepEqual(await shown('parts'), []);
+	});
+
+	it('moves the data along with a step that belongs to it, and lets go of it on one that does not', async () => {
+		const [back, next] = await page.locator('.focus:has([name=parts]) .move:not(.linked *)').all();
+
+		await pick('parts-none');
+		await page.evaluate(() => scrollTo(0, 0));
+		await next.click();
+		assert.match((await shown('data')).join(), /Step 2 of 2 Save/);
+		assert.equal(await page.locator('.focus:has([name=data]) .abouts').getAttribute('aria-live'), 'off');
+		assert.ok(
+			(await page.locator('#data-1').evaluate((radio) => radio.closest('.focus').getBoundingClientRect().top)) >
+				(await page.evaluate(() => innerHeight / 2)),
+			'the page went to the data by itself',
+		);
+		await next.click();
+		assert.match((await shown('parts')).join(), /Step 2 of 2 Answer/);
+		assert.deepEqual(await shown('data'), []);
+		await back.click();
+		assert.match((await shown('data')).join(), /Step 2 of 2 Save/);
+	});
+
+	it('lets go of the data when a part or the whole is picked', async () => {
+		const next = page.locator('.focus:has([name=parts]) .move:not(.linked *)').last();
+
+		for (const letGo of [
+			() => page.locator('.focus:has([name=parts]) .shot--after .n0').click(),
+			() => pick('parts-2'),
+			() => pick('parts-none'),
+		]) {
+			await pick('parts-none');
+			await next.click();
+			assert.equal((await shown('data')).length, 1);
+			await letGo();
+			assert.deepEqual(await shown('data'), []);
+		}
+	});
+
+	it('goes to the data only when its button is pressed', async () => {
+		await pick('parts-0');
+		await page.getByRole('button', { name: 'See it in the data diagram' }).click();
+
+		assert.equal(await page.evaluate(() => document.activeElement.id), 'data-1');
+		assert.equal(await page.locator('.focus:has([name=data]) .abouts').getAttribute('aria-live'), 'polite');
+		assert.ok(
+			await page.locator('.focus:has([name=data]) .shot--after .link.e0').evaluate((arrow) => {
+				const { top, bottom } = arrow.getBoundingClientRect();
+
+				return top >= 0 && bottom <= innerHeight;
+			}),
+		);
+	});
+
+	it('puts before and after side by side wherever a diagram has the room, whatever the other one needs', async () => {
+		const wide = ['c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ id, label: id, shape: 'module', kind: 'context' }));
+		const spread = (side) => ({
+			...side,
+			nodes: [...side.nodes, ...wide],
+			edges: [...side.edges, ...wide.map(({ id }) => ({ from: id, to: 'b' })), { from: 'b', to: 'a' }],
+		});
+		const tops = (view) =>
+			Promise.all(
+				['before', 'after'].map(async (side) => {
+					const shot = page.locator(`.focus:has([name=${view}]) .shot--${side}`);
+
+					return (await shot.boundingBox()).y;
+				}),
+			);
+
+		await page.setContent(
+			renderArchitecture(PR, {
+				...ARCHITECTURE,
+				before: spread(ARCHITECTURE.before),
+				after: spread(ARCHITECTURE.after),
+			}),
+		);
+
+		const [parts, data] = [await tops('parts'), await tops('data')];
+
+		assert.notEqual(parts[0], parts[1]);
+		assert.equal(data[0], data[1]);
 	});
 
 	it('works from the keyboard', async () => {

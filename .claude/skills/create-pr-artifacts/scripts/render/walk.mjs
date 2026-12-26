@@ -6,7 +6,8 @@ import { escapeHtml, inlineCode } from './page.mjs';
 /**
  * One step of a walk, which goes along an arrow in either direction.
  *
- * @typedef {{ title: string, from: string, to: string, before: string, after: string }} Step
+ * @typedef {{ title: string, from: string, to: string, before: string, after: string, dataStep?: number | null }} Step
+ *     `dataStep` is the number of the step of the data that belongs to it, where there is one.
  */
 
 /** Returns the arrows of one side that a step goes along, or the ones it goes against when there are none. */
@@ -25,12 +26,13 @@ function arrowsOf(edges, version, from, to) {
  *
  * @param {Step[]} walk The steps.
  * @param {import('./diagram.mjs').Merged} merged The boxes and arrows.
- * @param {(edges: import('./diagram.mjs').Merged['edges']) => string} [renderMore] Renders more about the arrows that a
- *     step goes along.
+ * @param {(step: Step, edges: import('./diagram.mjs').Merged['edges']) => string} [renderMore] Renders more about a
+ *     step and the arrows it goes along.
  * @returns {import('./focus.mjs').Pick[]} One for each step, in order.
  */
 export function explainWalk(walk, { nodes, edges }, renderMore = () => '') {
-	return walk.map(({ title, from, to, before, after }, index) => {
+	return walk.map((step, index) => {
+		const { title, from, to, before, after, dataStep } = step;
 		const ends = [from, to].map((id) => nodes.findIndex((node) => node.id === id));
 		const lit = { before: arrowsOf(edges, 0, from, to), after: arrowsOf(edges, 1, from, to) };
 		const used = new Set([...lit.before, ...lit.after].map(({ index: edge }) => edges[edge]));
@@ -41,7 +43,8 @@ export function explainWalk(walk, { nodes, edges }, renderMore = () => '') {
 			title: `Step ${index + 1} of ${walk.length}: ${title}`,
 			nodes: ends,
 			edges: lit,
-			html: `<h3><span class="muted">Step ${index + 1} of ${walk.length}</span> ${inlineCode(title)}</h3><p class="muted">${escapeHtml(labelOf(nodes, from))} → ${escapeHtml(labelOf(nodes, to))}</p>${renderVersions(before, after)}${renderMore([...used])}`,
+			follows: dataStep ? dataStep - 1 : undefined,
+			html: `<h3><span class="muted">Step ${index + 1} of ${walk.length}</span> ${inlineCode(title)}</h3><p class="muted">${escapeHtml(labelOf(nodes, from))} → ${escapeHtml(labelOf(nodes, to))}</p>${renderVersions(before, after)}${renderMore(step, [...used])}`,
 		};
 	});
 }

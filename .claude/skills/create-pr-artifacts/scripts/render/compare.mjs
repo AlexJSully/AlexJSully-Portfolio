@@ -51,15 +51,22 @@ main:has([name=mode][value=onion]:checked) .shot--after{clip-path:none;opacity:v
 `;
 
 /**
- * Returns the styles of a page with comparisons.
+ * Returns the styles that put one picture of a split above the other where there is no room for both.
  *
- * @param {number} [stackBelow] Width in pixels under which the split puts one picture above the other.
+ * @param {number} stackBelow Width of the comparison in pixels under which they stack.
+ * @param {string} [scope] Selector of what the comparison is in. By default, that is any on the page.
  * @returns {string} CSS.
  */
-export function compareStyle(stackBelow = 560) {
-	return `${STYLE}@container (max-width:${stackBelow}px){main:has([name=mode][value=split]:checked) .panes{grid-template:"before-name" auto "before" auto "after-name" auto "after" auto/minmax(min-content,1fr)}}
-`;
+export function stackStyle(stackBelow, scope = '') {
+	return `@container (max-width:${stackBelow}px){main:has([name=mode][value=split]:checked) ${scope} .panes{grid-template:"before-name" auto "before" auto "after-name" auto "after" auto/minmax(min-content,1fr)}}\n`;
 }
+
+/**
+ * Returns the styles of a page with comparisons.
+ *
+ * @returns {string} CSS.
+ */
+export const compareStyle = () => STYLE + stackStyle(560);
 
 /** Returns an inline handler that moves a comparison to `value`, a script expression from 0 to 100. */
 function moveTo(property, control, value) {

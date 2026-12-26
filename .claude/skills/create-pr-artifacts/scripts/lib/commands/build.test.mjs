@@ -7,8 +7,8 @@ import { build, describeResults } from './build.mjs';
 
 const GRAPH = {
 	nodes: [
-		{ id: 'a', label: 'A', kind: 'new', why: 'Reads input.' },
-		{ id: 'b', label: 'B', kind: 'context' },
+		{ id: 'a', label: 'A', shape: 'function', kind: 'new', why: 'Reads input.' },
+		{ id: 'b', label: 'B', shape: 'module', kind: 'context' },
 	],
 	edges: [{ from: 'a', to: 'b' }],
 	points: [],
@@ -24,7 +24,14 @@ const DATA = {
 		flow: null,
 		stops: [{ title: 'Parser', file: 'a.ts', lines: [1, 2], note: 'Reads.' }],
 	},
-	architecture: { title: 'Parser', summary: 'New part.', before: GRAPH, after: GRAPH, walk: [WALKED, WALKED] },
+	architecture: {
+		title: 'Parser',
+		summary: 'New part.',
+		before: GRAPH,
+		after: GRAPH,
+		walk: [WALKED, WALKED],
+		data: { skip: 'It reads the same lines.' },
+	},
 	performance: { note: 'Adds a parser.', timing: [] },
 };
 
@@ -80,6 +87,7 @@ describe('build', () => {
 			],
 		);
 		assert.match(results.performance.reason, /has not approved running code by sam/);
+		assert.equal(results.architecture.reason, 'without a data diagram: It reads the same lines.');
 		assert.match(readFileSync(results['code-tour'].file, 'utf8'), /class="changed" data-line="2">two/);
 		assert.deepEqual(loadRun(run.dir).results, JSON.parse(JSON.stringify(results)));
 	});

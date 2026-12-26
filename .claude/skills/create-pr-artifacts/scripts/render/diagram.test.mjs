@@ -11,7 +11,7 @@ function graph(...arrows) {
 	});
 	const ids = [...new Set(edges.flatMap(({ from, to }) => [from, to]))];
 
-	return { nodes: ids.map((id) => ({ id, label: id, kind: 'context' })), edges };
+	return { nodes: ids.map((id) => ({ id, label: id, shape: 'process', kind: 'context' })), edges };
 }
 
 /** Returns the rectangle of each box, by the name written in it. */
@@ -19,7 +19,7 @@ function boxes(html) {
 	return Object.fromEntries(
 		[
 			...html.matchAll(
-				/<g class="box[^>]*><rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"[^>]*>(.*?)<\/g>/g,
+				/<g class="box[^>]*translate\(([\d.-]+) ([\d.-]+)\)"><rect class="outline" x="0" y="0" width="([\d.]+)" height="([\d.]+)"[^>]*>(.*?)<\/g>/g,
 			),
 		].map(([, x, y, width, height, text]) => [
 			/class="name"[^>]*>([^<]*)/.exec(text)[1],
@@ -95,8 +95,8 @@ describe('renderDiagram', () => {
 		const html = renderDiagram(
 			{
 				nodes: [
-					{ id: 'a', label: 'Old <store>', detail: 'Keeps `rows`', kind: 'removed' },
-					{ id: 'b', label: 'New store', kind: 'new' },
+					{ id: 'a', label: 'Old <store>', detail: 'Keeps `rows`', shape: 'database', kind: 'removed' },
+					{ id: 'b', label: 'New store', shape: 'disk', kind: 'new' },
 				],
 				edges: [{ from: 'a', to: 'b', label: 'moves rows' }],
 			},
@@ -106,7 +106,7 @@ describe('renderDiagram', () => {
 		assert.match(html, /class="mark"[^>]*>Removed by this PR</);
 		assert.match(
 			html,
-			/<li><strong>Old &lt;store&gt;<\/strong> \(removed by this PR\): Keeps <code>rows<\/code><\/li>/,
+			/<li><strong>Old &lt;store&gt;<\/strong> \(database, removed by this PR\): Keeps <code>rows<\/code><\/li>/,
 		);
 		assert.match(html, /Old &lt;store&gt; → New store: moves rows/);
 	});
@@ -115,9 +115,10 @@ describe('renderDiagram', () => {
 		const label = 'aVeryLongIdentifierThatDoesNotFitOnOneLine';
 		const linesOf = (text) =>
 			[
-				...renderDiagram({ nodes: [{ id: 'a', label: text, kind: 'context' }], edges: [] }, OPTIONS).matchAll(
-					/class="name"[^>]*>([^<]*)</g,
-				),
+				...renderDiagram(
+					{ nodes: [{ id: 'a', label: text, shape: 'process', kind: 'context' }], edges: [] },
+					OPTIONS,
+				).matchAll(/class="name"[^>]*>([^<]*)</g),
 			].map(([, line]) => line);
 
 		assert.deepEqual(linesOf(label), ['aVeryLongIdentifier', 'ThatDoesNotFitOnOne', 'Line']);
@@ -161,7 +162,10 @@ describe('drawBeforeAndAfter', () => {
 	});
 
 	it('makes room for the longer of two descriptions', () => {
-		const withDetail = (detail) => ({ nodes: [{ id: 'a', label: 'a', detail, kind: 'context' }], edges: [] });
+		const withDetail = (detail) => ({
+			nodes: [{ id: 'a', label: 'a', detail, shape: 'process', kind: 'context' }],
+			edges: [],
+		});
 		const { before, after } = drawBeforeAndAfter(withDetail('Short.'), withDetail('Much longer. '.repeat(6)));
 
 		assert.deepEqual(boxes(before).a, boxes(after).a);
@@ -209,7 +213,7 @@ describe('drawBeforeAndAfter, for a page that lets a reader pick', () => {
 		});
 
 		assert.match(before, /id="data-before-tip"[\s\S]*url\(#data-before-tip\)/);
-		assert.match(before, /<g class="box box--context n1" data-at="1">/);
+		assert.match(before, /<g class="box box--context n1" data-at="1" /);
 	});
 
 	it('treats arrows that carry different records as different arrows', () => {
@@ -286,6 +290,6 @@ describe('markArrows', () => {
 
 describe('renderAsText', () => {
 	it('lists every box and arrow', () => {
-		assert.match(renderAsText(graph('a>b')), /<strong>a<\/strong> \(not changed\).*<li>a → b<\/li>/);
+		assert.match(renderAsText(graph('a>b')), /<strong>a<\/strong> \(process, not changed\).*<li>a → b<\/li>/);
 	});
 });

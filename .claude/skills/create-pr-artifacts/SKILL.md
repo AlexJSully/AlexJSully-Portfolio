@@ -102,12 +102,17 @@ Write for a reviewer who has not seen the change: short sentences, plain words, 
 
 - **`visual-diff`**: up to three states that look different after the change, all on one page where the reviewer picks between them by `title`. A state that cannot be shown is left out, and `build` says why. `steps` lead from a fresh page to the state. Prefer selectors by role and name, such as `role=button[name="Menu"]`, that exist in both commits. Where the page remembers a tutorial, a banner, or saved data, begin with a `store` step holding the key and made-up value that the code reads, such as a finished order or a saved game. The page tells the reader that this data is made up. `collect` prints the actions, what each needs, and every limit.
 - **`code-tour`**: `verify` holds the risks a reviewer has to check, each naming the stops that show it. `flow` is how a request or an action moves through the change. `stops` are in the order that explains the change best, not in file order. Each names a file and at most 40 lines of the head commit, and its `note` says why the lines are as they are. Add `"side": "base"` for removed code.
-- **`architecture`**: a page from which a reviewer learns the change, not only sees it. They select a part, walk through it step by step, and look up its terms. Skip it only when neither the parts nor the data change.
+- **`architecture`**: a page from which a reviewer learns the change, not only sees it. They select a part, walk through it step by step, and look up its terms. Skip it only when neither the parts, nor the data, nor how the data is read changes.
     - `before` and `after` show the same system, using the same `id` for a part that is in both, which keeps its box in one place. `kind` is `new`, `changed`, `context`, or `removed`. A part that replaces another keeps that part's `id`, as `removed` before and `new` after, and the page says which replaced which.
     - `why` gives the reason for a part that is new, changed, or removed, not a second description of it. `files` links the code that shows it.
     - `walk` follows one real action from start to end, such as one order being placed. A step that happens on one commit only says so on the other side.
     - `terms` explains the words on the page that a developer from another team may not know.
-    - `data` is a second diagram with its own `walk`. Add it whenever the change alters what data holds, where it comes from, or where it goes: a field that is added, renamed, dropped, or of another type, a new table, queue, file, or service that receives it, or a call that stops. Its boxes are what the data passes through or rests in. Copy the fields from the code on each commit, and invent every `example`. The page works out what changed.
+    - `shape` says what a box is, and `kind` says what the change does to it. Pick the shape from what the code behind the box is: a table is a `database`, a service that someone else runs is a `cloud`, and an exported function is a `function`. Use `process` only when nothing else fits. `groups` frame the parts that belong together, such as one package, process, or network, where that helps a reader.
+    - `data` is a second diagram, of the data itself, with its own `walk`. **Add it whenever the change makes data be read, interpreted, checked, transformed, stored, or sent differently, even when no field, part, or arrow changes.** A parser that accepts one more spelling, a check that now sees a value it missed, a rounding fix, and a new column all count.
+        - Its boxes are the places where the data can be looked at: the input, what the code makes of it, and the result. `sample` shows the data there. Follow one ordinary input that the change treats differently from start to end, so that the sample differs from the box where the change acts onward. Take the form of each sample from the code or its tests on that commit, and invent the values.
+        - `records` lists fields that are added, renamed, dropped, or of another type. Copy them from the code on each commit, and invent every `example`. The page works out what changed.
+        - `dataStep` on each step of the architecture's own `walk` names the step of `data.walk` that shows what happens to the data at that moment. A reader who presses Next then sees both. Write null where the step is not about that data, and never link a step only to have a link.
+        - Write `{"skip": "the reason"}` only when the same input gives the same data at every place, as after a rename.
 - **`performance`**: `note` says what in the change could affect cost. It holds no number, because the script adds every measured one. Measure what the change touches, not what is easy to measure:
 
     | The change touches                    | Measure                                                                                    |
@@ -160,7 +165,7 @@ Then show the user:
 
 - the full path of each file that is ready, with one line on what it shows, and for the demo how long it is, how much of it moves, and whether it was checked against the base commit, as `build` prints,
 - first, each artifact that the user asked for and did not get, and why,
-- each other artifact that was skipped or failed, and why. When the demo is one of them, add that naming it in the prompt, as in `<number> with a demo`, asks for it,
+- each other artifact that was skipped or failed, and why. The same goes for the data diagram, when `build` says that the architecture is without one. When the demo is skipped or failed, add that naming it in the prompt, as in `<number> with a demo`, asks for it,
 - which artifacts were left out because the user ruled them out,
 - every warning `collect` printed, and anything that was not verified,
 - the time worked.
