@@ -62,22 +62,22 @@ main{max-width:1480px}
  */
 
 /** Renders what follows from one side, and its diagram as text. */
-function renderSide(name, side) {
-	const list = side.points.map((point) => `<li>${inlineCode(point)}</li>`).join('');
+function renderSide(name, sides, version) {
+	const list = sides[version].points.map((point) => `<li>${inlineCode(point)}</li>`).join('');
 
-	return `<section class="card"><h2>${name}</h2>${list ? `<ul class="points">${list}</ul>` : ''}${renderAsText(side)}</section>`;
+	return `<section class="card"><h2>${name}</h2>${list ? `<ul class="points">${list}</ul>` : ''}${renderAsText(sides, version)}</section>`;
 }
 
 /** Renders both sides of a comparison as text. */
 function renderSidesAsText({ before, after }) {
-	const part = (name, graph) => `<div><h3>${name}</h3>${renderAsText(graph)}</div>`;
+	const part = (name, version) => `<div><h3>${name}</h3>${renderAsText([before, after], version)}</div>`;
 
-	return `<div class="sides">${part('Before', before)}${part('After', after)}</div>`;
+	return `<div class="sides">${part('Before', 0)}${part('After', 1)}</div>`;
 }
 
 /**
- * Compares two graphs, and returns the comparison with its picks, its styles, and what it holds. `explain` renders more
- * about a step from its arrows and all boxes. `follower` names a comparison that moves along with this one.
+ * Compares two graphs, and returns the comparison with its styles and what it holds. `explain` renders more about a
+ * step, and `follower` names a comparison that moves along with this one.
  */
 function compareGraphs(pr, { view, label, before, after, walk, explain, follower }) {
 	const replaced = markReplacements(before, after);
@@ -86,10 +86,7 @@ function compareGraphs(pr, { view, label, before, after, walk, explain, follower
 		id: `${view}-`,
 		attributesOf: (index) => pickOnClick(view, walk.length + index, follower),
 	});
-	const picks = [
-		...explainWalk(walk, pictures, (step, edges) => explain?.(step, edges, pictures.nodes) ?? ''),
-		...explainParts(pr, pictures),
-	];
+	const picks = [...explainWalk(walk, pictures, explain), ...explainParts(pr, pictures)];
 	const comparison = renderComparison({
 		label,
 		sides: {
@@ -179,7 +176,7 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, te
 	const parts = compareParts(pr, { title, before, after, walk }, data, flow);
 	const shown = [parts, ...(flow ? [flow] : [])];
 	const flowCards = flow
-		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p><p class="muted">The data in the boxes is made up. A line with − is there only before, and one with + only after.</p>${flow.html}${renderSidesAsText(flow)}</section>${renderDataChanges(flow.merged, data.records ?? [])}`
+		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p><p class="muted">The data in the boxes is made up. A line with − is gone or moved, and one with + is new or moved.</p>${flow.html}${renderSidesAsText(flow)}</section>${renderDataChanges(flow.merged, data.records ?? [])}`
 		: '';
 
 	return renderPage(pr, {
@@ -197,6 +194,6 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, te
 			STYLE,
 			...shown.map(({ style }) => style),
 		].join(''),
-		body: `${renderTerms(terms)}<section class="card"><h2>How the parts connect</h2><div class="row controls">${renderModes('split')}<p class="muted">Before is the code without this pull request. After is the code with it.</p></div>${parts.html}</section>${flowCards}<div class="sides">${renderSide('Before', parts.before)}${renderSide('After', parts.after)}</div>`,
+		body: `${renderTerms(terms)}<section class="card"><h2>How the parts connect</h2><div class="row controls">${renderModes('split')}<p class="muted">Before is the code without this pull request. After is the code with it.</p></div>${parts.html}</section>${flowCards}<div class="sides">${renderSide('Before', [parts.before, parts.after], 0)}${renderSide('After', [parts.before, parts.after], 1)}</div>`,
 	});
 }

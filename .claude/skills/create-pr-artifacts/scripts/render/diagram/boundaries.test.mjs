@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { average, framesOf, placeInBoundaries } from './boundaries.mjs';
+import { average, framesOf, nameAreaOf, placeInBoundaries } from './boundaries.mjs';
 
 const OPTIONS = { extent: () => 40, gap: 10, isDown: true };
 const cell = (id, layer, order, group) => ({ id, layer, order, node: { faces: [null, { group }] } });
@@ -51,5 +51,19 @@ describe('framesOf', () => {
 		]);
 
 		assert.deepEqual([...frame], [['net', { x: 16, y: 8, width: 168, height: 106 }]]);
+	});
+});
+
+describe('nameAreaOf', () => {
+	it('is above the boxes in the frame, and as wide as the name', () => {
+		const [[, frame]] = framesOf([{ group: 'net', x: 100, y: 100, width: 178, height: 40 }]);
+		const [short, long] = ['Net', 'x'.repeat(28)].map((label) => nameAreaOf(frame, label));
+
+		for (const { x, y, width, height } of [short, long]) {
+			assert.ok(x - width / 2 > frame.x && x + width / 2 < frame.x + frame.width);
+			assert.ok(y - height / 2 > frame.y && y + height / 2 < 80);
+		}
+
+		assert.ok(long.width > short.width * 3);
 	});
 });

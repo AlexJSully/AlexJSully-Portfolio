@@ -1,6 +1,6 @@
 // Draws a box of a diagram: its shape, its text, and the data in it.
 import { escapeHtml } from '../page.mjs';
-import { markSample, signLine } from './sample.mjs';
+import { markSamples, signLine } from './sample.mjs';
 import { LINE, drawShape, round, sizeOfShape, textAreaOf } from './shapes.mjs';
 
 /** Width of the text in a box, and in one that holds a sample, whose lines are longer, in pixels. */
@@ -9,9 +9,6 @@ const SAMPLE_WIDTH = 250;
 
 /** About how wide a character of each style is, in pixels. */
 const CHAR_WIDTH = { name: 7.4, what: 6, mark: 6, data: 6.4 };
-
-/** What the lines of a sample are marked with on each side of a comparison. */
-const LINE_CHANGES = ['removed', 'added'];
 
 /** What each kind is called in the legend. `context` boxes carry no mark. */
 export const KIND_NAMES = {
@@ -85,29 +82,24 @@ export function wrap(text, width) {
 const textWidthOf = (faces) => (faces.some((face) => face?.sample) ? SAMPLE_WIDTH : TEXT_WIDTH);
 
 /**
- * Returns the lines of text in one version of a box, each with its style. A sample takes as many lines as the
- * longer version of it, so that the mark below it stays in place. A decision holds no sample, and has no room for one.
+ * Returns the lines of text in one version of a box, each with its style, and with its change in a sample. A sample
+ * takes as many lines as the longer version of it, so that the mark below it stays in place.
  */
 function rowsOf(faces, version) {
 	const face = faces[version];
 	const width = textWidthOf(faces);
 	const linesOf = (style, text) => wrap(text, Math.floor(width / CHAR_WIDTH[style])).map((line) => [style, line]);
-	const other = faces.length > 1 ? faces[1 - version] : null;
+	const sample = markSamples(faces)[version];
 	const length = Math.max(...faces.map((item) => item?.sample?.length ?? 0));
-	const padding = face.shape === 'decision' ? 0 : length - (face.sample?.length ?? 0);
-	const sample = [
-		...markSample(face, other, LINE_CHANGES[version]).map((line) => ({ ...line, text: signLine(line) })),
-		...Array(padding).fill({ text: '' }),
-	];
+	// A decision holds no sample, and has no room for one.
+	const padding = face.shape === 'decision' ? 0 : length - sample.length;
 
 	return [
 		...linesOf('name', face.label),
 		...(face.detail ? linesOf('what', face.detail) : []),
 		// A space at the start of a line is dropped from SVG text, and a no-break space is not.
-		...sample.map((line) => [
-			`data${line.change ? ` data--${line.change}` : ''}`,
-			line.text.replace(/ /g, '\u00a0'),
-		]),
+		...sample.map((line) => ['data', signLine(line).replaceAll(' ', '\u00a0'), line.change]),
+		...Array(padding).fill(['data', '']),
 		...(face.kind === 'context' ? [] : linesOf('mark', markOf(face))),
 	];
 }
@@ -120,10 +112,13 @@ function rowsOf(faces, version) {
  */
 export function sizeOfBox({ faces }) {
 	const sizes = faces.flatMap((face, version) => {
-		const lines = face ? rowsOf(faces, version) : [];
-		const widths = lines.map(([style, line]) => line.length * CHAR_WIDTH[style.split(' ')[0]]);
+		if (!face) {
+			return [];
+		}
 
-		return face ? [sizeOfShape(face.shape, textWidthOf(faces), widths)] : [];
+		const widths = rowsOf(faces, version).map(([style, line]) => line.length * CHAR_WIDTH[style]);
+
+		return [sizeOfShape(face.shape, textWidthOf(faces), widths)];
 	});
 
 	return {
@@ -134,8 +129,8 @@ export function sizeOfBox({ faces }) {
 
 /** Draws the sheet that the lines of a sample are on. */
 function drawPaper(rows, { x, y }, width) {
-	const first = rows.findIndex(([style]) => style.startsWith('data'));
-	const count = rows.filter(([style]) => style.startsWith('data')).length;
+	const first = rows.findIndex(([style]) => style === 'data');
+	const count = rows.filter(([style]) => style === 'data').length;
 
 	return count > 0
 		? `<rect class="paper" x="${round(x - 4)}" y="${round(y + first * LINE + 1)}" width="${width + 8}" height="${count * LINE}" rx="3"/>`
@@ -156,9 +151,9 @@ export function drawBox({ faces }, version, cell, { index, attributes }) {
 	const rows = rowsOf(faces, version);
 	const names = rows.filter(([style]) => style === 'name').length;
 	const area = textAreaOf(shape, cell, rows.length);
-	const text = rows.map(([style, line], row) =>
+	const text = rows.map(([style, line, change], row) =>
 		line
-			? `<text class="${style}"${area.isCentred ? ' text-anchor="middle"' : ''} x="${round(area.x)}" y="${round(area.y + 12 + row * LINE)}">${escapeHtml(line)}</text>`
+			? `<text class="${style}${change ? ` ${style}--${change}` : ''}"${area.isCentred ? ' text-anchor="middle"' : ''} x="${round(area.x)}" y="${round(area.y + 12 + row * LINE)}">${escapeHtml(line)}</text>`
 			: '',
 	);
 

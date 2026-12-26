@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { markSample, renderSample, signLine } from './sample.mjs';
+import { markSamples, renderSample, signLine } from './sample.mjs';
 
-describe('markSample', () => {
+describe('markSamples', () => {
 	it('marks each line that the other version lacks, and counts a repeated line', () => {
-		const lines = markSample({ sample: ['id: 1', 'x', 'x'] }, { sample: ['id: 1', 'x'] }, 'added');
+		const [, lines] = markSamples([{ sample: ['id: 1', 'x'] }, { sample: ['id: 1', 'x', 'x'] }]);
 
 		assert.deepEqual(lines, [{ text: 'id: 1' }, { text: 'x' }, { text: 'x', change: 'added' }]);
 		assert.deepEqual(lines.map(signLine), ['  id: 1', '  x', '+ x']);
@@ -18,8 +18,7 @@ describe('markSample', () => {
 			[['a', 'b', 'c'], ['c', 'a', 'b'], 2],
 			[['a', 'b', 'c', 'd'], ['b', 'a', 'd', 'c'], 2],
 		]) {
-			const older = keptOf(markSample({ sample: before }, { sample: after }, 'removed'));
-			const newer = keptOf(markSample({ sample: after }, { sample: before }, 'added'));
+			const [older, newer] = markSamples([{ sample: before }, { sample: after }]).map(keptOf);
 
 			assert.equal(older.length, kept);
 			assert.deepEqual(older, newer);
@@ -27,7 +26,7 @@ describe('markSample', () => {
 	});
 
 	it('marks nothing where the box is on one side only', () => {
-		assert.deepEqual(markSample({ sample: ['x'] }, null, 'removed'), [{ text: 'x' }]);
+		assert.deepEqual(markSamples([{ sample: ['x'] }, null]), [[{ text: 'x' }], []]);
 	});
 });
 

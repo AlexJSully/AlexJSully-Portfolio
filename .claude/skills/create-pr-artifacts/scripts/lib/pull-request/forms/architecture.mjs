@@ -1,6 +1,6 @@
 // The form of the architecture comparison, with its walks and its data, and its checks.
 import { compareRecord } from '../record-changes.mjs';
-import { checkPlace } from './checker.mjs';
+import { checkPlace, listOf } from './checker.mjs';
 import { EXAMPLE_GRAPH, GRAPH_RULE, checkGraph } from './graph.mjs';
 
 const SIDES = ['before', 'after'];
@@ -21,7 +21,9 @@ const MAX_EXAMPLE = 60;
 const MAX_SKIP = 200;
 const SAMPLE = { fewestBoxes: 2, lines: 8, characters: 36 };
 
-const listOf = (value) => (Array.isArray(value) ? value : []);
+/** A character that takes the room of two others in a sample. */
+const WIDE_CHARACTER =
+	/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]/gu;
 
 /** Checks the code that a part names, and that every part that differs says why. */
 async function checkParts(check, data, path, context) {
@@ -74,7 +76,7 @@ function checkMoves(check, { before, after }, path) {
 	listOf(after?.nodes).forEach((node, index) => {
 		const earlier = listOf(before?.nodes).find((other) => other?.id && other.id === node?.id);
 
-		if (earlier && (earlier.group ?? null) !== (node.group ?? null)) {
+		if (earlier && earlier.group !== node.group) {
 			check.add(
 				`${path}.after.nodes[${index}].group`,
 				'differs from the group before: give the part another `id` where it moves, as `removed` before and `new` after',
@@ -152,6 +154,30 @@ function checkFields(check, version, path, earlier) {
 	});
 }
 
+/** Checks one line of made-up data, which has to look in the picture as it is written. */
+function checkSampleLine(check, line, path) {
+	if (!check.text(line, path, SAMPLE.characters)) {
+		return;
+	}
+
+	const room = line.replace(WIDE_CHARACTER, 'xx').length;
+
+	if (/[\r\n]/.test(line)) {
+		check.add(path, 'holds a line break: make each line an item of its own');
+	}
+
+	if (line.includes('\t')) {
+		check.add(path, 'holds a tab: indent with spaces');
+	}
+
+	if (room > SAMPLE.characters) {
+		check.add(
+			path,
+			`takes the room of ${room} characters, and the limit is ${SAMPLE.characters}, because a Chinese, Japanese or Korean character counts as two`,
+		);
+	}
+}
+
 /** Checks the made-up data in the boxes of one side. */
 function checkSamples(check, graph, path) {
 	const nodes = listOf(graph?.nodes);
@@ -167,24 +193,20 @@ function checkSamples(check, graph, path) {
 			check.add(at, 'does not fit in a decision: show the data in the box before or after it');
 		}
 
-		check.list(node.sample, at, 1, SAMPLE.lines).forEach((line, position) => {
-			const lineAt = `${at}[${position}]`;
-
-			if (check.text(line, lineAt, SAMPLE.characters) && /[\r\n]/.test(line)) {
-				check.add(lineAt, 'holds a line break: make each line an item of its own');
-			}
-		});
+		check
+			.list(node.sample, at, 1, SAMPLE.lines)
+			.forEach((line, position) => checkSampleLine(check, line, `${at}[${position}]`));
 	});
 }
 
 /**
- * Returns the parts, their data and the arrows of a side as one text, which is equal for sides that differ only in
- * arrow labels.
+ * Returns the names of the boxes, their data and the arrows of a side as one text. It leaves out what may differ though
+ * the data does not, such as the words on an arrow and the kind of a box.
  */
 function flowOf(graph) {
 	return [
-		...listOf(graph?.nodes).map((node) => [node?.id, node?.kind, node?.label, ...listOf(node?.sample)]),
-		...listOf(graph?.edges).map((edge) => [edge?.from, edge?.to, edge?.record || null]),
+		...listOf(graph?.nodes).map((node) => [node?.id, node?.label, ...listOf(node?.sample)]),
+		...listOf(graph?.edges).map((edge) => [edge?.from, edge?.to, edge?.record]),
 	]
 		.map((entry) => JSON.stringify(entry))
 		.sort()
@@ -225,7 +247,7 @@ function checkData(check, data, path) {
 		checkGraph(check, data[side], `${path}.${side}`, { node: ['sample'], edge: ['record'] });
 		checkSamples(check, data[side], `${path}.${side}`);
 		listOf(data[side]?.edges).forEach((edge, index) => {
-			if (!edge?.record) {
+			if (edge?.record === undefined) {
 				return;
 			}
 
@@ -303,7 +325,7 @@ export const architecture = {
 		GRAPH_RULE,
 		`Architecture: a part that is new, changed or removed says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`. \`points\` holds up to ${MAX_POINTS} sentences for each side.`,
 		`\`walk\` has ${WALK.fewest} to ${WALK.most} steps. Each goes along an arrow, in either direction, that joins \`from\` and \`to\` on at least one side. \`before\` and \`after\` say in up to ${MAX_STEP_TEXT} characters what happens there, with the same text in both where nothing changes. \`terms\` holds up to ${MAX_TERMS}, and may be left out.`,
-		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. \`sample\` is made-up data as it is at a box, never a real value: up to ${SAMPLE.lines} lines of ${SAMPLE.characters} characters, each an item of the list, in ${SAMPLE.fewestBoxes} boxes or more, with spaces to indent. Follow one input that the change treats differently, and write equal lines alike on both sides, because the page marks each line that only one side has. Its \`walk\` has the same form.`,
+		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. \`sample\` is made-up data as it is at a box, never a real value: up to ${SAMPLE.lines} lines of ${SAMPLE.characters} characters, each an item of the list, in ${SAMPLE.fewestBoxes} boxes or more, with spaces to indent. A Chinese, Japanese or Korean character counts as two. Follow one input that the change treats differently, and write equal lines alike on both sides, because the page marks each line that is gone, new or moved. Its \`walk\` has the same form.`,
 		`\`dataStep\` on a step of the architecture's own \`walk\` is the number of the step in \`data.walk\` that shows what happens to the data then, or null where none does. A reader who goes through the parts sees that step of the data beside them. It is left out when \`data\` is skipped.`,
 		`\`records\` of \`data\` may be left out, and is for data whose fields change: up to ${MAX_RECORDS}, each with up to ${MAX_FIELDS} fields \`before\` and \`after\`, or null on the side without it. An arrow may name the \`record\` it carries. \`example\` is made up, and \`was\` is the earlier name of a renamed field. The page works out what is new, removed, renamed or of another type.`,
 	],

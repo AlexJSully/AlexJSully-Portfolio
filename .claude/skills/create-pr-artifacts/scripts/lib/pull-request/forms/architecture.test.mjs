@@ -46,6 +46,12 @@ describe('the architecture form', () => {
 		assert.deepEqual(await problemsWithData({ before, after, records: undefined }), []);
 	});
 
+	it('takes a line of a sample that just fits, with wide characters or without', async () => {
+		for (const line of ['x'.repeat(36), '\u6f22'.repeat(18), '\u{20000}'.repeat(18)]) {
+			assert.deepEqual(await problemsWithData({ after: withSample(DATA.after, 1, [line]) }), []);
+		}
+	});
+
 	it('goes on with the other checks when the data is not an object', async () => {
 		for (const data of ['unchanged', 5, true, ['skip']]) {
 			assert.deepEqual(await problemsWith({ data, title: '' }), [
@@ -70,6 +76,19 @@ describe('the architecture form', () => {
 			'two lines of a sample in one item',
 			() => problemsWithData({ after: withSample(DATA.after, 1, ['first\nsecond']) }),
 			/data\.after\.nodes\[1\]\.sample\[0\]: holds a line break: make each line an item of its own/,
+		],
+		[
+			'a line of a sample with a tab, which the picture shows as one space',
+			() => problemsWithData({ after: withSample(DATA.after, 1, ['first', '\tsecond']) }),
+			/data\.after\.nodes\[1\]\.sample\[1\]: holds a tab: indent with spaces/,
+		],
+		[
+			'a line of wide characters that does not fit in its box',
+			() =>
+				problemsWithData({
+					after: withSample(DATA.after, 1, ['\u6f22'.repeat(18), 'id: ' + '\u6f22'.repeat(17)]),
+				}),
+			/data\.after\.nodes\[1\]\.sample\[1\]: takes the room of 38 characters, and the limit is 36, because a Chinese, Japanese or Korean character counts as two/,
 		],
 		[
 			'a part that differs without a reason on either side',
@@ -111,6 +130,11 @@ describe('the architecture form', () => {
 			'an arrow that carries no known record',
 			() => problemsWithData({ after: { ...DATA.after, edges: [{ from: 'a', to: 'b', record: 'x' }] } }),
 			/data\.after\.edges\[0\]\.record: "x" is not the id of a record/,
+		],
+		[
+			'an arrow with an empty record, which is no record at all',
+			() => problemsWithData({ after: { ...DATA.after, edges: [{ from: 'a', to: 'b', record: '' }] } }),
+			/data\.after\.edges\[0\]\.record: "" is not the id of a record/,
 		],
 		[
 			'an arrow that carries a record its side does not have',
@@ -183,6 +207,18 @@ describe('the architecture form', () => {
 		[
 			'data that does not change',
 			() => problemsWithData({ records: [{ ...USER, after: USER.before }] }),
+			/architecture\.data: shows no change/,
+		],
+		[
+			'data that does not change, though a box is marked as changed',
+			() => {
+				const nodes = DATA.after.nodes.map((node) => ({ ...node, kind: 'changed' }));
+
+				return problemsWithData({
+					after: { ...DATA.after, nodes },
+					records: [{ ...USER, after: USER.before }],
+				});
+			},
 			/architecture\.data: shows no change/,
 		],
 	]) {

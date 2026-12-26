@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CONTEXT } from '../../../test-support/forms.mjs';
-import { Checker, checkAddedFiles, checkCommand, checkPage, checkPlace, isInside } from './checker.mjs';
+import { Checker, checkAddedFiles, checkCommand, checkPage, checkPlace, isInside, listOf } from './checker.mjs';
 
 /** Returns the problems that some checks find. */
 async function problemsFrom(work) {
@@ -38,6 +38,12 @@ describe('Checker', () => {
 		assert.deepEqual(await problemsFrom((check) => check.keys({ titel: 'x' }, 'a', ['title', 'note'])), [
 			'a.titel: is not a known field; the fields are title, note',
 		]);
+	});
+});
+
+describe('listOf', () => {
+	it('returns a list as it is, and an empty one for what is no list', () => {
+		assert.deepEqual([[1, null], undefined, null, 'ab', { length: 2 }].map(listOf), [[1, null], [], [], [], []]);
 	});
 });
 

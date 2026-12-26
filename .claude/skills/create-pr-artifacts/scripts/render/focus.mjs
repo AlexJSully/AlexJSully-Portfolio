@@ -177,6 +177,19 @@ export function renderFocus(view, picks, comparison, follower) {
 }
 
 /**
+ * Renders what there is before and after the change side by side, once when it is the same.
+ *
+ * @param {string} before HTML of the side before.
+ * @param {string} after HTML of the side after.
+ * @returns {string} HTML.
+ */
+export function renderBothSides(before, after) {
+	const part = (name, html) => `<div><h4>${name}</h4>${html}</div>`;
+
+	return `<div class="versions">${before === after ? part('Same before and after', after) : part('Before', before) + part('After', after)}</div>`;
+}
+
+/**
  * Renders what is true before and after the change, once when it is the same.
  *
  * @param {string} before Text before.
@@ -184,7 +197,7 @@ export function renderFocus(view, picks, comparison, follower) {
  * @returns {string} HTML.
  */
 export function renderVersions(before, after) {
-	const part = (name, text) => `<div><h4>${name}</h4><p>${inlineCode(text)}</p></div>`;
+	const [older, newer] = [before, after].map((text) => `<p>${inlineCode(text)}</p>`);
 
-	return `<div class="versions">${before === after ? part('Same before and after', after) : part('Before', before) + part('After', after)}</div>`;
+	return renderBothSides(older, newer);
 }

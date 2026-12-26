@@ -1,5 +1,6 @@
 // The boxes and arrows that a code tour and an architecture page share, and their checks.
 import { SHAPES } from '../shapes.mjs';
+import { listOf } from './checker.mjs';
 
 /** The most boxes in one diagram. */
 const MAX_NODES = 12;
@@ -32,7 +33,7 @@ export const GRAPH_RULE = `Diagrams: up to ${MAX_NODES} boxes, with 48 character
 function checkGroups(check, graph, path) {
 	const { groups: listed = [] } = graph ?? {};
 	const groups = check.list(listed, `${path}.groups`, 0, MAX_GROUPS);
-	const used = (Array.isArray(graph?.nodes) ? graph.nodes : []).map((node) => node?.group);
+	const used = listOf(graph?.nodes).map((node) => node?.group);
 	const ids = groups.map(({ id }) => id);
 
 	groups.forEach((group, index) => {
@@ -48,7 +49,7 @@ function checkGroups(check, graph, path) {
 		}
 	});
 	used.forEach((group, index) => {
-		if (group && !ids.includes(group)) {
+		if (group !== undefined && !ids.includes(group)) {
 			check.add(`${path}.nodes[${index}].group`, `"${group}" is not the id of a group`);
 		}
 	});

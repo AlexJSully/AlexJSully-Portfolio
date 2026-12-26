@@ -51,18 +51,15 @@ describe('the shapes', () => {
 					const outlines = [...document.querySelectorAll('.outline')];
 					const at = ([x, y]) => new DOMPoint(x, y);
 					const isInside = (point) => outlines.some((outline) => outline.isPointInFill(at(point)));
-					const distanceTo = ([x, y]) =>
-						Math.min(
-							...outlines.flatMap((outline) => {
-								const length = outline.getTotalLength();
+					const points = outlines.flatMap((outline) => {
+						const length = outline.getTotalLength();
 
-								return Array.from({ length: 2000 }, (_, step) => {
-									const point = outline.getPointAtLength((length * step) / 1999);
-
-									return Math.hypot(point.x - x, point.y - y);
-								});
-							}),
+						return Array.from({ length: 2000 }, (_, step) =>
+							outline.getPointAtLength((length * step) / 1999),
 						);
+					});
+					const distanceTo = ([x, y]) =>
+						Math.min(...points.map((point) => Math.hypot(point.x - x, point.y - y)));
 
 					return { outside: texts.filter((point) => !isInside(point)), gaps: ends.map(distanceTo) };
 				},

@@ -26,8 +26,8 @@ function arrowsOf(edges, version, from, to) {
  *
  * @param {Step[]} walk The steps.
  * @param {import('./diagram.mjs').Merged} merged The boxes and arrows.
- * @param {(step: Step, edges: import('./diagram.mjs').Merged['edges']) => string} [renderMore] Renders more about a
- *     step and the arrows it goes along.
+ * @param {(step: Step, edges: import('./diagram.mjs').Merged['edges'], nodes: import('./diagram.mjs').Merged['nodes']) => string} [renderMore]
+ *     Renders more about a step, from the arrows it goes along and all boxes.
  * @returns {import('./focus.mjs').Pick[]} One for each step, in order.
  */
 export function explainWalk(walk, { nodes, edges }, renderMore = () => '') {
@@ -44,7 +44,7 @@ export function explainWalk(walk, { nodes, edges }, renderMore = () => '') {
 			nodes: ends,
 			edges: lit,
 			follows: dataStep ? dataStep - 1 : undefined,
-			html: `<h3><span class="muted">Step ${index + 1} of ${walk.length}</span> ${inlineCode(title)}</h3><p class="muted">${escapeHtml(labelOf(nodes, from))} → ${escapeHtml(labelOf(nodes, to))}</p>${renderVersions(before, after)}${renderMore(step, [...used])}`,
+			html: `<h3><span class="muted">Step ${index + 1} of ${walk.length}</span> ${inlineCode(title)}</h3><p class="muted">${escapeHtml(labelOf(nodes, from))} → ${escapeHtml(labelOf(nodes, to))}</p>${renderVersions(before, after)}${renderMore(step, [...used], nodes)}`,
 		};
 	});
 }

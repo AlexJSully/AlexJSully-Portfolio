@@ -1,9 +1,11 @@
 // Lays out a small graph in layers and draws it as inline SVG, with the same content as text for anyone
 // who does not see the picture. Two versions of a graph share one layout, so that what both have stays in place.
+import { around, byCorner } from '../lib/core/rectangles.mjs';
 import { SHAPES } from '../lib/pull-request/shapes.mjs';
-import { framesOf } from './diagram/boundaries.mjs';
+import { framesOf, nameAreaOf } from './diagram/boundaries.mjs';
 import { BOX_STYLE, drawBox, markOf, sizeOfBox, wrap } from './diagram/box.mjs';
 import { layOut } from './diagram/layout.mjs';
+import { markSamples, renderLines } from './diagram/sample.mjs';
 import { SHAPE_STYLE, insetOf, round } from './diagram/shapes.mjs';
 import { escapeHtml, inlineCode } from './page.mjs';
 
@@ -80,8 +82,9 @@ export const DIAGRAM_STYLE = `${SHAPE_STYLE}${BOX_STYLE}
 .link--added{stroke:var(--green);stroke-width:2}
 .link--removed{stroke:var(--red);stroke-width:2;stroke-dasharray:5 3}
 .tip{fill:var(--muted);fill:context-stroke}
-.frame rect{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:2 4;stroke-linecap:round}
-.frame text{fill:var(--muted);font-size:11.5px;font-weight:650}
+.frame{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:2 4;stroke-linecap:round}
+.frame-name rect{fill:var(--inset)}
+.frame-name text{fill:var(--muted);font-size:11.5px;font-weight:650}
 .words rect{fill:var(--inset)}
 .words text{fill:var(--fg);font-size:11.5px}
 .as-text{margin-top:8px;font-size:13px}
@@ -164,28 +167,43 @@ function wordsAt({ from, to }, edges, direction) {
 	return fansOut ? 0.68 : 0.32;
 }
 
+/** Returns the point at a distance from the middle of a cell, in the direction in which arrows lead. */
+const pointFrom = ({ direction }, { x, y }, distance) => (direction === 'down' ? [x, y + distance] : [x + distance, y]);
+
 /**
- * Returns an arrow's path along its cells, and the point `at` of the way along, where its words go. `insetAt` says how
- * far inside a cell the middle of its side is.
+ * Returns the gaps between layers that an arrow crosses, each as the points where it enters and leaves, in the order in
+ * which the arrow passes them.
  */
-function traceLink({ turned, route }, { cells, direction }, at, insetAt = () => ({ right: 0, bottom: 0 })) {
-	const isDown = direction === 'down';
-	const stops = route.map((id) => cells.get(id));
-	const points = stops.flatMap((cell, index) => {
-		const half = (isDown ? cell.height : cell.width) / 2;
-		const enter = isDown ? [cell.x, cell.y - half] : [cell.x - half, cell.y];
-		const { right, bottom } = insetAt(cell);
-		const leave = isDown ? [cell.x, cell.y + half - bottom] : [cell.x + half - right, cell.y];
+function gapsOf({ turned, route }, layout) {
+	const stops = route.map((id) => layout.cells.get(id));
+	const gaps = stops
+		.slice(1)
+		.map((cell, index) => [
+			pointFrom(layout, stops[index], stops[index].thickness / 2),
+			pointFrom(layout, cell, -cell.thickness / 2),
+		]);
 
-		return [...(index > 0 ? [enter] : []), ...(index < stops.length - 1 ? [leave] : [])];
-	});
+	return turned ? gaps.map((gap) => gap.toReversed()).reverse() : gaps;
+}
 
-	if (turned) {
-		points.reverse();
-	}
-
-	const [first, ...rest] = points;
-	let path = `M${first.map(round).join(' ')}`;
+/**
+ * Returns an arrow's path. It bends only in the gaps between layers, because boxes are beside it in a layer. `insetAt`
+ * says how far inside a cell the middle of its side is.
+ */
+function drawPath(arrow, layout, insetAt) {
+	const isDown = layout.direction === 'down';
+	const [from, to] = [arrow.route[0], arrow.route.at(-1)].map((id) => layout.cells.get(id));
+	const halfOf = (cell) => (isDown ? cell.height : cell.width) / 2;
+	const { right, bottom } = insetAt(from);
+	const ends = [
+		pointFrom(layout, from, halfOf(from) - (isDown ? bottom : right)),
+		pointFrom(layout, to, -halfOf(to)),
+	];
+	const [start, end] = arrow.turned ? ends.toReversed() : ends;
+	const points = [start, ...gapsOf(arrow, layout).flat(), end].map((point) => point.map(round));
+	// A piece of no length at the end would leave the tip of the arrow without a direction.
+	const [first, ...rest] = points.filter((point, index) => point.join() !== points[index - 1]?.join());
+	let path = `M${first.join(' ')}`;
 	let previous = first;
 
 	for (const point of rest) {
@@ -204,18 +222,22 @@ function traceLink({ turned, route }, { cells, direction }, at, insetAt = () => 
 		previous = point;
 	}
 
-	const start = Math.floor((points.length / 2 - 1) / 2) * 2;
-	const [a, b] = points.slice(start, start + 2);
-	// The curve above at `at`. Both of its bends are half way along, level with the end they are nearer to.
+	return path;
+}
+
+/** Returns the point `at` of the way through the middle gap that an arrow crosses, where its words go. */
+function middleOf(arrow, layout, at) {
+	const gaps = gapsOf(arrow, layout);
+	const [a, b] = gaps[Math.floor((gaps.length - 1) / 2)];
+	// The curve of the arrow at `at`. Both of its bends are half way along, level with the end they are nearer to.
 	const nearA = (1 - at) ** 3;
 	const nearB = at ** 3;
 	const across = (one, other) => one + (other - one) * (nearB + 3 * (1 - at) * at ** 2);
 	const along = (one, other) => one * nearA + ((one + other) / 2) * (1 - nearA - nearB) + other * nearB;
 
-	return {
-		path,
-		point: isDown ? [across(a[0], b[0]), along(a[1], b[1])] : [along(a[0], b[0]), across(a[1], b[1])],
-	};
+	return layout.direction === 'down'
+		? [across(a[0], b[0]), along(a[1], b[1])]
+		: [along(a[0], b[0]), across(a[1], b[1])];
 }
 
 /** Returns the size of an arrow's words. */
@@ -225,8 +247,11 @@ function sizeOfWords(label) {
 	return { width: Math.max(...lines.map((line) => line.length)) * 6.3 + 10, height: lines.length * 14 + 5 };
 }
 
-/** Finds a place near a point for the longest of an arrow's words, clear of the words already placed and of boxes. */
-function placeWords(labels, [x, y], placed, boxes) {
+/**
+ * Finds a place near a point for the longest of an arrow's words, clear of the words already placed, and of boxes and the
+ * names of boundaries where there is room.
+ */
+function placeWords(labels, [x, y], placed, { boxes, names }) {
 	const sizes = labels.map(sizeOfWords);
 	const width = Math.max(...sizes.map((size) => size.width));
 	const height = Math.max(...sizes.map((size) => size.height));
@@ -242,7 +267,13 @@ function placeWords(labels, [x, y], placed, boxes) {
 		return y + (index % 2 === 0 ? -distance : distance);
 	});
 	const free = offsets.filter((offset) => isClearOf(placed, offset));
-	const place = { x, y: free.find((offset) => isClearOf(boxes, offset)) ?? free[0] ?? y, width, height };
+	const clear = free.filter((offset) => isClearOf(boxes, offset));
+	const place = {
+		x,
+		y: clear.find((offset) => isClearOf(names, offset)) ?? clear[0] ?? free[0] ?? y,
+		width,
+		height,
+	};
 
 	placed.push(place);
 
@@ -260,17 +291,16 @@ function drawWords(label, { x, y }, index) {
 	return `<g class="words e${index}"><rect x="${round(x - width / 2)}" y="${round(y - height / 2)}" width="${round(width)}" height="${height}" rx="4"/>${text.join('')}</g>`;
 }
 
-/** Draws the frame of each boundary that a version has. */
-function drawFrames({ nodes, groups = [] }, frames) {
-	const used = groups.filter(({ id }) => nodes.some(({ group }) => group === id));
+/** Draws the frame of a boundary. */
+function drawFrame({ x, y, width, height }) {
+	return `<rect class="frame" x="${round(x)}" y="${round(y)}" width="${round(width)}" height="${round(height)}" rx="10"/>`;
+}
 
-	return used
-		.map(({ id, label }) => {
-			const { x, y, width, height } = frames.get(id);
+/** Draws the name of a boundary on a background, which keeps it readable where an arrow passes behind it. */
+function drawFrameName(frame, label) {
+	const { x, y, width, height } = byCorner(nameAreaOf(frame, label));
 
-			return `<g class="frame"><rect x="${round(x)}" y="${round(y)}" width="${round(width)}" height="${round(height)}" rx="10"/><text x="${round(x + 10)}" y="${round(y + 16)}">${escapeHtml(label)}</text></g>`;
-		})
-		.join('');
+	return `<g class="frame-name"><rect x="${round(x)}" y="${round(y)}" width="${round(width)}" height="${height}" rx="4"/><text x="${round(x + 4)}" y="${round(y + 12)}">${escapeHtml(label)}</text></g>`;
 }
 
 /** Draws each version of a graph on one layout, and returns one SVG per version, the least width of each, and the graph. */
@@ -283,43 +313,35 @@ function draw(versions, direction, attributesOf = () => '') {
 		sizeOf: sizeOfBox,
 	});
 	const { cells, routes, size } = layout;
-	const along = edges.map((edge) => wordsAt(edge, edges, layout.direction));
-	const traced = routes.map((route, index) => traceLink(route, layout, along[index]));
-	const placed = [];
 	const boxes = nodes.map(({ id }) => cells.get(id));
 	const frames = framesOf(boxes);
-	const corners = [...frames.values()];
-	const places = traced.map(({ point }, index) => {
-		const labels = labelsOf(edges[index]);
+	const names = versions.flatMap(({ graph: { groups = [] } }) =>
+		groups.map(({ id, label }) => nameAreaOf(frames.get(id), label)),
+	);
+	const placed = [];
+	const places = edges.map((edge, index) => {
+		const labels = labelsOf(edge);
+		const middle = middleOf(routes[index], layout, wordsAt(edge, edges, layout.direction));
 
-		return labels.length > 0 ? placeWords(labels, point, placed, boxes) : null;
+		return labels.length > 0 ? placeWords(labels, middle, placed, { boxes, names }) : null;
 	});
 
 	// Words on an arrow beside the outermost box, and the frame around it, can reach past it.
-	const left = Math.min(0, ...placed.map(({ x, width }) => x - width / 2), ...corners.map(({ x }) => x)) - LINE_ROOM;
-	const right =
-		Math.max(
-			size.width,
-			...placed.map(({ x, width }) => x + width / 2),
-			...corners.map(({ x, width }) => x + width),
-		) + LINE_ROOM;
-	const top = Math.min(0, ...placed.map(({ y, height }) => y - height / 2), ...corners.map(({ y }) => y)) - LINE_ROOM;
-	const bottom =
-		Math.max(
-			size.height,
-			...placed.map(({ y, height }) => y + height / 2),
-			...corners.map(({ y, height }) => y + height),
-		) + LINE_ROOM;
-	const width = Math.ceil(right - left);
-	const height = Math.ceil(bottom - top);
+	const drawing = around([{ x: 0, y: 0, ...size }, ...placed.map(byCorner), ...frames.values()]);
+	const [left, top] = [drawing.x - LINE_ROOM, drawing.y - LINE_ROOM];
+	const width = Math.ceil(drawing.width + LINE_ROOM * 2);
+	const height = Math.ceil(drawing.height + LINE_ROOM * 2);
 
 	const pictures = versions.map(({ graph, id, title }, version) => {
 		const insetAt = ({ node }) => insetOf(node?.faces[version]?.shape ?? 'process');
 		const arrows = edges.map(({ faces }, index) =>
 			faces[version]
-				? `<path class="link${faces[version].change ? ` link--${faces[version].change}` : ''} e${index}" d="${traceLink(routes[index], layout, along[index], insetAt).path}" marker-end="url(#${id}-tip)"/>`
+				? `<path class="link${faces[version].change ? ` link--${faces[version].change}` : ''} e${index}" d="${drawPath(routes[index], layout, insetAt)}" marker-end="url(#${id}-tip)"/>`
 				: '',
 		);
+		const { groups = [] } = graph;
+		const outlines = groups.map(({ id }) => drawFrame(frames.get(id)));
+		const labels = groups.map(({ id, label }) => drawFrameName(frames.get(id), label));
 		const drawn = nodes.map((node, index) =>
 			node.faces[version]
 				? drawBox(node, version, cells.get(node.id), { index, attributes: attributesOf(index) })
@@ -329,7 +351,7 @@ function draw(versions, direction, attributesOf = () => '') {
 			faces[version]?.label ? drawWords(faces[version].label, places[index], index) : '',
 		);
 
-		return `<svg class="drawing" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" style="max-width:100%;min-width:${Math.round(width * LEAST_SCALE)}px" role="img" aria-label="${escapeHtml(title)}. The same content follows as text."><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${drawFrames(graph, frames)}${arrows.join('')}${drawn.join('')}${words.join('')}</svg>`;
+		return `<svg class="drawing" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" style="max-width:100%;min-width:${Math.round(width * LEAST_SCALE)}px" role="img" aria-label="${escapeHtml(title)}. The same content follows as text."><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${outlines.join('')}${arrows.join('')}${labels.join('')}${drawn.join('')}${words.join('')}</svg>`;
 	});
 
 	return { pictures, leastWidth: Math.round(width * LEAST_SCALE), nodes, edges };
@@ -348,7 +370,7 @@ function draw(versions, direction, attributesOf = () => '') {
 export function renderDiagram(graph, { id, title, direction }) {
 	const { pictures } = draw([{ graph, id, title }], direction);
 
-	return `<div class="diagram" tabindex="0" role="group" aria-label="${escapeHtml(title)}">${pictures[0]}</div>${renderAsText(graph)}`;
+	return `<div class="diagram" tabindex="0" role="group" aria-label="${escapeHtml(title)}">${pictures[0]}</div>${renderAsText([graph])}`;
 }
 
 /**
@@ -428,12 +450,14 @@ export function markReplacements(before, after) {
 }
 
 /**
- * Lists the boxes and arrows of a graph as text that opens on demand.
+ * Lists the boxes and arrows of one version of a graph as text that opens on demand.
  *
- * @param {Graph} graph The graph.
+ * @param {Graph[]} graphs The graph before and after, or the only one.
+ * @param {number} [version] Position of the version to list.
  * @returns {string} HTML.
  */
-export function renderAsText({ nodes, edges, groups = [] }) {
+export function renderAsText(graphs, version = 0) {
+	const { nodes, edges, groups = [] } = graphs[version];
 	const name = new Map(nodes.map(({ id, label }) => [id, label]));
 	const boundary = new Map(groups.map(({ id, label }) => [id, label]));
 	const boxes = nodes.map((node) => {
@@ -442,7 +466,8 @@ export function renderAsText({ nodes, edges, groups = [] }) {
 			...(node.group ? [`in ${boundary.get(node.group)}`] : []),
 			lowerFirst(markOf(node)),
 		];
-		const sample = node.sample ? `<pre class="sample">${escapeHtml(node.sample.join('\n'))}</pre>` : '';
+		const faces = graphs.map((graph) => graph.nodes.find(({ id }) => id === node.id) ?? null);
+		const sample = node.sample ? renderLines(markSamples(faces)[version]) : '';
 
 		return `<li><strong>${escapeHtml(node.label)}</strong> (${escapeHtml(facts.join(', '))})${node.detail ? `: ${inlineCode(node.detail)}` : ''}${sample}</li>`;
 	});

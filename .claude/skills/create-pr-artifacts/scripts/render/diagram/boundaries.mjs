@@ -1,8 +1,14 @@
 // Keeps the boxes of each boundary together, so that a frame around them holds no other box.
+import { around, byCorner } from '../../lib/core/rectangles.mjs';
 
 /** Space between a frame and its boxes, and the height of its name above them, in pixels. */
 const FRAME = 14;
 const NAME = 18;
+
+/** Where the name starts in its frame, about how wide a character of it is, and the room around it, in pixels. */
+const NAME_LEFT = 10;
+const NAME_CHAR = 6.6;
+const NAME_ROOM = 4;
 
 /** How often boxes move toward the ones they are joined to. */
 const PASSES = 40;
@@ -89,16 +95,13 @@ function solve(sorted, distances, wanted) {
 	const forward = new Map(wanted);
 	const backward = new Map(wanted);
 
-	for (const cell of sorted) {
-		for (const { earlier, distance } of distances.filter((entry) => entry.cell === cell)) {
-			forward.set(cell, Math.max(forward.get(cell), forward.get(earlier) + distance));
-		}
+	// The distances are in the order of `cell`, so each position that one reads is final.
+	for (const { earlier, cell, distance } of distances) {
+		forward.set(cell, Math.max(forward.get(cell), forward.get(earlier) + distance));
 	}
 
-	for (const cell of sorted.toReversed()) {
-		for (const { cell: later, distance } of distances.filter(({ earlier }) => earlier === cell)) {
-			backward.set(cell, Math.min(backward.get(cell), backward.get(later) - distance));
-		}
+	for (const { earlier, cell, distance } of distances.toReversed()) {
+		backward.set(earlier, Math.min(backward.get(earlier), backward.get(cell) - distance));
 	}
 
 	sorted.forEach((cell) => (cell.across = (forward.get(cell) + backward.get(cell)) / 2));
@@ -120,7 +123,11 @@ export function placeInBoundaries(graph, { extent, gap, isDown }) {
 	const sorted = sortCells([...graph.cells.values()]);
 	const distances = findDistances(sorted, extent, gap, isDown);
 
-	solve(sorted, distances, new Map(sorted.map((cell) => [cell, 0])));
+	solve(
+		sorted,
+		distances,
+		sorted.map((cell) => [cell, 0]),
+	);
 
 	for (let pass = 0; pass < PASSES; pass += 1) {
 		const wanted = sorted.map((cell) => {
@@ -129,7 +136,7 @@ export function placeInBoundaries(graph, { extent, gap, isDown }) {
 			return [cell, (cell.across + (average(joined) ?? cell.across)) / 2];
 		});
 
-		solve(sorted, distances, new Map(wanted));
+		solve(sorted, distances, wanted);
 	}
 
 	return true;
@@ -150,12 +157,25 @@ export function framesOf(boxes) {
 
 	return new Map(
 		[...groups].map(([id, members]) => {
-			const left = Math.min(...members.map(({ x, width }) => x - width / 2)) - FRAME;
-			const top = Math.min(...members.map(({ y, height }) => y - height / 2)) - FRAME - NAME;
-			const right = Math.max(...members.map(({ x, width }) => x + width / 2)) + FRAME;
-			const bottom = Math.max(...members.map(({ y, height }) => y + height / 2)) + FRAME;
+			const { x, y, width, height } = around(members.map(byCorner));
 
-			return [id, { x: left, y: top, width: right - left, height: bottom - top }];
+			return [
+				id,
+				{ x: x - FRAME, y: y - FRAME - NAME, width: width + FRAME * 2, height: height + FRAME * 2 + NAME },
+			];
 		}),
 	);
+}
+
+/**
+ * Returns the place of the name of a boundary, which is above the boxes in its frame.
+ *
+ * @param {{ x: number, y: number }} frame The upper left corner of the frame.
+ * @param {string} label The name.
+ * @returns {{ x: number, y: number, width: number, height: number }} The middle and the size of the place.
+ */
+export function nameAreaOf({ x, y }, label) {
+	const width = label.length * NAME_CHAR + NAME_ROOM * 2;
+
+	return { x: x + NAME_LEFT - NAME_ROOM + width / 2, y: y + NAME_ROOM + NAME / 2, width, height: NAME };
 }

@@ -73,6 +73,21 @@ for (const direction of ['right', 'down']) {
 }
 
 describe('layOut', () => {
+	it('says how thick the layer of each cell is, which is as thick as its largest box', () => {
+		const tall = node('b', { sample: Array(8).fill('id: 1') });
+		const { cells } = layOut(
+			[node('a'), tall, node('c'), node('d')],
+			[arrow('a', 'b'), arrow('a', 'c'), arrow('b', 'd'), arrow('a', 'd')],
+			{ direction: 'down', labelled: false, sizeOf: sizeOfBox },
+		);
+		const [a, b] = ['a', 'b'].map((id) => cells.get(id));
+		const beside = [...cells.values()].filter(({ layer }) => layer === b.layer);
+
+		assert.equal(a.thickness, a.height);
+		assert.equal(beside.length, 3);
+		assert.ok(beside.every(({ thickness }) => thickness === b.height));
+	});
+
 	it('puts the layers of a cycle in one direction, and says which arrow was turned', () => {
 		const { cells, routes } = layOut([node('a'), node('b')], [arrow('a', 'b'), arrow('b', 'a')], {
 			labelled: false,

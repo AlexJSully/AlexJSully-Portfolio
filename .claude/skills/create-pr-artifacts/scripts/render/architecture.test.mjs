@@ -82,12 +82,23 @@ describe('renderArchitecture', () => {
 		assert.ok(!page.includes('What changes in the data'));
 	});
 
-	it('says as text what both diagrams of the data show', () => {
-		const [, card] = renderArchitecture(PR, ARCHITECTURE).split('<h2>How the data flows</h2>');
+	it('says as text what both diagrams of the data show, with the same marks on the lines', () => {
+		const { data } = ARCHITECTURE;
+		const [first, second] = data.after.nodes;
+		const nodes = [first, { ...second, sample: ['saved: no'] }];
+		const page = renderArchitecture(PR, { ...ARCHITECTURE, data: { ...data, after: { ...data.after, nodes } } });
+		const [, card] = page.split('<h2>How the data flows</h2>');
 		const [before, after] = card.split('</section>')[0].split('<details class="as-text">').slice(1);
 
-		assert.match(before, /<pre class="sample">name: sam<\/pre>/);
-		assert.match(after, /<pre class="sample">saved: yes<\/pre>/);
+		assert.match(before, /<pre class="sample"> {2}name: sam<\/pre>/);
+		assert.match(before, /<pre class="sample"><span class="removed">− saved: yes<\/span><\/pre>/);
+		assert.match(after, /<pre class="sample"><span class="added">\+ saved: no<\/span><\/pre>/);
+	});
+
+	it('says what the signs mean for a line that moved too', () => {
+		const page = renderArchitecture(PR, ARCHITECTURE);
+
+		assert.match(page, /A line with − is gone or moved, and one with \+ is new or moved\./);
 	});
 
 	it('explains terms and shows how data flows only when there are any', () => {
@@ -236,6 +247,82 @@ describe('the page in use', () => {
 		assert.notEqual(parts[0], parts[1]);
 		assert.equal(data[0], data[1]);
 	});
+
+	/**
+	 * Counts, in each drawing, the words that cover the name of the boundary, the arrows drawn over it, and the points of
+	 * arrows behind a box. Runs in the page.
+	 */
+	const countFaults = (drawings) =>
+		drawings.map((drawing) => {
+			const boxOf = (element) => element.getBoundingClientRect();
+			const holds = ({ left, right, top, bottom }, { x, y }) =>
+				x > left + 1 && x < right - 1 && y > top + 1 && y < bottom - 1;
+			const text = [...drawing.querySelectorAll('text')].find(
+				({ textContent }) => textContent === 'Network of the company',
+			);
+			const name = boxOf(text);
+			const boxes = [...drawing.querySelectorAll('.box .outline')].map(boxOf);
+			const toScreen = drawing.getScreenCTM();
+			const points = [...drawing.querySelectorAll('.link')].flatMap((link) =>
+				Array.from({ length: 300 }, (_, step) =>
+					link.getPointAtLength((link.getTotalLength() * step) / 299).matrixTransform(toScreen),
+				),
+			);
+			const covering = [...drawing.querySelectorAll('.words rect')]
+				.map(boxOf)
+				.filter(
+					(words) =>
+						words.left < name.right &&
+						name.left < words.right &&
+						words.top < name.bottom &&
+						name.top < words.bottom,
+				);
+
+			text.scrollIntoView({ block: 'center', inline: 'center' });
+
+			const { left, width, top, height } = boxOf(text);
+			const over = Array.from({ length: 100 }, (_, step) =>
+				document.elementFromPoint(left + (width * step) / 100, top + height / 2),
+			).filter((element) => element.matches('.link'));
+
+			return {
+				covering: covering.length,
+				over: over.length,
+				behind: points.filter((point) => boxes.some((outline) => holds(outline, point))).length,
+			};
+		});
+
+	for (const [what, ...arrows] of [
+		['words on three arrows into it', 'Form>Import', 'Import>Store', 'Form>Store', 'Queue>Store', 'Import>Log'],
+		['arrows that pass a layer', 'Form>Import', 'Import>Store', 'Form>Store', 'Import>Log', 'Form>Log'],
+	]) {
+		it(`keeps the name of a boundary free, and leads no arrow behind a box: ${what}`, async () => {
+			const samples = { Form: ['mail: sam'], Import: Array(8).fill('mail: sam') };
+			const edges = arrows.map((arrow) => {
+				const [from, to] = arrow.split('>');
+
+				return { from, to, label: 'Sends the mail address on' };
+			});
+			const nodes = [...new Set(edges.flatMap(({ from, to }) => [from, to]))].map((id) => ({
+				id,
+				label: id,
+				shape: 'process',
+				kind: 'context',
+				sample: samples[id],
+				group: ['Store', 'Log'].includes(id) ? 'net' : undefined,
+			}));
+			const side = { nodes, edges, groups: [{ id: 'net', label: 'Network of the company' }] };
+			const walk = ARCHITECTURE.data.walk.map((step) => ({ ...step, from: 'Form', to: 'Import' }));
+			const data = { ...ARCHITECTURE.data, before: side, after: side, records: [], walk };
+
+			await page.setContent(renderArchitecture(PR, { ...ARCHITECTURE, data }));
+
+			assert.deepEqual(
+				await page.locator('.focus:has([name=data]) .drawing').evaluateAll(countFaults),
+				Array(2).fill({ covering: 0, over: 0, behind: 0 }),
+			);
+		});
+	}
 
 	it('works from the keyboard', async () => {
 		await page.locator('#parts-none').focus();

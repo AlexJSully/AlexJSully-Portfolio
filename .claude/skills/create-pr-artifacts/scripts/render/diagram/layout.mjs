@@ -158,6 +158,7 @@ function position(graph, { direction, labelled, sizeOf }) {
 
 		layer.forEach((cell) => {
 			cell.along = along + thickness / 2;
+			cell.thickness = thickness;
 		});
 		along += thickness + gap;
 	}
@@ -204,7 +205,8 @@ function pack(layer, extent, wanted) {
  * @param {boolean} options.labelled Whether an arrow has words.
  * @param {(node: object) => { width: number, height: number }} options.sizeOf Returns the size of a box.
  * @returns {{ cells: Map<string, any>, routes: { edge: object, turned: boolean, route: string[] }[], size: { width: number, height: number }, direction: 'right' | 'down' }}
- *     Every cell with its middle and size, the cells that each arrow passes, the size of the whole, and the direction.
+ *     Every cell with its middle, its size and the `thickness` of its layer, the cells that each arrow passes, the size of
+ *     the whole, and the direction.
  */
 export function layOut(nodes, edges, { direction, labelled, sizeOf }) {
 	const links = withoutCycles(nodes, edges);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { focusStyle, pickOnClick, renderFocus, renderVersions } from './focus.mjs';
+import { focusStyle, pickOnClick, renderBothSides, renderFocus, renderVersions } from './focus.mjs';
 
 const STEP = {
 	type: 'step',
@@ -57,6 +57,19 @@ describe('renderFocus', () => {
 describe('pickOnClick', () => {
 	it('picks a part, and lets go of it on a second click', () => {
 		assert.match(pickOnClick('data', 5), /^ onclick="[^"]*data-5[^"]*r\.checked\?[^"]*data-none/);
+	});
+});
+
+describe('renderBothSides', () => {
+	it('shows HTML that is the same once, and any other under the name of its side', () => {
+		assert.equal(
+			renderBothSides('<b>x</b>', '<b>x</b>'),
+			'<div class="versions"><div><h4>Same before and after</h4><b>x</b></div></div>',
+		);
+		assert.equal(
+			renderBothSides('<b>x</b>', '<i>y</i>'),
+			'<div class="versions"><div><h4>Before</h4><b>x</b></div><div><h4>After</h4><i>y</i></div></div>',
+		);
 	});
 });
 
