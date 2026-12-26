@@ -1,4 +1,5 @@
 // Makes one video of filmed clips. It plans every frame first, and then a page draws them one by one without dropping any.
+import { around } from '../core/rectangles.mjs';
 import { openPage } from './browser.mjs';
 import { ease } from './film-steps.mjs';
 import { findChanges, measureStillness } from './measure-motion.mjs';
@@ -95,19 +96,6 @@ export function cutIdle(busy, length) {
 	}
 
 	return [...parts, { from, to: length }];
-}
-
-/** Returns the smallest box around boxes. */
-function around(boxes) {
-	const left = Math.min(...boxes.map(({ x }) => x));
-	const top = Math.min(...boxes.map(({ y }) => y));
-
-	return {
-		x: left,
-		y: top,
-		width: Math.max(...boxes.map(({ x, width }) => x + width)) - left,
-		height: Math.max(...boxes.map(({ y, height }) => y + height)) - top,
-	};
 }
 
 /**

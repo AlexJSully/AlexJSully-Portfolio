@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { GRAPH } from '../../../test-support/forms.mjs';
+import { SHAPES } from '../shapes.mjs';
 import { Checker } from './checker.mjs';
 import { checkGraph } from './graph.mjs';
 
@@ -23,7 +24,7 @@ describe('checkGraph', () => {
 
 		assert.deepEqual(problemsWith({ nodes, edges }, { node: ['why'], edge: ['record'] }), []);
 		assert.deepEqual(problemsWith({ nodes, edges }), [
-			'flow.nodes[0].why: is not a known field; the fields are id, label, detail, kind',
+			'flow.nodes[0].why: is not a known field; the fields are id, label, detail, shape, kind, group',
 			'flow.edges[0].record: is not a known field; the fields are from, to, label',
 		]);
 	});
@@ -34,6 +35,39 @@ describe('checkGraph', () => {
 			'an unknown kind',
 			{ nodes: [{ ...FIRST, kind: 'moved' }, SECOND] },
 			'nodes[0].kind: must be one of new, changed, context, removed',
+		],
+		[
+			'a shape that no box has',
+			{ nodes: [{ ...FIRST, shape: 'blob' }, SECOND] },
+			`nodes[0].shape: must be one of ${Object.keys(SHAPES).join(', ')}`,
+		],
+		[
+			'a box without a shape',
+			{ nodes: [{ ...FIRST, shape: undefined }, SECOND] },
+			`nodes[0].shape: must be one of ${Object.keys(SHAPES).join(', ')}`,
+		],
+		[
+			'a box in a boundary that is not there',
+			{ nodes: [{ ...FIRST, group: 'net' }, SECOND] },
+			'nodes[0].group: "net" is not the id of a group',
+		],
+		[
+			'an empty boundary, which is no boundary at all',
+			{ nodes: [{ ...FIRST, group: '' }, SECOND] },
+			'nodes[0].group: "" is not the id of a group',
+		],
+		['null in place of the boundaries', { groups: null }, 'groups: must be a list'],
+		['a boundary around nothing', { groups: [{ id: 'net', label: 'Network' }] }, 'groups[0]: holds no box'],
+		[
+			'two boundaries with one id',
+			{
+				nodes: [{ ...FIRST, group: 'net' }, SECOND],
+				groups: [
+					{ id: 'net', label: 'Network' },
+					{ id: 'net', label: 'Other' },
+				],
+			},
+			'groups[1].id: "net" is used twice',
 		],
 		[
 			'a label that is too long',
@@ -50,6 +84,12 @@ describe('checkGraph', () => {
 	]) {
 		it(`refuses ${what}`, () => assert.deepEqual(problemsWith(changes), [`flow.${expected}`]));
 	}
+
+	it('takes a boundary around some of the boxes', () => {
+		const nodes = [{ ...FIRST, group: 'net' }, SECOND];
+
+		assert.deepEqual(problemsWith({ nodes, groups: [{ id: 'net', label: 'Network' }] }), []);
+	});
 
 	it('refuses a diagram without boxes, and one with too many', () => {
 		const many = Array.from({ length: 13 }, (_, index) => ({ ...SECOND, id: String(index) }));

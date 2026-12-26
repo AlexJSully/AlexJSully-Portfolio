@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { nameArrows, renderCarried, renderDataChanges } from './data-flow.mjs';
+import { nameArrows, renderCarried, renderDataChanges, renderDataStep, renderLinkedStep } from './data-flow.mjs';
 
 const RECORDS = [
 	{
@@ -72,6 +72,18 @@ describe('renderDataChanges', () => {
 		);
 	});
 
+	it('says nothing when only the way that data is read changes', () => {
+		const edges = [{ from: 'api', to: 'db', faces: [{}, {}] }];
+
+		assert.equal(renderDataChanges({ ...MERGED, edges }, []), '');
+	});
+
+	it('names an arrow that carries no record in general words', () => {
+		const edges = [{ from: 'api', to: 'db', faces: [null, { change: 'added' }] }];
+
+		assert.match(renderDataChanges({ ...MERGED, edges }, []), />\+<\/strong> Data now goes from api to db</);
+	});
+
 	it('says that the examples are made up, where there are any', () => {
 		assert.match(html, /such as sam[\s\S]*The examples are made up\./);
 		assert.ok(
@@ -80,6 +92,41 @@ describe('renderDataChanges', () => {
 				[RECORDS[0], RECORDS[1]].map((record) => ({ ...record, before: null })),
 			).includes('made up'),
 		);
+	});
+});
+
+describe('the data at a step', () => {
+	const sampled = (id, before, after) => ({
+		id,
+		faces: [
+			{ label: id, sample: before },
+			{ label: id, sample: after },
+		],
+	});
+	const nodes = [sampled('file', ['a: 1'], ['a: 1']), sampled('check', ['found: 0'], ['found: <1>']), box('log')];
+	const step = (from, to) => ({ title: 'Check `a`', from, to, before: 'Finds none.', after: 'Finds it.' });
+
+	it('shows what goes in and what comes out, with the lines that only one side has', () => {
+		const html = renderDataStep(step('file', 'check'), [MERGED.edges[2]], { nodes, records: RECORDS });
+
+		assert.match(html, /In file<[\s\S]*Same before and after<[\s\S]*In check</);
+		assert.match(html, /<span class="removed">− found: 0<\/span>[\s\S]*<span class="added">\+ found: &lt;1&gt;</);
+		assert.match(html, /Event/);
+	});
+
+	it('is shown beside a step of the parts, with a button that goes there', () => {
+		const html = renderLinkedStep(step('file', 'check'), 1, { view: 'data', nodes });
+
+		assert.match(
+			html,
+			/In the data<\/span> Check <code>a<\/code>[\s\S]*found: 0[\s\S]*data-1[^>]*>See it in the data/,
+		);
+	});
+
+	it('is told in words where neither box holds any', () => {
+		const html = renderLinkedStep(step('log', 'log'), 0, { view: 'data', nodes });
+
+		assert.match(html, /Finds none\.[\s\S]*Finds it\./);
 	});
 });
 
@@ -100,6 +147,7 @@ describe('nameArrows', () => {
 				edges: [
 					{ from: 'a', to: 'b', record: 'event' },
 					{ from: 'a', to: 'b', record: 'user', label: 'insert' },
+					{ from: 'a', to: 'b' },
 				],
 			},
 			RECORDS,
@@ -107,7 +155,7 @@ describe('nameArrows', () => {
 
 		assert.deepEqual(
 			edges.map(({ label }) => label),
-			['Event', 'insert'],
+			['Event', 'insert', undefined],
 		);
 	});
 });

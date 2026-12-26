@@ -1,6 +1,6 @@
 // The form of the architecture comparison, with its walks and its data, and its checks.
 import { compareRecord } from '../record-changes.mjs';
-import { checkPlace } from './checker.mjs';
+import { checkPlace, listOf } from './checker.mjs';
 import { EXAMPLE_GRAPH, GRAPH_RULE, checkGraph } from './graph.mjs';
 
 const SIDES = ['before', 'after'];
@@ -18,8 +18,12 @@ const MAX_RECORDS = 4;
 const MAX_FIELDS = 12;
 const MAX_NAME = 40;
 const MAX_EXAMPLE = 60;
+const MAX_SKIP = 200;
+const SAMPLE = { fewestBoxes: 2, lines: 8, characters: 36 };
 
-const listOf = (value) => (Array.isArray(value) ? value : []);
+/** A character that takes the room of two others in a sample. */
+const WIDE_CHARACTER =
+	/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]/gu;
 
 /** Checks the code that a part names, and that every part that differs says why. */
 async function checkParts(check, data, path, context) {
@@ -67,6 +71,20 @@ async function checkParts(check, data, path, context) {
 	await Promise.all(parts.map(checkPart));
 }
 
+/** Checks that a part on both sides stays in its boundary, because it has one place in the picture. */
+function checkMoves(check, { before, after }, path) {
+	listOf(after?.nodes).forEach((node, index) => {
+		const earlier = listOf(before?.nodes).find((other) => other?.id && other.id === node?.id);
+
+		if (earlier && earlier.group !== node.group) {
+			check.add(
+				`${path}.after.nodes[${index}].group`,
+				'differs from the group before: give the part another `id` where it moves, as `removed` before and `new` after',
+			);
+		}
+	});
+}
+
 /** Returns whether an arrow joins two parts, in either direction, on a side of a comparison. */
 function isJoined({ before, after }, from, to) {
 	return [before, after].some((graph) =>
@@ -76,12 +94,26 @@ function isJoined({ before, after }, from, to) {
 	);
 }
 
-/** Checks the steps of a walk against the arrows of its diagram. */
-function checkWalk(check, data, path) {
+/** Checks that a step of the parts names the step of the data that belongs to it, or says that there is none. */
+function checkDataStep(check, { dataStep }, path, steps) {
+	if (steps === 0) {
+		if (dataStep !== undefined && dataStep !== null) {
+			check.add(path, 'names a step of the data, but there is no data diagram');
+		}
+	} else if (dataStep !== null && !(Number.isInteger(dataStep) && dataStep >= 1 && dataStep <= steps)) {
+		check.add(
+			path,
+			`must be the number of the step in \`data.walk\` that shows the data of this step, from 1 to ${steps}, or null where none does`,
+		);
+	}
+}
+
+/** Checks the steps of a walk against the arrows of its diagram. `fields` are those a step has beside the usual ones. */
+function checkWalk(check, data, path, fields = []) {
 	check.list(data.walk, `${path}.walk`, WALK.fewest, WALK.most).forEach((step, index) => {
 		const at = `${path}.walk[${index}]`;
 
-		check.keys(step, at, ['title', 'from', 'to', ...SIDES]);
+		check.keys(step, at, ['title', 'from', 'to', ...SIDES, ...fields]);
 		check.text(step.title, `${at}.title`, MAX_STEP_TITLE);
 		SIDES.forEach((side) => check.text(step[side], `${at}.${side}`, MAX_STEP_TEXT));
 
@@ -122,25 +154,74 @@ function checkFields(check, version, path, earlier) {
 	});
 }
 
-/** Returns the parts and the arrows of a side as one text, which is equal for sides that differ only in arrow labels. */
+/** Checks one line of made-up data, which has to look in the picture as it is written. */
+function checkSampleLine(check, line, path) {
+	if (!check.text(line, path, SAMPLE.characters)) {
+		return;
+	}
+
+	const room = line.replace(WIDE_CHARACTER, 'xx').length;
+
+	if (/[\r\n]/.test(line)) {
+		check.add(path, 'holds a line break: make each line an item of its own');
+	}
+
+	if (line.includes('\t')) {
+		check.add(path, 'holds a tab: indent with spaces');
+	}
+
+	if (room > SAMPLE.characters) {
+		check.add(
+			path,
+			`takes the room of ${room} characters, and the limit is ${SAMPLE.characters}, because a Chinese, Japanese or Korean character counts as two`,
+		);
+	}
+}
+
+/** Checks the made-up data in the boxes of one side. */
+function checkSamples(check, graph, path) {
+	const nodes = listOf(graph?.nodes);
+
+	nodes.forEach((node, index) => {
+		if (node?.sample === undefined) {
+			return;
+		}
+
+		const at = `${path}.nodes[${index}].sample`;
+
+		if (node.shape === 'decision') {
+			check.add(at, 'does not fit in a decision: show the data in the box before or after it');
+		}
+
+		check
+			.list(node.sample, at, 1, SAMPLE.lines)
+			.forEach((line, position) => checkSampleLine(check, line, `${at}[${position}]`));
+	});
+}
+
+/**
+ * Returns the names of the boxes, their data and the arrows of a side as one text. It leaves out what may differ though
+ * the data does not, such as the words on an arrow and the kind of a box.
+ */
 function flowOf(graph) {
 	return [
-		...listOf(graph?.nodes).map((node) => [node?.id, node?.kind, node?.label]),
+		...listOf(graph?.nodes).map((node) => [node?.id, node?.label, ...listOf(node?.sample)]),
 		...listOf(graph?.edges).map((edge) => [edge?.from, edge?.to, edge?.record]),
 	]
-		.map((entry) => entry.join(' > '))
+		.map((entry) => JSON.stringify(entry))
 		.sort()
 		.join('\n');
 }
 
-/** Checks how data flows and what it holds, and that either of them changes. */
+/** Checks how data flows, what it holds and how it is read, and that one of them changes. */
 function checkData(check, data, path) {
 	const known = check.problems.length;
 
 	check.keys(data, path, ['summary', ...SIDES, 'records', 'walk']);
 	check.text(data.summary, `${path}.summary`, 400);
 
-	const records = check.list(data.records, `${path}.records`, 1, MAX_RECORDS);
+	const { records: listed = [] } = data;
+	const records = check.list(listed, `${path}.records`, 0, MAX_RECORDS);
 	const ids = records.map(({ id }) => id);
 
 	records.forEach((record, index) => {
@@ -163,19 +244,34 @@ function checkData(check, data, path) {
 	});
 
 	for (const side of SIDES) {
-		checkGraph(check, data[side], `${path}.${side}`, { edge: ['record'] });
+		checkGraph(check, data[side], `${path}.${side}`, { node: ['sample'], edge: ['record'] });
+		checkSamples(check, data[side], `${path}.${side}`);
 		listOf(data[side]?.edges).forEach((edge, index) => {
+			if (edge?.record === undefined) {
+				return;
+			}
+
 			const at = `${path}.${side}.edges[${index}].record`;
-			const record = records.find(({ id }) => id === edge?.record);
+			const record = records.find(({ id }) => id === edge.record);
 
 			if (!record) {
-				check.add(at, `"${edge?.record}" is not the id of a record`);
+				check.add(at, `"${edge.record}" is not the id of a record`);
 			} else if (record[side] === null) {
 				check.add(at, `"${edge.record}" has no fields ${side}`);
 			}
 		});
 	}
 
+	const shown = SIDES.flatMap((side) => listOf(data[side]?.nodes).filter((node) => node?.sample));
+
+	if (new Set(shown.map(({ id }) => id)).size < SAMPLE.fewestBoxes) {
+		check.add(
+			path,
+			`needs a \`sample\` in ${SAMPLE.fewestBoxes} boxes or more, so that a reader sees the data that goes in and what comes out`,
+		);
+	}
+
+	checkMoves(check, data, path);
 	checkWalk(check, data, path);
 
 	if (
@@ -185,7 +281,7 @@ function checkData(check, data, path) {
 	) {
 		check.add(
 			path,
-			'shows no change: every record has the same fields and goes the same way between the same parts. Leave out `data`',
+			'shows no change: every box holds the same sample on both sides, and every record has the same fields and goes the same way. Use an input that the change treats differently, or write {"skip": "the reason"} when there is none',
 		);
 	}
 }
@@ -194,9 +290,10 @@ const EXAMPLE_PART = { why: '', files: [{ path: '', lines: [1, 20] }] };
 const EXAMPLE_NODES = EXAMPLE_GRAPH.nodes.map((node) =>
 	node.kind === 'context' ? node : { ...node, ...EXAMPLE_PART },
 );
+const EXAMPLE_SAMPLES = { form: ['mail: sam'], api: ['mail: sam', 'known: yes'] };
 const EXAMPLE_STEP = { title: '', from: 'form', to: 'api', before: '', after: '' };
 const EXAMPLE_FLOW = {
-	nodes: EXAMPLE_GRAPH.nodes,
+	nodes: EXAMPLE_GRAPH.nodes.map((node) => ({ ...node, sample: EXAMPLE_SAMPLES[node.id] })),
 	edges: EXAMPLE_GRAPH.edges.map((edge) => ({ ...edge, record: 'order' })),
 };
 
@@ -207,7 +304,7 @@ export const architecture = {
 		summary: '',
 		before: { ...EXAMPLE_GRAPH, nodes: EXAMPLE_NODES, points: [''] },
 		after: { ...EXAMPLE_GRAPH, nodes: EXAMPLE_NODES, points: [''] },
-		walk: [EXAMPLE_STEP],
+		walk: [{ ...EXAMPLE_STEP, dataStep: 1 }],
 		terms: [{ term: '', meaning: '' }],
 		data: {
 			summary: '',
@@ -228,7 +325,9 @@ export const architecture = {
 		GRAPH_RULE,
 		`Architecture: a part that is new, changed or removed says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`. \`points\` holds up to ${MAX_POINTS} sentences for each side.`,
 		`\`walk\` has ${WALK.fewest} to ${WALK.most} steps. Each goes along an arrow, in either direction, that joins \`from\` and \`to\` on at least one side. \`before\` and \`after\` say in up to ${MAX_STEP_TEXT} characters what happens there, with the same text in both where nothing changes. \`terms\` holds up to ${MAX_TERMS}, and may be left out.`,
-		`\`data\` is left out unless the change alters what data holds, where it comes from, or where it goes. Every arrow names the \`record\` it carries. \`records\` holds up to ${MAX_RECORDS}, each with up to ${MAX_FIELDS} fields \`before\` and \`after\`, or null on the side without it. \`example\` is made up, never a real value, and \`was\` is the earlier name of a renamed field. The page works out what is new, removed, renamed or of another type. Its \`walk\` has the same form.`,
+		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. \`sample\` is made-up data as it is at a box, never a real value: up to ${SAMPLE.lines} lines of ${SAMPLE.characters} characters, each an item of the list, in ${SAMPLE.fewestBoxes} boxes or more, with spaces to indent. A Chinese, Japanese or Korean character counts as two. Follow one input that the change treats differently, and write equal lines alike on both sides, because the page marks each line that is gone, new or moved. Its \`walk\` has the same form.`,
+		`\`dataStep\` on a step of the architecture's own \`walk\` is the number of the step in \`data.walk\` that shows what happens to the data then, or null where none does. A reader who goes through the parts sees that step of the data beside them. It is left out when \`data\` is skipped.`,
+		`\`records\` of \`data\` may be left out, and is for data whose fields change: up to ${MAX_RECORDS}, each with up to ${MAX_FIELDS} fields \`before\` and \`after\`, or null on the side without it. An arrow may name the \`record\` it carries. \`example\` is made up, and \`was\` is the earlier name of a renamed field. The page works out what is new, removed, renamed or of another type.`,
 	],
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
@@ -243,9 +342,22 @@ export const architecture = {
 				.forEach((point, index) => check.text(point, `${path}.${side}.points[${index}]`, 200));
 		}
 
+		const { terms = [] } = data;
+		const flow = typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : null;
+		const isSkipped = flow !== null && 'skip' in flow;
+		const steps = isSkipped ? 0 : listOf(flow?.walk).length;
+
 		await checkParts(check, data, path, context);
-		checkWalk(check, data, path);
-		check.list(data.terms ?? [], `${path}.terms`, 0, MAX_TERMS).forEach((item, index) => {
+		checkMoves(check, data, path);
+		checkWalk(check, data, path, ['dataStep']);
+
+		if (flow) {
+			listOf(data.walk).forEach((step, index) =>
+				checkDataStep(check, step ?? {}, `${path}.walk[${index}].dataStep`, steps),
+			);
+		}
+
+		check.list(terms, `${path}.terms`, 0, MAX_TERMS).forEach((item, index) => {
 			const at = `${path}.terms[${index}]`;
 
 			check.keys(item, at, ['term', 'meaning']);
@@ -253,8 +365,16 @@ export const architecture = {
 			check.text(item.meaning, `${at}.meaning`, 200);
 		});
 
-		if (data.data) {
-			checkData(check, data.data, `${path}.data`);
+		if (isSkipped) {
+			check.keys(flow, `${path}.data`, ['skip']);
+			check.text(flow.skip, `${path}.data.skip`, MAX_SKIP);
+		} else if (flow) {
+			checkData(check, flow, `${path}.data`);
+		} else {
+			check.add(
+				`${path}.data`,
+				`${data.data ? 'must be an object' : 'is missing'}: show how the data flows, or write {"skip": "the reason"} when the change treats all data as before`,
+			);
 		}
 	},
 };

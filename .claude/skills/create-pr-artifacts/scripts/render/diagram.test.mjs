@@ -11,7 +11,7 @@ function graph(...arrows) {
 	});
 	const ids = [...new Set(edges.flatMap(({ from, to }) => [from, to]))];
 
-	return { nodes: ids.map((id) => ({ id, label: id, kind: 'context' })), edges };
+	return { nodes: ids.map((id) => ({ id, label: id, shape: 'process', kind: 'context' })), edges };
 }
 
 /** Returns the rectangle of each box, by the name written in it. */
@@ -19,7 +19,7 @@ function boxes(html) {
 	return Object.fromEntries(
 		[
 			...html.matchAll(
-				/<g class="box[^>]*><rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"[^>]*>(.*?)<\/g>/g,
+				/<g class="box[^>]*translate\(([\d.-]+) ([\d.-]+)\)"><rect class="outline" x="0" y="0" width="([\d.]+)" height="([\d.]+)"[^>]*>(.*?)<\/g>/g,
 			),
 		].map(([, x, y, width, height, text]) => [
 			/class="name"[^>]*>([^<]*)/.exec(text)[1],
@@ -32,6 +32,61 @@ function boxes(html) {
 function overlap(a, b) {
 	return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
+
+/** Returns whether a point is inside a rectangle, and not on its edge. */
+function isInside({ x, y, width, height }, [left, top]) {
+	return left > x + 0.5 && left < x + width - 0.5 && top > y + 0.5 && top < y + height - 0.5;
+}
+
+/** Returns the rectangle behind the words of each arrow. */
+function wordsOf(svg) {
+	const found = svg.matchAll(
+		/<g class="words e\d+"><rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/g,
+	);
+
+	return [...found].map(([, ...numbers]) => {
+		const [x, y, width, height] = numbers.map(Number);
+
+		return { x, y, width, height };
+	});
+}
+
+/** Returns points along each arrow, which is drawn as curves with two bends each. */
+function pointsAlong(svg) {
+	return [...svg.matchAll(/class="link[^"]*" d="([^"]+)"/g)].map(([, path]) => {
+		const [x, y, ...rest] = path.match(/-?[\d.]+/g).map(Number);
+		const points = [[x, y]];
+
+		for (let index = 0; index < rest.length; index += 6) {
+			const [start, a, b, end] = [
+				points.at(-1),
+				...[0, 2, 4].map((at) => rest.slice(index + at, index + at + 2)),
+			];
+
+			for (let step = 1; step <= 50; step += 1) {
+				const [t, u] = [step / 50, 1 - step / 50];
+
+				points.push(
+					[0, 1].map(
+						(axis) =>
+							start[axis] * u ** 3 +
+							3 * a[axis] * u * u * t +
+							3 * b[axis] * u * t * t +
+							end[axis] * t ** 3,
+					),
+				);
+			}
+		}
+
+		return points;
+	});
+}
+
+/** Returns a graph with a sample of eight lines in one of its boxes. */
+const withLongSample = (shape, id) => ({
+	...shape,
+	nodes: shape.nodes.map((node) => (node.id === id ? { ...node, sample: Array(8).fill('id: 1') } : node)),
+});
 
 const OPTIONS = { id: 'd', title: 'Flow' };
 
@@ -78,6 +133,27 @@ describe('renderDiagram', () => {
 		}
 	});
 
+	it('leads no arrow behind a box, however tall the boxes beside it are', () => {
+		for (const [what, shape] of [
+			['past a layer', withLongSample(graph('a>b', 'b>c', 'a>c'), 'b')],
+			['against the others', withLongSample(graph('a>b', 'b>c', 'c>a'), 'b')],
+			[
+				'from low boxes beside a tall one',
+				withLongSample(graph('a>b', 'a>c', 'a>d', 'c>e', 'b>e', 'd>e', 'd>f', 'b>f'), 'b'),
+			],
+		]) {
+			for (const direction of ['right', 'down']) {
+				const html = renderDiagram(shape, { ...OPTIONS, direction });
+				const placed = Object.values(boxes(html));
+				const behind = pointsAlong(html)
+					.flat()
+					.filter((point) => placed.some((box) => isInside(box, point)));
+
+				assert.equal(behind.length, 0, `${what}, ${direction}`);
+			}
+		}
+	});
+
 	it('draws every arrow of a cycle', () => {
 		const html = renderDiagram(graph('a>b', 'b>c', 'c>a'), OPTIONS);
 
@@ -95,8 +171,8 @@ describe('renderDiagram', () => {
 		const html = renderDiagram(
 			{
 				nodes: [
-					{ id: 'a', label: 'Old <store>', detail: 'Keeps `rows`', kind: 'removed' },
-					{ id: 'b', label: 'New store', kind: 'new' },
+					{ id: 'a', label: 'Old <store>', detail: 'Keeps `rows`', shape: 'database', kind: 'removed' },
+					{ id: 'b', label: 'New store', shape: 'disk', kind: 'new' },
 				],
 				edges: [{ from: 'a', to: 'b', label: 'moves rows' }],
 			},
@@ -106,7 +182,7 @@ describe('renderDiagram', () => {
 		assert.match(html, /class="mark"[^>]*>Removed by this PR</);
 		assert.match(
 			html,
-			/<li><strong>Old &lt;store&gt;<\/strong> \(removed by this PR\): Keeps <code>rows<\/code><\/li>/,
+			/<li><strong>Old &lt;store&gt;<\/strong> \(database, removed by this PR\): Keeps <code>rows<\/code><\/li>/,
 		);
 		assert.match(html, /Old &lt;store&gt; → New store: moves rows/);
 	});
@@ -115,9 +191,10 @@ describe('renderDiagram', () => {
 		const label = 'aVeryLongIdentifierThatDoesNotFitOnOneLine';
 		const linesOf = (text) =>
 			[
-				...renderDiagram({ nodes: [{ id: 'a', label: text, kind: 'context' }], edges: [] }, OPTIONS).matchAll(
-					/class="name"[^>]*>([^<]*)</g,
-				),
+				...renderDiagram(
+					{ nodes: [{ id: 'a', label: text, shape: 'process', kind: 'context' }], edges: [] },
+					OPTIONS,
+				).matchAll(/class="name"[^>]*>([^<]*)</g),
 			].map(([, line]) => line);
 
 		assert.deepEqual(linesOf(label), ['aVeryLongIdentifier', 'ThatDoesNotFitOnOne', 'Line']);
@@ -161,7 +238,10 @@ describe('drawBeforeAndAfter', () => {
 	});
 
 	it('makes room for the longer of two descriptions', () => {
-		const withDetail = (detail) => ({ nodes: [{ id: 'a', label: 'a', detail, kind: 'context' }], edges: [] });
+		const withDetail = (detail) => ({
+			nodes: [{ id: 'a', label: 'a', detail, shape: 'process', kind: 'context' }],
+			edges: [],
+		});
 		const { before, after } = drawBeforeAndAfter(withDetail('Short.'), withDetail('Much longer. '.repeat(6)));
 
 		assert.deepEqual(boxes(before).a, boxes(after).a);
@@ -209,7 +289,7 @@ describe('drawBeforeAndAfter, for a page that lets a reader pick', () => {
 		});
 
 		assert.match(before, /id="data-before-tip"[\s\S]*url\(#data-before-tip\)/);
-		assert.match(before, /<g class="box box--context n1" data-at="1">/);
+		assert.match(before, /<g class="box box--context n1" data-at="1" /);
 	});
 
 	it('treats arrows that carry different records as different arrows', () => {
@@ -217,6 +297,27 @@ describe('drawBeforeAndAfter, for a page that lets a reader pick', () => {
 
 		assert.equal(drawBeforeAndAfter(carrying('x'), carrying('y')).edges.length, 2);
 		assert.equal(drawBeforeAndAfter(carrying('x'), carrying('x')).edges.length, 1);
+	});
+
+	it('keeps words clear of the name of a boundary on either side', () => {
+		const named = (label) => {
+			const { nodes, edges } = graph('a>c', 'b>c', 'a>d');
+
+			return {
+				nodes: nodes.map((node) => (['c', 'd'].includes(node.id) ? { ...node, group: 'net' } : node)),
+				edges: edges.map((edge) => ({ ...edge, label: 'Sends the mail address on' })),
+				groups: [{ id: 'net', label }],
+			};
+		};
+		const { before, after } = drawBeforeAndAfter(named('Net'), named('Network of the company'));
+
+		for (const svg of [before, after]) {
+			const [, x, y, label] = /<text x="([\d.-]+)" y="([\d.-]+)">(Net[^<]*)</.exec(svg);
+			const name = { x: Number(x), y: Number(y) - 9, width: label.length * 6, height: 12 };
+
+			assert.equal(wordsOf(svg).length, 3);
+			wordsOf(svg).forEach((words) => assert.ok(!overlap(words, name), label));
+		}
 	});
 
 	it('never puts words over a box of either side', () => {
@@ -250,7 +351,7 @@ describe('markArrows', () => {
 			],
 		);
 		assert.match(drawBeforeAndAfter(before, after).after, /class="link link--added e2"/);
-		assert.match(renderAsText(after), /<li>a → c \(added by this PR\)<\/li>/);
+		assert.match(renderAsText([before, after], 1), /<li>a → c \(added by this PR\)<\/li>/);
 	});
 
 	it('marks a second arrow between the same boxes that one side lacks', () => {
@@ -285,7 +386,24 @@ describe('markArrows', () => {
 });
 
 describe('renderAsText', () => {
+	it('marks each line of data that one side lacks, as the picture does', () => {
+		const holding = (...sample) => ({
+			nodes: [{ id: 'a', label: 'a', shape: 'process', kind: 'context', sample }],
+			edges: [],
+		});
+		const versions = [holding('id: 1', 'old: <2>'), holding('id: 1', 'new: 2')];
+
+		assert.match(
+			renderAsText(versions, 0),
+			/<pre class="sample"> {2}id: 1\n<span class="removed">− old: &lt;2&gt;<\/span><\/pre>/,
+		);
+		assert.match(
+			renderAsText(versions, 1),
+			/<pre class="sample"> {2}id: 1\n<span class="added">\+ new: 2<\/span><\/pre>/,
+		);
+	});
+
 	it('lists every box and arrow', () => {
-		assert.match(renderAsText(graph('a>b')), /<strong>a<\/strong> \(not changed\).*<li>a → b<\/li>/);
+		assert.match(renderAsText([graph('a>b')]), /<strong>a<\/strong> \(process, not changed\).*<li>a → b<\/li>/);
 	});
 });

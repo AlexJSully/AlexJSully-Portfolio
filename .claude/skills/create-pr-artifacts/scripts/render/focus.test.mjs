@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { focusStyle, pickOnClick, renderFocus, renderVersions } from './focus.mjs';
+import { focusStyle, pickOnClick, renderBothSides, renderFocus, renderVersions } from './focus.mjs';
 
 const STEP = {
 	type: 'step',
@@ -25,7 +25,7 @@ describe('focusStyle', () => {
 	it('lights what a pick is about on the side that has it, and shows its text', () => {
 		assert.match(style, /#parts-0:checked\) :is\(\.n0,\.n1,\.shot--before \.e3,\.shot--after \.e4\)\{opacity:1\}/);
 		assert.match(style, /#parts-1:checked\) \.about--1\{display:grid\}/);
-		assert.match(style, /#parts-1:checked\) \.n0 rect\{stroke-width:3\}/);
+		assert.match(style, /#parts-1:checked\) \.n0 \.outline\{stroke-width:3\}/);
 	});
 
 	it('moves the arrows of a step the way the step goes, and only for a reader who allows motion', () => {
@@ -57,6 +57,19 @@ describe('renderFocus', () => {
 describe('pickOnClick', () => {
 	it('picks a part, and lets go of it on a second click', () => {
 		assert.match(pickOnClick('data', 5), /^ onclick="[^"]*data-5[^"]*r\.checked\?[^"]*data-none/);
+	});
+});
+
+describe('renderBothSides', () => {
+	it('shows HTML that is the same once, and any other under the name of its side', () => {
+		assert.equal(
+			renderBothSides('<b>x</b>', '<b>x</b>'),
+			'<div class="versions"><div><h4>Same before and after</h4><b>x</b></div></div>',
+		);
+		assert.equal(
+			renderBothSides('<b>x</b>', '<i>y</i>'),
+			'<div class="versions"><div><h4>Before</h4><b>x</b></div><div><h4>After</h4><i>y</i></div></div>',
+		);
 	});
 });
 

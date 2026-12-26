@@ -9,10 +9,11 @@ const MERGED = {
 		{
 			id: 'api',
 			faces: [
-				{ id: 'api', label: 'API', kind: 'changed', detail: 'Waits.' },
+				{ id: 'api', label: 'API', shape: 'server', kind: 'changed', detail: 'Waits.' },
 				{
 					id: 'api',
 					label: 'API',
+					shape: 'server',
 					kind: 'changed',
 					detail: 'Queues.',
 					why: 'It was slow.',
@@ -26,14 +27,28 @@ const MERGED = {
 				{
 					id: 'send',
 					label: 'Mailer',
+					shape: 'function',
 					kind: 'removed',
 					mark: 'Replaced by Queue',
 					files: [{ path: 'old.py' }],
 				},
-				{ id: 'send', label: 'Queue', kind: 'new', mark: 'Replaces Mailer' },
+				{ id: 'send', label: 'Queue', shape: 'queue', kind: 'new', mark: 'Replaces Mailer' },
 			],
 		},
-		{ id: 'log', faces: [null, { id: 'log', label: 'Log', kind: 'new', why: 'Keeps <failures>.' }] },
+		{
+			id: 'log',
+			faces: [
+				null,
+				{
+					id: 'log',
+					label: 'Log',
+					shape: 'disk',
+					kind: 'new',
+					sample: ['failed: <1>'],
+					why: 'Keeps <failures>.',
+				},
+			],
+		},
 	],
 	edges: [
 		{ from: 'api', to: 'send', faces: [{ label: 'send' }, { label: 'enqueue' }] },
@@ -48,6 +63,12 @@ describe('explainParts', () => {
 		assert.match(api.html, /Changed by this PR[\s\S]*It was slow\.[\s\S]*Waits\.[\s\S]*Queues\./);
 		assert.match(api.html, new RegExp(`blob/${PR.headSha}/a\\.py#L1-L9"><code>a\\.py:1-9`));
 		assert.match(send.html, new RegExp(`blob/${PR.baseSha}/old\\.py"><code>old\\.py</code></a> \\(before\\)`));
+	});
+
+	it('says what the part is, and shows the data that is there', () => {
+		assert.match(api.html, /<p class="muted">Server<\/p>/);
+		assert.ok(!api.html.includes('The data here'));
+		assert.match(log.html, /The data here<[\s\S]*Before<\/h4><p class="muted">Nothing\.[\s\S]*failed: &lt;1&gt;/);
 	});
 
 	it('names both parts of a replacement', () => {

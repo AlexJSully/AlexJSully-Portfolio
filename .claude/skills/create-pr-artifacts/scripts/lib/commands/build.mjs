@@ -102,7 +102,10 @@ async function buildCodeTour(run, data, getFile) {
 function plan(run, data, getFile, live) {
 	const makers = {
 		'code-tour': (form) => buildCodeTour(run, form, getFile),
-		architecture: (form) => ({ html: renderArchitecture(run, form) }),
+		architecture: (form) => ({
+			html: renderArchitecture(run, form),
+			summary: form.data.skip && `without a data diagram: ${form.data.skip}`,
+		}),
 		'visual-diff': async (form) => buildVisualDiff(await live.get(), form),
 		performance: async (form) => buildPerformance(await live.get(), form),
 		demo: async (form) => buildDemo(await live.get(form.compare ? SIDES : ['head']), form),

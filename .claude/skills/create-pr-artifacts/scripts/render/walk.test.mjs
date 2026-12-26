@@ -27,8 +27,23 @@ describe('explainWalk', () => {
 		assert.deepEqual(explainWalk([step('a', 'c')], MERGED)[0].edges, { before: [{ index: 2 }], after: [] });
 	});
 
+	it('says which step of the data belongs to it, counted from 0, or none', () => {
+		const picks = explainWalk(
+			[
+				{ ...step('a', 'b'), dataStep: 2 },
+				{ ...step('a', 'c'), dataStep: null },
+			],
+			MERGED,
+		);
+
+		assert.deepEqual(
+			picks.map(({ follows }) => follows),
+			[1, undefined],
+		);
+	});
+
 	it('numbers each step, and says more about the arrows it uses', () => {
-		const picks = explainWalk([step('a', 'b'), step('a', 'c')], MERGED, (edges) =>
+		const picks = explainWalk([step('a', 'b'), step('a', 'c')], MERGED, (_step, edges) =>
 			edges.map(({ faces }) => faces[0].record ?? 'none').join(),
 		);
 

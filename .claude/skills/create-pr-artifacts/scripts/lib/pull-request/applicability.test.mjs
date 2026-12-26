@@ -152,6 +152,10 @@ describe('assess', () => {
 			'+query = "UPDATE orders SET paid = 1"',
 			'+channel.publish(message)',
 			"+localStorage.setItem('seen', 1)",
+			'-const order = JSON.parse(text)',
+			'+order = json.loads(text)',
+			'+if err := json.Unmarshal(body, &order); err != nil {',
+			'+Order order = JsonSerializer.Deserialize<Order>(text);',
 		]) {
 			assert.ok(offers('src/orders.py', line), line);
 			assert.ok(!offers('tests/orders_test.py', line), line);

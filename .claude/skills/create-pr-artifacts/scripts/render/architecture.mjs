@@ -1,15 +1,11 @@
 // Renders how the parts connect and how data flows before and after the change, for a reader to explore.
 import { shortSha } from '../lib/core/short-sha.mjs';
-import { compareStyle, renderComparison, renderModes } from './compare.mjs';
-import { DATA_STYLE, nameArrows, renderCarried, renderDataChanges } from './data-flow.mjs';
-import {
-	DIAGRAM_STYLE,
-	KIND_NAMES,
-	drawBeforeAndAfter,
-	markArrows,
-	markReplacements,
-	renderAsText,
-} from './diagram.mjs';
+import { compareStyle, renderComparison, renderModes, stackStyle } from './compare.mjs';
+import { DATA_STYLE, nameArrows, renderDataChanges, renderDataStep, renderLinkedStep } from './data-flow.mjs';
+import { DIAGRAM_STYLE, drawBeforeAndAfter, markArrows, markReplacements, renderAsText } from './diagram.mjs';
+import { KIND_NAMES } from './diagram/box.mjs';
+import { SAMPLE_STYLE } from './diagram/sample.mjs';
+import { renderShapes } from './diagram/shapes.mjs';
 import { EXPLORE_STYLE, explainParts } from './explore.mjs';
 import { FOCUS_STYLE, focusStyle, pickOnClick, renderFocus } from './focus.mjs';
 import { escapeHtml, inlineCode, renderPage } from './page.mjs';
@@ -17,6 +13,9 @@ import { explainWalk } from './walk.mjs';
 
 /** Space around and between two diagrams side by side, in pixels. */
 const SPLIT_SPACE = 60;
+
+/** Name of the comparison of the data. */
+const DATA_VIEW = 'data';
 
 /** What each colour of an arrow means. */
 const ARROW_NAMES = { added: 'Arrow added', removed: 'Arrow removed' };
@@ -26,6 +25,7 @@ main{max-width:1480px}
 .controls{justify-content:space-between;margin-bottom:10px}
 .shot{background:var(--inset);padding:12px}
 .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:14px;align-items:start}
+.shapes+.sides{margin-top:16px}
 .points{padding-left:20px;display:grid;gap:4px}
 .key{display:inline-block;width:14px;height:14px;border:1.5px solid var(--muted);border-radius:4px;background:var(--card)}
 .key--new{border-color:var(--green);background:var(--green-bg)}
@@ -53,29 +53,40 @@ main{max-width:1480px}
  * How data flows on both sides.
  *
  * @typedef {object} DataFlow
+ * @property {string} [skip] Why there is no diagram, in place of all else.
  * @property {string} summary What changes.
- * @property {import('./diagram.mjs').Graph} before Where each record went, with the `record` of each arrow.
- * @property {import('./diagram.mjs').Graph} after Where each record goes.
- * @property {import('../lib/pull-request/record-changes.mjs').DataRecord[]} records What travels.
+ * @property {import('./diagram.mjs').Graph} before Where data went, with a `sample` of it and the `record` of an arrow.
+ * @property {import('./diagram.mjs').Graph} after Where data goes.
+ * @property {import('../lib/pull-request/record-changes.mjs').DataRecord[]} [records] The records whose fields the page compares.
  * @property {import('./walk.mjs').Step[]} walk The steps to follow.
  */
 
 /** Renders what follows from one side, and its diagram as text. */
-function renderSide(name, side) {
-	const list = side.points.map((point) => `<li>${inlineCode(point)}</li>`).join('');
+function renderSide(name, sides, version) {
+	const list = sides[version].points.map((point) => `<li>${inlineCode(point)}</li>`).join('');
 
-	return `<section class="card"><h2>${name}</h2>${list ? `<ul class="points">${list}</ul>` : ''}${renderAsText(side)}</section>`;
+	return `<section class="card"><h2>${name}</h2>${list ? `<ul class="points">${list}</ul>` : ''}${renderAsText(sides, version)}</section>`;
 }
 
-/** Compares two graphs, and returns the comparison with its picks, its styles, and what it holds. */
-function compareGraphs(pr, view, label, sides, walk, renderMore) {
-	const replaced = markReplacements(sides.before, sides.after);
-	const { before, after } = markArrows(replaced.before, replaced.after);
-	const pictures = drawBeforeAndAfter(before, after, {
+/** Renders both sides of a comparison as text. */
+function renderSidesAsText({ before, after }) {
+	const part = (name, version) => `<div><h3>${name}</h3>${renderAsText([before, after], version)}</div>`;
+
+	return `<div class="sides">${part('Before', 0)}${part('After', 1)}</div>`;
+}
+
+/**
+ * Compares two graphs, and returns the comparison with its styles and what it holds. `explain` renders more about a
+ * step, and `follower` names a comparison that moves along with this one.
+ */
+function compareGraphs(pr, { view, label, before, after, walk, explain, follower }) {
+	const replaced = markReplacements(before, after);
+	const marked = markArrows(replaced.before, replaced.after);
+	const pictures = drawBeforeAndAfter(marked.before, marked.after, {
 		id: `${view}-`,
-		attributesOf: (index) => pickOnClick(view, walk.length + index),
+		attributesOf: (index) => pickOnClick(view, walk.length + index, follower),
 	});
-	const picks = [...explainWalk(walk, pictures, renderMore), ...explainParts(pr, pictures)];
+	const picks = [...explainWalk(walk, pictures, explain), ...explainParts(pr, pictures)];
 	const comparison = renderComparison({
 		label,
 		sides: {
@@ -84,13 +95,14 @@ function compareGraphs(pr, view, label, sides, walk, renderMore) {
 		},
 		scrolls: true,
 	});
+	const shapes = renderShapes([...marked.before.nodes, ...marked.after.nodes]);
 
 	return {
-		before,
-		after,
+		...marked,
 		merged: pictures,
-		style: focusStyle(view, picks),
-		html: renderFocus(view, picks, comparison),
+		style:
+			focusStyle(view, picks) + stackStyle(pictures.leastWidth * 2 + SPLIT_SPACE, `.focus:has([name=${view}])`),
+		html: `${renderFocus(view, picks, comparison, follower)}${shapes}`,
 	};
 }
 
@@ -122,11 +134,33 @@ function renderTerms(terms) {
 		: '';
 }
 
-/** Compares where data goes, with the fields of the record that each step carries. */
-function compareData(pr, { before, after, records, walk }) {
-	const sides = { before: nameArrows(before, records), after: nameArrows(after, records) };
+/** Compares where data goes and what it is at each place, with the fields of the record that each step carries. */
+function compareData(pr, { before, after, records = [], walk }) {
+	return compareGraphs(pr, {
+		view: DATA_VIEW,
+		label: 'How data flows',
+		before: nameArrows(before, records),
+		after: nameArrows(after, records),
+		walk,
+		explain: (step, edges, nodes) => renderDataStep(step, edges, { nodes, records }),
+	});
+}
 
-	return compareGraphs(pr, 'data', 'How data flows', sides, walk, (edges) => renderCarried(edges, records));
+/** Compares the parts. A step moves the data along with it only where it names a step of the data. */
+function compareParts(pr, { title, before, after, walk }, data, flow) {
+	const explain = ({ dataStep }) =>
+		dataStep
+			? renderLinkedStep(data.walk[dataStep - 1], dataStep - 1, { view: DATA_VIEW, nodes: flow.merged.nodes })
+			: '';
+
+	return compareGraphs(pr, {
+		view: 'parts',
+		label: title,
+		before,
+		after,
+		walk,
+		...(flow ? { explain, follower: DATA_VIEW } : {}),
+	});
 }
 
 /**
@@ -134,16 +168,15 @@ function compareData(pr, { before, after, records, walk }) {
  *
  * @param {import('./page.mjs').PullRequest} pr The pull request.
  * @param {{ title: string, summary: string, before: ArchitectureSide, after: ArchitectureSide, walk: import('./walk.mjs').Step[], terms?: { term: string, meaning: string }[], data?: DataFlow }} content
- *     Both sides, the walk through them, the terms they use, and how data flows when that changes.
+ *     Both sides, the walk through them, the terms they use, and how data flows, or why that is not shown.
  * @returns {string} HTML.
  */
 export function renderArchitecture(pr, { title, summary, before, after, walk, terms = [], data }) {
-	const parts = compareGraphs(pr, 'parts', title, { before, after }, walk);
-	const flow = data ? compareData(pr, data) : null;
+	const flow = data && !data.skip ? compareData(pr, data) : null;
+	const parts = compareParts(pr, { title, before, after, walk }, data, flow);
 	const shown = [parts, ...(flow ? [flow] : [])];
-	const leastWidth = Math.max(...shown.map(({ merged }) => merged.leastWidth));
 	const flowCards = flow
-		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p>${flow.html}</section>${renderDataChanges(flow.merged, data.records)}`
+		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p><p class="muted">The data in the boxes is made up. A line with − is gone or moved, and one with + is new or moved.</p>${flow.html}${renderSidesAsText(flow)}</section>${renderDataChanges(flow.merged, data.records ?? [])}`
 		: '';
 
 	return renderPage(pr, {
@@ -153,13 +186,14 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, te
 		chips: renderLegend(shown.flatMap((item) => [item.before, item.after])),
 		style: [
 			DIAGRAM_STYLE,
-			compareStyle(leastWidth * 2 + SPLIT_SPACE),
+			compareStyle(),
 			FOCUS_STYLE,
 			EXPLORE_STYLE,
 			DATA_STYLE,
+			SAMPLE_STYLE,
 			STYLE,
 			...shown.map(({ style }) => style),
 		].join(''),
-		body: `${renderTerms(terms)}<section class="card"><h2>How the parts connect</h2><div class="row controls">${renderModes('split')}<p class="muted">Before is the code without this pull request. After is the code with it.</p></div>${parts.html}</section>${flowCards}<div class="sides">${renderSide('Before', parts.before)}${renderSide('After', parts.after)}</div>`,
+		body: `${renderTerms(terms)}<section class="card"><h2>How the parts connect</h2><div class="row controls">${renderModes('split')}<p class="muted">Before is the code without this pull request. After is the code with it.</p></div>${parts.html}</section>${flowCards}<div class="sides">${renderSide('Before', [parts.before, parts.after], 0)}${renderSide('After', [parts.before, parts.after], 1)}</div>`,
 	});
 }

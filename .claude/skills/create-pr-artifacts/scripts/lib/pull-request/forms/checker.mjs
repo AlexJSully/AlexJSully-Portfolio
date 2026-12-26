@@ -106,6 +106,14 @@ export class Checker {
 }
 
 /**
+ * Returns a value that is a list, or an empty list in place of any other.
+ *
+ * @param {unknown} value The value.
+ * @returns {any[]} The list.
+ */
+export const listOf = (value) => (Array.isArray(value) ? value : []);
+
+/**
  * Returns whether a value names a place inside the repository.
  *
  * @param {unknown} path The value.

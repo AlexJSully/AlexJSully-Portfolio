@@ -13,6 +13,8 @@ import { escapeHtml, inlineCode } from './page.mjs';
  * @property {number[]} [picked] Boxes to outline, by position.
  * @property {Record<'before' | 'after', { index: number, reversed?: boolean }[]>} edges Arrows to light on each side,
  *     and whether the step goes against the arrow.
+ * @property {number} [follows] Position of the pick of another comparison that belongs to it. Without one, that
+ *     comparison lets go of what is picked in it.
  * @property {string} html What to show about it.
  */
 
@@ -20,7 +22,7 @@ import { escapeHtml, inlineCode } from './page.mjs';
 export const FOCUS_STYLE = `
 .focus{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
 .focus .box[onclick]{cursor:pointer}
-.focus .box[onclick]:hover rect{stroke-width:2.5}
+.focus .box[onclick]:hover .outline{stroke-width:2.5}
 .focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:.2}
 .focus .drawing :is(.box,.link,.words){transition:opacity .15s}
 .panel{position:sticky;bottom:0;z-index:1;display:grid;gap:10px;margin:0 -20px -16px;padding:12px 20px 14px;border-top:1px solid var(--line);border-radius:0 0 12px 12px;background:var(--card);box-shadow:0 -6px 14px -10px rgb(0 0 0/.35)}
@@ -56,7 +58,7 @@ function styleOf(view, { nodes, picked = [], edges }, index) {
 	const rules = [
 		`${chosen} .about--${index}{display:grid}`,
 		`${chosen} :is(${[...boxes, ...arrows].join(',')}){opacity:1}`,
-		...picked.map((node) => `${chosen} .n${node} rect{stroke-width:3}`),
+		...picked.map((node) => `${chosen} .n${node} .outline{stroke-width:3}`),
 	];
 
 	return rules.join('\n');
@@ -89,15 +91,46 @@ export function focusStyle(view, picks) {
 		.join('\n');
 }
 
+/** Finds the text about what is picked, which a screen reader announces when it changes. */
+const ABOUTS = `.closest('.focus').querySelector('.abouts')`;
+
+/** Returns a script that makes a screen reader announce the next pick in the comparison that holds `element`. */
+const announce = (element) => `${element}${ABOUTS}.setAttribute('aria-live','polite')`;
+
+/**
+ * Returns a script that picks something in another comparison. That fires no change event, so the page does not scroll
+ * there, and a screen reader does not announce it beside what the reader picked.
+ */
+function follow(follower, index = 'none') {
+	return follower
+		? `;var f=document.getElementById('${idOf(follower, index)}');f${ABOUTS}.setAttribute('aria-live','off');f.checked=true`
+		: '';
+}
+
+/**
+ * Renders a button that goes to a pick of another comparison.
+ *
+ * @param {string} view Name of that comparison.
+ * @param {number} index Position of the pick.
+ * @param {string} text Text of the button.
+ * @returns {string} HTML.
+ */
+export function renderJump(view, index, text) {
+	const handler = `var r=document.getElementById('${idOf(view, index)}');r.checked=true;r.focus({preventScroll:true});r.onchange()`;
+
+	return `<button type="button" class="move" onclick="${escapeHtml(handler)}">${escapeHtml(text)}</button>`;
+}
+
 /**
  * Returns the attributes that make a box of the diagram pick its part, or let go of it when it is already picked.
  *
  * @param {string} view Name of the comparison.
  * @param {number} index Position of the part among the picks.
+ * @param {string} [follower] Name of a comparison that lets go of what is picked in it.
  * @returns {string} Attributes, with a space before them.
  */
-export function pickOnClick(view, index) {
-	const handler = `var r=document.getElementById('${idOf(view, index)}');(r.checked?document.getElementById('${idOf(view, 'none')}'):r).checked=true`;
+export function pickOnClick(view, index, follower) {
+	const handler = `var r=document.getElementById('${idOf(view, index)}');${announce('r')};(r.checked?document.getElementById('${idOf(view, 'none')}'):r).checked=true${follow(follower)}`;
 
 	return ` onclick="${escapeHtml(handler)}"`;
 }
@@ -117,9 +150,9 @@ function placeOf({ picked, edges }) {
 }
 
 /** Renders the button of one pick, which brings its place in the diagram into view. */
-function renderPick(view, pick, index) {
+function renderPick(view, pick, index, follower) {
 	const { type, name, title } = pick;
-	const handler = `this.closest('.focus').querySelector('${placeOf(pick)}').scrollIntoView({block:'center'})`;
+	const handler = `${announce('this')};this.closest('.focus').querySelector('${placeOf(pick)}').scrollIntoView({block:'center'})${follow(follower, pick.follows)}`;
 
 	return `<label${title ? ` title="${escapeHtml(title)}"` : ''}><input class="sr pick pick--${type}" type="radio" name="${view}" id="${idOf(view, index)}" value="${index}" autocomplete="off" onchange="${escapeHtml(handler)}"${title ? ` aria-label="${escapeHtml(title)}"` : ''}>${escapeHtml(name)}</label>`;
 }
@@ -130,16 +163,30 @@ function renderPick(view, pick, index) {
  * @param {string} view Name of the comparison.
  * @param {Pick[]} picks What can be picked.
  * @param {string} comparison The two diagrams, as HTML.
+ * @param {string} [follower] Name of a comparison that moves along with this one.
  * @returns {string} HTML.
  */
-export function renderFocus(view, picks, comparison) {
+export function renderFocus(view, picks, comparison, follower) {
 	const buttonsOf = (type) =>
-		picks.map((pick, index) => (pick.type === type ? renderPick(view, pick, index) : '')).join('');
+		picks.map((pick, index) => (pick.type === type ? renderPick(view, pick, index, follower) : '')).join('');
 	const abouts = picks.map(({ html }, index) => `<div class="about about--${index}">${html}</div>`);
 	const steps = picks.filter(({ type }) => type === 'step').length;
-	const none = `<label><input class="sr pick--none" type="radio" name="${view}" id="${idOf(view, 'none')}" value="none" autocomplete="off" checked>All</label>`;
+	const none = `<label><input class="sr pick--none" type="radio" name="${view}" id="${idOf(view, 'none')}" value="none" autocomplete="off" checked onchange="${escapeHtml(`${announce('this')}${follow(follower)}`)}">All</label>`;
 
 	return `<div class="focus">${comparison}<div class="panel"><fieldset class="picks"><legend>Walk</legend>${moveButton('‹ Back', -1)}${moveButton('Next ›', 1)}${buttonsOf('step')}</fieldset><fieldset class="picks"><legend>Parts</legend>${none}${buttonsOf('part')}</fieldset><div class="abouts" aria-live="polite" tabindex="0" role="group" aria-label="What is picked"><p class="about about--none muted">Press Next to follow it in ${steps} steps, or select a part, here or in the diagram, to see what changes there and why.</p>${abouts.join('')}</div></div></div>`;
+}
+
+/**
+ * Renders what there is before and after the change side by side, once when it is the same.
+ *
+ * @param {string} before HTML of the side before.
+ * @param {string} after HTML of the side after.
+ * @returns {string} HTML.
+ */
+export function renderBothSides(before, after) {
+	const part = (name, html) => `<div><h4>${name}</h4>${html}</div>`;
+
+	return `<div class="versions">${before === after ? part('Same before and after', after) : part('Before', before) + part('After', after)}</div>`;
 }
 
 /**
@@ -150,7 +197,7 @@ export function renderFocus(view, picks, comparison) {
  * @returns {string} HTML.
  */
 export function renderVersions(before, after) {
-	const part = (name, text) => `<div><h4>${name}</h4><p>${inlineCode(text)}</p></div>`;
+	const [older, newer] = [before, after].map((text) => `<p>${inlineCode(text)}</p>`);
 
-	return `<div class="versions">${before === after ? part('Same before and after', after) : part('Before', before) + part('After', after)}</div>`;
+	return renderBothSides(older, newer);
 }
