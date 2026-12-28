@@ -11,7 +11,7 @@ import { detectApp, findProject } from '../project/detect-app.mjs';
 import { isMobileApp } from '../project/detect-mobile.mjs';
 import { findLooks } from '../project/find-look.mjs';
 import { findUses } from '../project/find-uses.mjs';
-import { NEEDS_CODE, assess, kindOf } from '../pull-request/applicability.mjs';
+import { CAN_RUN_CODE, assess, kindOf } from '../pull-request/applicability.mjs';
 import { readChoice } from '../pull-request/choice.mjs';
 import {
 	checkRequirements,
@@ -254,7 +254,7 @@ function report(run) {
 		lines.push('', 'Warning: the signed-in user has no write access to this repository, which publishing needs.');
 	}
 
-	if (applies.some((name) => NEEDS_CODE.includes(name))) {
+	if (applies.some((name) => CAN_RUN_CODE.includes(name))) {
 		lines.push('', ...approvals(run).map((need) => `Approval needed: ${need}`));
 
 		if (run.browserProblem) {
@@ -329,7 +329,7 @@ export async function collect(
 	});
 	const isMobile = await isMobileApp({ paths, changed: code, readFile: readText });
 	const verdicts = assess(pr.files, { app, isMobile, choice });
-	const needsCode = NEEDS_CODE.some((name) => verdicts[name].applies);
+	const needsCode = CAN_RUN_CODE.some((name) => verdicts[name].applies);
 	const run = createRun({
 		...pr,
 		app,

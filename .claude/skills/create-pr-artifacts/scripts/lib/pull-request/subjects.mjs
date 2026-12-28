@@ -18,8 +18,8 @@ const ADVICE = {
 		performance:
 			'time and peak memory of a `command`, the size of its `outputFiles`, and the rows or bytes it reads.',
 		demo: 'the input, the run, and the output opened.',
-		'data-flow': 'a record for each way in which one can be altered, refused or left out.',
-		architecture: 'the `data` diagram, with `ends` where something goes in and a result comes out.',
+		architecture:
+			'the `data` diagram, with `ends` where something goes in and a result comes out, and `recorded` with a record for each way in which one can be altered, refused or left out.',
 	},
 	interface: {
 		performance:

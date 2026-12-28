@@ -34,7 +34,7 @@ describe('renderAdded', () => {
 	it('escapes the files, and is empty without any', () => {
 		assert.match(
 			renderAdded([{ path: 'demo/a.mjs', text: 'a < b' }]),
-			/Show the file that both commits got.*a &lt; b/,
+			/Show the file added to both commits to record this.*a &lt; b/,
 		);
 		assert.equal(renderAdded([]), '');
 	});

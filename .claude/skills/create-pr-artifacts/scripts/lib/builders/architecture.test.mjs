@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { startExample } from '../../test-support/example-site.mjs';
+import { ARCHITECTURE, RECORDED } from '../../test-support/forms.mjs';
+import { CliError } from '../core/cli-error.mjs';
+import { buildArchitecture } from './architecture.mjs';
+
+const program = (saved) => `const mode = process.argv[2];
+console.log('stage a: [{"id":"x"},{"id":"y"}]');
+console.log('stage b: ' + (mode === 'same' ? '[]' : mode === 'random' ? '[{"id":"' + Math.random() + '"}]' : '${saved}'));
+process.exitCode = mode === 'fail' ? 3 : 0;`;
+
+/** The architecture form with something in place of its recorded records. */
+const withRecorded = (recorded) => ({ ...ARCHITECTURE, data: { ...ARCHITECTURE.data, recorded } });
+
+describe('buildArchitecture', () => {
+	let example;
+
+	before(async () => {
+		example = await startExample();
+		writeFileSync(join(example.live.run.dir, 'base', 'a.cjs'), program('[{"id":"x"}]'));
+		writeFileSync(join(example.live.run.dir, 'head', 'a.cjs'), program('[{"id":"x"},{"id":"y"}]'));
+	});
+	after(() => example.stop());
+
+	const never = () => assert.fail('this must not run');
+	const make = (command) =>
+		buildArchitecture(example.live.run, withRecorded({ ...RECORDED, files: [], command }), async () => ({
+			...example.live,
+			mayContinue: () => false,
+		}));
+
+	it('adds what happens to each record on both commits', async () => {
+		const { html, summary, isPartial } = await make('node a.cjs');
+
+		assert.equal(summary, '1 of 2 records is treated differently; 2 reach the end, and 1 did before');
+		assert.equal(isPartial, false);
+		assert.match(html, /<h2>How the data flows<\/h2>[\s\S]*<h2>What happens to each record<\/h2>/);
+	});
+
+	it('makes the page without the records when they cannot be recorded, and says why', async () => {
+		for (const [command, reason] of [
+			['node a.cjs fail', /^without recorded records: .*ended with exit code 3 on base/],
+			['node a.cjs random', /prints other records in every run on base/],
+			['node a.cjs same', /both commits treat every record alike/],
+		]) {
+			const { html, summary, isPartial } = await make(command);
+
+			assert.match(summary, reason);
+			assert.equal(isPartial, true);
+			assert.match(html, /How the data flows/);
+			assert.doesNotMatch(html, /What happens to each record/);
+		}
+	});
+
+	it('does the same when the code may not run, and hides no other error', async () => {
+		const refuse = (error) => buildArchitecture(example.live.run, ARCHITECTURE, () => Promise.reject(error));
+
+		assert.match((await refuse(new CliError('not approved'))).summary, /^without recorded records: not approved$/);
+		await assert.rejects(refuse(new TypeError('a fault')), /a fault/);
+	});
+
+	it('runs nothing when there is nothing to record', async () => {
+		const { run } = example.live;
+		const renamed = { ...ARCHITECTURE, data: { skip: 'It only renames.' } };
+
+		assert.equal(
+			(await buildArchitecture(run, renamed, never)).summary,
+			'without a data diagram: It only renames.',
+		);
+		assert.equal((await buildArchitecture(run, withRecorded(undefined), never)).summary, null);
+		assert.equal(
+			(await buildArchitecture(run, withRecorded({ skip: 'No code runs here.' }), never)).summary,
+			'without recorded records: No code runs here.',
+		);
+	});
+});

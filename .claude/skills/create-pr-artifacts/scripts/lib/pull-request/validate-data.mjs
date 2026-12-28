@@ -6,10 +6,10 @@ import { COVERS_RULE, behaviourIds, change } from './forms/change.mjs';
 import { Checker, checkCommand, checkEnv, isInside, listOf } from './forms/checker.mjs';
 import { codeTour } from './forms/code-tour.mjs';
 import { contract } from './forms/contract.mjs';
-import { dataFlow } from './forms/data-flow.mjs';
 import { demo } from './forms/demo.mjs';
 import { network } from './forms/network.mjs';
 import { performance } from './forms/performance.mjs';
+import { recorded } from './forms/recorded.mjs';
 import { scene, thingsOf } from './forms/scene.mjs';
 import { visualDiff } from './forms/visual-diff.mjs';
 
@@ -25,15 +25,20 @@ const FORMS = {
 	performance,
 	network,
 	'bug-fix': bugFix,
-	'data-flow': dataFlow,
 	demo,
 };
 
 /** The artifacts that can open a page, which the scene puts in one state. */
 const OPENS_PAGES = ['visual-diff', 'performance', 'network', 'bug-fix', 'demo'];
 
-/** The artifacts whose `files` are in both commits before these are built. */
-const ADDS_FILES = ['performance', 'network', 'bug-fix', 'data-flow'];
+/** Returns the files that are in both commits before these are built, by the path of their list in the data. */
+const filesIn = (data) =>
+	Object.entries({
+		'performance.files': data.performance?.files,
+		'network.files': data.network?.files,
+		'bug-fix.files': data['bug-fix']?.files,
+		'architecture.data.recorded.files': data.architecture?.data?.recorded?.files,
+	}).map(([path, files]) => [path, listOf(files)]);
 
 /** What holds for every artifact. */
 const SHARED_RULES = [
@@ -49,12 +54,16 @@ export const ARTIFACTS = Object.keys(FORMS);
  * Returns what the forms do not show, such as how much each may hold, for the artifacts that apply.
  *
  * @param {string[]} names Artifacts to include.
- * @param {{ hasPages?: boolean }} [options] Whether the project serves pages that an artifact can open.
+ * @param {{ hasPages?: boolean, changesData?: boolean }} [options] Whether the project serves pages that an artifact can
+ *     open, and whether the change alters data, whose records the architecture then follows.
  * @returns {string[]} The rules, each once.
  */
-export function rulesFor(names, { hasPages = false } = {}) {
+export function rulesFor(names, { hasPages = false, changesData = false } = {}) {
 	const shown = hasPages && names.some((name) => OPENS_PAGES.includes(name)) ? scene.rules : [];
-	const rules = ARTIFACTS.filter((name) => names.includes(name)).flatMap((name) => FORMS[name].rules);
+	const rules = ARTIFACTS.filter((name) => names.includes(name)).flatMap((name) => [
+		...FORMS[name].rules,
+		...(name === 'architecture' && changesData ? recorded.rules : []),
+	]);
 
 	return [...new Set([...SHARED_RULES, ...shown, ...rules])];
 }
@@ -63,12 +72,18 @@ export function rulesFor(names, { hasPages = false } = {}) {
  * Returns the blank data file for the artifacts that apply.
  *
  * @param {string[]} names Artifacts to include.
- * @param {{ hasPages?: boolean }} [options] Whether the project serves pages that an artifact can open.
+ * @param {{ hasPages?: boolean, changesData?: boolean }} [options] Whether the project serves pages that an artifact can
+ *     open, and whether the change alters data, whose records the architecture then follows.
  * @returns {Record<string, object>} The forms.
  */
-export function blankForms(names, { hasPages = false } = {}) {
+export function blankForms(names, { hasPages = false, changesData = false } = {}) {
 	const shown = hasPages && names.some((name) => OPENS_PAGES.includes(name)) ? { scene: scene.form } : {};
-	const forms = ARTIFACTS.filter((name) => names.includes(name)).map((name) => [name, FORMS[name].form]);
+	const { form } = architecture;
+	const followed = { ...form, data: { ...form.data, recorded: recorded.form } };
+	const forms = ARTIFACTS.filter((name) => names.includes(name)).map((name) => [
+		name,
+		name === 'architecture' && changesData ? followed : FORMS[name].form,
+	]);
 
 	return { madeWith: { model: '', tool: '', effort: '' }, ...shown, ...Object.fromEntries(forms) };
 }
@@ -80,7 +95,7 @@ export function blankForms(names, { hasPages = false } = {}) {
  * @returns {{ path: string, text: string }[]} The files, each once.
  */
 export function addedFiles(data) {
-	const files = ADDS_FILES.flatMap((name) => listOf(data[name]?.files));
+	const files = filesIn(data).flatMap(([, listed]) => listed);
 
 	return [...new Map(files.map((file) => [file?.path, file])).values()];
 }
@@ -226,6 +241,7 @@ export async function validateData(data, context) {
 				...context,
 				behaviours,
 				publicChanges: data.change?.publicChanges,
+				changedData: data.change?.data,
 				things: thingsOf(data.scene),
 				hasScene: Boolean(data.scene),
 			});
@@ -234,12 +250,12 @@ export async function validateData(data, context) {
 
 	const added = addedFiles(data);
 
-	for (const name of ADDS_FILES) {
-		listOf(data[name]?.files).forEach((file, index) => {
+	for (const [path, files] of filesIn(data)) {
+		files.forEach((file, index) => {
 			const kept = added.find(({ path }) => path === file?.path);
 
 			if (kept && kept.text !== file.text) {
-				check.add(`${name}.files[${index}]`, `"${file.path}" is also in another artifact, with another text`);
+				check.add(`${path}[${index}]`, `"${file.path}" is also in another artifact, with another text`);
 			}
 		});
 	}

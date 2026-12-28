@@ -30,7 +30,6 @@ describe('describeOrigin', () => {
 
 		assert.match(about('Network calls'), /This network comparison .* made up the answers of the services/);
 		assert.match(about('Bug fix'), /This bug fix .* checked what came out/);
-		assert.match(about('Data flow'), /This data flow .* made up the records/);
 	});
 
 	it('escapes the name for the artifact it is written in', () => {

@@ -120,6 +120,22 @@ describe('renderArchitecture', () => {
 		assert.match(page, /A line with − is gone or moved, and one with \+ is new or moved\./);
 	});
 
+	it('shows recorded records after the diagram of the data, before the fields', () => {
+		const recorded = {
+			html: '<section>Recorded</section>',
+			added: '<p>Added</p>',
+			style: '.lane{}',
+			notes: ['A note.'],
+		};
+		const page = renderArchitecture(PR, ARCHITECTURE, recorded);
+
+		assert.match(
+			page,
+			/How the data flows[\s\S]*<section>Recorded<\/section>[\s\S]*What changes in the data[\s\S]*<p>Added<\/p>[\s\S]*A note\./,
+		);
+		assert.match(page, /\.lane\{\}/);
+	});
+
 	it('explains terms and shows how data flows only when there are any', () => {
 		const full = renderArchitecture(PR, ARCHITECTURE);
 

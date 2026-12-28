@@ -47,8 +47,24 @@ const KINDS = [
 	['config', /\.(?:json|ya?ml|toml|ini|cfg|conf|properties|xml)$/],
 ];
 
-/** Artifacts that run the pull request's code. */
-export const NEEDS_CODE = ['visual-diff', 'performance', 'network', 'bug-fix', 'data-flow', 'demo'];
+/** Artifacts that cannot be made without running the pull request's code. */
+export const NEEDS_CODE = ['visual-diff', 'performance', 'network', 'bug-fix', 'demo'];
+
+/** Artifacts that can run it. The architecture does so only to follow records through it. */
+export const CAN_RUN_CODE = [...NEEDS_CODE, 'architecture'];
+
+/**
+ * Returns whether an artifact runs the pull request's code as its form is filled in.
+ *
+ * @param {string} name The artifact.
+ * @param {any} form Its form, or a reason to skip it.
+ * @returns {boolean} Whether it does.
+ */
+export function runsCode(name, form) {
+	const { recorded } = (name === 'architecture' && form?.data) || {};
+
+	return Boolean(form) && !form.skip && (NEEDS_CODE.includes(name) || Boolean(recorded && !recorded.skip));
+}
 
 /** Kinds a person does not review line by line. */
 export const NOT_REVIEWED = ['lockfile', 'generated', 'asset'];
@@ -112,14 +128,13 @@ const ON_REQUEST = {
 	contract: { field: 'publicChanges', without: 'nothing that others call, set or read changes' },
 	network: { field: 'calls', without: 'no call to a service changes' },
 	'bug-fix': { field: 'fixes', without: 'the change repairs no fault' },
-	'data-flow': { field: 'data', without: 'no data is read, altered, checked or stored in another way' },
 };
 
 /**
  * Takes back the offer of each artifact that the reader of the diff has to call for and does not.
  *
  * @param {Record<string, Verdict>} verdicts What the files say.
- * @param {{ publicChanges?: string[], calls?: string[], data?: string[], fixes?: string }} [change] The change, as the
+ * @param {{ publicChanges?: string[], calls?: string[], fixes?: string }} [change] The change, as the
  *     data file describes it.
  * @returns {Record<string, Verdict>} The verdicts.
  */
@@ -192,7 +207,6 @@ function assessFiles(files, app, isMobile) {
 				),
 		network: onRequest('network', logic),
 		'bug-fix': onRequest('bug-fix', logic),
-		'data-flow': onRequest('data-flow', logic),
 		demo: verdict(
 			usable.length > 0,
 			added > 0

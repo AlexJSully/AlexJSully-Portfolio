@@ -15,6 +15,12 @@ const GRAPH = {
 	points: [],
 };
 
+/** How data goes, with what it is at each place. */
+const FLOW = {
+	nodes: GRAPH.nodes.map(({ why: _why, ...node }) => ({ ...node, sample: ['a', 'b'] })),
+	edges: GRAPH.edges,
+};
+
 const WALKED = { title: 'Read', from: 'a', to: 'b', before: 'Nothing.', after: 'Reads a line.' };
 
 /** What the pull request changes: two behaviours, of which the second is shown nowhere. */
@@ -121,8 +127,8 @@ describe('build', () => {
 	it('makes each page of a recorded situation from the running code, and says which behaviour it shows', async () => {
 		const program = (tries) => `
 			const rows = [{ id: 'a', total: 1 }, { id: 'b', total: -1 }];
-			console.log('stage read: ' + JSON.stringify(rows));
-			console.log('stage save: ' + JSON.stringify(rows.filter(({ total }) => ${tries} === 1 || total > 0)));
+			console.log('stage a: ' + JSON.stringify(rows));
+			console.log('stage b: ' + JSON.stringify(rows.filter(({ total }) => ${tries} === 1 || total > 0)));
 			(async () => {
 				for (let turn = 0; turn < ${tries}; turn += 1) {
 					if ((await fetch(process.env.RATES_URL + '/rates')).ok) return console.log('rate found');
@@ -138,7 +144,7 @@ describe('build', () => {
 			writeFileSync(join(run.dir, side, 'a.cjs'), program(tries));
 		}
 
-		const names = ['network', 'bug-fix', 'data-flow'];
+		const names = ['network', 'bug-fix', 'architecture'];
 
 		run.verdicts = Object.fromEntries(names.map((name) => [name, { applies: true, reason: 'x' }]));
 		run.trusted = true;
@@ -174,15 +180,26 @@ describe('build', () => {
 					services: [SERVICE],
 					cases: [{ covers: ['menu'], title: 'It fails', command, expect: { has: 'rate found', exit: 0 } }],
 				},
-				'data-flow': {
+				architecture: {
+					...DATA.architecture,
 					covers: ['close'],
-					title: 'x',
-					summary: 'x',
-					input: 'x',
-					command: `${command} quiet`,
-					key: 'id',
-					services: [SERVICE],
-					stages: [STAGE, { ...STAGE, id: 'save', role: 'sink' }].map((stage) => ({ ...stage, ...place })),
+					data: {
+						summary: 'x',
+						before: FLOW,
+						after: { ...FLOW, nodes: [FLOW.nodes[0], { ...FLOW.nodes[1], sample: ['a'] }] },
+						walk: [WALKED, WALKED],
+						recorded: {
+							input: 'x',
+							command: `${command} quiet`,
+							key: 'id',
+							services: [SERVICE],
+							stages: [STAGE, { ...STAGE, box: 'b', role: 'sink' }].map((stage) => ({
+								...stage,
+								...place,
+							})),
+						},
+					},
+					walk: [WALKED, WALKED].map((step) => ({ ...step, dataStep: null })),
 				},
 			},
 			{},
@@ -248,6 +265,28 @@ describe('build', () => {
 
 		assert.equal(readFileSync(second['code-tour'].file, 'utf8'), 'kept');
 		assert.equal(existsSync(first.architecture.file), false);
+	});
+
+	it('makes an architecture whose records were not recorded again, and any other only once', async () => {
+		const flow = { summary: 'x', before: FLOW, after: { ...FLOW, edges: [] }, walk: [WALKED, WALKED] };
+		const walk = [WALKED, WALKED].map((step) => ({ ...step, dataStep: null }));
+		const recorded = { input: 'x', command: 'node a.cjs', key: 'id', stages: [STAGE, { ...STAGE, box: 'b' }] };
+		const withRecorded = (form) => ({
+			...DATA,
+			architecture: { ...DATA.architecture, walk, data: { ...flow, recorded: form } },
+		});
+		const first = await buildWith(withRecorded(recorded));
+
+		assert.equal(first.architecture.status, 'ready');
+		assert.match(
+			first.architecture.reason,
+			/^without recorded records: the user has not approved running code by sam/,
+		);
+		assert.deepEqual(Object.keys(first), ['code-tour', 'architecture', 'performance']);
+		assert.ok(!(await buildWith(withRecorded(recorded))).architecture.reused);
+
+		await buildWith(withRecorded({ skip: 'No command reaches it.' }));
+		assert.equal((await buildWith(withRecorded({ skip: 'No command reaches it.' }))).architecture.reused, true);
 	});
 
 	it('keeps what is done when it is stopped halfway', async () => {

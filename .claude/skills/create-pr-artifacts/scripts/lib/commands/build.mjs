@@ -3,12 +3,11 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { renderArchitecture } from '../../render/architecture.mjs';
 import { renderCodeTour } from '../../render/code-tour.mjs';
 import { describeContract, renderContract } from '../../render/contract.mjs';
 import { openBrowser } from '../browser/browser.mjs';
+import { buildArchitecture } from '../builders/architecture.mjs';
 import { buildBugFix } from '../builders/bug-fix.mjs';
-import { buildDataFlow } from '../builders/data-flow.mjs';
 import { buildDemo } from '../builders/demo.mjs';
 import { createLive } from '../builders/live.mjs';
 import { describeLooks, findArtifactLooks } from '../builders/looks.mjs';
@@ -20,7 +19,7 @@ import { pageProblems, privateValueProblems } from '../core/guard.mjs';
 import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
 import { completeApp } from '../project/detect-app.mjs';
 import { SIDES, ensurePrepared, serveSide, sideDir } from '../project/workspace.mjs';
-import { NEEDS_CODE, NOT_REVIEWED, kindOf, settle } from '../pull-request/applicability.mjs';
+import { NOT_REVIEWED, kindOf, runsCode, settle } from '../pull-request/applicability.mjs';
 import { changedLines, excerptOf } from '../pull-request/excerpts.mjs';
 import { findLeft } from '../pull-request/find-callers.mjs';
 import { readFileAt } from '../pull-request/github.mjs';
@@ -124,16 +123,12 @@ function plan(settings, data, getFile, live, lookFor) {
 	const running = async (run, needed) => ({ ...(await live.get(needed)), run });
 	const makers = {
 		'code-tour': (form, run) => buildCodeTour(run, form, getFile),
-		architecture: (form, run) => ({
-			html: renderArchitecture(run, form),
-			summary: form.data.skip && `without a data diagram: ${form.data.skip}`,
-		}),
+		architecture: (form, run) => buildArchitecture(run, form, () => running(run)),
 		contract: (form, run) => ({
 			html: renderContract(run, { ...form, entries: withLeft(run, form.entries) }),
 			summary: describeContract(form.entries),
 		}),
 		'bug-fix': async (form, run) => buildBugFix(await running(run), form, getFile),
-		'data-flow': async (form, run) => buildDataFlow(await running(run), form),
 		network: async (form, run) => buildNetwork(await running(run), form),
 		'visual-diff': async (form, run) => buildVisualDiff(await running(run), form),
 		performance: async (form, run) => buildPerformance(await running(run), form),
@@ -142,7 +137,9 @@ function plan(settings, data, getFile, live, lookFor) {
 
 	return Object.entries(makers)
 		.filter(([name]) => data[name])
-		.map(([name, make]) => {
+		.map(([name, make]) => [name, make, runsCode(name, data[name])])
+		.sort(([, , one], [, , other]) => one - other)
+		.map(([name, make, isRun]) => {
 			const look = lookFor(name);
 
 			return {
@@ -150,9 +147,9 @@ function plan(settings, data, getFile, live, lookFor) {
 				look,
 				make: (form) => make(form, { ...settings, look }),
 				form: data[name],
-				app: NEEDS_CODE.includes(name) ? settings.app : null,
-				screen: NEEDS_CODE.includes(name) ? { ...settings.screen, reason: null } : null,
-				scene: NEEDS_CODE.includes(name) ? settings.scene : undefined,
+				app: isRun ? settings.app : null,
+				screen: isRun ? { ...settings.screen, reason: null } : null,
+				scene: isRun ? settings.scene : undefined,
 			};
 		});
 }
@@ -166,7 +163,7 @@ function opensPage({ 'visual-diff': visualDiff, demo, performance, network, 'bug
 }
 
 /** Writes an artifact after checking that it may be published. */
-function save(run, name, { html, markdown, video, review, note, motion, summary, covers }) {
+function save(run, name, { html, markdown, video, review, note, motion, summary, covers, isPartial = false }) {
 	const file = join(run.dir, 'out', `${name}.${html ? 'html' : 'md'}`);
 	const problems = html ? pageProblems(html) : privateValueProblems(markdown);
 
@@ -178,7 +175,7 @@ function save(run, name, { html, markdown, video, review, note, motion, summary,
 
 	const about = [motion, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ');
 
-	return { status: 'ready', file, video, review, reason: about || summary, covers };
+	return { status: 'ready', file, video, review, reason: about || summary, covers, isPartial };
 }
 
 /** Builds one artifact and returns how it went. A mistake in these scripts is reported as `failed`. */
@@ -252,7 +249,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 			const earlier = run.results[step.name];
 			const isKept = [earlier?.file, earlier?.video].every((file) => !file || existsSync(file));
 
-			if (earlier?.status === 'ready' && earlier.key === key && isKept) {
+			if (earlier?.status === 'ready' && !earlier.isPartial && earlier.key === key && isKept) {
 				results[step.name] = { ...earlier, reused: true };
 				continue;
 			}

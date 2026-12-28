@@ -111,6 +111,19 @@ describe('forms', () => {
 		assert.match(await printed({ verdicts: { contract: yes({ asked: true }) }, data: without }), /"contract":\{/);
 	});
 
+	it('asks for records, and says how the application runs, only when the change names data', async () => {
+		const verdicts = { architecture: yes() };
+		const text = await printed({ verdicts });
+
+		assert.match(text, /"recorded":\{"input"[\s\S]*`recorded` of `data` sends several records/);
+		assert.match(text, /Application:/);
+		assert.doesNotMatch(
+			await printed({ verdicts, data: { change: { ...CHANGE, data: [] } } }),
+			/recorded|Application:/,
+		);
+		assert.doesNotMatch(await printed({ verdicts: { 'code-tour': yes() } }), /recorded|Application:/);
+	});
+
 	it('repeats what the user asked for', async () => {
 		assert.match(
 			await printed({ verdicts: { demo: yes({ asked: true }) } }),
@@ -119,7 +132,7 @@ describe('forms', () => {
 	});
 
 	it('leaves out the application when no artifact runs it', async () => {
-		assert.ok(!(await printed({ verdicts: { architecture: yes() } })).includes('Application:'));
+		assert.ok(!(await printed({ verdicts: { contract: yes() } })).includes('Application:'));
 	});
 
 	it('shows how to describe an application it does not recognize', async () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assess, kindOf, settle } from './applicability.mjs';
+import { assess, kindOf, runsCode, settle } from './applicability.mjs';
 import { ARTIFACTS } from './validate-data.mjs';
 
 const APP = { kind: 'node', start: 'npm run start' };
@@ -64,13 +64,12 @@ describe('settle', () => {
 		);
 	});
 
-	it('offers calls, a fix and the way of data only when the change names them', () => {
-		const named = { calls: ['Rates'], fixes: 'It failed.', data: ['orders'] };
-		const applies = (change) =>
-			['network', 'bug-fix', 'data-flow'].filter((name) => settle(offered, change)[name].applies);
+	it('offers calls and a fix only when the change names them', () => {
+		const named = { calls: ['Rates'], fixes: 'It failed.' };
+		const applies = (change) => ['network', 'bug-fix'].filter((name) => settle(offered, change)[name].applies);
 
-		assert.deepEqual(applies(named), ['network', 'bug-fix', 'data-flow']);
-		assert.deepEqual(applies({ ...named, calls: [], fixes: '' }), ['data-flow']);
+		assert.deepEqual(applies(named), ['network', 'bug-fix']);
+		assert.deepEqual(applies({ ...named, calls: [] }), ['bug-fix']);
 		assert.deepEqual(applies({}), []);
 		assert.equal(settle(offered, {})['bug-fix'].reason, 'the change repairs no fault');
 	});
@@ -242,4 +241,21 @@ describe('assess', () => {
 			assert.equal(Object.values(ruledOut).filter(({ applies }) => applies).length, ARTIFACTS.length - 1);
 		});
 	}
+});
+
+describe('runsCode', () => {
+	it('says yes for the architecture only when it follows records, and no for what is skipped', () => {
+		const withRecorded = (recorded) => runsCode('architecture', { data: { recorded } });
+
+		assert.deepEqual(
+			[withRecorded({ command: 'x' }), withRecorded({ skip: 'x' }), withRecorded(undefined)],
+			[true, false, false],
+		);
+		assert.equal(runsCode('architecture', { data: { skip: 'x' } }), false);
+		assert.deepEqual(
+			[runsCode('demo', {}), runsCode('demo', { skip: 'x' }), runsCode('demo')],
+			[true, false, false],
+		);
+		assert.equal(runsCode('code-tour', {}), false);
+	});
 });

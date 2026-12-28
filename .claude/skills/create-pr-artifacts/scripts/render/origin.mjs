@@ -34,10 +34,6 @@ const KINDS = {
 		noun: 'bug fix',
 		shares: 'The model chose the situations, said what is right and wrote the text. Scripts ran both commits and checked what came out.',
 	},
-	'Data flow': {
-		noun: 'data flow',
-		shares: 'The model chose the stages, made up the records and wrote the text. Scripts ran both commits and compared every record.',
-	},
 	Demo: {
 		noun: 'demo',
 		shares: 'The model chose the steps and wrote the text. Scripts ran the code and recorded the video.',

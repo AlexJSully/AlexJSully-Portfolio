@@ -89,7 +89,7 @@ export function renderServices(services, cases) {
  */
 export function renderAdded(files) {
 	return files.length > 0
-		? `<section class="card"><details><summary>Show ${files.length === 1 ? 'the file' : plural(files.length, 'file')} that both commits got to play this</summary>${files.map(({ path, text }) => `<p><code translate="no">${escapeHtml(path)}</code></p><pre class="source" tabindex="0" translate="no">${escapeHtml(text)}</pre>`).join('')}</details></section>`
+		? `<section class="card"><details><summary>Show ${files.length === 1 ? 'the file' : plural(files.length, 'file')} added to both commits to record this</summary>${files.map(({ path, text }) => `<p><code translate="no">${escapeHtml(path)}</code></p><pre class="source" tabindex="0" translate="no">${escapeHtml(text)}</pre>`).join('')}</details></section>`
 		: '';
 }
 

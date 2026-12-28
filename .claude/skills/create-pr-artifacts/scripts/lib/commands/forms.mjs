@@ -116,7 +116,8 @@ export async function forms(run) {
 	const { about, usedBy, behaviours, example } = data.change;
 	const verdicts = settle(run.verdicts, data.change);
 	const applies = Object.keys(verdicts).filter((name) => verdicts[name].applies);
-	const runsCode = applies.some((name) => NEEDS_CODE.includes(name));
+	const changesData = applies.includes('architecture') && data.change.data?.length > 0;
+	const runsCode = changesData || applies.some((name) => NEEDS_CODE.includes(name));
 	const hasPages = runsCode && Boolean(run.app?.start || verdicts['visual-diff']?.applies);
 	const asked = applies.filter((name) => run.verdicts[name].asked);
 
@@ -135,9 +136,9 @@ export async function forms(run) {
 		...(applies.includes('contract') ? describeCallers(run, data.change) : []),
 		'',
 		`Now add these to ${file}, beside \`change\`:`,
-		JSON.stringify(blankForms(applies, { hasPages })),
+		JSON.stringify(blankForms(applies, { hasPages, changesData })),
 		'Write {"skip": "the reason"} in place of a form when these behaviours give that artifact nothing to show. The reason says why that is so for this change. How small the change is, or how few files it has, is never one.',
-		...rulesFor(applies, { hasPages }),
+		...rulesFor(applies, { hasPages, changesData }),
 		...(asked.length > 0
 			? [
 					`The user asked for ${asked.join(', ')}. Make each one, and skip it only when it truly cannot be made here.`,

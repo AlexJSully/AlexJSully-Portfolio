@@ -185,14 +185,15 @@ function compareParts(pr, { title, before, after, walk }, data, flow) {
  * @param {import('./page.mjs').PullRequest} pr The pull request.
  * @param {{ title: string, summary: string, before: ArchitectureSide, after: ArchitectureSide, walk: import('./walk.mjs').Step[], terms?: { term: string, meaning: string }[], data?: DataFlow }} content
  *     Both sides, the walk through them, the terms they use, and how data flows, or why that is not shown.
+ * @param {ReturnType<typeof import('./pipeline.mjs').renderPipeline>} [recorded] What happens to recorded records.
  * @returns {string} HTML.
  */
-export function renderArchitecture(pr, { title, summary, before, after, walk, terms = [], data }) {
+export function renderArchitecture(pr, { title, summary, before, after, walk, terms = [], data }, recorded) {
 	const flow = data && !data.skip ? compareData(pr, data) : null;
 	const parts = compareParts(pr, { title, before, after, walk }, data, flow);
 	const shown = [parts, ...(flow ? [flow] : [])];
 	const flowCards = flow
-		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p><p class="muted">The data in the boxes is made up. A line with − is gone or moved, and one with + is new or moved.</p>${renderStartToEnd(flow.merged.nodes, data.ends)}${flow.html}${renderSidesAsText(flow)}</section>${renderDataChanges(flow.merged, data.records ?? [])}`
+		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p><p class="muted">The data in the boxes is made up. A line with − is gone or moved, and one with + is new or moved.</p>${renderStartToEnd(flow.merged.nodes, data.ends)}${flow.html}${renderSidesAsText(flow)}</section>${recorded?.html ?? ''}${renderDataChanges(flow.merged, data.records ?? [])}${recorded?.added ?? ''}`
 		: '';
 
 	return renderPage(pr, {
@@ -210,7 +211,9 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, te
 			data?.ends ? ENDS_STYLE : '',
 			STYLE,
 			...shown.map(({ style }) => style),
+			recorded?.style ?? '',
 		].join(''),
 		body: `${renderPoints({ before, after })}${renderTerms(terms)}<section class="card"><h2>How the parts connect</h2><p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}${renderSidesAsText(parts)}</section>${flowCards}`,
+		notes: recorded?.notes,
 	});
 }

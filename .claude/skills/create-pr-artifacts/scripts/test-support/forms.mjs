@@ -99,6 +99,18 @@ const FLOW = {
 	edges: [{ from: 'a', to: 'b', record: 'user' }],
 };
 
+/** One stage that data passes, which is a box of the data diagram. */
+export const STAGE = { box: 'a', role: 'source', file: 'a.ts', lines: [1, 2] };
+
+/** How records go through both commits. */
+export const RECORDED = {
+	input: 'Made-up orders.',
+	files: [{ path: 'demo/run.mjs', text: 'x' }],
+	command: 'node demo/run.mjs',
+	key: 'id',
+	stages: [STAGE, { ...STAGE, box: 'b', role: 'sink' }],
+};
+
 /** The architecture form, with its data. */
 export const ARCHITECTURE = {
 	covers: COVERS,
@@ -124,6 +136,7 @@ export const ARCHITECTURE = {
 			},
 		],
 		walk: [STEP, { ...STEP, title: 'Save' }],
+		recorded: RECORDED,
 	},
 };
 
@@ -137,9 +150,6 @@ export const SERVICE = {
 		{ call: 'GET /rates', body: { cad: 1.4 } },
 	],
 };
-
-/** One stage that data passes. */
-export const STAGE = { id: 'read', role: 'source', label: 'Read', note: 'Reads a line.', file: 'a.ts', lines: [1, 2] };
 
 /** Every form, filled in. */
 export const GOOD = {
@@ -183,16 +193,6 @@ export const GOOD = {
 		fix: { text: 'It reads two.', file: 'a.ts', lines: [1, 2] },
 		guard: null,
 		cases: [{ covers: COVERS, title: 'Press Menu', page: { path: '/', steps: [] }, expect: { shows: 'nav' } }],
-	},
-	'data-flow': {
-		covers: COVERS,
-		title: 'Orders without an address are kept',
-		summary: 'They pass.',
-		input: 'Made-up orders.',
-		files: [{ path: 'demo/run.mjs', text: 'x' }],
-		command: 'node demo/run.mjs',
-		key: 'id',
-		stages: [STAGE, { ...STAGE, id: 'save', role: 'sink' }],
 	},
 	demo: {
 		title: 'Menu',

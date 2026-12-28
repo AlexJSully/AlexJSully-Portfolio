@@ -2,7 +2,7 @@
 import { combineLooks, readPageLook } from '../browser/read-look.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { servesPage } from '../project/workspace.mjs';
-import { NEEDS_CODE } from '../pull-request/applicability.mjs';
+import { runsCode } from '../pull-request/applicability.mjs';
 
 /** Returns whether an artifact shows the running application, and not only its code or its figures. */
 const showsApp = (name, { page, timing = [], cases = [] }) =>
@@ -62,7 +62,7 @@ export async function findArtifactLooks(run, settings, data, live, report) {
 
 	const { app, change } = run.looks;
 	const { dir } = settings.app;
-	const isRunning = NEEDS_CODE.some((name) => data[name] && !data[name].skip);
+	const isRunning = Object.keys(data).some((name) => runsCode(name, data[name]));
 	const files = app?.dir === dir ? app : null;
 	const onScreen = combineLooks(isRunning ? await readOnce(run, settings, live, report) : null, files, dir);
 

@@ -3,6 +3,7 @@ import { compareRecord } from '../record-changes.mjs';
 import { checkCovers } from './change.mjs';
 import { checkPlace, listOf } from './checker.mjs';
 import { EXAMPLE_GRAPH, GRAPH_RULE, checkGraph } from './graph.mjs';
+import { checkRecorded } from './recorded.mjs';
 
 const SIDES = ['before', 'after'];
 const COMMIT = { before: 'base', after: 'head' };
@@ -238,7 +239,7 @@ function checkEnds(check, { ends, before, after }, path) {
 function checkData(check, data, path) {
 	const known = check.problems.length;
 
-	check.keys(data, path, ['summary', ...SIDES, 'records', 'walk', 'ends']);
+	check.keys(data, path, ['summary', ...SIDES, 'records', 'walk', 'ends', 'recorded']);
 	check.text(data.summary, `${path}.summary`, 400);
 
 	const { records: listed = [] } = data;
@@ -397,6 +398,7 @@ export const architecture = {
 			check.text(flow.skip, `${path}.data.skip`, MAX_SKIP);
 		} else if (flow) {
 			checkData(check, flow, `${path}.data`);
+			await checkRecorded(check, flow, `${path}.data.recorded`, context);
 		} else {
 			check.add(
 				`${path}.data`,

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { followRecords, readStages } from '../lib/runs/read-stages.mjs';
 import { PULL } from '../test-support/calls.mjs';
-import { STAGE } from '../test-support/forms.mjs';
 import { describeFlow, renderPipeline } from './pipeline.mjs';
+
+const STAGE = { id: 'read', role: 'source', label: 'Read', note: 'Reads a line.', file: 'a.ts', lines: [1, 2] };
 
 const STAGES = [
 	STAGE,
@@ -18,9 +19,7 @@ const head = readStages(
 	['read', 'check', 'save'],
 );
 const records = followRecords(STAGES, { base, head });
-const html = renderPipeline(PULL, {
-	title: 'Refuses b',
-	summary: 'x',
+const { html, notes } = renderPipeline(PULL, {
 	input: 'Made-up orders.',
 	command: 'node a.js',
 	stages: STAGES,
@@ -30,6 +29,14 @@ const html = renderPipeline(PULL, {
 });
 
 describe('renderPipeline', () => {
+	it('says first what it comes to, and in a note what the records are', () => {
+		assert.match(
+			html,
+			/1 of 2 records is treated differently; 1 reach the end, and 2 did before\. Made-up orders\./,
+		);
+		assert.match(notes[0], /`node a\.js` on both commits/);
+	});
+
 	it('draws a lane for each record on both commits, and says the same in words', () => {
 		assert.match(html, /aria-label="Before: a passes as it is, b passes as it is"/);
 		assert.match(html, /aria-label="After: a passes as it is, b refused"/);
@@ -38,7 +45,9 @@ describe('renderPipeline', () => {
 	});
 
 	it('shows what happens to a record that the commits treat differently, and folds the others', () => {
-		const [, told, folded] = /What is different(.*)Show 1 record that both commits treat alike(.*)/s.exec(html);
+		const [, told, folded] = /What happens to each record(.*)Show 1 record that both commits treat alike(.*)/s.exec(
+			html,
+		);
 
 		assert.match(told, /2\. <code translate="no">b<\/code>/);
 		assert.match(told, /Refused: no &lt;number&gt;/);
