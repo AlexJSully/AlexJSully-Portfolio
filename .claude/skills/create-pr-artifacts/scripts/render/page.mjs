@@ -19,6 +19,9 @@ import { describeOrigin } from './origin.mjs';
  *     standard one.
  */
 
+/** Least height of a control on a touch screen in pixels. */
+export const LEAST_TOUCH = 44;
+
 /** Escapes a value for HTML text and quoted attributes. */
 export function escapeHtml(value) {
 	return String(value ?? '')
@@ -31,7 +34,7 @@ export function escapeHtml(value) {
 
 /** Escapes text and shows each part between backticks as code. */
 export function inlineCode(text) {
-	return escapeHtml(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+	return escapeHtml(text).replace(/`([^`]+)`/g, '<code translate="no">$1</code>');
 }
 
 /** Returns a count with its noun, for example `1 file` or `2 files`. */
@@ -98,6 +101,7 @@ tbody tr:last-child>*{border-bottom:0}
 .notes{padding-left:20px;display:grid;gap:4px}
 footer{display:grid;gap:6px;font-size:12px;padding:0 2px;overflow-wrap:anywhere}
 @media (max-width:600px){body{padding:8px}.card{padding:13px 14px}}
+@media (pointer:coarse){.tabs,.choices{padding:0}.tabs label,.choices label{display:inline-flex;align-items:center}:is(.tabs,.choices) label,:is(.tools,.bar) button,.move,.show-size{min-height:${LEAST_TOUCH}px}}
 @media (prefers-contrast:more){:root{--line:light-dark(#59636e,#9198a1)}}
 `;
 

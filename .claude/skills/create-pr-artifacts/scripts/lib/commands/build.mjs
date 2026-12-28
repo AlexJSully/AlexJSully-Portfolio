@@ -5,24 +5,28 @@ import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync 
 import { basename, join } from 'node:path';
 import { renderArchitecture } from '../../render/architecture.mjs';
 import { renderCodeTour } from '../../render/code-tour.mjs';
-import { describeEffects, renderContract } from '../../render/contract.mjs';
+import { describeContract, renderContract } from '../../render/contract.mjs';
 import { openBrowser } from '../browser/browser.mjs';
+import { buildBugFix } from '../builders/bug-fix.mjs';
+import { buildDataFlow } from '../builders/data-flow.mjs';
 import { buildDemo } from '../builders/demo.mjs';
 import { createLive } from '../builders/live.mjs';
 import { describeLooks, findArtifactLooks } from '../builders/looks.mjs';
+import { buildNetwork } from '../builders/network.mjs';
 import { buildPerformance } from '../builders/performance.mjs';
 import { buildVisualDiff } from '../builders/visual-diff.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { pageProblems, privateValueProblems } from '../core/guard.mjs';
 import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
 import { completeApp } from '../project/detect-app.mjs';
-import { SIDES, ensurePrepared, serveSide } from '../project/workspace.mjs';
+import { SIDES, ensurePrepared, serveSide, sideDir } from '../project/workspace.mjs';
 import { NEEDS_CODE, NOT_REVIEWED, kindOf, settle } from '../pull-request/applicability.mjs';
 import { changedLines, excerptOf } from '../pull-request/excerpts.mjs';
+import { findLeft } from '../pull-request/find-callers.mjs';
 import { readFileAt } from '../pull-request/github.mjs';
 import { chooseScreen, describeScreen } from '../pull-request/screen.mjs';
 import { questionsAbout } from '../pull-request/subjects.mjs';
-import { coversOf, validateData } from '../pull-request/validate-data.mjs';
+import { addedFiles, coversOf, validateData } from '../pull-request/validate-data.mjs';
 
 /**
  * One artifact of a run.
@@ -91,6 +95,29 @@ async function buildCodeTour(run, data, getFile) {
 	};
 }
 
+/** Adds to each entry whose name is gone where the head commit still has it, when its code is there to search. */
+function withLeft({ dir }, entries) {
+	const isGone = ({ before, after, stillWorks }) => before && before.name !== after?.name && !stillWorks;
+
+	if (!existsSync(join(dir, 'head.downloaded'))) {
+		return entries;
+	}
+
+	const { left, isComplete } = findLeft(
+		sideDir(dir, 'head'),
+		entries.filter(isGone).map(({ before }) => before.name),
+	);
+
+	return entries.map((entry) => {
+		// The page says by itself what the defining file still has the name for.
+		const places = isGone(entry)
+			? left[entry.before.name]?.filter(({ path }) => !entry.stillThere || path !== entry.before.file)
+			: null;
+
+		return places?.length > 0 || (places && isComplete) ? { ...entry, left: places } : entry;
+	});
+}
+
 /** Lists the artifacts to build, those that need no running application first. The others name its settings and the screen. */
 function plan(settings, data, getFile, live, lookFor) {
 	/** Returns the running application, with the look of one artifact. */
@@ -101,7 +128,13 @@ function plan(settings, data, getFile, live, lookFor) {
 			html: renderArchitecture(run, form),
 			summary: form.data.skip && `without a data diagram: ${form.data.skip}`,
 		}),
-		contract: (form, run) => ({ html: renderContract(run, form), summary: describeEffects(form.entries) }),
+		contract: (form, run) => ({
+			html: renderContract(run, { ...form, entries: withLeft(run, form.entries) }),
+			summary: describeContract(form.entries),
+		}),
+		'bug-fix': async (form, run) => buildBugFix(await running(run), form, getFile),
+		'data-flow': async (form, run) => buildDataFlow(await running(run), form),
+		network: async (form, run) => buildNetwork(await running(run), form),
 		'visual-diff': async (form, run) => buildVisualDiff(await running(run), form),
 		performance: async (form, run) => buildPerformance(await running(run), form),
 		demo: async (form, run) => buildDemo(await running(run, form.compare ? SIDES : ['head']), form),
@@ -125,10 +158,11 @@ function plan(settings, data, getFile, live, lookFor) {
 }
 
 /** Returns whether an artifact of the data opens a page of the application, so that its screen matters. */
-function opensPage({ 'visual-diff': visualDiff, demo, performance }) {
+function opensPage({ 'visual-diff': visualDiff, demo, performance, network, 'bug-fix': bugFix }) {
 	const measuresPage = performance?.note && (performance.page || !performance.timing?.length);
+	const playsPage = [network, bugFix].some((form) => form?.cases?.some(({ page }) => page));
 
-	return Boolean(visualDiff?.states || demo?.scenes?.some(({ kind }) => kind === 'ui') || measuresPage);
+	return Boolean(visualDiff?.states || demo?.scenes?.some(({ kind }) => kind === 'ui') || measuresPage || playsPage);
 }
 
 /** Writes an artifact after checking that it may be published. */
@@ -189,7 +223,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 		...run,
 		madeWith,
 		app: completeApp(run.app, data.app),
-		added: data.performance?.files ?? [],
+		added: addedFiles(data),
 		screen: chooseScreen(data.change, Boolean(run.isMobileApp)),
 		scene: data.scene,
 	};

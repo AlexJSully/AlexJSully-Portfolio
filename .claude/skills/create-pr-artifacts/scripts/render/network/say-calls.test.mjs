@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { describeCalls, listFigures, sayEnd } from './say-calls.mjs';
+
+const NONE = { calls: 1, retries: 0, again: 0, failed: 0, atOnce: 1, waitedMs: 0, spanMs: 10 };
+const compared = (base, head, differences, changes = ['same']) => ({
+	base: { figures: { ...NONE, ...base }, calls: [{}] },
+	head: {
+		figures: { ...NONE, ...head },
+		calls: changes.map(() => ({})),
+		marks: changes.map((change) => ({ change })),
+	},
+	differences,
+});
+
+describe('describeCalls', () => {
+	it('names at most three differences, the number of calls first', () =>
+		assert.equal(
+			describeCalls(
+				compared({ failed: 1 }, { calls: 3, retries: 2, failed: 2, waitedMs: 300 }, [
+					'failed',
+					'waitedMs',
+					'retries',
+					'calls',
+				]),
+			),
+			'3 calls instead of 1; 2 new attempts after a failure, and none before; 300 ms of waiting between attempts',
+		));
+
+	it('says when nothing is called any more, or nothing was', () => {
+		assert.equal(describeCalls(compared({ calls: 2 }, { calls: 0 }, ['calls'])), 'no call at all instead of 2');
+		assert.equal(describeCalls(compared({ calls: 0 }, {}, ['calls'])), '1 call instead of none');
+	});
+
+	it('tells another order from other addresses, and from no difference', () => {
+		assert.equal(describeCalls(compared({}, {}, ['order'], ['moved', 'same'])), 'the same calls in another order');
+		assert.equal(describeCalls(compared({}, {}, ['order'], ['only'])), '1 call, to other addresses');
+		assert.equal(describeCalls(compared({}, {}, [])), 'the same call on both commits');
+	});
+});
+
+describe('sayEnd', () => {
+	it('tells an answer, a refusal, a failure and no answer apart in words', () => {
+		const end = (status, isFailed, ended = 'answered') => sayEnd({ status, isFailed, ended }).text;
+
+		assert.deepEqual(
+			[end(200, false), end(404, false), end(503, true), end(0, true, 'dropped'), end(0, true, 'left')],
+			['200', '404 refused', '503 failed', 'no answer', 'given up'],
+		);
+	});
+});
+
+describe('listFigures', () => {
+	it('sets the figures that differ apart', () => {
+		const differing = listFigures(compared({}, { waitedMs: 1500 }, ['waitedMs'])).filter(({ differs }) => differs);
+
+		assert.deepEqual(differing, [
+			{ name: 'Waiting between attempts', before: '0 ms', after: '1.50 s', differs: true },
+		]);
+	});
+});

@@ -514,6 +514,7 @@ export function takeShot(page) {
  * A screenshot and what the page did on the way to it.
  *
  * @typedef {object} Capture
+ * @property {import('playwright-core').Page} page The page.
  * @property {number} status Status of the page's answer.
  * @property {Buffer} png The screenshot.
  * @property {Awaited<ReturnType<typeof followSteps>>} steps What happened at each step.
@@ -530,8 +531,8 @@ export function takeShot(page) {
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {string} origin Address of the site, without a path.
- * @param {{ path: string, steps: Step[], colorScheme?: 'light' | 'dark', setup?: import('./scene-setup.mjs').Setup }} state
- *     Page, steps, and the scene that they start from.
+ * @param {{ path: string, steps: Step[], colorScheme?: 'light' | 'dark', setup?: import('./scene-setup.mjs').Setup, onOpen?: (page: import('playwright-core').Page) => Promise<void> }} state
+ *     Page, steps, the scene that they start from, and what to do with the page before it loads.
  * @param {keyof typeof VIEWPORTS} size `desktop` or `mobile`.
  * @returns {Promise<Capture>} The capture.
  */
@@ -542,6 +543,8 @@ export async function captureState(browser, origin, state, size) {
 	});
 
 	try {
+		await state.onOpen?.(page);
+
 		const status = await visit(page, `${origin}${state.path}`, state.setup);
 
 		const steps = await followSteps(
@@ -559,6 +562,7 @@ export async function captureState(browser, origin, state, size) {
 		const places = await placesOf(page, state.setup?.things);
 
 		return {
+			page,
 			status,
 			png,
 			steps,

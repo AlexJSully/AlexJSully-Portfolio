@@ -16,7 +16,7 @@ const PR = {
 describe('escapeHtml and inlineCode', () => {
 	it('escapes markup and quotes, and marks code', () => {
 		assert.equal(escapeHtml(`<b a="1">'&`), '&lt;b a=&quot;1&quot;&gt;&#39;&amp;');
-		assert.equal(inlineCode('Use `<Banner>` here'), 'Use <code>&lt;Banner&gt;</code> here');
+		assert.equal(inlineCode('Use `<Banner>` here'), 'Use <code translate="no">&lt;Banner&gt;</code> here');
 	});
 });
 
@@ -61,14 +61,14 @@ describe('renderPage', () => {
 			body: '',
 		});
 
-		assert.match(more, /<p class="lede muted">It <code>could<\/code>\.<\/p>/);
+		assert.match(more, /<p class="lede muted">It <code translate="no">could<\/code>\.<\/p>/);
 		assert.ok(!html.includes('lede muted'));
 	});
 
 	it('names the commits and the limits', () => {
 		assert.match(html, new RegExp(`compare/${PR.baseSha}\\.\\.\\.${PR.headSha}`));
 		assert.ok(html.includes(`main@${PR.baseSha.slice(0, 7)}`));
-		assert.match(html, /What this does not show[\s\S]*<code>skipped<\/code>/);
+		assert.match(html, /What this does not show[\s\S]*<code translate="no">skipped<\/code>/);
 	});
 
 	it('ends with how it was made', () => {

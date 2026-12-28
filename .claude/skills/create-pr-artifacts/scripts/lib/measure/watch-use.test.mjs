@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { openTestBrowser, serve } from '../../test-support/browser.mjs';
 import { openPage } from '../browser/browser.mjs';
 import { VIEWPORTS, followSteps, visit } from '../browser/capture.mjs';
-import { describeFrames, layoutShift, longestAnswer, playFrames, watchUse } from './watch-use.mjs';
+import { describeFrames, layoutShift, longestAnswer, playFrames, shortenTrace, watchUse } from './watch-use.mjs';
 
 /** Returns a page that is busy for `frame` ms in each frame and for `click` ms after a click, and may move its text. */
 const page = ({ frame = 0, click = 0, moves = false }) => `<!doctype html><button>Play</button><p>Score</p><script>
@@ -71,6 +71,12 @@ describe('playFrames', () => {
 		assert.ok(light.frameRate > slow.frameRate + 15, JSON.stringify({ light, slow }));
 		assert.ok(slow.slowestFrames >= 40);
 		assert.ok(light.playMemory > 0);
+
+		const { slowestFrames, playMemory } = slow.traces;
+
+		assert.ok(slowestFrames.every(([time, took]) => time > 0 && took >= 16));
+		assert.ok(Math.max(...slowestFrames.map(([, took]) => took)) >= 40);
+		assert.ok(playMemory.length > 3 && playMemory.every(([, bytes]) => bytes > 0));
 	});
 
 	it('refuses to count over too short a time, or over two pages', async () => {
@@ -108,6 +114,18 @@ describe('layoutShift', () => {
 	it('scores parts that move by themselves', async () => {
 		assert.equal(await used('base', layoutShift), 0);
 		assert.ok((await used('moving', layoutShift)) > 0);
+	});
+});
+
+describe('shortenTrace', () => {
+	it('keeps at most 200 points, and the largest of each stretch', () => {
+		const points = Array.from({ length: 1000 }, (_, index) => [index * 16.666, index === 503 ? 90 : 16.666]);
+		const short = shortenTrace(points);
+
+		assert.equal(short.length, 200);
+		assert.deepEqual(short[100], [8383, 90]);
+		assert.deepEqual(short[0], [0, 16.7]);
+		assert.deepEqual(shortenTrace([]), []);
 	});
 });
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { holdsName, namesNotShown, quoteNames } from './code-names.mjs';
+import { holdsName, lettersOf, namesNotShown, quoteNames } from './code-names.mjs';
 
 const LINES = 'if (hasFolder) {\n\tkeep(entry);\n}';
 const FILE = `${LINES}\nfunction restart() {}\nconst max_size = 1;`;
@@ -14,6 +14,11 @@ describe('holdsName', () => {
 	]) {
 		it(`says ${expected} for ${name} in ${text}`, () => assert.equal(holdsName(text, name), expected));
 	}
+});
+
+describe('lettersOf', () => {
+	it('gives every spelling of a name the same letters', () =>
+		assert.deepEqual(['noColour2', 'no_colour2', '--No-Colour2'].map(lettersOf), Array(3).fill('nocolour2')));
 });
 
 describe('namesNotShown', () => {

@@ -12,6 +12,8 @@ import { CliError } from '../core/cli-error.mjs';
  * @property {'less' | 'more' | 'neither'} [better] Which direction is an improvement; `less` when left out.
  * @property {number[]} base One value per counted run of the base commit.
  * @property {number[]} head One value per counted run of the head commit.
+ * @property {{ base: [number, number][], head: [number, number][] }} [trace] The course of one run of each commit, as times in
+ *     milliseconds with their values.
  * @property {boolean} [around] Whether it covers a whole command that also reports figures of its own.
  */
 
@@ -66,9 +68,25 @@ export async function alternate({ fewest, most }, mayContinue, sample) {
 }
 
 /**
+ * Returns the course of a figure in the run of each commit whose figure is in the middle.
+ *
+ * @param {Record<'base' | 'head', object[]>} samples The runs of each commit.
+ * @param {string} key The figure.
+ * @returns {Pick<Series, 'trace'>} The course, or nothing for a figure that has none.
+ */
+function traceOf({ base, head }, key) {
+	const middleOf = (runs) =>
+		runs.toSorted((one, other) => one[key] - other[key])[Math.floor(runs.length / 2)]?.traces?.[key];
+	const trace = { base: middleOf(base), head: middleOf(head) };
+
+	return trace.base && trace.head ? { trace } : {};
+}
+
+/**
  * Turns samples into one series per figure, leaving out a figure that some run did not report.
  *
- * @param {{ base: object[], head: object[] }} samples The runs of each commit.
+ * @param {{ base: object[], head: object[] }} samples The runs of each commit, each with the courses of its figures in
+ *     `traces` where it has them.
  * @param {(Omit<Series, 'base' | 'head'> & { key: string })[]} figures The figures, each with its key in a sample.
  * @returns {Series[]} The series.
  */
@@ -78,6 +96,7 @@ export function toSeries(samples, figures) {
 			...figure,
 			base: samples.base.map((sample) => sample[key]),
 			head: samples.head.map((sample) => sample[key]),
+			...traceOf(samples, key),
 		}))
 		.filter(({ base, head }) => [...base, ...head].every(Number.isFinite));
 }

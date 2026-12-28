@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
-import { compareSignatures, describeEffects, renderContract } from './contract.mjs';
+import { describeContract, renderContract } from './contract.mjs';
 
 const PR = {
 	repo: 'o/r',
@@ -17,106 +17,114 @@ const PR = {
 const at = (name, signature = name) => ({ name, signature, file: 'src/api.ts', lines: [3, 5] });
 
 const RENAMED = {
-	effect: 'breaks',
+	notice: 'build',
 	where: 'Reading a `guide`',
-	what: 'Reads one guide from a folder.',
-	ifYou: 'call `load`',
+	find: 'loadOne',
+	use: 'loadGuide',
+	action: 'Call `loadGuide` instead of `loadOne`',
+	calls: { before: "loadOne('<a>')", after: "loadGuide('<a>')" },
 	ifNothing: 'The import fails.',
-	action: 'Call `loadGuide`.',
-	before: at('load', 'load(path: string)'),
+	what: 'Reads one guide from a folder.',
+	before: at('loadOne', 'loadOne(path: string)'),
 	after: at('loadGuide', 'loadGuide(path: string)'),
-	calls: { before: "load('<a>')", after: "loadGuide('<a>')" },
 };
 const REMOVED = {
-	effect: 'breaks',
+	notice: 'silent',
 	where: 'Options of `print`',
-	what: 'Named the format.',
-	ifYou: 'set `format`',
+	find: 'format',
+	action: 'Leave out `format`',
+	calls: { before: "print(guide, { format: 'pdf' })", after: 'print(guide)' },
 	ifNothing: 'It is ignored.',
-	action: 'Leave it out.',
+	what: 'Named the format.',
 	before: at('format'),
 	stillThere: 'A local value.',
 };
-const SAME = {
-	effect: 'differs',
+const RESULT = {
+	notice: 'result',
 	where: 'Reading a `guide`',
+	find: 'save',
+	action: 'Expect the size in bytes',
+	calls: { before: 'save(guide)\n// 12', after: 'save(guide)\n// 12288' },
+	ifNothing: 'A size is shown a thousand times too large.',
 	what: 'Writes the guide.',
-	ifYou: 'save a guide',
-	ifNothing: 'The file may not be there yet.',
-	action: 'Await it.',
 	before: at('save()'),
 	after: at('save()'),
 };
-const NEW = { effect: 'safe', where: 'Reading a `guide`', what: 'Closes the file.', after: at('close()') };
+const NEW = { notice: 'safe', where: 'Reading a `guide`', what: 'Closes the file.', after: at('close()') };
+const ALL = [NEW, RESULT, RENAMED, REMOVED];
 
-const render = (entries) =>
-	renderContract(PR, { summary: 'Fewer names.', entries: entries.map((entry) => ({ ...entry })) });
+const render = (entries) => renderContract(PR, { summary: 'Fewer names.', entries });
 
-describe('compareSignatures', () => {
-	it('marks the words that differ, and no others', () => {
-		const marked = (parts) => parts.filter(({ isChanged }) => isChanged).map(({ text }) => text);
-		const { before: was, after: now } = compareSignatures('load(path: string, depth?: number)', 'load(path: URL)');
+/** Returns the text between the tags of each match. */
+const textsOf = (html, pattern) => [...html.matchAll(pattern)].map(([, text]) => text.replace(/<[^>]+>/g, ''));
 
-		assert.deepEqual([marked(was), marked(now)], [['string, depth?: number'], ['URL']]);
-		assert.equal(was.map(({ text }) => text).join(''), 'load(path: string, depth?: number)');
+describe('describeContract', () => {
+	it('counts what a caller has to do, and what is safe', () => {
+		assert.equal(describeContract(ALL), '2 edits to look for in your code, 1 result that differs, 1 safe change');
+		assert.equal(describeContract([NEW, NEW]), 'Nothing to change in your code, 2 safe changes');
 	});
-});
-
-describe('describeEffects', () => {
-	it('counts the entries, worst first', () =>
-		assert.equal(
-			describeEffects([NEW, SAME, RENAMED, REMOVED]),
-			'2 break callers, 1 behaves differently, 1 is safe',
-		));
 });
 
 describe('renderContract', () => {
-	it('says first who has to act, then groups the entries by what is used, the worst first', () => {
-		const html = render([NEW, SAME, RENAMED, REMOVED]);
+	it('says how much there is to do, then shows the map, the search and the edits in one order', () => {
+		const html = render(ALL);
 
 		assert.deepEqual(pageProblems(html), []);
-		assert.match(html, /<h2>Upgrading needs a change in your code if one of these 2 applies to you<\/h2>/);
-		assert.match(html, /<h3>The same code gives another result if this applies to you<\/h3>/);
-		assert.match(html, /<button [^>]*>call <code>load<\/code><\/button><\/td><td>Call <code>loadGuide<\/code>\.</);
-		assert.deepEqual(
-			[...html.matchAll(/<section class="area"><h2>(.*?)<\/h2>/g)].map(([, where]) => where),
-			['Reading a <code>guide</code>', 'Options of <code>print</code>', 'Nothing to do for these'],
-		);
-		assert.deepEqual(
-			[...html.matchAll(/<h3>(<code>.*?)<\/h3>/g)].map(([, title]) => title),
-			[
-				'<code>load</code> is now called <code>loadGuide</code>',
-				'<code>save()</code> gives another result',
-				'<code>format</code> is gone',
-			],
-		);
 		assert.match(
 			html,
-			/<li class="entry--safe"><strong><code>close\(\)<\/code> is new\.<\/strong> Closes the file\./,
+			/<h2>2 edits to look for in your code, 1 result that differs<\/h2><p>Nothing warns you about 1 of these edits\.<\/p>/,
+		);
+		assert.match(html, /git grep -nIiE/);
+		assert.deepEqual(textsOf(html, /<code class="old">(.*?)<\/code>/g), ['format', 'loadOne', 'save']);
+		assert.deepEqual(textsOf(html, /id="edit-\d"[^>]*><div class="row"><h3>(.*?)<\/h3>/g), [
+			'Leave out format',
+			'Call loadGuide instead of loadOne',
+			'Expect the size in bytes',
+		]);
+		assert.deepEqual(textsOf(html, /<section class="use"><h2>(.*?)<\/h2>/g), [
+			'Options of print',
+			'Reading a guide',
+		]);
+	});
+
+	it('shows the code of a caller before and after, and what happens otherwise', () => {
+		const html = render([RENAMED]);
+
+		assert.match(html, /<mark>loadOne<\/mark>\(&#39;&lt;a&gt;&#39;\)/);
+		assert.match(html, /<mark>loadGuide<\/mark>\(&#39;&lt;a&gt;&#39;\)/);
+		assert.match(
+			html,
+			/If you change nothing:<\/strong> The import fails\.<\/p><p class="links"><a href="[^"]*b{40}\/src\/api\.ts#L3-L5">New definition: /,
 		);
 	});
 
-	it('says what happens and what to do, marks what differs in a call, and folds the definitions', () => {
-		const html = render([RENAMED, REMOVED]);
+	it('proves each change with both definitions, their lines, and where the old name still is', () => {
+		const left = Array.from({ length: 7 }, (_, index) => ({ path: `src/${index}.ts`, line: index + 1 }));
+		const html = render([{ ...RENAMED, left }, REMOVED]);
 
-		assert.match(html, /<dt>If you do nothing<\/dt><dd>The import fails\.<\/dd><dt>Do this<\/dt>/);
-		assert.match(html, /Your code after<\/figcaption><pre><code><mark>loadGuide<\/mark>\(&#39;&lt;a&gt;&#39;\)/);
-
-		const [, folded] = /<details><summary>For reviewers.*?<\/summary>(.*?)<\/details>/s.exec(html);
-
-		assert.match(folded, /<mark>loadGuide<\/mark>\(path: string\)/);
-		assert.ok(folded.includes(`https://github.com/o/r/blob/${PR.baseSha}/src/api.ts#L3-L5`));
-		assert.ok(folded.includes(`https://github.com/o/r/blob/${PR.headSha}/src/api.ts#L3-L5`));
-		assert.match(html, /The name is still in that file: A local value\./);
+		assert.match(html, /<mark>loadGuide<\/mark>\(path: string\)/);
+		assert.ok(html.includes(`https://github.com/o/r/blob/${PR.baseSha}/src/api.ts#L3-L5`));
+		assert.ok(html.includes(`https://github.com/o/r/blob/${PR.headSha}/src/api.ts#L3-L5`));
+		assert.match(
+			html,
+			/The word also stands in <code [^>]*>src\/api\.ts<\/code> for something else: A local value\./,
+		);
+		assert.match(html, /the old name is still in <a [^>]*\/src\/0\.ts#L1-L1">.*, and 2 more files\.</);
+		assert.match(render([{ ...RENAMED, left: [] }]), /The old name is nowhere else in this repository/);
+		assert.doesNotMatch(render([RENAMED]), /old name/);
 	});
 
-	it('shows a signature once when only the result differs, and says when nothing breaks', () => {
-		const html = render([SAME]);
+	it('names what is safe on one line each, and draws no map when nothing else is left', () => {
+		const renamed = { ...RENAMED, notice: 'safe', stillWorks: { file: 'src/api.ts', lines: [9, 9] } };
+		const html = render([NEW, renamed]);
 
-		assert.equal(html.match(/data-sign=/g).length, 1);
-		assert.match(html, /<h2>Upgrading breaks nothing in your code<\/h2>/);
-		assert.doesNotMatch(render([RENAMED]), /breaks nothing/);
-		assert.ok(!html.includes('name="effect"'));
+		assert.match(html, /<h2>Nothing to change in your code<\/h2>/);
+		assert.match(html, /<h2>Nothing to do for these<\/h2>/);
+		assert.deepEqual(textsOf(html, /<li><strong>(.*?)<\/strong>/g), [
+			'close() is new.',
+			'loadOne is now called loadGuide, and the old name still works.',
+		]);
+		assert.ok(!html.includes('class="map"') && !html.includes('name="view"'));
 	});
 
 	describe('in a browser', () => {
@@ -125,42 +133,66 @@ describe('renderContract', () => {
 
 		before(async () => {
 			browser = await openTestBrowser();
-			page = await browser.newPage({ viewport: { width: 900, height: 500 } });
 		});
 
 		after(() => browser?.close());
 
-		it('filters the entries with a bar that stays in view', async () => {
-			await page.setContent(render([RENAMED, REMOVED, RENAMED, REMOVED, SAME, NEW]));
-			await page.locator('.entry').last().scrollIntoViewIfNeeded();
+		const open = async (width, height, entries) => {
+			await page?.close();
+			page = await browser.newPage({ viewport: { width, height } });
+			await page.setContent(render(entries));
+		};
+
+		it('turns every change to its definitions at once, with a bar that stays in view', async () => {
+			await open(900, 500, ALL);
+			assert.equal(await page.locator('.own:visible').count(), 3);
+			assert.equal(await page.locator('.proof:visible').count(), 0);
+			await page.locator('.edit').last().scrollIntoViewIfNeeded();
 
 			const { y } = await page.locator('.tools').boundingBox();
 
 			assert.ok(y >= 0 && y < 2, `the bar is at ${y}`);
-			await page.locator('label:has([value=differs])').click();
-			assert.equal(await page.locator('.entry:visible').count(), 1);
-			assert.equal(await page.locator('.tools').isVisible(), true);
-			await page.locator('label:has([value=all])').click();
-			assert.equal(await page.locator('.entry:visible').count(), 5);
+			await page.getByText('Definitions, for reviewers').click();
+			assert.equal(await page.locator('.own:visible').count(), 0);
+			assert.equal(await page.locator('.proof:visible').count(), 3);
+			await page.getByRole('button', { name: 'Back to all changes' }).click();
+
+			const { y: top } = await page.locator('#map').boundingBox();
+
+			assert.ok(Math.abs(top) < 1, `the map is at ${top}`);
 		});
 
-		it('goes from the list to an entry below the bar, also while the filter hides it', async () => {
-			await page.setContent(render([RENAMED, REMOVED, RENAMED, REMOVED, SAME, NEW]));
-			await page.locator('label:has([value=differs])').click();
-			await page.getByRole('button', { name: 'set format' }).last().click();
+		it('goes from a row of the map to its edit, below the bar and in the view that is chosen', async () => {
+			await open(900, 500, ALL);
+			await page.getByRole('button', { name: /^loadOne becomes loadGuide *\. .*Build fails$/ }).click();
 
-			const entry = page.locator('#entry-5');
+			const edit = page.locator('#edit-2');
 
-			assert.match(await entry.innerText(), /^format is gone/);
-			assert.ok((await entry.boundingBox()).y >= 49, 'the bar covers the entry');
-			assert.equal(await entry.evaluate((element) => element === document.activeElement), true);
+			assert.match(await edit.innerText(), /^Call loadGuide instead of loadOne/);
+			assert.ok((await edit.boundingBox()).y >= 49, 'the bar covers the edit');
+			assert.equal(await edit.evaluate((element) => element === document.activeElement), true);
+		});
+
+		it('selects the whole command with one click', async () => {
+			await open(900, 900, ALL);
+			await page.locator('.search code').first().click();
+
+			assert.equal(await page.evaluate(() => String(getSelection()).trim()), 'git grep -nIiE -e "load[-_]?One"');
 		});
 
 		it('fits a narrow screen', async () => {
-			await page.setViewportSize({ width: 390, height: 844 });
-			await page.setContent(render([RENAMED, SAME]));
+			await open(390, 844, ALL);
 
 			assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+			assert.ok(
+				await page.locator('.tools').evaluate((bar) => bar.scrollWidth <= bar.clientWidth),
+				'the bar is cut off',
+			);
+			await page.getByRole('button', { name: 'Back to all changes' }).click();
+
+			const { y } = await page.locator('#map').boundingBox();
+
+			assert.ok(Math.abs(y) < 1, `the map is at ${y}`);
 		});
 	});
 });

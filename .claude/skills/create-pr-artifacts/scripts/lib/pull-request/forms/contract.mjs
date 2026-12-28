@@ -1,5 +1,5 @@
 // The form of the contract, which says what the people who use this project have to change, and its checks.
-import { holdsName } from '../code-names.mjs';
+import { holdsName, lettersOf } from '../code-names.mjs';
 import { changedLines } from '../excerpts.mjs';
 import { checkCovers } from './change.mjs';
 import { checkPlace, listOf } from './checker.mjs';
@@ -9,33 +9,38 @@ const MAX_ENTRIES = 20;
 const MAX_NAME = 120;
 const MAX_SIGNATURE = 300;
 const MAX_CALL = 400;
-const MAX_TEXT = 300;
+const MAX_TEXT = 160;
+const MAX_ACTION = 80;
+const MAX_WHERE = 80;
 const MAX_LINES = 40;
 
-/** What a change means for a caller, worst first. */
-export const EFFECTS = ['breaks', 'differs', 'safe'];
+/** How a caller who changes nothing notices it, the one that is easiest to miss first. */
+export const NOTICES = ['silent', 'run', 'build', 'result', 'safe'];
 
 /** The commits that an entry can point to, with the field for each. */
 const SIDES = { before: 'base', after: 'head' };
 
 const FIELDS = [
 	'covers',
-	'effect',
 	'where',
-	'what',
-	'ifYou',
-	'ifNothing',
+	'notice',
+	'find',
+	'use',
 	'action',
+	'calls',
+	'ifNothing',
+	'what',
 	'before',
 	'after',
-	'calls',
 	'stillThere',
 	'stillWorks',
 ];
 
-/** The most of the texts that a reader meets first: what a group is called, and who an entry is about. */
-const MAX_WHERE = 80;
-const MAX_IF_YOU = 120;
+/** A name of more than one word, which a language has no keyword like. */
+const JOINED_NAME = /[a-z\d][A-Z]|\w[_-]\w/;
+
+/** The start of a heading that tells something instead of saying what to do. */
+const NO_INSTRUCTION = /^(?:`|if\b|you\b|your\b|the\b|it\b)/i;
 
 /** Returns the words of a signature that the code does not hold. */
 function missingWords(signature, code) {
@@ -141,7 +146,7 @@ async function checkGone(check, { before, stillThere }, path, { files, getFile }
 async function checkStillWorks(check, { before, stillWorks }, path, context) {
 	if (!stillWorks) {
 		check.add(
-			`${path}.effect`,
+			`${path}.notice`,
 			`"${before.name}" is gone, so this breaks callers. It is safe only when the old name still works: show the line of the head commit that takes it in \`stillWorks\``,
 		);
 
@@ -157,54 +162,116 @@ async function checkStillWorks(check, { before, stillWorks }, path, context) {
 	}
 }
 
-/** Checks the text that lets a reader see whether an entry is about them. */
-function checkIfYou(check, text, names, path) {
-	if (!check.text(text, path, MAX_IF_YOU)) {
+/** Checks that the head commit has what a caller is told to use, in whatever way it spells the name. */
+async function checkUse(check, { use, before, after }, path, { files, getFile }) {
+	const known = [];
+
+	for (const file of new Set([after?.file, before?.file].filter(Boolean))) {
+		known.push((await getFile('head', file)) ?? '');
+	}
+
+	known.push(...files.map(({ patch = '' }) => patch.replace(/^-.*$/gm, '')));
+
+	const code = lettersOf(known.join(' '));
+	const words = use.match(/[\w-]*[A-Za-z][\w-]*/g) ?? [];
+	const missing = words.filter((word) => !code.includes(lettersOf(word)));
+	// A word such as `await` is of the language, and stands beside a name that the project has.
+	const unknown = missing.length < words.length ? missing.filter((word) => JOINED_NAME.test(word)) : missing;
+
+	if (unknown.length > 0) {
+		check.add(`${path}.use`, `holds ${unknown.join(', ')}, which the head commit does not have`);
+	}
+}
+
+/** Checks that the code of a caller shows the edit from `find` to `use`, or the two results of the same call. */
+async function checkCalls(check, entry, path, context) {
+	const { notice, find, use, calls } = entry;
+	const { before, after } = calls ?? {};
+	const at = `${path}.calls`;
+
+	check.keys(calls, at, Object.keys(SIDES));
+
+	const isFound = check.text(find, `${path}.find`, MAX_NAME);
+	const isResult = notice === 'result';
+
+	if (!check.text(before, `${at}.before`, MAX_CALL)) {
 		return;
 	}
 
-	const said = names.reduce((rest, name) => rest.replaceAll(name, ' '), text.replace(/`[^`]*`/g, ' '));
+	if (!isResult && !after) {
+		if (use) {
+			check.add(`${at}.after`, 'needs the code with `use`; it is empty only when the whole of `before` goes');
+		}
+	} else if (!check.text(after, `${at}.after`, MAX_CALL)) {
+		return;
+	} else if (before === after) {
+		check.add(`${at}.after`, 'is the same as `before`, so it does not show what to change or what differs');
 
-	if (/^(?:if|you)\b/i.test(text)) {
-		check.add(path, 'goes on from "If you", so start with what they do, such as "read `total` from an order"');
-	} else if (!/\p{L}/u.test(said)) {
-		check.add(path, 'is only a name; say what the reader does with it, such as "read `total` from an order"');
+		return;
+	}
+
+	if (isFound && !holdsName(before, find)) {
+		check.add(`${path}.find`, `"${find}" does not stand in \`calls.before\``);
+	}
+
+	if (isResult) {
+		if (use) {
+			check.add(`${path}.use`, 'is for code that has to change; leave it out when only the result differs');
+		}
+
+		return;
+	}
+
+	if (isFound && after && holdsName(after, find) && !holdsName(use ?? '', find)) {
+		check.add(`${path}.find`, `"${find}" is still in \`calls.after\``);
+	}
+
+	if (use && after) {
+		if (!check.text(use, `${path}.use`, MAX_NAME)) {
+			return;
+		}
+
+		if (!holdsName(after, use)) {
+			check.add(`${path}.use`, `"${use}" does not stand in \`calls.after\``);
+		} else {
+			await checkUse(check, entry, path, context);
+		}
 	}
 }
 
 /** Checks the texts of an entry. */
-function checkTexts(check, { effect, where, what, ifYou, ifNothing, action, before, after, calls, stillThere }, path) {
+function checkTexts(check, { notice, where, what, action, ifNothing, stillThere }, path) {
 	check.text(where, `${path}.where`, MAX_WHERE);
 	check.text(what, `${path}.what`, MAX_TEXT);
 
-	if (effect !== 'safe') {
-		checkIfYou(check, ifYou, [before?.name, after?.name].filter(Boolean), `${path}.ifYou`);
+	if (notice !== 'safe') {
+		if (check.text(action, `${path}.action`, MAX_ACTION) && NO_INSTRUCTION.test(action)) {
+			check.add(
+				`${path}.action`,
+				'has to start with what to do, because it is the heading, such as "Test `line` instead of `hasPosition`"',
+			);
+		}
+
 		check.text(ifNothing, `${path}.ifNothing`, MAX_TEXT);
-		check.text(action, `${path}.action`, MAX_TEXT);
 	}
 
 	if (stillThere) {
 		check.text(stillThere, `${path}.stillThere`, MAX_TEXT);
 	}
-
-	if (calls) {
-		check.keys(calls, `${path}.calls`, Object.keys(SIDES));
-		Object.keys(SIDES)
-			.filter((when) => calls[when])
-			.forEach((when) => check.text(calls[when], `${path}.calls.${when}`, MAX_CALL));
-	}
 }
 
 /** Checks one entry. */
 async function checkEntry(check, entry, path, context) {
-	const { before, after, effect } = entry;
+	const { before, after, notice } = entry;
 
 	check.keys(entry, path, FIELDS);
 	checkCovers(check, entry.covers, `${path}.covers`, context);
 	checkTexts(check, entry, path);
 
-	if (!EFFECTS.includes(effect)) {
-		check.add(`${path}.effect`, `must be one of ${EFFECTS.join(', ')}`);
+	if (!NOTICES.includes(notice)) {
+		check.add(`${path}.notice`, `must be one of ${NOTICES.join(', ')}`);
+	} else if (notice !== 'safe') {
+		await checkCalls(check, entry, path, context);
 	}
 
 	if (!before && !after) {
@@ -224,8 +291,10 @@ async function checkEntry(check, entry, path, context) {
 	if (check.problems.length === earlier && before && before.name !== after?.name) {
 		await checkGone(check, entry, path, context);
 
-		if (effect === 'safe') {
+		if (notice === 'safe') {
 			await checkStillWorks(check, entry, path, context);
+		} else if (notice === 'result') {
+			check.add(`${path}.notice`, `"${before.name}" is gone, so the same call does not work and needs an edit`);
 		}
 	}
 }
@@ -237,20 +306,25 @@ export const contract = {
 		entries: [
 			{
 				covers: [''],
-				effect: 'breaks',
 				where: '',
-				what: '',
-				ifYou: '',
-				ifNothing: '',
+				notice: 'silent',
+				find: '',
+				use: '',
 				action: '',
+				calls: { before: '', after: '' },
+				ifNothing: '',
+				what: '',
 				before: { name: '', signature: '', file: '', lines: [1, 1] },
 				after: { name: '', signature: '', file: '', lines: [1, 1] },
-				calls: { before: '', after: '' },
 			},
 		],
 	},
 	rules: [
-		`Contract: read first by someone who calls this project and has never seen its code, then by a reviewer. 1 to ${MAX_ENTRIES} entries, with at least one for each name in \`publicChanges\`. \`effect\` is \`breaks\` when a caller that did nothing stops working or loses something, \`differs\` when the same call gives another result, else \`safe\`. \`where\` is the heading that entries share, in the reader's words, such as "Issues that \`validate\` returns". \`what\` says what the thing is for. Unless it is safe, \`ifYou\` goes on from "If you", such as "read \`hasPosition\` from an issue", \`ifNothing\` says what then happens to code that stays as it is, and \`action\` what to do. \`calls\` is the same short call before and after. \`before\` is on the base commit and \`after\` on the head commit: leave out \`after\` for something removed, and \`before\` for something new. \`name\` and \`signature\` are spelled as in \`lines\`, which define it. For a gone name that the file still holds for something else, say what in \`stillThere\`. When the old name still works, \`stillWorks\` is the \`file\` and \`lines\` that take it.`,
+		`Contract: someone who uses this project from their own code, and has never seen its code, has to be able to make each edit from the page alone. 1 to ${MAX_ENTRIES} entries, with at least one for each name in \`publicChanges\`, and one for each separate edit.`,
+		`\`find\` is what a caller has in their code today, spelled as they type it and not as the definition does, and \`use\` is what goes there instead, or empty to leave it out. \`calls\` is that place in their code before and after, in up to ${MAX_CALL} characters: a call, the tag of a component, a request, a command line, or the lines of a settings file. Take it from where the pull request changes such a use, and keep only the lines that a reader needs to find the place. Put what a caller has to know about the new code in a comment of its language there, such as what a value means, or that a check which was never true now is. Leave \`calls.after\` empty only when all of \`before\` goes.`,
+		`\`notice\` says how a caller who changes nothing finds out, and where callers differ, the one who finds out last: \`silent\` when nothing tells them, \`run\` when it stops with an error, \`build\` when a compiler or type check refuses it, \`result\` when the same call stays right and gives something else, and \`safe\` when there is nothing to do. Read in the head commit what happens to an old name before you choose: code that refuses an unknown field or option is \`run\`, not \`silent\`. For \`result\`, leave out \`use\`, and let \`calls\` show the same call with what came out and what comes out.`,
+		`\`action\` is the heading of the edit and starts with a verb, such as "Test \`line\` instead of \`hasPosition\`", in up to ${MAX_ACTION} characters. \`ifNothing\` says what then happens, in one or two short sentences that do not repeat it or \`notice\`, and name the callers that something else tells, such as typed code. \`where\` is the thing it belongs to, which entries share, such as "Options of \`validate\`". \`what\` says for a reviewer what the thing was or is for. Each has up to ${MAX_TEXT} characters. A \`safe\` entry has only \`where\`, \`what\`, and its places.`,
+		'`before` is on the base commit and `after` on the head commit: leave out `after` for something removed, and `before` for something new. `name` and `signature` are spelled as in `lines`, which define it. For a gone name that the file still holds for something else, say what in `stillThere`. When the old name still works, `stillWorks` is the `file` and `lines` that take it.',
 	],
 	/** Returns the behaviours it shows. */
 	covers: ({ entries }) => entries.flatMap(({ covers }) => covers),
@@ -265,7 +339,7 @@ export const contract = {
 			await checkEntry(check, entry, `${path}.entries[${index}]`, context);
 		}
 
-		const names = entries.flatMap(({ before, after }) => [before?.name, after?.name]);
+		const names = entries.flatMap(({ before, after, find }) => [before?.name, after?.name, find]);
 
 		for (const name of listOf(context.publicChanges).filter((item) => !names.includes(item))) {
 			check.add(`${path}.entries`, `have none for "${name}", which \`change.publicChanges\` names`);

@@ -5,8 +5,10 @@ import { servesPage } from '../project/workspace.mjs';
 import { NEEDS_CODE } from '../pull-request/applicability.mjs';
 
 /** Returns whether an artifact shows the running application, and not only its code or its figures. */
-const showsApp = (name, { page, timing = [] }) =>
-	['visual-diff', 'demo'].includes(name) || (name === 'performance' && Boolean(page || timing.length === 0));
+const showsApp = (name, { page, timing = [], cases = [] }) =>
+	['visual-diff', 'demo'].includes(name) ||
+	(name === 'performance' && Boolean(page || timing.length === 0)) ||
+	cases.some((item) => item.page);
 
 /** Reads the look of the running application once, and keeps it on the run for a second build. */
 async function readOnce(run, settings, live, report) {

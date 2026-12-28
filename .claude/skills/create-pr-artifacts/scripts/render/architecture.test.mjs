@@ -48,7 +48,7 @@ describe('renderArchitecture', () => {
 	it('compares before with after, each with its own arrow heads', () => {
 		assert.match(html, /shot--before">.*id="parts-before-tip".*shot--after">.*id="parts-after-tip"/);
 		assert.match(html, /value="split" autocomplete="off" checked/);
-		assert.match(html, /Runs on <code>main<\/code> thread/);
+		assert.match(html, /Runs on <code translate="no">main<\/code> thread/);
 	});
 
 	it('says what replaced a part, instead of calling it removed while it is still there', () => {
@@ -109,9 +109,9 @@ describe('renderArchitecture', () => {
 		const [, card] = page.split('<h2>How the data flows</h2>');
 		const [before, after] = card.split('</section>')[0].split('<details class="as-text">').slice(1);
 
-		assert.match(before, /<pre class="sample"> {2}name: sam<\/pre>/);
-		assert.match(before, /<pre class="sample"><span class="removed">− saved: yes<\/span><\/pre>/);
-		assert.match(after, /<pre class="sample"><span class="added">\+ saved: no<\/span><\/pre>/);
+		assert.match(before, /<pre class="sample" translate="no"> {2}name: sam<\/pre>/);
+		assert.match(before, /<pre class="sample" translate="no"><span class="removed">− saved: yes<\/span><\/pre>/);
+		assert.match(after, /<pre class="sample" translate="no"><span class="added">\+ saved: no<\/span><\/pre>/);
 	});
 
 	it('says what the signs mean for a line that moved too', () => {

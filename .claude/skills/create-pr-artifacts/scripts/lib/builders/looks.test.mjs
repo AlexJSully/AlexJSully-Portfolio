@@ -42,6 +42,17 @@ describe('findArtifactLooks', () => {
 		});
 	});
 
+	it('gives a situation that is played on a page the look of the application, and any other that of the project', async () => {
+		const page = { cases: [{ page: { path: '/' } }] };
+		const data = { network: { cases: [{ command: 'x' }] }, 'bug-fix': page, 'data-flow': {} };
+
+		assert.deepEqual(await dirsOf({ app: SHOP, change: DESIGN, changeDir: 'design' }, data), {
+			network: 'design',
+			'bug-fix': 'shop',
+			'data-flow': 'design',
+		});
+	});
+
 	it('gives code of several projects, and the time of a command among them, the standard look', async () => {
 		const data = { ...TOUR, 'visual-diff': {}, performance: { timing: [{}] } };
 

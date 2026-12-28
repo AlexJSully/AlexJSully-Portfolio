@@ -13,6 +13,9 @@ const SLOWEST_OF = 100;
 /** How often the memory of a page is read while it is used. */
 const MEMORY_EVERY_MS = 200;
 
+/** The most points that are kept of a run, which is more than a page can draw apart. */
+const MOST_POINTS = 200;
+
 /** Notes frames, answers and moves. Runs inside the page, before its scripts. */
 function record({ log, frames }) {
 	const seen = { frames: [], answers: [], shifts: [] };
@@ -122,16 +125,37 @@ export function describeFrames(times) {
 }
 
 /**
+ * Shortens the course of a run, keeping the largest value of each stretch so that no stutter is lost.
+ *
+ * @param {[number, number][]} points Times in milliseconds with their values.
+ * @returns {[number, number][]} At most 200 of them, rounded for a page.
+ */
+export function shortenTrace(points) {
+	const each = Math.ceil(points.length / MOST_POINTS);
+	const stretches = Array.from({ length: Math.ceil(points.length / each) || 0 }, (_, index) =>
+		points.slice(index * each, (index + 1) * each),
+	);
+
+	return stretches.map((stretch) =>
+		stretch
+			.reduce((largest, point) => (point[1] > largest[1] ? point : largest))
+			.map((value) => Math.round(value * 10) / 10),
+	);
+}
+
+/**
  * Counts the frames of a watched page while something happens on it.
  *
  * @param {import('playwright-core').Page} page The watched page.
  * @param {(name: string) => Promise<number>} read Reads a figure of the browser's `Performance` domain.
  * @param {() => Promise<void>} play Uses the page.
- * @returns {Promise<{ frameRate: number, slowestFrames: number, frameWork: number, playMemory: number }>} The figures.
+ * @returns {Promise<{ frameRate: number, slowestFrames: number, frameWork: number, playMemory: number, traces: Record<string, [number, number][]> }>}
+ *     The figures, and the course of the frames and the memory by the figure that they belong to.
  * @throws {CliError} When it is over too soon.
  */
 export async function playFrames(page, read, play) {
-	const memory = [await read('JSHeapUsedSize')];
+	const startedAt = Date.now();
+	const memory = [[0, await read('JSHeapUsedSize')]];
 	const before = await read('TaskDuration');
 	const start = await page.evaluate(() => performance.now());
 	const address = await page.evaluate(() => performance.timeOrigin);
@@ -139,7 +163,7 @@ export async function playFrames(page, read, play) {
 	const watching = (async () => {
 		while (isPlaying) {
 			await new Promise((done) => setTimeout(done, MEMORY_EVERY_MS));
-			memory.push(await read('JSHeapUsedSize'));
+			memory.push([Date.now() - startedAt, await read('JSHeapUsedSize')]);
 		}
 	})();
 
@@ -162,7 +186,17 @@ export async function playFrames(page, read, play) {
 		);
 	}
 
-	const { rate, slowest, count } = describeFrames(frames.filter((time) => time >= start));
+	const times = frames.filter((time) => time >= start);
+	const { rate, slowest, count } = describeFrames(times);
 
-	return { frameRate: rate, slowestFrames: slowest, frameWork: work / count, playMemory: Math.max(...memory) };
+	return {
+		frameRate: rate,
+		slowestFrames: slowest,
+		frameWork: work / count,
+		playMemory: Math.max(...memory.map(([, bytes]) => bytes)),
+		traces: {
+			slowestFrames: shortenTrace(times.slice(1).map((time, index) => [time - start, time - times[index]])),
+			playMemory: shortenTrace(memory),
+		},
+	};
 }

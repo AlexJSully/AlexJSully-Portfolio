@@ -36,7 +36,7 @@ describe('renderSample', () => {
 
 		assert.match(
 			renderSample('Input', { faces: [same, same] }),
-			/Same before and after<\/h4><pre class="sample"> {4}kept: &lt;1&gt;</,
+			/Same before and after<\/h4><pre class="sample" translate="no"> {4}kept: &lt;1&gt;</,
 		);
 		assert.equal(renderSample('Input', { faces: [{}, null] }), '');
 	});

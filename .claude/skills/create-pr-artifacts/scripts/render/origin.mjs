@@ -26,6 +26,18 @@ const KINDS = {
 		noun: 'performance report',
 		shares: 'The model chose what to measure and wrote the text. Scripts ran the code and took every figure.',
 	},
+	'Network calls': {
+		noun: 'network comparison',
+		shares: 'The model chose the situations, made up the answers of the services and wrote the text. Scripts ran the code and recorded every call.',
+	},
+	'Bug fix': {
+		noun: 'bug fix',
+		shares: 'The model chose the situations, said what is right and wrote the text. Scripts ran both commits and checked what came out.',
+	},
+	'Data flow': {
+		noun: 'data flow',
+		shares: 'The model chose the stages, made up the records and wrote the text. Scripts ran both commits and compared every record.',
+	},
 	Demo: {
 		noun: 'demo',
 		shares: 'The model chose the steps and wrote the text. Scripts ran the code and recorded the video.',

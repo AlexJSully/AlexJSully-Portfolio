@@ -390,7 +390,7 @@ export function renderVisualDiff(pr, states, preferred = 'desktop') {
 		.slice(0, MAX_FILES)
 		.map(
 			({ path, additions, deletions }) =>
-				`<li class="chip"><code>${escapeHtml(path)}</code><span class="added">+${additions}</span><span class="removed">-${deletions}</span></li>`,
+				`<li class="chip"><code translate="no">${escapeHtml(path)}</code><span class="added">+${additions}</span><span class="removed">-${deletions}</span></li>`,
 		);
 	const fileList =
 		files.length > 0

@@ -77,7 +77,7 @@ function renderStop(pr, stop, index) {
 	const hidden = stop.excerpt.hidden;
 	const shown = stop.excerpt.rows.map(({ text }) => text).join('\n');
 
-	return `<details class="stop" id="stop-${number}" open><summary><span class="step">${number}</span><h3>${inlineCode(quoteNames(stop.title, shown))}</h3></summary><div class="stop-body"><p>${inlineCode(quoteNames(stop.note, shown))}</p><p><a href="${url}"><code>${escapeHtml(where)}</code></a>${stop.side === 'base' ? ' <span class="chip chip--red">Code this PR removes</span>' : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code>${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted"><a href="${url}">${plural(hidden, 'more line')} on GitHub</a></p>` : ''}<label class="done"><input type="checkbox" id="done-${number}">Reviewed</label></div></details>`;
+	return `<details class="stop" id="stop-${number}" open><summary><span class="step">${number}</span><h3>${inlineCode(quoteNames(stop.title, shown))}</h3></summary><div class="stop-body"><p>${inlineCode(quoteNames(stop.note, shown))}</p><p><a href="${url}"><code translate="no">${escapeHtml(where)}</code></a>${stop.side === 'base' ? ' <span class="chip chip--red">Code this PR removes</span>' : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code translate="no">${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted"><a href="${url}">${plural(hidden, 'more line')} on GitHub</a></p>` : ''}<label class="done"><input type="checkbox" id="done-${number}">Reviewed</label></div></details>`;
 }
 
 /**
@@ -103,7 +103,7 @@ export function renderCodeTour(pr, { summary, verify, flow, stops }, reviewable)
 	const rest = others.map(({ path, additions, deletions, status }) => {
 		const url = fileUrl(pr.repo, status === 'removed' ? pr.baseSha : pr.headSha, path);
 
-		return `<li><a href="${url}"><code>${escapeHtml(path)}</code></a> <span class="added">+${additions}</span> <span class="removed">−${deletions}</span></li>`;
+		return `<li><a href="${url}"><code translate="no">${escapeHtml(path)}</code></a> <span class="added">+${additions}</span> <span class="removed">−${deletions}</span></li>`;
 	});
 	const sections = [
 		checks.length > 0

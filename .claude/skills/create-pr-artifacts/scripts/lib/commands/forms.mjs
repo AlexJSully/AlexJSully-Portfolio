@@ -9,6 +9,7 @@ import { OUTPUT_DIRS } from '../measure/measure-sizes.mjs';
 import { findSceneMeans } from '../project/find-scene-means.mjs';
 import { readSide, sideDir } from '../project/workspace.mjs';
 import { NEEDS_CODE, settle } from '../pull-request/applicability.mjs';
+import { findCallers } from '../pull-request/find-callers.mjs';
 import { adviceFor } from '../pull-request/subjects.mjs';
 import { blankForms, rulesFor, validateChange } from '../pull-request/validate-data.mjs';
 
@@ -88,6 +89,15 @@ async function describeMeans({ dir, files }) {
 	return means.length > 0 ? ['', `What the project has for a \`scene\`, in ${sideDir(dir, 'head')}:`, ...means] : [];
 }
 
+/** Shows where the pull request had to change its own uses of what others use, which the contract starts from. */
+function describeCallers({ files }, { publicChanges }) {
+	const uses = findCallers(files, publicChanges ?? []);
+
+	return uses.length > 0
+		? ['', 'Where the pull request changes its own uses. Take `calls` in the contract from these:', ...uses]
+		: [];
+}
+
 /**
  * Checks what the data file says about the change, and returns the forms to fill in from it.
  *
@@ -122,6 +132,7 @@ export async function forms(run) {
 		...(runsCode ? ['', ...describeApp(run)] : []),
 		...(run.isMobileApp && !run.app?.start && applies.includes('demo') ? [MOBILE_ONLY] : []),
 		...(hasPages ? await describeMeans(run) : []),
+		...(applies.includes('contract') ? describeCallers(run, data.change) : []),
 		'',
 		`Now add these to ${file}, beside \`change\`:`,
 		JSON.stringify(blankForms(applies, { hasPages })),

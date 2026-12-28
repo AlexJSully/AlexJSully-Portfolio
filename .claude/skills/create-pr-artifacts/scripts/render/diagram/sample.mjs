@@ -85,7 +85,7 @@ export function renderLines(lines, write = escapeHtml) {
 		return line.change ? `<span class="${line.change}">${text}</span>` : text;
 	});
 
-	return `<pre class="sample">${rows.join('\n')}</pre>`;
+	return `<pre class="sample" translate="no">${rows.join('\n')}</pre>`;
 }
 
 /**

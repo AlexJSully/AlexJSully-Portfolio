@@ -25,6 +25,14 @@ export function holdsName(text, name) {
 	return new RegExp(`${starts}${literal}${ends}`).test(text);
 }
 
+/**
+ * Returns the letters and digits of a text, which every spelling of a name has in common, such as `noColor` and `no_color`.
+ *
+ * @param {string} text The text.
+ * @returns {string} The rest of it, in small letters.
+ */
+export const lettersOf = (text) => text.replace(/[^\p{L}\d]/gu, '').toLowerCase();
+
 /** Changes the parts of a text that are outside backticks. */
 const outside = (text, change) =>
 	text.replace(/`[^`]*`|[^`]+/g, (part) => (part.startsWith('`') ? part : change(part)));

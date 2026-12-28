@@ -1,19 +1,16 @@
 // Finds what a project already has to put its pages into one repeatable state, so that a comparison starts both commits
 // from the same scene: test hooks, helpers, fixtures, scripts that set scenes, stories, URL parameters and saved data.
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { listFiles } from './list-files.mjs';
 
 /** How much of a project is read. */
-const MAX_FILES = 6000;
 const MAX_FILE_BYTES = 400_000;
 
 /** How much is named: the most lines, the most names in one, and the characters of a condition. */
 const MAX_LINES = 8;
 const MOST_NAMED = 6;
 const MAX_CONDITION = 110;
-
-/** Folders that hold no code of the project's own. */
-const SKIPPED = /^(?:node_modules|vendor|dist|build|out|target|coverage|venv|__pycache__)$|^\./;
 
 const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|html?|py|rb|php|go|rs|java|kt|cs|dart|ex|exs)$/;
 const IS_TEST =
@@ -47,28 +44,6 @@ const HOOK = /\b(?:window|globalThis)(?:\.|\[['"])(__\w+|\w*(?:test|debug|e2e)\w
 const PARAMETER =
 	/(?:searchParams|URLSearchParams\([^)\n]*\)|[pP]arams|query|request\.args|request\.GET)\.(?:get|has)\(\s*['"]([\w:.-]+)['"]/g;
 const SAVED = /\b(?:localStorage|sessionStorage)\.(?:getItem|setItem)\(\s*['"`]([\w:.-]+)['"`]/g;
-
-/** Lists the paths of the files under a folder that may hold code of the project's own. */
-function listFiles(root) {
-	const paths = [];
-	const waiting = [''];
-
-	while (waiting.length > 0 && paths.length < MAX_FILES) {
-		const folder = waiting.shift();
-
-		for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
-			const path = folder ? `${folder}/${entry.name}` : entry.name;
-
-			if (entry.isDirectory() && !SKIPPED.test(entry.name)) {
-				waiting.push(path);
-			} else if (entry.isFile()) {
-				paths.push(path);
-			}
-		}
-	}
-
-	return paths;
-}
 
 /** Returns the items that pass a test before the others, each group in its order. */
 const first = (items, test) => [...items.filter(test), ...items.filter((item) => !test(item))];

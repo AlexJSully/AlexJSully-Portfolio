@@ -22,27 +22,100 @@ const PATCH = `@@ -1,3 +1,3 @@
 
 const at = (name, signature, line) => ({ name, signature, file: 'api.ts', lines: [line, line] });
 
-const READER = {
-	where: 'Options of `detect`',
-	what: 'Names the format.',
-	ifYou: 'give `detect` a format',
-	ifNothing: 'It is ignored.',
-};
 const OPTION = {
-	...READER,
 	covers: ['read'],
-	effect: 'breaks',
+	where: 'Options of `detect`',
+	notice: 'build',
+	find: 'format',
+	use: '',
+	action: 'Leave out the format',
+	calls: { before: "detect(path, { format: 'a' })", after: 'detect(path)' },
+	ifNothing: 'It is not a parameter any more.',
+	what: 'Named the format.',
 	before: at('format', 'format?: string', 1),
-	action: 'Leave it out.',
 };
 const RENAMED = {
-	...READER,
-	covers: ['read'],
-	effect: 'breaks',
+	...OPTION,
+	find: 'load',
+	use: 'loadGuide',
+	action: 'Call `loadGuide` instead of `load`',
+	calls: { before: "load('a')", after: "loadGuide('a')" },
 	before: at('load', 'load(path: string)', 2),
 	after: at('loadGuide', 'loadGuide(path: string)', 2),
-	action: 'Call `loadGuide`.',
 };
+/** The same call with another result. */
+const RESULT = {
+	...OPTION,
+	notice: 'result',
+	find: 'save()',
+	use: undefined,
+	calls: { before: 'save() // 1 file', after: 'save() // 2 files' },
+	before: at('save', 'save()', 3),
+	after: at('save', 'save()', 3),
+};
+const SAFE = { covers: ['read'], where: 'Files', notice: 'safe', what: 'Reads a guide.' };
+
+/** Contracts that are no function: what each is, its file, its line on both commits, and what a caller writes. */
+const OTHER_KINDS = [
+	[
+		'a property of a component',
+		'Card.tsx',
+		'isWide?: boolean;',
+		"size?: 'wide' | 'narrow';",
+		{
+			where: 'Properties of `Card`',
+			find: 'isWide',
+			use: 'size',
+			action: 'Set `size` instead of `isWide`',
+			calls: { before: '<Card isWide />', after: '<Card size="wide" />' },
+		},
+	],
+	[
+		'an address of a service',
+		'routes.py',
+		'@get("/v1/guides")',
+		'@get("/v2/guides")',
+		{
+			where: 'Requests for guides',
+			notice: 'run',
+			find: '/v1/guides',
+			use: '/v2/guides',
+			action: 'Request `/v2/guides`',
+			calls: {
+				before: 'GET /v1/guides\n200 [{ "id": 1 }]',
+				after: 'GET /v2/guides\n200 { "items": [{ "id": 1 }] }',
+			},
+		},
+	],
+	[
+		'an option of a command',
+		'main.go',
+		'flag.String("out-dir", "", "")',
+		'flag.String("output", "", "")',
+		{
+			where: 'Options of `guide build`',
+			notice: 'run',
+			find: '--out-dir',
+			use: '--output',
+			action: 'Pass `--output` instead of `--out-dir`',
+			calls: { before: 'guide build --out-dir site', after: 'guide build --output site' },
+		},
+	],
+	[
+		'a setting',
+		'settings.rs',
+		'cache_minutes: u32,',
+		'cache_seconds: u32,',
+		{
+			where: 'The file `guide.toml`',
+			notice: 'silent',
+			find: 'cache_minutes',
+			use: 'cache_seconds',
+			action: 'Give the time in seconds, as `cache_seconds`',
+			calls: { before: 'cache_minutes = 5', after: 'cache_seconds = 300' },
+		},
+	],
+];
 
 /** Returns the problems of a contract with some entries, without the path that each starts with. */
 async function problemsOf(entries, more = {}) {
@@ -70,19 +143,13 @@ async function assertProblem(entry, expected, more) {
 describe('contract', () => {
 	it('takes what is removed, renamed, changed and new', async () => {
 		const changed = {
-			...RENAMED,
+			...OPTION,
 			before: at('detect', 'detect(path: string, format?: string)', 1),
 			after: at('detect', 'detect(path: string)', 1),
 		};
-		const added = {
-			covers: ['read'],
-			where: 'Files',
-			what: 'Reads a guide.',
-			effect: 'safe',
-			after: at('loadGuide', 'loadGuide(path: string)', 2),
-		};
+		const added = { ...SAFE, after: at('loadGuide', 'loadGuide(path: string)', 2) };
 
-		assert.deepEqual(await problemsOf([OPTION, RENAMED, changed, added]), []);
+		assert.deepEqual(await problemsOf([OPTION, RENAMED, changed, RESULT, added]), []);
 	});
 
 	it('refuses a name or a signature that does not stand in its lines on that commit', async () => {
@@ -105,45 +172,86 @@ describe('contract', () => {
 			/before: "save" is not on a line there that the pull request removes/,
 		);
 
-		const other = { before: at('path', 'path: string', 1) };
+		const other = { ...OPTION, before: at('path', 'path: string', 1) };
 
-		await assertProblem({ ...OPTION, ...other }, /stillThere: is missing: "path" is still in api\.ts on the head/);
-		assert.deepEqual(await problemsOf([{ ...OPTION, ...other, stillThere: 'The other parameter.' }]), []);
+		await assertProblem(other, /stillThere: is missing: "path" is still in api\.ts on the head/);
+		assert.deepEqual(await problemsOf([{ ...other, stillThere: 'The other parameter.' }]), []);
 	});
 
 	it('takes something removed or renamed for safe only with the line that still takes the old name', async () => {
-		const safe = { ...RENAMED, effect: 'safe' };
+		const safe = { ...SAFE, before: RENAMED.before, after: RENAMED.after };
 		const from = (file, first, last) => ({ ...safe, stillWorks: { file, lines: [first, last] } });
 
-		await assertProblem(safe, /effect: "load" is gone, so this breaks callers/);
-		await assertProblem({ ...OPTION, effect: 'safe' }, /effect: "format" is gone/);
+		await assertProblem(safe, /notice: "load" is gone, so this breaks callers/);
+		await assertProblem({ ...SAFE, before: OPTION.before }, /notice: "format" is gone/);
 		await assertProblem(from('old.ts', 1, 1), /stillWorks: the old name "load" does not stand in these lines/);
 		await assertProblem(from('long.ts', 1, 60), /stillWorks\.lines: may hold 40 lines/);
 		assert.deepEqual(await problemsOf([from('old.ts', 2, 2)]), []);
 	});
 
-	it('asks who is affected, what then happens and what to do, unless it is safe', async () => {
-		const same = { ...OPTION, before: at('save', 'save()', 3), after: at('save', 'save()', 3) };
-
-		for (const effect of ['breaks', 'differs']) {
-			for (const field of ['ifYou', 'ifNothing', 'action']) {
-				await assertProblem({ ...same, effect, [field]: '' }, new RegExp(`${field}: needs text`));
+	it('asks for the code of a caller before and after, and for what then happens, unless it is safe', async () => {
+		for (const notice of ['silent', 'run', 'build']) {
+			for (const field of ['find', 'action', 'ifNothing']) {
+				await assertProblem({ ...OPTION, notice, [field]: '' }, new RegExp(`${field}: needs text`));
 			}
+
+			await assertProblem({ ...OPTION, notice, calls: undefined }, /calls\.before: needs text/);
 		}
 
-		await assertProblem({ ...same, effect: 'safe', what: '' }, /what: needs text/);
-		await assertProblem({ ...same, where: undefined }, /where: needs text/);
+		await assertProblem({ ...RESULT, calls: { before: 'save() // 1 file' } }, /calls\.after: needs text/);
+		await assertProblem({ ...OPTION, what: '' }, /what: needs text/);
+		await assertProblem({ ...OPTION, where: undefined }, /where: needs text/);
+	});
+
+	it('takes no code after only where the whole line goes', async () => {
+		assert.deepEqual(await problemsOf([{ ...OPTION, calls: { before: "format = 'a'", after: '' } }]), []);
+		await assertProblem(
+			{ ...RENAMED, calls: { before: "load('a')", after: '' } },
+			/calls\.after: needs the code with `use`; it is empty only when the whole of `before` goes/,
+		);
+	});
+
+	it('refuses code that does not show the edit', async () => {
+		const edited = (before, after, more) => ({ ...RENAMED, calls: { before, after }, ...more });
+
+		await assertProblem(edited("read('a')", "loadGuide('a')"), /find: "load" does not stand in `calls\.before`/);
+		await assertProblem(edited("load('a')", "load(loadGuide('a'))"), /find: "load" is still in `calls\.after`/);
+		await assertProblem(edited("load('a')", "read('a')"), /use: "loadGuide" does not stand in `calls\.after`/);
+		await assertProblem(
+			{ ...RESULT, calls: { before: 'save()', after: 'save()' } },
+			/calls\.after: is the same as `before`/,
+		);
 		assert.deepEqual(
-			await problemsOf([{ ...same, effect: 'safe', ifYou: undefined, ifNothing: undefined, action: undefined }]),
+			await problemsOf([edited("load('a')", "loadGuide(load('a'))", { use: "loadGuide(load('a'))" })]),
 			[],
 		);
 	});
 
-	it('refuses to say who is affected with a name alone, or with the words that the page adds', async () => {
-		await assertProblem({ ...OPTION, ifYou: '`format`' }, /ifYou: is only a name/);
-		await assertProblem({ ...OPTION, ifYou: 'format' }, /ifYou: is only a name/);
-		await assertProblem({ ...OPTION, ifYou: 'If you give a format' }, /ifYou: goes on from "If you"/);
-		await assertProblem({ ...OPTION, ifYou: 'you give a format' }, /ifYou: goes on from "If you"/);
+	it('refuses a replacement that the head commit does not have, however it is spelled there', async () => {
+		const using = (use) => ({ ...RENAMED, use, calls: { before: "load('a')", after: `${use}('a')` } });
+
+		await assertProblem(using('loadGiude'), /use: holds loadGiude, which the head commit does not have/);
+		assert.deepEqual(await problemsOf([using('load_guide')]), []);
+		assert.deepEqual(await problemsOf([using('await loadGuide')]), []);
+	});
+
+	it('refuses the same result for something that is gone, and another use for the same call', async () => {
+		await assertProblem({ ...RENAMED, notice: 'result', use: undefined }, /notice: "load" is gone/);
+		await assertProblem({ ...RESULT, use: 'save()' }, /use: is for code that has to change/);
+	});
+
+	it('refuses a heading that is no instruction', async () => {
+		for (const action of ['`format` is gone', 'If you set a format, drop it', 'You drop the format']) {
+			await assertProblem({ ...OPTION, action }, /action: has to start with what to do/);
+		}
+	});
+
+	it('says what to give in place of the fields of an earlier form', async () => {
+		const problems = await problemsOf([{ ...OPTION, notice: undefined, effect: 'breaks' }]);
+
+		assert.equal(problems.length, 2);
+		assert.match(problems[0], /effect: is not a known field; the fields are .*notice, find, use/);
+		assert.match(problems[1], /notice: must be one of silent, run, build, result, safe/);
 	});
 
 	it('wants an entry for each thing that the change names, and nothing that is unknown', async () => {
@@ -152,15 +260,33 @@ describe('contract', () => {
 		assert.deepEqual(await problemsOf([OPTION, RENAMED], more), [
 			'entries: have none for "save", which `change.publicChanges` names',
 		]);
-		await assertProblem({ ...OPTION, effect: 'bad' }, /effect: must be one of breaks, differs, safe/);
-		await assertProblem({ ...READER, covers: ['read'], effect: 'safe' }, /needs `before`, `after`, or both/);
+		await assertProblem(SAFE, /needs `before`, `after`, or both/);
 	});
+
+	for (const [kind, file, removed, added, entry] of OTHER_KINDS) {
+		it(`takes ${kind}, and refuses it once its new code does not have the replacement`, async () => {
+			const definition = (line) => ({ name: line, signature: line, file, lines: [1, 1] });
+			const whole = { ...OPTION, ...entry, before: definition(removed), after: definition(added) };
+			const more = {
+				files: [{ path: file, status: 'modified', patch: `@@ -1 +1 @@\n-${removed}\n+${added}` }],
+				getFile: async (side, path) => (path === file ? { base: removed, head: added }[side] : null),
+			};
+
+			assert.deepEqual(await problemsOf([whole], more), []);
+			assert.notDeepEqual(
+				await problemsOf([{ ...whole, calls: { ...whole.calls, after: 'something else' } }], more),
+				[],
+			);
+		});
+	}
 
 	it('finds names that hold signs, such as an option or an address', async () => {
 		const files = { 'base:cli.md': '--no-color  Off\nGET /users/{id}\n', 'head:cli.md': '--no-colour  Off\n' };
 		const more = { files: [], getFile: async (side, path) => files[`${side}:${path}`] ?? null };
 		const gone = (name, line) => ({
 			...OPTION,
+			find: name,
+			calls: { before: `x ${name} y`, after: 'x y' },
 			before: { name, signature: name, file: 'cli.md', lines: [line, line] },
 		});
 

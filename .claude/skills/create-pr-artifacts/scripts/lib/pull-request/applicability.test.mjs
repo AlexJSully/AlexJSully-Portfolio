@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { assess, kindOf, settle } from './applicability.mjs';
+import { ARTIFACTS } from './validate-data.mjs';
 
 const APP = { kind: 'node', start: 'npm run start' };
 
@@ -61,6 +62,17 @@ describe('settle', () => {
 			settle(assess([file('docs/a.md')], { app: null }), { publicChanges: ['x'] }).contract.applies,
 			false,
 		);
+	});
+
+	it('offers calls, a fix and the way of data only when the change names them', () => {
+		const named = { calls: ['Rates'], fixes: 'It failed.', data: ['orders'] };
+		const applies = (change) =>
+			['network', 'bug-fix', 'data-flow'].filter((name) => settle(offered, change)[name].applies);
+
+		assert.deepEqual(applies(named), ['network', 'bug-fix', 'data-flow']);
+		assert.deepEqual(applies({ ...named, calls: [], fixes: '' }), ['data-flow']);
+		assert.deepEqual(applies({}), []);
+		assert.equal(settle(offered, {})['bug-fix'].reason, 'the change repairs no fault');
 	});
 
 	it('keeps a contract that the user asked for', () => {
@@ -217,7 +229,7 @@ describe('assess', () => {
 		assert.equal(assess([file('docs/a.md')], { app: null }).architecture.reason, 'no code or settings change');
 	});
 
-	for (const name of ['code-tour', 'architecture', 'visual-diff', 'performance', 'demo', 'contract']) {
+	for (const name of ARTIFACTS) {
 		it(`offers ${name} when the user asked for it, and never when they ruled it out`, () => {
 			const files = [file('src/Button.tsx', { additions: 300 }), file('Dockerfile')];
 			const asked = assess([file('docs/a.md')], { app: null, choice: { asked: [name], ruledOut: [] } });
@@ -227,7 +239,7 @@ describe('assess', () => {
 			assert.match(asked[name].reason, /^the user asked for it; /);
 			assert.equal(assess(files, { app: APP })[name].applies, true);
 			assert.deepEqual(ruledOut[name], { applies: false, reason: 'the user ruled it out', ruledOut: true });
-			assert.equal(Object.values(ruledOut).filter(({ applies }) => applies).length, 5);
+			assert.equal(Object.values(ruledOut).filter(({ applies }) => applies).length, ARTIFACTS.length - 1);
 		});
 	}
 });

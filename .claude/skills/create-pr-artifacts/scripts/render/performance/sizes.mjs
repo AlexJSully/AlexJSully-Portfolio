@@ -160,7 +160,7 @@ export function renderFiles(files) {
 	const rows = shown.map(({ name, base, head, count }) => {
 		const width = ((Math.abs(head - base) / scale) * 100).toFixed(1);
 		const bar = `<div class="delta" aria-hidden="true"><i class="${head < base ? 'less' : 'more'} tone--${toneOf(base, head)}" style="--w:${width}%"></i></div>`;
-		const label = `<code>${escapeHtml(name)}</code>${count > 1 ? ` <span class="muted">(${count} files)</span>` : ''}`;
+		const label = `<code translate="no">${escapeHtml(name)}</code>${count > 1 ? ` <span class="muted">(${count} files)</span>` : ''}`;
 
 		return `<tr><th scope="row">${label}</th><td>${bar}</td><td class="num"><span class="change change--${toneOf(base, head)}">${describeFile(base, head)}</span></td></tr>`;
 	});

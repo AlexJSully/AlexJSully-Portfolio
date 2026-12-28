@@ -18,6 +18,7 @@ const ADVICE = {
 		performance:
 			'time and peak memory of a `command`, the size of its `outputFiles`, and the rows or bytes it reads.',
 		demo: 'the input, the run, and the output opened.',
+		'data-flow': 'a record for each way in which one can be altered, refused or left out.',
 		architecture: 'the `data` diagram, with `ends` where something goes in and a result comes out.',
 	},
 	interface: {
@@ -27,7 +28,8 @@ const ADVICE = {
 	},
 	service: {
 		performance:
-			'a `request`, for the time and size of its answer. Queries, calls to another service, retries and cache hits, counted by a local stand-in.',
+			'a `request`, for the time and size of its answer, and the queries that it makes, counted by a local stand-in.',
+		network: 'a service that fails, answers late, or is asked twice, where the change says what then happens.',
 		demo: 'a request and its answer.',
 	},
 	tool: {

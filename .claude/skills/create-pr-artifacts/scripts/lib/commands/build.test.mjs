@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { CHANGE, METHOD } from '../../test-support/forms.mjs';
+import { CHANGE, METHOD, SERVICE, STAGE } from '../../test-support/forms.mjs';
 import { createRun, loadRun } from '../core/run-state.mjs';
 import { build, describeResults } from './build.mjs';
 
@@ -116,6 +116,91 @@ describe('build', () => {
 		assert.ok(!plain.architecture.reused);
 		assert.doesNotMatch(readFileSync(plain.architecture.file, 'utf8'), /--page:#ffffff/);
 		assert.ok(!describeResults(run).includes('Look: '));
+	});
+
+	it('makes each page of a recorded situation from the running code, and says which behaviour it shows', async () => {
+		const program = (tries) => `
+			const rows = [{ id: 'a', total: 1 }, { id: 'b', total: -1 }];
+			console.log('stage read: ' + JSON.stringify(rows));
+			console.log('stage save: ' + JSON.stringify(rows.filter(({ total }) => ${tries} === 1 || total > 0)));
+			(async () => {
+				for (let turn = 0; turn < ${tries}; turn += 1) {
+					if ((await fetch(process.env.RATES_URL + '/rates')).ok) return console.log('rate found');
+				}
+				process.exitCode = process.argv[2] ? 0 : 1;
+			})();`;
+
+		for (const [side, tries] of [
+			['base', 1],
+			['head', 2],
+		]) {
+			mkdirSync(join(run.dir, side), { recursive: true });
+			writeFileSync(join(run.dir, side, 'a.cjs'), program(tries));
+		}
+
+		const names = ['network', 'bug-fix', 'data-flow'];
+
+		run.verdicts = Object.fromEntries(names.map((name) => [name, { applies: true, reason: 'x' }]));
+		run.trusted = true;
+		run.app = {
+			kind: 'node',
+			dir: '',
+			installDir: '',
+			install: null,
+			build: null,
+			start: null,
+			path: '/',
+			env: {},
+		};
+
+		const { madeWith, change } = DATA;
+		const place = { file: 'a.ts', lines: [1, 1] };
+		const command = 'node a.cjs';
+		const results = await buildWith(
+			{
+				madeWith,
+				change: { ...change, calls: ['Rates'], data: ['orders'], fixes: 'No rate was found.' },
+				network: {
+					summary: 'x',
+					services: [SERVICE],
+					cases: [{ covers: ['menu'], title: 'It fails', command }],
+				},
+				'bug-fix': {
+					title: 'No rate',
+					reported: 'x',
+					cause: { text: 'x', ...place },
+					fix: { text: 'x', ...place },
+					guard: null,
+					services: [SERVICE],
+					cases: [{ covers: ['menu'], title: 'It fails', command, expect: { has: 'rate found', exit: 0 } }],
+				},
+				'data-flow': {
+					covers: ['close'],
+					title: 'x',
+					summary: 'x',
+					input: 'x',
+					command: `${command} quiet`,
+					key: 'id',
+					services: [SERVICE],
+					stages: [STAGE, { ...STAGE, id: 'save', role: 'sink' }].map((stage) => ({ ...stage, ...place })),
+				},
+			},
+			{},
+			{
+				openBrowser: async () => ({ close: async () => {} }),
+				ensurePrepared: async () => ({ base: { state: 'ready' }, head: { state: 'ready' } }),
+				readFile: async () => 'one\n',
+			},
+		);
+
+		assert.deepEqual(
+			names.map((name) => [results[name].status, results[name].reason, results[name].covers]),
+			[
+				['ready', '"It fails": 2 calls instead of 1; 1 new attempt after a failure, and none before', ['menu']],
+				['ready', '"It fails": wrong in 3 of 3 runs before, right in all 3 after', ['menu']],
+				['ready', '1 of 2 records is treated differently; 1 reach the end, and 2 did before', ['close']],
+			],
+		);
 	});
 
 	it('lists every mistake of the data file and builds nothing', async () => {
@@ -322,7 +407,7 @@ describe('describeResults', () => {
 
 		const entry = {
 			covers: ['close'],
-			effect: 'safe',
+			notice: 'safe',
 			where: 'The module',
 			what: 'Names the second line.',
 			after: { name: 'two', signature: 'two', file: 'a.ts', lines: [2, 2] },
@@ -334,9 +419,53 @@ describe('describeResults', () => {
 
 		const { contract: made } = await buildWith({ ...DATA, change: naming(['two']), contract });
 
-		assert.deepEqual([made.status, made.reason, made.covers], ['ready', '1 is safe', ['close']]);
+		assert.deepEqual(
+			[made.status, made.reason, made.covers],
+			['ready', 'Nothing to change in your code, 1 safe change', ['close']],
+		);
 		await buildWith({ ...DATA, change: naming([]) });
 		assert.match(describeResults(run), /Not offered:\n- contract: nothing that others call, set or read changes\n/);
+	});
+
+	it('finds where the repository still has a name that is gone, once its code is there', async () => {
+		const patch = '@@ -1,2 +1,2 @@\n one\n-oldName\n+newName';
+		const readFile = async (_repo, _path, sha) => (sha === run.baseSha ? 'one\noldName\n' : 'one\nnewName\n');
+		const at = (name) => ({ name, signature: name, file: 'a.ts', lines: [2, 2] });
+		const entry = {
+			covers: ['menu'],
+			where: 'The module',
+			notice: 'build',
+			find: 'oldName',
+			use: 'newName',
+			action: 'Call `newName` instead',
+			calls: { before: 'oldName()', after: 'newName()' },
+			ifNothing: 'The import fails.',
+			what: 'Names the second line.',
+			before: at('oldName'),
+			after: at('newName'),
+		};
+		const data = {
+			madeWith: DATA.madeWith,
+			change: { ...DATA.change, publicChanges: ['oldName'] },
+			contract: { summary: 'One is renamed.', entries: [entry] },
+		};
+		const pageFor = async (title) => {
+			data.contract.summary = title;
+
+			const { contract } = await buildWith(data, {}, { readFile });
+
+			return readFileSync(contract.file, 'utf8');
+		};
+
+		run.files = [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 1, patch }];
+		run.verdicts = { contract: { applies: true, reason: 'x' } };
+		assert.doesNotMatch(await pageFor('Not there yet.'), /this repository|This repository/);
+
+		mkdirSync(join(run.dir, 'head', 'docs'), { recursive: true });
+		writeFileSync(join(run.dir, 'head.downloaded'), 'x');
+		assert.match(await pageFor('Nowhere.'), /The old name is nowhere else in this repository/);
+		writeFileSync(join(run.dir, 'head', 'docs', 'use.md'), 'Call it:\noldName()\n');
+		assert.match(await pageFor('In one file.'), /the old name is still in <a [^>]*\/docs\/use\.md#L2-L2">/);
 	});
 
 	it('says why an artifact was never offered', async () => {

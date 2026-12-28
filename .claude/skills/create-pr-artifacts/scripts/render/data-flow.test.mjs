@@ -119,7 +119,7 @@ describe('the data at a step', () => {
 
 		assert.match(
 			html,
-			/In the data<\/span> Check <code>a<\/code>[\s\S]*found: 0[\s\S]*data-1[^>]*>See it in the data/,
+			/In the data<\/span> Check <code translate="no">a<\/code>[\s\S]*found: 0[\s\S]*data-1[^>]*>See it in the data/,
 		);
 	});
 

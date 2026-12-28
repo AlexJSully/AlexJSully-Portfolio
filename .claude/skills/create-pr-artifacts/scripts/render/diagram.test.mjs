@@ -182,7 +182,7 @@ describe('renderDiagram', () => {
 		assert.match(html, /class="mark"[^>]*>Removed by this PR</);
 		assert.match(
 			html,
-			/<li><strong>Old &lt;store&gt;<\/strong> \(database, removed by this PR\): Keeps <code>rows<\/code><\/li>/,
+			/<li><strong>Old &lt;store&gt;<\/strong> \(database, removed by this PR\): Keeps <code translate="no">rows<\/code><\/li>/,
 		);
 		assert.match(html, /Old &lt;store&gt; → New store: moves rows/);
 	});
@@ -395,11 +395,11 @@ describe('renderAsText', () => {
 
 		assert.match(
 			renderAsText(versions, 0),
-			/<pre class="sample"> {2}id: 1\n<span class="removed">− old: &lt;2&gt;<\/span><\/pre>/,
+			/<pre class="sample" translate="no"> {2}id: 1\n<span class="removed">− old: &lt;2&gt;<\/span><\/pre>/,
 		);
 		assert.match(
 			renderAsText(versions, 1),
-			/<pre class="sample"> {2}id: 1\n<span class="added">\+ new: 2<\/span><\/pre>/,
+			/<pre class="sample" translate="no"> {2}id: 1\n<span class="added">\+ new: 2<\/span><\/pre>/,
 		);
 	});
 

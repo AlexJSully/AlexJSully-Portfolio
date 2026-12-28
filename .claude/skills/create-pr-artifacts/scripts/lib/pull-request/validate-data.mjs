@@ -1,11 +1,14 @@
 // The data file that a model fills in: its blank form, its rules, and the check that reports every mistake at once.
 import { privateValueProblems } from '../core/guard.mjs';
 import { architecture } from './forms/architecture.mjs';
+import { bugFix } from './forms/bug-fix.mjs';
 import { COVERS_RULE, behaviourIds, change } from './forms/change.mjs';
-import { Checker, checkCommand, checkEnv, isInside } from './forms/checker.mjs';
+import { Checker, checkCommand, checkEnv, isInside, listOf } from './forms/checker.mjs';
 import { codeTour } from './forms/code-tour.mjs';
 import { contract } from './forms/contract.mjs';
+import { dataFlow } from './forms/data-flow.mjs';
 import { demo } from './forms/demo.mjs';
+import { network } from './forms/network.mjs';
 import { performance } from './forms/performance.mjs';
 import { scene, thingsOf } from './forms/scene.mjs';
 import { visualDiff } from './forms/visual-diff.mjs';
@@ -14,10 +17,23 @@ import { visualDiff } from './forms/visual-diff.mjs';
 const MODEL_NAME = /^[\p{L}\d][\p{L}\d .:()/_-]{0,59}$/u;
 
 /** What each artifact asks for. */
-const FORMS = { 'visual-diff': visualDiff, 'code-tour': codeTour, architecture, contract, performance, demo };
+const FORMS = {
+	'visual-diff': visualDiff,
+	'code-tour': codeTour,
+	architecture,
+	contract,
+	performance,
+	network,
+	'bug-fix': bugFix,
+	'data-flow': dataFlow,
+	demo,
+};
 
 /** The artifacts that can open a page, which the scene puts in one state. */
-const OPENS_PAGES = ['visual-diff', 'performance', 'demo'];
+const OPENS_PAGES = ['visual-diff', 'performance', 'network', 'bug-fix', 'demo'];
+
+/** The artifacts whose `files` are in both commits before these are built. */
+const ADDS_FILES = ['performance', 'network', 'bug-fix', 'data-flow'];
 
 /** What holds for every artifact. */
 const SHARED_RULES = [
@@ -55,6 +71,18 @@ export function blankForms(names, { hasPages = false } = {}) {
 	const forms = ARTIFACTS.filter((name) => names.includes(name)).map((name) => [name, FORMS[name].form]);
 
 	return { madeWith: { model: '', tool: '', effort: '' }, ...shown, ...Object.fromEntries(forms) };
+}
+
+/**
+ * Returns the files that the data adds to both commits before they are built.
+ *
+ * @param {Record<string, any>} data The data file.
+ * @returns {{ path: string, text: string }[]} The files, each once.
+ */
+export function addedFiles(data) {
+	const files = ADDS_FILES.flatMap((name) => listOf(data[name]?.files));
+
+	return [...new Map(files.map((file) => [file?.path, file])).values()];
 }
 
 /** The part of the data file that comes before every artifact, and what it does not show. */
@@ -202,6 +230,18 @@ export async function validateData(data, context) {
 				hasScene: Boolean(data.scene),
 			});
 		}
+	}
+
+	const added = addedFiles(data);
+
+	for (const name of ADDS_FILES) {
+		listOf(data[name]?.files).forEach((file, index) => {
+			const kept = added.find(({ path }) => path === file?.path);
+
+			if (kept && kept.text !== file.text) {
+				check.add(`${name}.files[${index}]`, `"${file.path}" is also in another artifact, with another text`);
+			}
+		});
 	}
 
 	checkPrivate(check, data);

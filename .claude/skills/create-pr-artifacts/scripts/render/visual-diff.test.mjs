@@ -88,7 +88,7 @@ describe('renderVisualDiff', () => {
 		const steps = [{ action: 'store', value: 'game=<1>' }];
 		const html = renderVisualDiff(PR, [state([view('desktop')], { steps }), state([view('desktop')])]);
 
-		assert.equal(html.match(/made-up saved data \(<code>game<\/code>\)/g).length, 1);
+		assert.equal(html.match(/made-up saved data \(<code translate="no">game<\/code>\)/g).length, 1);
 	});
 
 	it('tells changes with the same name apart by where they are', () => {
@@ -177,7 +177,7 @@ describe('renderVisualDiff', () => {
 		const steps = [{ action: 'click', selector: '#menu', on: 'mobile' }];
 		const html = renderVisualDiff(PR, [state([view('desktop'), view('mobile')], { steps })]);
 
-		assert.match(html, /<li>Open the page<\/li><li>Tap <code>#menu<\/code> \(phone only\)<\/li>/);
+		assert.match(html, /<li>Open the page<\/li><li>Tap <code translate="no">#menu<\/code> \(phone only\)<\/li>/);
 	});
 
 	it('says what the pictures leave out', () => {
@@ -191,7 +191,7 @@ describe('renderVisualDiff', () => {
 		assert.match(html, /missing: fonts\.test\./);
 		assert.match(html, /Email addresses are covered/);
 		assert.match(html, /change by themselves/);
-		assert.match(html, /Contact form: the base commit could not do <code>click #new<\/code>/);
+		assert.match(html, /Contact form: the base commit could not do <code translate="no">click #new<\/code>/);
 	});
 });
 

@@ -91,11 +91,22 @@ describe('forms', () => {
 		assert.ok(!text.includes('- interface, '));
 	});
 
+	it('shows where the pull request changes its own uses, for the contract alone', async () => {
+		const data = { change: { ...CHANGE, publicChanges: ['openMenu'] } };
+		const patch = '@@ -1 +1 @@\n-openMenu(1);\n+showMenu(1);';
+		const files = [...CONTEXT.files, { path: 'examples/a.ts', patch, additions: 1, deletions: 1 }];
+		const uses =
+			/Take `calls` in the contract from these:\n- openMenu, in examples\/a\.ts: openMenu\(1\);\n {2}now: showMenu\(1\);/;
+
+		assert.match(await printed({ data, files, verdicts: { contract: yes() } }), uses);
+		assert.doesNotMatch(await printed({ data, files, verdicts: { architecture: yes() } }), /openMenu\(1\)/);
+	});
+
 	it('prints the form of a contract only when the change names something that others use', async () => {
 		const verdicts = { contract: yes(), architecture: yes() };
 		const without = { change: { ...CHANGE, publicChanges: [] } };
 
-		assert.match(await printed({ verdicts }), /"contract":\{[\s\S]*Contract: read first by someone who calls/);
+		assert.match(await printed({ verdicts }), /"contract":\{[\s\S]*Contract: someone who uses this project/);
 		assert.doesNotMatch(await printed({ verdicts, data: without }), /[Cc]ontract/);
 		assert.match(await printed({ verdicts: { contract: yes({ asked: true }) }, data: without }), /"contract":\{/);
 	});

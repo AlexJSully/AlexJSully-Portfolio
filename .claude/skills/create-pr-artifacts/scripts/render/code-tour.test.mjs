@@ -66,7 +66,7 @@ describe('renderCodeTour', () => {
 		const excerpt = { rows: [{ number: 4, text: 'hasTerms(query)', changed: true }], hidden: 0 };
 		const named = renderCodeTour(PR, { ...TOUR, stops: [{ ...STOP, note: 'hasTerms refuses.', excerpt }] }, FILES);
 
-		assert.ok(named.includes('<p><code>hasTerms</code> refuses.</p>'));
+		assert.ok(named.includes('<p><code translate="no">hasTerms</code> refuses.</p>'));
 	});
 
 	it('links removed code to the base commit', () => {

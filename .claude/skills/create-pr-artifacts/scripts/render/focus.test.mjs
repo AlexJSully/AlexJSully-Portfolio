@@ -77,6 +77,9 @@ describe('renderVersions', () => {
 	it('says once what is the same before and after', () => {
 		assert.equal(renderVersions('Sends.', 'Sends.').match(/Sends\./g).length, 1);
 		assert.match(renderVersions('Sends.', 'Sends.'), /Same before and after/);
-		assert.match(renderVersions('Waits.', 'Runs `x`.'), /Before<\/h4><p>Waits\.[\s\S]*After<\/h4><p>Runs <code>x</);
+		assert.match(
+			renderVersions('Waits.', 'Runs `x`.'),
+			/Before<\/h4><p>Waits\.[\s\S]*After<\/h4><p>Runs <code translate="no">x</,
+		);
 	});
 });

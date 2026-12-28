@@ -75,7 +75,7 @@ function renderCode(pr, [before, after]) {
 		({ path, lines }) => {
 			const where = lines ? `${path}:${lines[0]}-${lines[1]}` : path;
 
-			return `<a href="${fileUrl(pr.repo, sha, path, lines)}"><code>${escapeHtml(where)}</code></a>${note}`;
+			return `<a href="${fileUrl(pr.repo, sha, path, lines)}"><code translate="no">${escapeHtml(where)}</code></a>${note}`;
 		};
 	const links = [
 		...(after?.files ?? []).map(link(pr.headSha, '')),

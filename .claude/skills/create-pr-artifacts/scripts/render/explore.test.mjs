@@ -61,8 +61,11 @@ describe('explainParts', () => {
 
 	it('says why a part changes, what it does before and after, and where its code is', () => {
 		assert.match(api.html, /Changed by this PR[\s\S]*It was slow\.[\s\S]*Waits\.[\s\S]*Queues\./);
-		assert.match(api.html, new RegExp(`blob/${PR.headSha}/a\\.py#L1-L9"><code>a\\.py:1-9`));
-		assert.match(send.html, new RegExp(`blob/${PR.baseSha}/old\\.py"><code>old\\.py</code></a> \\(before\\)`));
+		assert.match(api.html, new RegExp(`blob/${PR.headSha}/a\\.py#L1-L9"><code translate="no">a\\.py:1-9`));
+		assert.match(
+			send.html,
+			new RegExp(`blob/${PR.baseSha}/old\\.py"><code translate="no">old\\.py</code></a> \\(before\\)`),
+		);
 	});
 
 	it('says what the part is, and shows the data that is there', () => {

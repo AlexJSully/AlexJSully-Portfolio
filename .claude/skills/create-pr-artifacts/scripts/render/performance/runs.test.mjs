@@ -1,37 +1,54 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { renderRuns } from './runs.mjs';
+import { renderFigures, renderTable } from './runs.mjs';
 
-const series = (base, head, rest = {}) => ({ group: 'Parse `a <b>`', name: 'Time', unit: 'ms', base, head, ...rest });
+const GROUP = 'Parse `a <b>`';
+const series = (base, head, rest = {}) => ({ group: GROUP, name: 'Time', unit: 'ms', base, head, ...rest });
 
-describe('renderRuns', () => {
+describe('renderFigures', () => {
 	it('draws every run on one scale from zero, coloured by the result, and escapes the name', () => {
-		const html = renderRuns([series([50, 60, 70], [80, 90, 100])]);
+		const html = renderFigures(GROUP, [series([50, 60, 70], [80, 90, 100])]);
 
 		assert.equal(html.match(/<i /g).length, 6);
 		assert.match(html, /--x:100\.0%" title="100 ms"/);
 		assert.match(html, /--x:50\.0%" title="50 ms"/);
-		assert.match(html, /class="runs tone--bad"/);
-		assert.match(html, /<code>a &lt;b&gt;<\/code>/);
+		assert.match(html, /class="figure tone--bad"/);
+		assert.match(html, /<h2>Parse <code translate="no">a &lt;b&gt;<\/code><\/h2>/);
 	});
 
-	it('names a measurement once over all its figures, and lists every run in one table', () => {
-		const html = renderRuns([
+	it('puts the verdict and the values beside the dots, and a range where the runs support no difference', () => {
+		const html = renderFigures(GROUP, [series([20, 22], [10, 12]), series([5, 9], [6, 8], { name: 'Wait' })]);
+
+		assert.match(html, /<h3>Time<\/h3><span class="chip chip--green">▼ 48% less<.*<span>21 ms<.*<strong>11 ms</);
+		assert.match(html, /<h3>Wait<\/h3><span class="chip">no clear.*<span>5 ms to 9 ms<.*<strong>6 ms to 8 ms</);
+	});
+
+	it('folds the whole program away when it also reports figures of its own', () => {
+		const html = renderFigures(GROUP, [series([5], [4]), series([50], [40], { around: true })]);
+
+		assert.match(html, /5 ms[\s\S]*<summary>Show the whole program[\s\S]*50 ms/);
+		assert.ok(!renderFigures(GROUP, [series([50], [40], { around: false })]).includes('whole program'));
+	});
+
+	it('draws the course of a figure that has one across the whole card', () => {
+		const trace = { base: [[0, 17]], head: [[0, 17]] };
+		const html = renderFigures(GROUP, [series([17], [17], { trace }), series([1], [1])]);
+
+		assert.equal(html.match(/figure--long/g).length, 1);
+		assert.equal(html.match(/class="timeline"/g).length, 1);
+	});
+});
+
+describe('renderTable', () => {
+	it('lists every run in one table', () => {
+		const html = renderTable([
 			series([5, 6], [4, 4]),
 			series([9, 9], [9, 9], { name: 'Peak memory', unit: 'bytes' }),
 		]);
 
-		assert.equal(html.match(/<h3>/g).length, 1);
 		assert.equal(html.match(/<table>/g).length, 1);
 		assert.match(html, /<td>Time<\/td><td>5 ms, 6 ms<\/td><td>4 ms, 4 ms<\/td>/);
 	});
 
-	it('folds the whole program away when it also reports figures of its own', () => {
-		const html = renderRuns([series([5], [4]), series([50], [40], { around: true })]);
-
-		assert.match(html, /5 ms[\s\S]*<summary>Show the whole program[\s\S]*50 ms/);
-		assert.ok(!renderRuns([series([50], [40], { around: false })]).includes('whole program'));
-	});
-
-	it('renders nothing when nothing was measured', () => assert.equal(renderRuns([]), ''));
+	it('renders nothing when nothing was measured', () => assert.equal(renderTable([]), ''));
 });

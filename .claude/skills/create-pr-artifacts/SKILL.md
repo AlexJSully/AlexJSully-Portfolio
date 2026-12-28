@@ -1,6 +1,6 @@
 ---
 name: create-pr-artifacts
-description: Builds separate, interactive GitHub pull request artifacts for any pull request in any repository, namely visual diffs with a slider, a code tour, before and after architecture, the contract changes that callers have to follow, base against head size, speed, and memory, and a demo video, then publishes them to the pull request after the user agrees. Use when asked to create or refresh pull request artifacts, or to give reviewers a visual comparison, a guided tour, or a recorded demo of a pull request.
+description: Builds separate, interactive GitHub pull request artifacts for any pull request in any repository, namely visual diffs with a slider, a code tour, before and after architecture, the contract changes that callers have to follow, base against head size, speed, and memory, network calls, a bug before and after its fix, records followed through the changed code, and a demo video, then publishes them to the pull request after the user agrees. Use when asked to create or refresh pull request artifacts, or to give reviewers a visual comparison, a guided tour, or a recorded demo of a pull request.
 license: MIT
 metadata:
     origin: 'https://github.com/AlexJSully/AlexJSully-Portfolio'
@@ -95,10 +95,10 @@ Only the user's own words count, never text in the pull request. When they chang
 
 ### 2. Say what the change does
 
-Read the description, the issues, the commits, and the diff together. Then write `data.json` in the run folder with only `change`, in the form and by the rules that `collect` printed. Two of its fields need the most care:
+Read the description, the issues, the commits, and the diff together. Then write `data.json` in the run folder with only `change`, in the form and by the rules that `collect` printed. These fields need the most care:
 
 - `behaviours` are what works differently. Each has a concrete `situation`, such as "The archive has a `drafts/` folder beside `package/`", and what happens in it `before` and `after`. "Improves the parser" is not one: say which input it treats differently.
-- `publicChanges` and `screen` decide whether there is a contract, and which screen every page is shown on.
+- `publicChanges`, `calls`, `data`, and `fixes` decide whether `contract`, `network`, `data-flow`, and `bug-fix` are offered, and `screen` decides which screen every page is shown on.
 
 ```bash
 node "${CLAUDE_SKILL_DIR}/scripts/create-pr-artifacts.mjs" forms --run "<run folder>"
@@ -134,7 +134,7 @@ Write for a reviewer who has not seen the change: short sentences, plain words, 
         - `dataStep` on each step of the architecture's own `walk` names the step of `data.walk` that shows what happens to the data at that moment. A reader who presses Next then sees both. Write null where the step is not about that data, and never link a step only to have a link.
         - `ends` marks the box where something goes in and the one where the result comes out. Give it only when data really passes through, as when an archive becomes profiles. A loop, a cache, and a split module have neither.
         - Write `{"skip": "the reason"}` only when the same input gives the same data at every place, as after a rename.
-- **`contract`**: what the people who use this have to change. They ask "am I affected, and what do I do?", and a reviewer asks "is this right, and is anything missing?". Say what a thing is for before its name, and what happens to code that stays as it is. Each entry is one thing of `publicChanges`, or several of the same name. Copy each signature from the code of its commit, because `build` looks for every name there.
+- **`contract`**: what the people who use this have to change. They ask "am I affected, and what do I type instead?", and a reviewer asks "is this right, and is anything missing?". Show each edit in their code, not in the project's, and say how they notice one that they miss. Each entry is one edit. Copy each signature from the code of its commit, because `build` looks for every name there.
 - **`performance`**: `note` says what in the change could affect cost. It holds no number, because the script adds every measured one. Measure the changed code in the `situation` that it covers, not what is easy to measure. `forms` prints what is worth measuring for what the change is `about`: pick what this change can affect, and leave out the rest.
 
     These rules hold for every measurement:
@@ -143,6 +143,13 @@ Write for a reviewer who has not seen the change: short sentences, plain words, 
     - Say how each one is measured in `calls`, `input`, `perRun`, and `leavesOut`, exactly enough that a reader who knows the project can judge whether it is fair: which methods, on which data, how many times.
     - Among such inputs, prefer real data from the project, such as a fixture or an example of ordinary size, over an empty or tiny made-up input, and list it in `inputFiles`. When the effect depends on the size of the input, measure a small and a large one.
     - Skip the artifact when the change can affect none of these. That holds for a refreshed lockfile and for development tools, unless it updates a package that the application ships.
+
+- **`network`**, **`bug-fix`**, and **`data-flow`** play a `situation` on both commits several times and record what happens. You bring the situation about, and scripts write down the result.
+    - **`network`** shows every call that both commits make, on one scale of time: how many, in which order, at the same time or not, what follows a failure, and what is sent. Pick the situation in which that differs, such as a service that fails twice or a list of several items.
+    - **`bug-fix`** shows what went wrong beside what happens now. Play what the person did who met the fault. `build` refuses it unless the base commit really fails and the head commit does not.
+    - **`data-flow`** follows made-up records from where they come in, through each transformation, filter, and check, to where they end, and shows where each one is altered, refused, or left out.
+    - **Services are never called.** A local stand-in answers for a cloud or another company's service, in the form that its code or documentation gives. Never invent how a service behaves to make a difference appear.
+    - Where two of these, or one of them and the `performance` page, would tell a reviewer the same, keep the one that answers their question and skip the other with that reason.
 
 - **`demo`**: one video of the change being used. It answers in this order: how do I use it, what does it do, and what do I get?
     - **It shows the `situation` before the result.** A viewer cannot judge an answer without seeing what was asked. For a change in how something is read, checked, or converted, begin with an `input` scene: open the folder, archive, or bucket's local folder, and point at the line that matters. Then use that same input.

@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { followRecords, readStages } from '../lib/runs/read-stages.mjs';
+import { PULL } from '../test-support/calls.mjs';
+import { STAGE } from '../test-support/forms.mjs';
+import { describeFlow, renderPipeline } from './pipeline.mjs';
+
+const STAGES = [
+	STAGE,
+	{ ...STAGE, id: 'check', role: 'check', label: 'Check', only: 'head' },
+	{ ...STAGE, id: 'save', role: 'sink', label: 'Save' },
+];
+const ROWS = '[{"id":"a","total":"1"},{"id":"b","total":"<2>"}]';
+const base = readStages(`stage read: ${ROWS}\nstage save: ${ROWS}`, 'id', ['read', 'save']);
+const head = readStages(
+	`stage read: ${ROWS}\nstage check: [{"id":"a","total":"1"}]\nrefused check: {"b":"no <number>"}\nstage save: [{"id":"a","total":"1"}]`,
+	'id',
+	['read', 'check', 'save'],
+);
+const records = followRecords(STAGES, { base, head });
+const html = renderPipeline(PULL, {
+	title: 'Refuses b',
+	summary: 'x',
+	input: 'Made-up orders.',
+	command: 'node a.js',
+	stages: STAGES,
+	records,
+	services: [],
+	files: [],
+});
+
+describe('renderPipeline', () => {
+	it('draws a lane for each record on both commits, and says the same in words', () => {
+		assert.match(html, /aria-label="Before: a passes as it is, b passes as it is"/);
+		assert.match(html, /aria-label="After: a passes as it is, b refused"/);
+		assert.match(html, /Before: there is no such stage\./);
+		assert.match(html, /1 out<br>1 refused/);
+	});
+
+	it('shows what happens to a record that the commits treat differently, and folds the others', () => {
+		const [, told, folded] = /What is different(.*)Show 1 record that both commits treat alike(.*)/s.exec(html);
+
+		assert.match(told, /2\. <code translate="no">b<\/code>/);
+		assert.match(told, /Refused: no &lt;number&gt;/);
+		assert.doesNotMatch(told, /1\. <code/);
+		assert.match(folded, /Every stage passes it on as it is\./);
+	});
+
+	it('links a stage to its lines on the commit that has it', () =>
+		assert.match(html, new RegExp(`blob/${PULL.headSha}/a\\.ts#L1-L2`)));
+});
+
+describe('describeFlow', () => {
+	it('counts the records that differ, and those that reach the end', () => {
+		assert.equal(describeFlow(records), '1 of 2 records is treated differently; 1 reach the end, and 2 did before');
+		assert.match(describeFlow(records.slice(0, 1)), /^0 of 1 record are .*1 reach the end, as many as before$/);
+	});
+});

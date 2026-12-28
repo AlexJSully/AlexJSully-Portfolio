@@ -48,7 +48,7 @@ const KINDS = [
 ];
 
 /** Artifacts that run the pull request's code. */
-export const NEEDS_CODE = ['visual-diff', 'performance', 'demo'];
+export const NEEDS_CODE = ['visual-diff', 'performance', 'network', 'bug-fix', 'data-flow', 'demo'];
 
 /** Kinds a person does not review line by line. */
 export const NOT_REVIEWED = ['lockfile', 'generated', 'asset'];
@@ -107,19 +107,41 @@ export function assess(files, { app, isMobile = false, choice = { asked: [], rul
 	);
 }
 
+/** The artifacts that only the reader of the diff can call for, with the field of `change` that does, and why not. */
+const ON_REQUEST = {
+	contract: { field: 'publicChanges', without: 'nothing that others call, set or read changes' },
+	network: { field: 'calls', without: 'no call to a service changes' },
+	'bug-fix': { field: 'fixes', without: 'the change repairs no fault' },
+	'data-flow': { field: 'data', without: 'no data is read, altered, checked or stored in another way' },
+};
+
 /**
- * Takes back the offer of a contract when nothing that others use changes, which only the reader of the diff can say.
+ * Takes back the offer of each artifact that the reader of the diff has to call for and does not.
  *
  * @param {Record<string, Verdict>} verdicts What the files say.
- * @param {{ publicChanges?: string[] }} [change] The change, as the data file describes it.
+ * @param {{ publicChanges?: string[], calls?: string[], data?: string[], fixes?: string }} [change] The change, as the
+ *     data file describes it.
  * @returns {Record<string, Verdict>} The verdicts.
  */
-export function settle(verdicts, { publicChanges = [] } = {}) {
-	const { contract } = verdicts;
+export function settle(verdicts, change = {}) {
+	return Object.fromEntries(
+		Object.entries(verdicts).map(([name, found]) => {
+			const { field, without } = ON_REQUEST[name] ?? {};
+			const isUncalled = field && found.applies && !found.asked && !change[field]?.length;
 
-	return contract?.applies && !contract.asked && publicChanges.length === 0
-		? { ...verdicts, contract: verdict(false, 'nothing that others call, set or read changes') }
-		: verdicts;
+			return [name, isUncalled ? verdict(false, without) : found];
+		}),
+	);
+}
+
+/** Says of an artifact that only the reader of the diff can call for what calls for it. */
+function onRequest(name, logic) {
+	return verdict(
+		logic.length > 0,
+		logic.length > 0
+			? `only when \`${ON_REQUEST[name].field}\` in \`change\` names something`
+			: 'no code or settings change',
+	);
 }
 
 /** Decides from the changed files and the application, before what the user said. */
@@ -150,10 +172,7 @@ function assessFiles(files, app, isMobile) {
 			logic.length > 0,
 			logic.length > 0 ? worksDifferently(logic) : 'no code or settings change',
 		),
-		contract: verdict(
-			logic.length > 0,
-			logic.length > 0 ? 'only when `publicChanges` in `change` names something' : 'no code or settings change',
-		),
+		contract: onRequest('contract', logic),
 		'visual-diff': isServed
 			? verdict(
 					visual.length > 0 || (of('manifest').length > 0 && Boolean(app.start)),
@@ -171,6 +190,9 @@ function assessFiles(files, app, isMobile) {
 					of('source').length > 0,
 					`${of('source').length} source files changed, and with no page to load, a command shows their speed and memory`,
 				),
+		network: onRequest('network', logic),
+		'bug-fix': onRequest('bug-fix', logic),
+		'data-flow': onRequest('data-flow', logic),
 		demo: verdict(
 			usable.length > 0,
 			added > 0

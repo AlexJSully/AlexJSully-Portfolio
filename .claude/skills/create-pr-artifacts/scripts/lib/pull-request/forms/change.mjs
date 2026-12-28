@@ -10,7 +10,7 @@ const MAX_ID = 40;
 const MAX_SITUATION = 200;
 const MAX_RESULT = 200;
 const MAX_TEXT = 300;
-const MAX_PUBLIC = 20;
+const MAX_NAMED = 20;
 const MAX_NAME = 120;
 
 /** What an artifact says about the behaviours it shows. Printed with the forms of the artifacts. */
@@ -29,6 +29,9 @@ export const change = {
 		behaviours: [{ id: '', situation: '', before: '', after: '', files: [''] }],
 		example: '',
 		publicChanges: [''],
+		calls: [''],
+		data: [''],
+		fixes: '',
 	},
 	rules: [
 		`\`about\` is one or two of ${SUBJECTS.join(', ')}. It says what the change is about, not what the project is: a repair of the text in a game's shop is \`interface\`.`,
@@ -36,6 +39,7 @@ export const change = {
 		`\`behaviours\` holds 1 to ${MAX_BEHAVIOURS}. Each is one concrete \`situation\`, such as a certain input, setting or action, in which the result differs: \`before\` and \`after\` say what comes out, in up to ${MAX_RESULT} characters each. For a speed-up they say what is done less often, and for code that only moves, which part does the work. Name a situation precisely enough to set it up: "an archive with a drafts folder beside package", never "various archives". \`id\` is a short name, and \`files\` holds up to ${MAX_FILES} changed files that make the difference.`,
 		`\`example\` is one made-up case, in up to ${MAX_TEXT} characters, that shows as many of the behaviours as one case can. The artifacts share it.`,
 		'`publicChanges` names, as the code spells them, what others outside this project already call, type, set or read and the change removes, renames or alters: a function of a library, an endpoint, a command, an option, a setting, a field of a file. Add what is new only when they now have to give it. Write [] when there is none, as for a page or a game.',
+		'`calls` names each service or address whose HTTP calls change: whether, how often, in which order, or how many at once they are made, what is sent, how long the caller waits, or what follows a failure. `data` names the data that the change reads, alters, filters, checks, joins, stores or sends in another way. `fixes` says in one sentence what went wrong before, when the change repairs that. Each decides whether its artifact is offered, so write [] or "" where nothing of the kind changes.',
 		SCREEN_RULE,
 		'Take all of it from the diff, and use the description, the commits, the issues, the documentation and the tests to understand the diff. Where they disagree, the diff is right.',
 	],
@@ -51,9 +55,16 @@ export const change = {
 		['purpose', 'usedBy', 'example'].forEach((field) => check.text(data[field], `${path}.${field}`, MAX_TEXT));
 		checkSubjects(check, data.about, `${path}.about`);
 		checkScreen(check, data.screen, `${path}.screen`);
-		check
-			.list(data.publicChanges, `${path}.publicChanges`, 0, MAX_PUBLIC)
-			.forEach((name, index) => check.text(name, `${path}.publicChanges[${index}]`, MAX_NAME));
+
+		for (const field of ['publicChanges', 'calls', 'data']) {
+			check
+				.list(data[field], `${path}.${field}`, 0, MAX_NAMED)
+				.forEach((name, index) => check.text(name, `${path}.${field}[${index}]`, MAX_NAME));
+		}
+
+		if (data.fixes !== '') {
+			check.text(data.fixes, `${path}.fixes`, MAX_TEXT);
+		}
 
 		const ids = behaviourIds(data);
 

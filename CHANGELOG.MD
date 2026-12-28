@@ -15,8 +15,9 @@ AI tooling:
 - `create-pr-artifacts` now shows pages on a desktop unless the change is made for phones or the project is a mobile app
 - `create-pr-artifacts` pages now take the colours, font and icon of the project they show, and keep their controls in view while you scroll
 - `create-pr-artifacts` now starts both sides of a demo, visual diff or page measurement from the same view and touches the same thing on both, and refuses a comparison that does not line up
-- `create-pr-artifacts` contract pages now open with who has to change something and what to do, before any code
-- `create-pr-artifacts` architecture and performance pages now open with what is different
+- `create-pr-artifacts` contract pages now open with a map from what callers have to what goes there instead, then show each edit as code before and after
+- `create-pr-artifacts` can now draw the network calls of both commits, show a bug beside its fix, and follow records through the code that reads, checks, alters or stores them
+- `create-pr-artifacts` architecture and performance pages now open with what is different, and performance pages draw every run beside its figure and frames and memory over time
 
 ## [2.0.16] - 2026-12-25
 

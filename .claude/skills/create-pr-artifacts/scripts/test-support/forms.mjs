@@ -32,6 +32,9 @@ export const CHANGE = {
 	],
 	example: 'A menu with two dishes.',
 	publicChanges: ['x'],
+	calls: ['Rates'],
+	data: ['orders'],
+	fixes: 'The menu did not open.',
 };
 
 /** The behaviours that an artifact shows. */
@@ -124,6 +127,20 @@ export const ARCHITECTURE = {
 	},
 };
 
+/** A service that a stand-in plays. */
+export const SERVICE = {
+	name: 'Rates',
+	kind: 'third-party',
+	env: { RATES_URL: '{url}' },
+	answers: [
+		{ call: 'GET /rates', status: 503, times: 1 },
+		{ call: 'GET /rates', body: { cad: 1.4 } },
+	],
+};
+
+/** One stage that data passes. */
+export const STAGE = { id: 'read', role: 'source', label: 'Read', note: 'Reads a line.', file: 'a.ts', lines: [1, 2] };
+
 /** Every form, filled in. */
 export const GOOD = {
 	madeWith: { model: 'Model 5.6 (mini)', tool: 'Codex', effort: 'high' },
@@ -141,17 +158,42 @@ export const GOOD = {
 		entries: [
 			{
 				covers: COVERS,
-				effect: 'breaks',
 				where: 'The module',
-				what: 'Names the menu.',
-				ifYou: 'import `x`',
+				notice: 'build',
+				find: 'x',
+				use: '',
+				action: 'Leave out `x`',
+				calls: { before: "import { x } from 'gone';", after: '' },
 				ifNothing: 'The import fails.',
-				action: 'Leave it out.',
+				what: 'Names the menu.',
 				before: { name: 'x', signature: 'x', file: 'gone.ts', lines: [1, 1] },
 			},
 		],
 	},
 	performance: { note: 'Moves to React 19.', timing: [{ name: 'Start', command: 'node cli.js --help', ...METHOD }] },
+	network: {
+		summary: 'It asks again.',
+		services: [SERVICE],
+		cases: [{ covers: COVERS, title: 'The service fails once', command: 'node cli.js rate' }],
+	},
+	'bug-fix': {
+		title: 'The menu did not open',
+		reported: 'A visitor pressed Menu.',
+		cause: { text: 'It read one line.', file: 'a.ts', lines: [1, 1] },
+		fix: { text: 'It reads two.', file: 'a.ts', lines: [1, 2] },
+		guard: null,
+		cases: [{ covers: COVERS, title: 'Press Menu', page: { path: '/', steps: [] }, expect: { shows: 'nav' } }],
+	},
+	'data-flow': {
+		covers: COVERS,
+		title: 'Orders without an address are kept',
+		summary: 'They pass.',
+		input: 'Made-up orders.',
+		files: [{ path: 'demo/run.mjs', text: 'x' }],
+		command: 'node demo/run.mjs',
+		key: 'id',
+		stages: [STAGE, { ...STAGE, id: 'save', role: 'sink' }],
+	},
 	demo: {
 		title: 'Menu',
 		summary: 'It opens.',

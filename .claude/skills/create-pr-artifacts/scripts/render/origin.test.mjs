@@ -25,6 +25,14 @@ describe('describeOrigin', () => {
 		assert.match(made(undefined)[0], /using an AI model that did not give its name\./);
 	});
 
+	it('says of what runs the code who made up its input', () => {
+		const about = (kind) => describeOrigin(PR, kind, PLAIN)[0];
+
+		assert.match(about('Network calls'), /This network comparison .* made up the answers of the services/);
+		assert.match(about('Bug fix'), /This bug fix .* checked what came out/);
+		assert.match(about('Data flow'), /This data flow .* made up the records/);
+	});
+
 	it('escapes the name for the artifact it is written in', () => {
 		assert.match(made({ model: 'x' }, { ...PLAIN, text: (value) => `[${value}]` })[0], /using \[x\]\./);
 	});

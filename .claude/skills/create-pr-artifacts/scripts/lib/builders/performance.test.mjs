@@ -47,15 +47,15 @@ describe('buildPerformance', () => {
 		const { html, summary } = await buildPerformance(live, { note: 'Adds a link.', page, timing });
 
 		assert.deepEqual(pageProblems(html), []);
-		assert.match(html, /First load of <code>\/<\/code>/);
+		assert.match(html, /First load of <code translate="no">\/<\/code>/);
 		assert.match(
 			summary,
 			/^Answer: Response time .*, Response size .*; The page `\/`: Largest contentful paint .*, JavaScript memory .*; compressed built files .*; compressed first load /,
 		);
-		assert.match(html, /Click <code>button<\/code>/);
+		assert.match(html, /Click <code translate="no">button<\/code>/);
 		assert.match(html, /One menu\.[\s\S]*5 runs of each commit/);
 		assert.match(html, /headless Chromium \d+/);
-		assert.match(html, /Up to 10 <code>GET \/<\/code> requests/);
+		assert.match(html, /Up to 10 <code translate="no">GET \/<\/code> requests/);
 		assert.match(html, /&quot;Fail&quot; was not measured: .* exited with code 3 on the base commit/);
 	});
 
@@ -79,7 +79,7 @@ describe('buildPerformance', () => {
 		const timing = [{ name: 'Connect', command: `node -p "'with ' + process.env.DB_TOKEN"`, ...METHOD }];
 		const { html } = await buildPerformance({ ...live, run }, { note: 'x', timing });
 
-		assert.match(html, /Both commits:<\/p><pre class="block">with \[REDACTED\]<\/pre>/);
+		assert.match(html, /Both commits:<\/p><pre class="block" translate="no">with \[REDACTED\]<\/pre>/);
 		assert.ok(!html.includes(FAKE_SECRET));
 	});
 
@@ -105,7 +105,7 @@ describe('buildPerformance', () => {
 	it('measures the first page when nothing else is asked for', async () => {
 		const { html, summary } = await buildPerformance(live, { note: 'x', timing: [] });
 
-		assert.match(html, /First load of <code>\/<\/code>/);
+		assert.match(html, /First load of <code translate="no">\/<\/code>/);
 		assert.match(summary, /The page `\/`: Largest contentful paint /);
 	});
 
@@ -166,7 +166,7 @@ describe('buildPerformance', () => {
 		assert.match(summary, /^Count: Time /);
 		assert.match(html, /index\.html<\/code><\/a>, [\d.]+ k?B before, [\d.]+ k?B after/);
 		assert.match(html, /no\.json<\/code><\/a>, absent/);
-		assert.match(html, /Both commits:<\/p><pre class="block">\.<\/pre>/);
+		assert.match(html, /Both commits:<\/p><pre class="block" translate="no">\.<\/pre>/);
 		assert.ok(!html.includes('First load') && !html.includes('level 9'));
 		assert.match(html, /&quot;Ask&quot; was not measured, because the project started no server/);
 	});

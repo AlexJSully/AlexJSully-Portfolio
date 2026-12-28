@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { startExample } from '../../test-support/example-site.mjs';
+import { runCase } from './run-case.mjs';
+
+const RATES = {
+	name: 'Rates',
+	kind: 'third-party',
+	env: { RATES_URL: '{url}' },
+	hosts: ['rates.example.com'],
+	answers: [
+		{ call: 'GET /rates', status: 503, times: 1 },
+		{ call: 'GET /rates', body: { cad: 1.4 } },
+	],
+};
+
+/** A program that asks a service, some times until it answers, and leaves a file behind. */
+const program = (tries) => `const { existsSync, writeFileSync } = require('node:fs');
+(async () => {
+	if (existsSync('left.txt')) throw new Error('left over');
+	writeFileSync('left.txt', 'x');
+	for (let turn = 1; turn <= ${tries}; turn += 1) {
+		const answer = await fetch(process.env.RATES_URL + '/rates');
+		if (answer.ok) return console.log('rate', (await answer.json()).cad, 'from', process.env.RATES_URL, 'in', process.cwd());
+	}
+	console.error('no rate');
+	process.exitCode = 3;
+})();`;
+
+/** A server that answers with what a service says, and remembers it. */
+const server = (isKept) => `let kept;
+require('node:http').createServer(async (request, response) => {
+	if (request.url === '/') return response.end('<title>x</title>');
+	kept = (${isKept} && kept) || (await (await fetch(process.env.RATES_URL + '/rates')).text());
+	response.end(kept);
+}).listen(process.env.PORT);`;
+
+describe('playing a situation', () => {
+	let example;
+
+	before(async () => {
+		example = await startExample();
+
+		const { dir } = example.live.run;
+
+		for (const [side, tries] of [
+			['base', 1],
+			['head', 3],
+		]) {
+			writeFileSync(join(dir, side, 'cli.cjs'), program(tries));
+			writeFileSync(join(dir, side, 'server.cjs'), server(side === 'head'));
+		}
+	});
+
+	after(() => example.stop());
+
+	/** The example with settings of its own, and only the runs that have to be. */
+	const liveWith = (app = {}) => ({
+		...example.live,
+		mayContinue: () => false,
+		run: { ...example.live.run, app: { ...example.live.run.app, ...app } },
+	});
+
+	it('runs a command against the stand-in, and leaves no trace of it', async () => {
+		const { base, head } = await runCase(liveWith(), { title: 'x', command: 'node cli.cjs' }, [RATES]);
+
+		assert.deepEqual([base.length, head.length], [2, 2]);
+		assert.deepEqual([base[0].exit, base[0].text, base[0].calls.length], [3, 'no rate', 1]);
+		assert.deepEqual([head[1].exit, head[1].text], [0, 'rate 1.4 from [Rates] in .']);
+		assert.deepEqual(
+			head[1].calls.map(({ status, retry }) => [status, retry]),
+			[
+				[503, 0],
+				[200, 1],
+			],
+		);
+		assert.equal(existsSync(join(example.live.run.dir, 'head', 'left.txt')), false);
+	});
+
+	it('takes the answers of the situation first', async () => {
+		const answers = [{ service: 'Rates', call: 'GET /rates', body: { cad: 2 } }];
+		const { base } = await runCase(liveWith(), { title: 'x', command: 'node cli.cjs', answers }, [RATES]);
+
+		assert.match(base[0].text, /^rate 2 /);
+	});
+
+	it('starts the server anew for the requests of each run', async () => {
+		const requests = [{ call: 'GET /a' }, { call: 'POST /b', body: { x: 1 } }];
+		const service = { ...RATES, answers: [{ call: 'GET /rates', body: { cad: 1.4 } }] };
+		const live = liveWith({ kind: 'node', start: 'node server.cjs' });
+		const { base, head } = await runCase(live, { title: 'x', requests }, [service]);
+
+		assert.deepEqual([base[1].calls.length, head[1].calls.length], [2, 1]);
+		assert.deepEqual(head[1].statuses, [200, 200]);
+		assert.match(head[1].text, /^GET \/a: 200\n\{\n {2}"cad": 1\.4\n\}\n\nPOST \/b: 200/);
+	});
+
+	it('uses a page, and says what it shows', async () => {
+		const page = { path: '/', steps: [{ action: 'click', selector: 'button' }] };
+		const { base, head } = await runCase(liveWith(), { title: 'x', page }, [], ['#new', 'button.open']);
+
+		assert.deepEqual(base[0].visible, { '#new': false, 'button.open': true });
+		assert.deepEqual(head[0].visible, { '#new': true, 'button.open': true });
+		assert.equal(head[0].text, 'MenuNew');
+		assert.ok(head[0].png.length > 100);
+		assert.equal(head[0].failed, undefined);
+	});
+
+	it('names the step that a page could not do', async () => {
+		const page = { path: '/', steps: [{ action: 'press', selector: '#new', value: 'Tab' }] };
+		const { base, head } = await runCase(liveWith(), { title: 'x', page });
+
+		assert.match(base[0].failed.title, /^press #new/);
+		assert.equal(head[0].failed, undefined);
+	});
+
+	it('refuses a call that nothing answers, and names it', async () => {
+		await assert.rejects(
+			runCase(liveWith(), { title: 'x', command: 'node cli.cjs' }, [{ ...RATES, answers: [{ call: 'GET /x' }] }]),
+			/nothing answers `GET \/rates` of "Rates"; add it to its `answers`.* on the base commit$/,
+		);
+	});
+});

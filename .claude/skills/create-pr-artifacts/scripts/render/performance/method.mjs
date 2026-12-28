@@ -14,11 +14,15 @@ export const METHOD_STYLE = `
 .how{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0}
 .how dt{color:var(--muted)}.how dd{margin:0}
 .method{margin-bottom:16px}
+.path{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin:0;padding:0;list-style:none}
+.path li{position:relative;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
+.path strong{display:block;font-size:12px;color:var(--muted)}
+.path li+li::before{position:absolute;right:100%;top:50%;width:26px;color:var(--muted);font-size:18px;line-height:0;text-align:center;content:'→'}
 #how h3{margin-bottom:6px}
 .method details,.source{margin-top:8px}
 .how ul{margin:0;padding-left:18px}
 .block{margin:6px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inset);white-space:pre;overflow-x:auto}
-@media (max-width:600px){.how{grid-template-columns:1fr}}
+@media (max-width:600px){.how,.path{grid-template-columns:minmax(0,1fr)}.path li+li::before{right:auto;left:14px;top:-13px;content:'↓'}}
 `;
 
 /**
@@ -52,7 +56,7 @@ function renderInputFiles(pr, files) {
 	const items = files.map((file) => {
 		const url = fileUrl(pr.repo, file.head === null ? pr.baseSha : pr.headSha, file.path);
 
-		return `<li><a href="${url}"><code>${escapeHtml(file.path)}</code></a>, ${sizeOf(file)}</li>`;
+		return `<li><a href="${url}"><code translate="no">${escapeHtml(file.path)}</code></a>, ${sizeOf(file)}</li>`;
 	});
 
 	return `<ul>${items.join('')}</ul>`;
@@ -60,7 +64,7 @@ function renderInputFiles(pr, files) {
 
 /** Renders what a command printed, once when both commits printed the same. */
 function renderOutput({ base, head }) {
-	const block = (text) => `<pre class="block">${escapeHtml(text || 'nothing')}</pre>`;
+	const block = (text) => `<pre class="block" translate="no">${escapeHtml(text || 'nothing')}</pre>`;
 	const parts =
 		base === head
 			? `<p>Both commits:</p>${block(head)}`
@@ -70,7 +74,7 @@ function renderOutput({ base, head }) {
 }
 
 /** Returns the terms of one method, each with its description as HTML. */
-function termsOf(pr, { calls, input, perRun, leavesOut, control, inputFiles, runs }) {
+function termsOf(pr, { perRun, leavesOut, control, inputFiles, runs }) {
 	const sample =
 		runs.base === runs.head
 			? `${plural(runs.head, 'run')} of each commit`
@@ -78,13 +82,23 @@ function termsOf(pr, { calls, input, perRun, leavesOut, control, inputFiles, run
 
 	return [
 		...(control ? [['Why it is here', inlineCode(control)]] : []),
-		['Code it runs', inlineCode(calls)],
-		['Data', inlineCode(input)],
 		...(inputFiles.length > 0 ? [['Input files', renderInputFiles(pr, inputFiles)]] : []),
 		['One run', inlineCode(perRun)],
 		['Sample size', `${sample}, after one uncounted run of each`],
 		['Not covered', inlineCode(leavesOut)],
 	];
+}
+
+/** Draws the way from the data through the code to what is measured. */
+function renderPath({ name, input, calls }, runs) {
+	const figures = runs.filter(({ group }) => group === name).map((figure) => figure.name);
+	const steps = [
+		['Data', input],
+		['Code that runs', calls],
+		['Measured', new Intl.ListFormat('en-CA').format(figures)],
+	];
+
+	return `<ol class="path">${steps.map(([title, text]) => `<li><strong>${title}</strong>${inlineCode(text)}</li>`).join('')}</ol>`;
 }
 
 /** Says what each figure is, naming together those that are described alike. */
@@ -99,8 +113,8 @@ function describeFigures(runs) {
 }
 
 /**
- * Renders how everything was measured: what holds for all of it once, what each measurement ran, and the source
- * that was written for it.
+ * Renders how everything was measured: the way of each measurement from its data to its figures, then, folded, its details,
+ * what holds for all of them, and the source that was written for it.
  *
  * @param {import('../page.mjs').PullRequest} pr The pull request.
  * @param {Method[]} methods The measurements.
@@ -113,21 +127,24 @@ export function renderMethods(pr, methods, added, runs, conditions) {
 	const all = methods.map((method) => termsOf(pr, method));
 	const isShared = ([term, text]) =>
 		all.length > 1 && all.every((terms) => terms.some(([name, other]) => name === term && other === text));
-	const own = methods.map(({ name, output }, index) => {
+	const own = methods.map((method, index) => {
+		const { name, output } = method;
 		const terms = all[index].filter((term) => !isShared(term));
 		const printed = output && (output.base || output.head) ? renderOutput(output) : '';
+		const more =
+			terms.length > 0
+				? `<details><summary>Input, runs, and what is not covered</summary>${renderTerms(terms)}</details>`
+				: '';
 
-		return terms.length > 0 || printed
-			? `<div class="method"><h3>${inlineCode(name)}</h3>${renderTerms(terms)}${printed}</div>`
-			: '';
+		return `<div class="method"><h3>${inlineCode(name)}</h3>${renderPath(method, runs)}${more}${printed}</div>`;
 	});
 	const sources = added.map(
 		({ path, text }) =>
-			`<details class="source"><summary>Source of <code>${escapeHtml(path)}</code>, written for this measurement and not part of the pull request</summary><pre class="block">${escapeHtml(text)}</pre></details>`,
+			`<details class="source"><summary>Source of <code translate="no">${escapeHtml(path)}</code>, written for this measurement and not part of the pull request</summary><pre class="block" translate="no">${escapeHtml(text)}</pre></details>`,
 	);
 	const everywhere = [...(all[0] ?? []).filter(isShared), ...describeFigures(runs), ...conditions];
 
-	return `<section class="card" id="how"><h2>How it was measured</h2>${own.join('')}${own.some(Boolean) ? '<h3>For every measurement</h3>' : ''}${renderTerms(everywhere)}${sources.join('')}</section>`;
+	return `<section class="card" id="how"><h2>How it was measured</h2>${own.join('')}<details><summary>What each figure means, and the conditions of every measurement</summary>${renderTerms(everywhere)}</details>${sources.join('')}</section>`;
 }
 
 /** Quotes a value for a POSIX shell. */
@@ -219,5 +236,5 @@ export function renderRepeat(pr, app, methods, added, { built, served }) {
 		...new Set(methods.flatMap(commandsOf)),
 	];
 
-	return `<section class="card"><h2>Repeat it yourself</h2><p>Your times differ with your computer, so compare before with after, not with the figures here.</p><details><summary>Show the commands</summary><pre class="block" tabindex="0" role="region" aria-label="Commands to repeat the measurement">${escapeHtml(lines.join('\n'))}</pre></details></section>`;
+	return `<section class="card"><h2>Repeat it yourself</h2><p>Your times differ with your computer, so compare before with after, not with the figures here.</p><details><summary>Show the commands</summary><pre class="block" translate="no" tabindex="0" role="region" aria-label="Commands to repeat the measurement">${escapeHtml(lines.join('\n'))}</pre></details></section>`;
 }
