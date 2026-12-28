@@ -101,6 +101,23 @@ describe('build', () => {
 		assert.deepEqual(loadRun(run.dir).results, JSON.parse(JSON.stringify(results)));
 	});
 
+	it('gives the pages the look of the project, and makes them again when it is turned off', async () => {
+		const light = { page: '#ffffff', fg: '#111111', accent: '#aa2200' };
+
+		run.looks = { app: null, change: { dir: '', name: 'Shop', source: 'its style sheets', light }, changeDir: '' };
+
+		const styled = await buildWith(DATA);
+
+		assert.match(readFileSync(styled.architecture.file, 'utf8'), /--page:#ffffff/);
+		assert.match(describeResults(run), /\nLook: that of Shop \([^)]*\) for code-tour, architecture\. /);
+
+		const plain = await buildWith({ ...DATA, look: { skip: 'Another design.' } });
+
+		assert.ok(!plain.architecture.reused);
+		assert.doesNotMatch(readFileSync(plain.architecture.file, 'utf8'), /--page:#ffffff/);
+		assert.ok(!describeResults(run).includes('Look: '));
+	});
+
 	it('lists every mistake of the data file and builds nothing', async () => {
 		await assert.rejects(
 			buildWith({ ...DATA, 'code-tour': { ...DATA['code-tour'], summary: '', stops: [] } }),
@@ -199,6 +216,21 @@ describe('build', () => {
 		);
 	});
 
+	it('makes what runs the application again when the scene that it starts from changes', async () => {
+		await buildWith(DATA);
+
+		const again = await buildWith({ ...DATA, scene: { about: 'one map', set: 'game.look(30)' } });
+
+		assert.deepEqual(
+			Object.entries(again).map(([name, { reused = false }]) => [name, reused]),
+			[
+				['code-tour', true],
+				['architecture', true],
+				['performance', false],
+			],
+		);
+	});
+
 	it('names the model, with the effort that Claude Code reports ahead of the one in the data', async () => {
 		const footerOf = async (tool, env) => {
 			const madeWith = { ...DATA.madeWith, tool };
@@ -253,6 +285,58 @@ describe('describeResults', () => {
 		run.workedMs = 11 * 60_000;
 		await buildWith({ ...DATA, architecture: { ...DATA.architecture, title: 'Other' } });
 		assert.doesNotMatch(describeResults(run), /What shows each behaviour/);
+	});
+
+	it('asks once why a change lacks what its subject usually has, and refuses nothing', async () => {
+		const about = (title) => ({
+			...DATA,
+			change: { ...DATA.change, about: ['data'] },
+			architecture: { ...DATA.architecture, title },
+		});
+
+		assert.equal((await buildWith(about('One'))).architecture.status, 'ready');
+		assert.match(describeResults(run), /Answer these once, for yourself:\n- The change is about data, and/);
+		await buildWith(about('Two'));
+		assert.doesNotMatch(describeResults(run), /Answer these once/);
+	});
+
+	it('says which screen was chosen and why, when an artifact opens a page', async () => {
+		const page = { covers: ['menu'], path: '/', input: 'No data.', leavesOut: 'Nothing.' };
+		const withPage = { ...DATA, performance: { note: 'x', page } };
+		const asked = { ...DATA.change, screen: { show: 'phone', reason: 'The user asked for it.' } };
+		const shownFor = async (data, isMobileApp) => {
+			run.isMobileApp = isMobileApp;
+			await buildWith(data);
+
+			return /\nShown on a [^\n]*/.exec(describeResults(run))?.[0].trim();
+		};
+
+		assert.equal(await shownFor(DATA, true), undefined);
+		assert.match(await shownFor(withPage), /^Shown on a desktop: nothing says .*"screen":\{"show":"phone"/);
+		assert.match(await shownFor(withPage, true), /^Shown on a phone: the application is a mobile app\./);
+		assert.match(await shownFor({ ...withPage, change: asked }), /^Shown on a phone: The user asked for it\. If/);
+	});
+
+	it('makes a contract without running code, and says why there is none when nothing that others use changes', async () => {
+		run.verdicts.contract = { applies: true, reason: 'x' };
+
+		const entry = {
+			covers: ['close'],
+			effect: 'safe',
+			where: 'The module',
+			what: 'Names the second line.',
+			after: { name: 'two', signature: 'two', file: 'a.ts', lines: [2, 2] },
+		};
+		const contract = { summary: 'One is new.', entries: [entry] };
+		const naming = (publicChanges) => ({ ...DATA.change, publicChanges });
+
+		await assert.rejects(buildWith({ ...DATA, change: naming(['two']) }), /contract: is missing/);
+
+		const { contract: made } = await buildWith({ ...DATA, change: naming(['two']), contract });
+
+		assert.deepEqual([made.status, made.reason, made.covers], ['ready', '1 is safe', ['close']]);
+		await buildWith({ ...DATA, change: naming([]) });
+		assert.match(describeResults(run), /Not offered:\n- contract: nothing that others call, set or read changes\n/);
 	});
 
 	it('says why an artifact was never offered', async () => {

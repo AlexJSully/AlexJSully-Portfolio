@@ -214,11 +214,31 @@ function flowOf(graph) {
 		.join('\n');
 }
 
+/** Checks the boxes where the data starts and ends. Most flows name none. */
+function checkEnds(check, { ends, before, after }, path) {
+	if (ends === undefined) {
+		return;
+	}
+
+	const has = (graph, id) => listOf(graph?.nodes).some((node) => node?.id === id);
+
+	check.keys(ends, path, ['start', 'end']);
+	['start', 'end'].forEach((name) => {
+		if (![before, after].some((graph) => has(graph, ends?.[name]))) {
+			check.add(`${path}.${name}`, `${JSON.stringify(ends?.[name])} is not the id of a box in the data diagram`);
+		}
+	});
+
+	if (ends?.start !== undefined && ends.start === ends.end) {
+		check.add(path, 'names one box twice: leave `ends` out where the data goes around');
+	}
+}
+
 /** Checks how data flows, what it holds and how it is read, and that one of them changes. */
 function checkData(check, data, path) {
 	const known = check.problems.length;
 
-	check.keys(data, path, ['summary', ...SIDES, 'records', 'walk']);
+	check.keys(data, path, ['summary', ...SIDES, 'records', 'walk', 'ends']);
 	check.text(data.summary, `${path}.summary`, 400);
 
 	const { records: listed = [] } = data;
@@ -274,6 +294,7 @@ function checkData(check, data, path) {
 
 	checkMoves(check, data, path);
 	checkWalk(check, data, path);
+	checkEnds(check, data, `${path}.ends`);
 
 	if (
 		check.problems.length === known &&
@@ -305,13 +326,13 @@ export const architecture = {
 		title: '',
 		summary: '',
 		before: { ...EXAMPLE_GRAPH, nodes: EXAMPLE_NODES, points: [''] },
-		after: { ...EXAMPLE_GRAPH, nodes: EXAMPLE_NODES, points: [''] },
+		after: { nodes: [], edges: [], points: [] },
 		walk: [{ ...EXAMPLE_STEP, dataStep: 1 }],
 		terms: [{ term: '', meaning: '' }],
 		data: {
 			summary: '',
 			before: EXAMPLE_FLOW,
-			after: EXAMPLE_FLOW,
+			after: { nodes: [], edges: [] },
 			records: [
 				{
 					id: 'order',
@@ -325,11 +346,12 @@ export const architecture = {
 	},
 	rules: [
 		GRAPH_RULE,
-		`Architecture: a part that is new, changed or removed says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`. \`points\` holds up to ${MAX_POINTS} sentences for each side.`,
+		`Architecture: \`after\` is filled in like \`before\`. A part that is new, changed or removed says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`. \`points\` holds up to ${MAX_POINTS} sentences for each side.`,
 		`\`walk\` has ${WALK.fewest} to ${WALK.most} steps, and follows a \`situation\` that it covers from start to end. Each goes along an arrow, in either direction, that joins \`from\` and \`to\` on at least one side. \`before\` and \`after\` say in up to ${MAX_STEP_TEXT} characters what happens there, with the same text in both where nothing changes. \`terms\` holds up to ${MAX_TERMS}, and may be left out.`,
 		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. \`sample\` is made-up data as it is at a box, never a real value: up to ${SAMPLE.lines} lines of ${SAMPLE.characters} characters, each an item of the list, in ${SAMPLE.fewestBoxes} boxes or more, with spaces to indent. A Chinese, Japanese or Korean character counts as two. Follow one input that is in the \`situation\` of a behaviour it covers, and write equal lines alike on both sides, because the page marks each line that is gone, new or moved. Its \`walk\` has the same form.`,
-		`\`dataStep\` on a step of the architecture's own \`walk\` is the number of the step in \`data.walk\` that shows what happens to the data then, or null where none does. A reader who goes through the parts sees that step of the data beside them. It is left out when \`data\` is skipped.`,
-		`\`records\` of \`data\` may be left out, and is for data whose fields change: up to ${MAX_RECORDS}, each with up to ${MAX_FIELDS} fields \`before\` and \`after\`, or null on the side without it. An arrow may name the \`record\` it carries. \`example\` is made up, and \`was\` is the earlier name of a renamed field. The page works out what is new, removed, renamed or of another type.`,
+		'`"ends":{"start":"","end":""}` in `data` names the box where something goes in and the box where the result comes out, such as an archive and what is loaded from it. Leave it out where nothing passes through, as in a loop, a cache or a schedule.',
+		`\`dataStep\` on a step of the architecture's own \`walk\` is the number of the step in \`data.walk\` that happens then, which the page shows beside it, or null where none does. Leave it out when \`data\` is skipped.`,
+		`\`records\` of \`data\` may be left out, and is for data whose fields change: up to ${MAX_RECORDS}, each with up to ${MAX_FIELDS} fields \`before\` and \`after\`, or null on the side without it. An arrow may name the \`record\` it carries. \`example\` is made up, and \`was\` is the earlier name of a renamed field.`,
 	],
 	/** Returns the behaviours it shows. */
 	covers: ({ covers }) => covers,

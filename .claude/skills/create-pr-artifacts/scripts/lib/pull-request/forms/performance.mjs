@@ -1,4 +1,5 @@
 // The form of the performance comparison, and its checks.
+import { PAGE_FIGURES, USE_FIGURES, USUAL_FIGURES } from '../../measure/measure-page.mjs';
 import { checkCovers } from './change.mjs';
 import {
 	COMMAND_RULE,
@@ -91,6 +92,17 @@ async function checkTiming(check, timing, path, context) {
 	});
 }
 
+/** Checks which figures of a page are asked for. */
+function checkFigures(check, { figures, steps }, path) {
+	check.list(figures, path, 1, PAGE_FIGURES.length).forEach((name, index) => {
+		if (!PAGE_FIGURES.includes(name)) {
+			check.add(`${path}[${index}]`, `must be one of ${PAGE_FIGURES.join(', ')}`);
+		} else if (USE_FIGURES.includes(name) && listOf(steps).length === 0) {
+			check.add(`${path}[${index}]`, `"${name}" is measured while the page is used, so it needs \`steps\``);
+		}
+	});
+}
+
 /** What to fill in, what the form does not show, and how it is checked. */
 export const performance = {
 	form: {
@@ -115,7 +127,7 @@ export const performance = {
 	rules: [
 		...STEP_RULES,
 		COMMAND_RULE,
-		`Performance: \`timing\` holds up to ${MAX_TIMINGS} measurements. A \`command\` gets its time, processor time, peak memory, the size of what it prints when that differs, and the size of up to ${MAX_OUTPUT_FILES} \`outputFiles\` that it writes, by their path inside \`app.dir\`. A file that was there before and that the command leaves alone is refused. A \`request\` path gets the time and size of the answer to GET. \`page\` gets paint, main-thread work, memory, and network calls. Leave \`page\` out unless the change alters what the browser loads, runs or asks for: without it, the first page is measured only when \`timing\` is empty.`,
+		`Performance: \`timing\` holds up to ${MAX_TIMINGS} measurements. A \`command\` gets its time, processor time, peak memory, the size of what it prints when that differs, and the size of up to ${MAX_OUTPUT_FILES} \`outputFiles\` that it writes, by their path inside \`app.dir\`. A file that was there before and that the command leaves alone is refused. A \`request\` path gets the time and size of the answer to GET. \`page\` gets ${USUAL_FIGURES.join(', ')}, or only what its \`figures\` lists, which can also be ${PAGE_FIGURES.filter((name) => !USUAL_FIGURES.includes(name)).join(', ')}. Leave \`page\` out unless the change alters what the browser loads, runs or asks for: without it, the first page is measured only when \`timing\` is empty.`,
 		`The input of a measurement puts the changed code in the \`situation\` that it covers. Input that the change leaves alone shows nothing about it: where a reader needs to see that this costs the same as before, give \`control\`, with the reason in up to ${MAX_CONTROL} characters, in place of \`covers\`. At least one measurement has to cover a behaviour.`,
 		'A command reports figures of its own, which the page shows first, by printing one line for each on both commits: `measure Queries: 14 count`, `measure One call: 1.84 ms` or `measure Sent to the API: 52000 bytes`. Less is better, unless the line ends with `, more is better`, such as for cache hits, or with `, neutral`, such as for rows written. Let the changed code do the counting, through a local stand-in or a wrapper around the real client, and never write a figure yourself.',
 		`\`calls\`, \`input\`, \`perRun\` and \`leavesOut\`, of up to ${MAX_METHOD} characters each, say which functions or commands run, on what data, what one run does, and what of the change is not measured. None may hold a size or a time: let the command print it. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files that it reads, by their path from the repository's root. The page also shows the first lines a command prints.`,
@@ -149,9 +161,17 @@ export const performance = {
 				'input',
 				'inputFiles',
 				'leavesOut',
+				'figures',
 			]);
+
+			if (data.page?.figures !== undefined) {
+				checkFigures(check, data.page, `${path}.page.figures`);
+			}
+
 			await checkMethod(check, data.page, `${path}.page`, ['input', 'leavesOut'], getFile);
-			checkPage(check, { ...data.page, steps: data.page?.steps ?? [] }, `${path}.page`);
+			checkPage(check, { ...data.page, steps: data.page?.steps ?? [] }, `${path}.page`, {
+				things: context.things,
+			});
 		}
 
 		if ([...listOf(data.timing), data.page].every((item) => item?.covers === undefined)) {

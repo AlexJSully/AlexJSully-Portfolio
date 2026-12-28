@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { explainParts } from './explore.mjs';
+import { explainParts, renderChanges } from './explore.mjs';
 
 const PR = { repo: 'o/r', baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40) };
 
@@ -86,5 +86,20 @@ describe('explainParts', () => {
 		assert.deepEqual(send.picked, [1]);
 		assert.deepEqual(send.edges.after, [{ index: 0 }, { index: 1 }]);
 		assert.match(send.html, /<li>from API: enqueue<\/li><li><span class="added">\+ added<\/span> to Log<\/li>/);
+	});
+});
+
+describe('renderChanges', () => {
+	it('lists each part that changes with its reason, and leads to it', () => {
+		const html = renderChanges('parts', MERGED, 4);
+
+		assert.match(html, /What changes<[\s\S]*parts-4[\s\S]*>API<[\s\S]*Changed by this PR[\s\S]*It was slow\./);
+		assert.match(html, /parts-6[\s\S]*>Log<[\s\S]*Keeps &lt;failures&gt;\./);
+	});
+
+	it('shows nothing where no part changes', () => {
+		const face = { id: 'api', label: 'API', shape: 'server', kind: 'context' };
+
+		assert.equal(renderChanges('parts', { nodes: [{ id: 'api', faces: [face, face] }], edges: [] }, 0), '');
 	});
 });

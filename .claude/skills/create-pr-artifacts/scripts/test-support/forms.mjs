@@ -18,6 +18,7 @@ export const CONTEXT = {
 
 /** What the pull request changes. */
 export const CHANGE = {
+	about: ['interface'],
 	purpose: 'The menu did not open.',
 	usedBy: 'A visitor of the site.',
 	behaviours: [
@@ -30,6 +31,7 @@ export const CHANGE = {
 		},
 	],
 	example: 'A menu with two dishes.',
+	publicChanges: ['x'],
 };
 
 /** The behaviours that an artifact shows. */
@@ -134,6 +136,21 @@ export const GOOD = {
 		stops: [STOP],
 	},
 	architecture: ARCHITECTURE,
+	contract: {
+		summary: 'One value is gone.',
+		entries: [
+			{
+				covers: COVERS,
+				effect: 'breaks',
+				where: 'The module',
+				what: 'Names the menu.',
+				ifYou: 'import `x`',
+				ifNothing: 'The import fails.',
+				action: 'Leave it out.',
+				before: { name: 'x', signature: 'x', file: 'gone.ts', lines: [1, 1] },
+			},
+		],
+	},
 	performance: { note: 'Moves to React 19.', timing: [{ name: 'Start', command: 'node cli.js --help', ...METHOD }] },
 	demo: {
 		title: 'Menu',

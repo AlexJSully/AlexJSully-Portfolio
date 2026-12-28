@@ -34,7 +34,7 @@ export const visualDiff = {
 			checkCovers(check, state.covers, `${at}.covers`, context);
 			check.text(state.title, `${at}.title`, 90);
 			check.text(state.summary, `${at}.summary`, 400);
-			checkPage(check, state, at, ['on']);
+			checkPage(check, state, at, { fields: ['on'], things: context.things });
 		});
 	},
 };

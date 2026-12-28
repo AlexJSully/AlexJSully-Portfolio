@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assess, kindOf } from './applicability.mjs';
+import { assess, kindOf, settle } from './applicability.mjs';
 
 const APP = { kind: 'node', start: 'npm run start' };
 
@@ -11,7 +11,7 @@ function file(path, overrides = {}) {
 
 /** Returns the names of the artifacts that apply. */
 function applying(files, context = {}) {
-	const verdicts = assess(files, { app: APP, ...context });
+	const verdicts = settle(assess(files, { app: APP, ...context }));
 
 	return Object.keys(verdicts).filter((name) => verdicts[name].applies);
 }
@@ -48,7 +48,40 @@ describe('kindOf', () => {
 	}
 });
 
+describe('settle', () => {
+	const offered = assess([file('a.ts')], { app: null });
+
+	it('offers a contract only when the change names something that others use', () => {
+		assert.equal(settle(offered, { publicChanges: ['load'] }).contract.applies, true);
+		assert.deepEqual(settle(offered, { publicChanges: [] }).contract, {
+			applies: false,
+			reason: 'nothing that others call, set or read changes',
+		});
+		assert.equal(
+			settle(assess([file('docs/a.md')], { app: null }), { publicChanges: ['x'] }).contract.applies,
+			false,
+		);
+	});
+
+	it('keeps a contract that the user asked for', () => {
+		const asked = assess([file('a.ts')], { app: null, choice: { asked: ['contract'], ruledOut: [] } });
+
+		assert.equal(settle(asked, { publicChanges: [] }).contract.applies, true);
+	});
+});
+
 describe('assess', () => {
+	it('shows no screen of a mobile app that nothing opens in a browser', () => {
+		const shown = (app) => assess([file('src/Button.tsx')], { app, isMobile: true })['visual-diff'];
+
+		assert.equal(shown(APP).applies, true);
+
+		for (const app of [null, { ...APP, start: null }]) {
+			assert.equal(shown(app).applies, false);
+			assert.match(shown(app).reason, /is a mobile app, and nothing was found that opens it in a browser/);
+		}
+	});
+
 	it('offers nothing for documentation, tests and the settings of a tool', () => {
 		const paths = [
 			'.eslintrc.js',
@@ -184,7 +217,7 @@ describe('assess', () => {
 		assert.equal(assess([file('docs/a.md')], { app: null }).architecture.reason, 'no code or settings change');
 	});
 
-	for (const name of ['code-tour', 'architecture', 'visual-diff', 'performance', 'demo']) {
+	for (const name of ['code-tour', 'architecture', 'visual-diff', 'performance', 'demo', 'contract']) {
 		it(`offers ${name} when the user asked for it, and never when they ruled it out`, () => {
 			const files = [file('src/Button.tsx', { additions: 300 }), file('Dockerfile')];
 			const asked = assess([file('docs/a.md')], { app: null, choice: { asked: [name], ruledOut: [] } });
@@ -194,7 +227,7 @@ describe('assess', () => {
 			assert.match(asked[name].reason, /^the user asked for it; /);
 			assert.equal(assess(files, { app: APP })[name].applies, true);
 			assert.deepEqual(ruledOut[name], { applies: false, reason: 'the user ruled it out', ruledOut: true });
-			assert.equal(Object.values(ruledOut).filter(({ applies }) => applies).length, 4);
+			assert.equal(Object.values(ruledOut).filter(({ applies }) => applies).length, 5);
 		});
 	}
 });

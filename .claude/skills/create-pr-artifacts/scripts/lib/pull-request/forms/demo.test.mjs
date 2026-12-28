@@ -50,6 +50,16 @@ describe('the demo form', () => {
 		);
 	});
 
+	it('films a page of the project on another screen, and no other scene or size', async () => {
+		assert.deepEqual(await problemsOf(demoOf({ ...LOOK, size: 'phone' })), []);
+		assert.deepEqual(await problemsOf(demoOf({ ...LOOK, size: 'desktop' })), []);
+		await assertProblem(
+			[{ ...LOOK, size: 'tablet' }],
+			/scenes\[0\]\.size: must be desktop or phone, or be left out/,
+		);
+		await assertProblem([{ ...MAKE, size: 'phone' }], /scenes\[0\]\.size: is not a known field/);
+	});
+
 	it('takes a reason for a scene that looks the same before, but not without what it shows', async () => {
 		assert.deepEqual(await problemsOf(demoOf({ ...LOOK, sameBefore: 'Only the easing differs.' })), []);
 		await assertProblem([{ ...LOOK, sameBefore: '' }], /scenes\[0\]\.sameBefore: needs text/);

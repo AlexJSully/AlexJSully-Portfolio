@@ -1,6 +1,7 @@
 // The shell every HTML artifact shares: GitHub's light and dark colours, the heading, and the footer.
 // GitHub shows a page in a frame without scripts or network, so controls are CSS or inline handlers.
 import { shortSha } from '../lib/core/short-sha.mjs';
+import { brandOf, lookStyle } from './look.mjs';
 import { describeOrigin } from './origin.mjs';
 
 /**
@@ -14,6 +15,8 @@ import { describeOrigin } from './origin.mjs';
  * @property {string} baseRef Target branch.
  * @property {string} baseSha Merge base.
  * @property {string} headSha Head commit.
+ * @property {import('../lib/project/find-look.mjs').Look | null} [look] Look of the project that the page is about, over the
+ *     standard one.
  */
 
 /** Escapes a value for HTML text and quoted attributes. */
@@ -106,13 +109,14 @@ footer{display:grid;gap:6px;font-size:12px;padding:0 2px;overflow-wrap:anywhere}
  * @param {string} content.kind What the page is, for example `Code tour`.
  * @param {string} content.heading Main heading.
  * @param {string} content.summary One or two sentences under it.
+ * @param {string} [content.detail] More about it, which stands back.
  * @param {string[]} [content.chips] Short facts, as HTML.
  * @param {string} content.style CSS of this kind of page.
  * @param {string} content.body Its sections, as HTML.
  * @param {string[]} [content.notes] Limits a reader must know, as plain text.
  * @returns {string} HTML.
  */
-export function renderPage(pr, { kind, heading, summary, chips = [], style, body, notes = [] }) {
+export function renderPage(pr, { kind, heading, summary, detail, chips = [], style, body, notes = [] }) {
 	const pullUrl = `https://github.com/${pr.repo}/pull/${pr.number}`;
 	const compare = `https://github.com/${pr.repo}/compare/${pr.baseSha}...${pr.headSha}`;
 	const range = `<a class="chip" href="${compare}">${escapeHtml(pr.baseRef)}@${shortSha(pr.baseSha)} → ${shortSha(pr.headSha)}</a>`;
@@ -120,6 +124,8 @@ export function renderPage(pr, { kind, heading, summary, chips = [], style, body
 		link: (text, url) => `<a href="${url}">${text}</a>`,
 		text: escapeHtml,
 	});
+	const { icon, name } = brandOf(pr.look, pr.repo);
+	const brand = `${icon ? `<img class="brand" src="${icon}" alt="">` : ''}${name ? `${escapeHtml(name)} · ` : ''}`;
 	const limits = notes.map((note) => `<li>${inlineCode(note)}</li>`).join('');
 
 	return `<!DOCTYPE html>
@@ -129,14 +135,14 @@ export function renderPage(pr, { kind, heading, summary, chips = [], style, body
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>${escapeHtml(`${kind}: ${heading}`)}</title>
-<style>${STYLE}${style}</style>
+<style>${STYLE}${style}${lookStyle(pr.look)}</style>
 </head>
 <body>
 <main>
 <header class="card">
-<p class="kicker">${escapeHtml(kind)} · <a href="${pullUrl}">${escapeHtml(pr.repo)} #${pr.number}</a></p>
+<p class="kicker">${brand}${escapeHtml(kind)} · <a href="${pullUrl}">${escapeHtml(pr.repo)} #${pr.number}</a></p>
 <h1>${inlineCode(heading)}</h1>
-<p class="lede">${inlineCode(summary)}</p>
+<p class="lede">${inlineCode(summary)}</p>${detail ? `\n<p class="lede muted">${inlineCode(detail)}</p>` : ''}
 <div class="row chips">${range}${chips.join('')}</div>
 </header>
 ${body}

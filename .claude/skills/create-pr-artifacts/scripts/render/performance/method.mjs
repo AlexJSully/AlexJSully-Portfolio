@@ -219,5 +219,5 @@ export function renderRepeat(pr, app, methods, added, { built, served }) {
 		...new Set(methods.flatMap(commandsOf)),
 	];
 
-	return `<section class="card"><h2>Repeat it yourself</h2><p>Your times differ with your computer, so compare before with after, not with the figures here.</p><pre class="block" tabindex="0" role="region" aria-label="Commands to repeat the measurement">${escapeHtml(lines.join('\n'))}</pre></section>`;
+	return `<section class="card"><h2>Repeat it yourself</h2><p>Your times differ with your computer, so compare before with after, not with the figures here.</p><details><summary>Show the commands</summary><pre class="block" tabindex="0" role="region" aria-label="Commands to repeat the measurement">${escapeHtml(lines.join('\n'))}</pre></details></section>`;
 }

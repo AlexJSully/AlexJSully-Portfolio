@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { serve } from '../../test-support/browser.mjs';
 import { OPEN, USE, startExample } from '../../test-support/example-site.mjs';
+import { DRAG, DRAG_BY_SHARE, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { withFiles } from '../project/workspace.mjs';
 import { buildDemo } from './demo.mjs';
@@ -22,6 +23,10 @@ before(async () => {
 
 	for (const side of ['base', 'head']) {
 		writeFileSync(join(live.run.dir, side, 'same.html'), SAME);
+		writeFileSync(
+			join(live.run.dir, side, 'map.html'),
+			mapPage(side === 'head' ? { camera: 60, builds: true } : {}),
+		);
 	}
 });
 
@@ -43,6 +48,10 @@ const prove = (scenes, running = live) =>
 
 const menu = { kind: 'ui', title: 'Menu', path: '/', steps: OPEN, shows: SHOWS };
 const tour = { kind: 'ui', title: 'Tour', path: '/same.html', steps: OPEN, shows: SHOWS };
+const road = { kind: 'ui', title: 'Road', path: '/map.html', steps: [DRAG], shows: SHOWS };
+
+/** Returns the running example with a scene of the map in its data. */
+const withScene = (scene) => ({ ...live, run: { ...live.run, scene: { about: 'one map', ...scene } } });
 const command = (code, more) => ({ kind: 'cli', title: 'Run', command: `node -e "${code}"`, shows: SHOWS, ...more });
 
 describe('proveScenes', () => {
@@ -54,9 +63,35 @@ describe('proveScenes', () => {
 
 		assert.match(
 			summary,
-			/^scene 1 \("Menu"\) first differs: when it opens, at a#new "New"; scene 2 \("Run"\) first differs: line 1 is "\d+"/,
+			/^scene 1 \("Menu"\) first differs: when it opens, at a#new "New", before any step\. Is that the change itself, and not another starting point\?; scene 2 \("Run"\) first differs: line 1 is "\d+"/,
 		);
 		assert.equal(notes.length, 1);
+	});
+
+	it('refuses to compare a drag that starts on something else on base', async () => {
+		const steps = [{ ...DRAG_BY_SHARE, value: '6.2%,12% > 20%,50%' }];
+
+		writeFileSync(join(live.run.dir, 'base', 'near.html'), mapPage());
+		writeFileSync(join(live.run.dir, 'head', 'near.html'), mapPage({ camera: -40, builds: true }));
+		await assert.rejects(prove([{ ...road, path: '/near.html', steps }]), /"Road": .*scene/s);
+		await assert.rejects(prove([road], withScene({ things: THINGS })), /"Road": .*the depot.*60 pixels/s);
+	});
+
+	it('compares what the same drag does once both commits start from one view', async () => {
+		const { summary } = await prove([road], withScene({ things: THINGS, set: 'game.look(30)' }));
+
+		assert.match(summary, /^scene 1 \("Road"\) first differs: after `drag the depot "the home"`, at canvas#game/);
+	});
+
+	it('takes no difference that is there before a drag for something that the drag does', async () => {
+		for (const [side, label] of Object.entries({ base: 'One', head: 'Two' })) {
+			writeFileSync(join(live.run.dir, side, 'label.html'), mapPage({ label }));
+		}
+
+		await assert.rejects(
+			prove([{ ...road, path: '/label.html' }], withScene({ things: THINGS })),
+			/scene 1 \("Road"\) differs from the base commit only when it opens, .* no step makes a difference of its own/,
+		);
 	});
 
 	it('refuses input that is another one on base, and compares only what uses the input', async () => {
@@ -74,6 +109,30 @@ describe('proveScenes', () => {
 		assert.match(summary, /^scene 2 \("Menu"\) first differs: /);
 		write('head', 'also here');
 		await assert.rejects(prove([input, menu]), /scene 1 \("Site"\) shows files that are not the same on the base/);
+	});
+
+	it('says where a change does show, and refuses a scene on another screen while it shows on the chosen one', async () => {
+		for (const side of ['base', 'head']) {
+			writeFileSync(
+				join(live.run.dir, side, 'narrow.html'),
+				`<!doctype html><meta name="viewport" content="width=device-width"><style>@media(max-width:400px){h1{color:${side === 'head' ? 'lime' : 'red'}}}</style><h1>Hello</h1><button>Go</button>`,
+			);
+		}
+
+		const narrow = { ...tour, path: '/narrow.html' };
+
+		await assert.rejects(
+			prove([narrow]),
+			/scene 1 \("Tour"\) is the same .*The change does show in scene 1 \("Tour"\) on a phone, with "size":"phone"$/,
+		);
+		assert.match(
+			(await prove([{ ...narrow, size: 'phone' }])).summary,
+			/^scene 1 \("Tour"\) first differs: when it opens/,
+		);
+		await assert.rejects(
+			prove([{ ...menu, size: 'phone' }]),
+			/scene 1 \("Menu"\) is on a phone, though this pull request is shown on a desktop and the change shows there too, in a window of 1600 by 1000\. Leave out its `size`/,
+		);
 	});
 
 	it('names every scene that is the same on base, and none that differs', async () => {

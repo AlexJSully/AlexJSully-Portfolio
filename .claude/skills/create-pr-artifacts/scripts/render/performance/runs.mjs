@@ -1,7 +1,7 @@
 // Draws figures that were measured repeatedly on both commits, one dot for each run.
 import { median } from '../../lib/measure/series.mjs';
 import { escapeHtml, inlineCode } from '../page.mjs';
-import { FORMATS, toneOfRuns } from './figures.mjs';
+import { FORMATS, isClear, isUnchanged, toneOfRuns } from './figures.mjs';
 
 /** Styles of the repeated runs. */
 export const RUNS_STYLE = `
@@ -64,11 +64,16 @@ export function renderRuns(list) {
 		return '';
 	}
 
-	const { main = [], around = [] } = Object.groupBy(list, (series) => (series.around ? 'around' : 'main'));
-	const whole =
-		around.length > 0
-			? `<details class="fold"><summary>Show the whole program, with its start and the reading of its input</summary>${renderGroups(around)}</details>`
-			: '';
+	const kindOf = (series) => {
+		if (series.around) {
+			return 'around';
+		}
 
-	return `<section class="card"><h2>Every run</h2><p class="muted">Each dot is one run, and the line is the median. Every scale starts at zero.</p>${renderGroups(main)}${whole}${renderTable(list)}</section>`;
+		return isClear(series) || isUnchanged(series) ? 'known' : 'unclear';
+	};
+	const { known = [], unclear = [], around = [] } = Object.groupBy(list, kindOf);
+	const fold = (series, summary) =>
+		series.length > 0 ? `<details class="fold"><summary>${summary}</summary>${renderGroups(series)}</details>` : '';
+
+	return `<section class="card"><h2>Every run</h2><p class="muted">Each dot is one run, and the line is the median. Every scale starts at zero.</p>${renderGroups(known)}${fold(unclear, 'Show the figures without a clear difference')}${fold(around, 'Show the whole program, with its start and the reading of its input')}${renderTable(list)}</section>`;
 }

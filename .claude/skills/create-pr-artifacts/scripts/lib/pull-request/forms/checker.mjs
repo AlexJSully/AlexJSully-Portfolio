@@ -1,5 +1,5 @@
 // Collects the mistakes of a data file, and holds the checks that several forms share.
-import { ACTION_NAMES, STEP_TIMEOUT_MS } from '../../browser/capture.mjs';
+import { ACTION_NAMES } from '../../browser/capture.mjs';
 import { OUTWARD_COMMAND } from '../../core/guard.mjs';
 import { lineCount } from '../excerpts.mjs';
 
@@ -14,7 +14,11 @@ export const MAX_FILE_TEXT = 6000;
 
 /** Actions that can do without a selector, and actions that need a value. */
 const WITHOUT_SELECTOR = ['type', 'press', 'wait', 'store'];
-const WITH_VALUE = ['fill', 'type', 'select', 'press', 'drag', 'wait', 'store'];
+const WITH_VALUE = ['fill', 'type', 'select', 'press', 'drag', 'wait', 'hold', 'store'];
+
+/** Actions that take a thing of the scene, which is a place and no element, and a selector that only a name looks like. */
+const AT_THINGS = ['click', 'doubleClick', 'rightClick', 'hover', 'hold', 'drag'];
+const LIKE_A_NAME = /^(?:the|a|an|one|its) [\p{L}\d]/iu;
 
 /** A name that a shell can set, because a page prints it in a command for the reader to run. */
 const VARIABLE_NAME = /^[A-Za-z_]\w*$/;
@@ -24,9 +28,9 @@ const DELETING_COMMAND = /\brm\s+-/i;
 
 /** What the steps of a page may hold. Printed for every form that has some. */
 export const STEP_RULES = [
-	`Steps, up to ${MAX_STEPS}: click, doubleClick, rightClick, hover, focus, scrollTo and waitFor take a selector. fill and select take a selector and a value. type takes only a value, and types it where the cursor is, for an editor that is no form field. press takes a key as its value, such as "Tab" or "ControlOrMeta+s", and a selector only to focus an element first. drag takes a selector and, as its value, the points to pass inside that element, from left and from top, such as "50% > 10% > 90%" for a slider or "20%,30% > 70%,60%" for a canvas. With one point it starts at the thumb of a slider or at the centre of the element, and with a selector as its value it drops the element there. wait takes up to ${MAX_WAIT_MS} milliseconds as its value. store takes \`key=value\` of up to ${MAX_STORED} characters, puts it in local storage, and loads the page again. A banner that a cookie remembers needs a click instead. Any other step gives up after ${STEP_TIMEOUT_MS / 1000} seconds.`,
+	`Steps, up to ${MAX_STEPS}. click, doubleClick, rightClick, hover, hold, focus, scrollTo, waitFor, fill and select take a selector; hold also takes milliseconds as its value, and fill and select the text. type takes only a value, and types it where the cursor is. press takes a key, such as "ControlOrMeta+s", and a selector only to focus an element first. drag takes a selector and, as its value, points inside it from left and from top, such as "50% > 10% > 90%" for a slider or "20%,30% > 70%,60%", or the selector of the element to drop on. With one point it starts at the thumb or the centre. wait takes up to ${MAX_WAIT_MS} milliseconds. store takes \`key=value\`, puts it in local storage and loads the page again.`,
 	'A selector reaches into a frame with ` >> frame >> ` after the selector of that frame, as in `iframe.panel >> frame >> role=button[name="Run"]`.',
-	'Steps run on both commits, so use selectors that both have. First dismiss a banner or dialog that covers the target. To show keyboard focus on an element: focus it, press Shift+Tab, then press Tab.',
+	'Use selectors that both commits have, and first dismiss a banner or dialog that covers the target, by a click when a cookie remembers it. To show keyboard focus: focus the element, press Shift+Tab, then Tab.',
 ];
 
 /** What a command may be. Printed for every form that has one. */
@@ -142,9 +146,10 @@ export function checkAddress(check, address, path) {
  * @param {Checker} check Collects the problems.
  * @param {{ path: string, steps: object[], colorScheme?: string }} page The page.
  * @param {string} path Its path in the data.
- * @param {string[]} [fields] Fields that a step may have beside the usual ones.
+ * @param {{ fields?: string[], things?: string[] }} [options] Fields that a step may have beside the usual ones, and the
+ *     names of the things of the scene.
  */
-export function checkPage(check, { path: address, steps, colorScheme }, path, fields = []) {
+export function checkPage(check, { path: address, steps, colorScheme }, path, { fields = [], things = [] } = {}) {
 	checkAddress(check, address, `${path}.path`);
 
 	if (colorScheme !== undefined && !['light', 'dark'].includes(colorScheme)) {
@@ -162,6 +167,7 @@ export function checkPage(check, { path: address, steps, colorScheme }, path, fi
 
 		if (ACTION_NAMES.includes(step.action)) {
 			checkStep(check, step, at);
+			checkThings(check, step, at, things);
 		} else {
 			check.add(`${at}.action`, `must be one of ${ACTION_NAMES.join(', ')}`);
 		}
@@ -179,7 +185,7 @@ function checkStep(check, { action, selector, value }, at) {
 		check.text(selector, `${at}.selector`, 200);
 	}
 
-	if (action === 'wait') {
+	if (action === 'wait' || action === 'hold') {
 		if (!(Number(value) > 0 && Number(value) <= MAX_WAIT_MS)) {
 			check.add(`${at}.value`, `must be 1 to ${MAX_WAIT_MS} milliseconds`);
 		}
@@ -189,6 +195,26 @@ function checkStep(check, { action, selector, value }, at) {
 		}
 	} else if (WITH_VALUE.includes(action)) {
 		check.text(value, `${at}.value`, 500);
+	}
+}
+
+/** Checks the names of things in a step. */
+function checkThings(check, { action, selector, value }, at, things) {
+	const known = things.length > 0 ? things.join(', ') : 'none';
+	const isNamed = things.includes(selector);
+
+	if (!isNamed && LIKE_A_NAME.test(selector ?? '')) {
+		check.add(`${at}.selector`, `"${selector}" is not one of the \`things\` of \`scene\`, which are: ${known}`);
+	} else if (isNamed && !AT_THINGS.includes(action)) {
+		check.add(`${at}.action`, `works on an element, and "${selector}" is a place; use ${AT_THINGS.join(', ')}`);
+	}
+
+	if (action === 'drag' && (isNamed || LIKE_A_NAME.test(value ?? ''))) {
+		for (const name of String(value).split(/\s*>\s*/)) {
+			if (!things.includes(name)) {
+				check.add(`${at}.value`, `"${name}" is not one of the \`things\` of \`scene\`, which are: ${known}`);
+			}
+		}
 	}
 }
 
@@ -253,6 +279,7 @@ export function checkAddedFiles(check, files = [], path, most) {
  * @property {import('../github.mjs').ChangedFile[]} files The changed files.
  * @property {(side: string, path: string) => Promise<string | null>} getFile Reads a file of a commit.
  * @property {unknown[]} behaviours The ids of the behaviours that the pull request changes.
+ * @property {string[]} [things] The names of the things of the scene.
  */
 
 /**

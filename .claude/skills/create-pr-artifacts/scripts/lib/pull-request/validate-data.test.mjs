@@ -67,6 +67,11 @@ describe('validateData', () => {
 		);
 	});
 
+	it('lets the look of a project be turned off, with a reason', async () => {
+		assert.deepEqual(await problemsOf({ look: { skip: 'It is the design of another product.' } }), []);
+		assert.deepEqual(await problemsOf({ look: {} }), ['look.skip: needs text']);
+	});
+
 	it('accepts a command that checks whether something is publishable', async () => {
 		const timing = [{ name: 'Check', command: 'node check-publishability.mjs', ...METHOD }];
 

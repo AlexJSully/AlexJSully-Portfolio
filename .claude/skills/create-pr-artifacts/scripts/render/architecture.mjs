@@ -6,9 +6,11 @@ import { DIAGRAM_STYLE, drawBeforeAndAfter, markArrows, markReplacements, render
 import { KIND_NAMES } from './diagram/box.mjs';
 import { SAMPLE_STYLE } from './diagram/sample.mjs';
 import { renderShapes } from './diagram/shapes.mjs';
-import { EXPLORE_STYLE, explainParts } from './explore.mjs';
+import { EXPLORE_STYLE, explainParts, renderChanges } from './explore.mjs';
 import { FOCUS_STYLE, focusStyle, pickOnClick, renderFocus } from './focus.mjs';
 import { escapeHtml, inlineCode, renderPage } from './page.mjs';
+import { ENDS_STYLE, renderStartToEnd } from './start-to-end.mjs';
+import { renderViewer } from './viewer.mjs';
 import { explainWalk } from './walk.mjs';
 
 /** Space around and between two diagrams side by side, in pixels. */
@@ -22,7 +24,6 @@ const ARROW_NAMES = { added: 'Arrow added', removed: 'Arrow removed' };
 
 const STYLE = `
 main{max-width:1480px}
-.controls{justify-content:space-between;margin-bottom:10px}
 .shot{background:var(--inset);padding:12px}
 .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:14px;align-items:start}
 .shapes+.sides{margin-top:16px}
@@ -57,15 +58,20 @@ main{max-width:1480px}
  * @property {string} summary What changes.
  * @property {import('./diagram.mjs').Graph} before Where data went, with a `sample` of it and the `record` of an arrow.
  * @property {import('./diagram.mjs').Graph} after Where data goes.
+ * @property {{ start: string, end: string }} [ends] The boxes where something goes in and where the result comes out.
  * @property {import('../lib/pull-request/record-changes.mjs').DataRecord[]} [records] The records whose fields the page compares.
  * @property {import('./walk.mjs').Step[]} walk The steps to follow.
  */
 
-/** Renders what follows from one side, and its diagram as text. */
-function renderSide(name, sides, version) {
-	const list = sides[version].points.map((point) => `<li>${inlineCode(point)}</li>`).join('');
+/** Renders what holds on each side, which is the shortest answer to what the change does. */
+function renderPoints({ before, after }) {
+	const side = (name, points) =>
+		points.length > 0
+			? `<div><h3>${name}</h3><ul class="points">${points.map((point) => `<li>${inlineCode(point)}</li>`).join('')}</ul></div>`
+			: '';
+	const sides = side('Before', before.points) + side('After', after.points);
 
-	return `<section class="card"><h2>${name}</h2>${list ? `<ul class="points">${list}</ul>` : ''}${renderAsText(sides, version)}</section>`;
+	return sides && `<section class="card"><h2>What is different</h2><div class="sides">${sides}</div></section>`;
 }
 
 /** Renders both sides of a comparison as text. */
@@ -84,7 +90,7 @@ function compareGraphs(pr, { view, label, before, after, walk, explain, follower
 	const marked = markArrows(replaced.before, replaced.after);
 	const pictures = drawBeforeAndAfter(marked.before, marked.after, {
 		id: `${view}-`,
-		attributesOf: (index) => pickOnClick(view, walk.length + index, follower),
+		attributesOf: (index) => pickOnClick(view, walk.length + index),
 	});
 	const picks = [...explainWalk(walk, pictures, explain), ...explainParts(pr, pictures)];
 	const comparison = renderComparison({
@@ -100,9 +106,8 @@ function compareGraphs(pr, { view, label, before, after, walk, explain, follower
 	return {
 		...marked,
 		merged: pictures,
-		style:
-			focusStyle(view, picks) + stackStyle(pictures.leastWidth * 2 + SPLIT_SPACE, `.focus:has([name=${view}])`),
-		html: `${renderFocus(view, picks, comparison, follower)}${shapes}`,
+		style: focusStyle(view, picks) + stackStyle(pictures.leastWidth * 2 + SPLIT_SPACE, `:has([name=${view}])`),
+		html: `${renderViewer(renderModes(view, 'split'), renderFocus(view, picks, comparison, { follower, start: renderChanges(view, pictures, walk.length) }))}${shapes}`,
 	};
 }
 
@@ -134,13 +139,24 @@ function renderTerms(terms) {
 		: '';
 }
 
+/** Returns the graph with a mark on the boxes where the data starts and ends, if the flow has them. */
+function markEnds(graph, ends = {}) {
+	const nodes = graph.nodes.map((node) => {
+		const end = ['start', 'end'].find((name) => ends[name] === node.id);
+
+		return end ? { ...node, end } : node;
+	});
+
+	return { ...graph, nodes };
+}
+
 /** Compares where data goes and what it is at each place, with the fields of the record that each step carries. */
-function compareData(pr, { before, after, records = [], walk }) {
+function compareData(pr, { before, after, records = [], walk, ends }) {
 	return compareGraphs(pr, {
 		view: DATA_VIEW,
 		label: 'How data flows',
-		before: nameArrows(before, records),
-		after: nameArrows(after, records),
+		before: markEnds(nameArrows(before, records), ends),
+		after: markEnds(nameArrows(after, records), ends),
 		walk,
 		explain: (step, edges, nodes) => renderDataStep(step, edges, { nodes, records }),
 	});
@@ -176,7 +192,7 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, te
 	const parts = compareParts(pr, { title, before, after, walk }, data, flow);
 	const shown = [parts, ...(flow ? [flow] : [])];
 	const flowCards = flow
-		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p><p class="muted">The data in the boxes is made up. A line with − is gone or moved, and one with + is new or moved.</p>${flow.html}${renderSidesAsText(flow)}</section>${renderDataChanges(flow.merged, data.records ?? [])}`
+		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p><p class="muted">The data in the boxes is made up. A line with − is gone or moved, and one with + is new or moved.</p>${renderStartToEnd(flow.merged.nodes, data.ends)}${flow.html}${renderSidesAsText(flow)}</section>${renderDataChanges(flow.merged, data.records ?? [])}`
 		: '';
 
 	return renderPage(pr, {
@@ -191,9 +207,10 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, te
 			EXPLORE_STYLE,
 			DATA_STYLE,
 			SAMPLE_STYLE,
+			data?.ends ? ENDS_STYLE : '',
 			STYLE,
 			...shown.map(({ style }) => style),
 		].join(''),
-		body: `${renderTerms(terms)}<section class="card"><h2>How the parts connect</h2><div class="row controls">${renderModes('split')}<p class="muted">Before is the code without this pull request. After is the code with it.</p></div>${parts.html}</section>${flowCards}<div class="sides">${renderSide('Before', [parts.before, parts.after], 0)}${renderSide('After', [parts.before, parts.after], 1)}</div>`,
+		body: `${renderPoints({ before, after })}${renderTerms(terms)}<section class="card"><h2>How the parts connect</h2><p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}${renderSidesAsText(parts)}</section>${flowCards}`,
 	});
 }

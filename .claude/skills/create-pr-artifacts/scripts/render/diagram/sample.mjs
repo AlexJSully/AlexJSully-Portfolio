@@ -75,11 +75,12 @@ export const signLine = ({ text, change }) => `${change ? SIGNS[change] : ' '} $
  * Renders the lines of one version.
  *
  * @param {SampleLine[]} lines The lines.
+ * @param {(text: string, index: number) => string} [write] Writes the text of a line as HTML.
  * @returns {string} HTML.
  */
-export function renderLines(lines) {
-	const rows = lines.map((line) => {
-		const text = escapeHtml(signLine(line));
+export function renderLines(lines, write = escapeHtml) {
+	const rows = lines.map((line, index) => {
+		const text = signLine({ ...line, text: '' }) + write(line.text, index);
 
 		return line.change ? `<span class="${line.change}">${text}</span>` : text;
 	});

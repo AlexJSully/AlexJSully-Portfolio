@@ -260,9 +260,29 @@ export async function listFiles(repo, sha, gh = runGh) {
  * @param {Gh} [gh] Runs `gh`.
  * @returns {Promise<string | null>} The contents, or `null` when the commit has no such file.
  */
-export async function readFileAt(repo, path, sha, gh = runGh) {
+export function readFileAt(repo, path, sha, gh = runGh) {
+	return readContents(repo, path, sha, ['-H', 'Accept: application/vnd.github.raw+json'], gh);
+}
+
+/**
+ * Reads one file of a commit that is not text, such as a picture of up to 1 MB.
+ *
+ * @param {string} repo `owner/name`.
+ * @param {string} path Path in the repository.
+ * @param {string} sha Commit SHA.
+ * @param {Gh} [gh] Runs `gh`.
+ * @returns {Promise<Buffer | null>} The contents, or `null` when the commit has no such file.
+ */
+export async function readBytesAt(repo, path, sha, gh = runGh) {
+	const encoded = await readContents(repo, path, sha, ['--jq', '.content'], gh);
+
+	return encoded === null ? null : Buffer.from(encoded, 'base64');
+}
+
+/** Asks for a file of a commit, and returns `null` when there is none. */
+async function readContents(repo, path, sha, options, gh) {
 	const url = `repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`;
-	const result = await gh(['api', url, '-H', 'Accept: application/vnd.github.raw+json']);
+	const result = await gh(['api', url, ...options]);
 
 	if (result.status !== 0) {
 		if (result.stderr.includes('HTTP 404')) {

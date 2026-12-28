@@ -71,14 +71,8 @@ process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
 			markdown,
 			/2\. Make it: `\.\/make\.mjs http:\/\/localhost:\d+ demo\/name\.txt` exits with code 0\./,
 		);
-		assert.match(
-			markdown,
-			/3\. Read it: opens `made\.html`, then `click button`, then `click button`, then `click button`\./,
-		);
-		assert.match(
-			markdown,
-			/4\. Open it: opens the page `\/`, then `click button`, then `click button`, then `click button`\./,
-		);
+		assert.match(markdown, /3\. Read it: Open `made\.html`\. Click `button`\. Click `button`\. Click `button`\./);
+		assert.match(markdown, /4\. Open it: Open the page `\/`\. Click `button`\. Click `button`\. Click `button`\./);
 		assert.match(markdown, /made-up saved data \(`seen`\)/);
 		assert.match(markdown, /not part of this pull request[\s\S]*<summary>demo\/name\.txt<\/summary>/);
 		assert.match(markdown, /- The name is made up\.\n/);

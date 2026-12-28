@@ -5,7 +5,7 @@ import { CliError } from '../core/cli-error.mjs';
 const OWN_FIGURE = /^measure (\S.{0,59}?): (\d+(?:\.\d+)?)[ \t]*(.*?)[ \t\r]*$/gm;
 
 /** What may follow the number. */
-const UNIT = /^(ms|bytes|count)(?:, (more is better|neutral))?$/;
+const UNIT = /^(ms|bytes|count|fps)(?:, (more is better|neutral))?$/;
 
 const DIRECTIONS = { 'more is better': 'more', neutral: 'neither' };
 
@@ -21,7 +21,7 @@ const SAID = {
  *
  * @param {string} stdout What it printed.
  * @param {string} shown The command, for a message.
- * @returns {Record<string, { value: number, unit: 'ms' | 'bytes' | 'count', better: 'less' | 'more' | 'neither' }>} The figures.
+ * @returns {Record<string, { value: number, unit: 'ms' | 'bytes' | 'count' | 'fps', better: 'less' | 'more' | 'neither' }>} The figures.
  * @throws {CliError} When a figure has a unit or an ending that is not known.
  */
 export function readOwnFigures(stdout, shown) {
@@ -30,11 +30,14 @@ export function readOwnFigures(stdout, shown) {
 
 		if (!unit) {
 			throw new CliError(
-				`${shown} printed \`measure ${name}\` in a form that cannot be read; end the line with \`ms\`, \`bytes\` or \`count\`, and then with nothing, \`, more is better\` or \`, neutral\``,
+				`${shown} printed \`measure ${name}\` in a form that cannot be read; end the line with \`ms\`, \`bytes\`, \`count\` or \`fps\`, and then with nothing, \`, more is better\` or \`, neutral\``,
 			);
 		}
 
-		return [name, { value: Number(value), unit, better: DIRECTIONS[direction] ?? 'less' }];
+		return [
+			name,
+			{ value: Number(value), unit, better: DIRECTIONS[direction] ?? (unit === 'fps' ? 'more' : 'less') },
+		];
 	});
 
 	return Object.fromEntries(figures);

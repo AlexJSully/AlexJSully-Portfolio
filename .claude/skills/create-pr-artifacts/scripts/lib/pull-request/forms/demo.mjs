@@ -30,7 +30,19 @@ const MAX_MADE_UP = 80;
 const HELP_COMMAND = /(?:^|\s)(?:--?help|-h|--?version|help|version)\s*$|^\s*\S+\s+-v\s*$/i;
 
 /** Actions with which a person uses a page, and how many different ones a page needs whose maker is new. */
-const USES = ['click', 'drag', 'fill', 'select', 'press', 'hover', 'scrollTo', 'type', 'doubleClick', 'rightClick'];
+const USES = [
+	'click',
+	'drag',
+	'hold',
+	'fill',
+	'select',
+	'press',
+	'hover',
+	'scrollTo',
+	'type',
+	'doubleClick',
+	'rightClick',
+];
 const FEWEST_USES_WHEN_NEW = 3;
 
 /** Kinds of files whose change nobody sees in use. */
@@ -63,10 +75,17 @@ const SCENES = {
 		check: (check, scene, path) => checkCommand(check, scene.command, `${path}.command`),
 	},
 	ui: {
-		fields: ['path', 'steps', 'colorScheme', ...SCOPE],
-		check: (check, scene, path) => {
+		fields: ['path', 'steps', 'colorScheme', 'size', ...SCOPE],
+		check: (check, scene, path, { things }) => {
 			check.list(scene.steps, `${path}.steps`, 1, 12);
-			checkPage(check, { ...scene, steps: scene.steps ?? [] }, path);
+			checkPage(check, { ...scene, steps: scene.steps ?? [] }, path, { things });
+
+			if (scene.size !== undefined && !['desktop', 'phone'].includes(scene.size)) {
+				check.add(
+					`${path}.size`,
+					'must be desktop or phone, or be left out for the screen that `change` is shown on',
+				);
+			}
 		},
 	},
 	file: {
@@ -162,7 +181,7 @@ function checkScenes(check, scenes, path, files) {
 }
 
 /** Checks what gets a demo ready off camera, and that its video says which data is made up. */
-function checkPreparation(check, { files, prepare = [], env, start, madeUp, scenes }, path) {
+function checkPreparation(check, { files, prepare = [], env, start, madeUp, scenes }, path, { hasScene }) {
 	check
 		.list(prepare, `${path}.prepare`, 0, MAX_PREPARE)
 		.forEach((command, index) => checkCommand(check, command, `${path}.prepare[${index}]`));
@@ -177,7 +196,8 @@ function checkPreparation(check, { files, prepare = [], env, start, madeUp, scen
 	}
 
 	const isStored = scenes.some(({ steps }) => Array.isArray(steps) && steps.some((step) => step?.action === 'store'));
-	const hasMadeUp = files?.length > 0 || Object.keys(env ?? {}).length > 0 || isStored;
+	const isSet = hasScene && scenes.some(({ kind }) => kind === 'ui');
+	const hasMadeUp = files?.length > 0 || Object.keys(env ?? {}).length > 0 || isStored || isSet;
 
 	if (hasMadeUp && !madeUp) {
 		check.add(
@@ -228,12 +248,12 @@ export const demo = {
 	rules: [
 		...STEP_RULES,
 		COMMAND_RULE,
-		`Demo: 1 to ${MAX_SCENES} scenes, under 60 seconds in all, in which the person of \`usedBy\` meets the \`situation\` and sees what is different after the change. Film it where that person is: on a page of the project when one reaches the behaviour, else with a command of the project, else with a one-line call for a library. Start from what the change is about, which is seldom a command alone: show the input, then use it.`,
-		`\`input\` shows a folder or a tar archive inside \`app.dir\` in a file browser. The pointer opens 1 to ${MAX_OPENED} of its files, and \`look\` is text from the one line in each that matters. It is read from the real files, so a later scene has to use the same ones. For a bucket or a server, show the local folder that its stand-in serves. A demo with only \`cli\` scenes needs \`input\`, or the reason why the command reads nothing in \`noInput\`.`,
-		`\`cli\` runs a command of the project, of up to ${MAX_COMMAND} characters, and shows its output. \`ui\` opens a page of the project. \`file\` opens what an earlier command made, by its path inside \`app.dir\`: a web page with steps, a picture, or text. \`text\` types a card of up to ${MAX_CARD} characters, with a \`note\` that says where a person types it. Scenes run once each, in order, and keep what the one before made or saved. The page is 1600 by 1000. The pointer, the camera and the pauses are made for you, so \`wait\` is only for something that moves by itself.`,
+		`Demo: 1 to ${MAX_SCENES} scenes, under 60 seconds in all, in which the person of \`usedBy\` meets the \`situation\` and sees what is different after the change. Film it where that person is: on a page of the project when one reaches the behaviour, else with a command of the project, else with a one-line call for a library.`,
+		`\`input\` shows a folder or a tar archive inside \`app.dir\` in a file browser. The pointer opens 1 to ${MAX_OPENED} of its files, and \`look\` is text from the one line in each that matters. A later scene has to use the same files. For a bucket or a server, show the local folder that its stand-in serves. A demo with only \`cli\` scenes needs \`input\`, or the reason why the command reads nothing in \`noInput\`.`,
+		`\`cli\` runs a command of the project, of up to ${MAX_COMMAND} characters, and shows its output. \`ui\` opens a page of the project. \`file\` opens what an earlier command made, by its path inside \`app.dir\`: a web page with steps, a picture, or text. \`text\` types a card of up to ${MAX_CARD} characters, with a \`note\` that says where a person types it. Scenes run once each, in order, and keep what the one before made or saved. Every page is on the screen that \`change\` is shown on. Add "size" to a scene only when \`build\` says that the change shows on another one. The pointer, the camera and the pauses are made for you, so \`wait\` is only for something that moves by itself.`,
 		'Add "compare":true to play base beside head, for a change that shows best against the old behaviour, such as a fix or another answer to the same input. The scenes are then any `input` first, and one `ui` or `cli` scene, which gets the same input on both commits.',
-		`The video has to explain itself. A title says what the person does. \`shows\` is required on every \`cli\`, \`ui\` and \`file\` scene: \`change\` says in up to ${MAX_CHANGE} characters what is different after the pull request, and stands under the title, and \`files\` names 1 to ${MAX_CHANGED_FILES} changed files that make it so. \`build\` plays each of these scenes on the base commit too, and refuses one that looks or prints the same there, and several \`ui\` scenes that only look different. Add "sameBefore", with the reason in up to ${MAX_REASON} characters, only when no still picture or output can show a real change, such as a smoother animation. The demo prints that reason. \`madeUp\` says in up to ${MAX_MADE_UP} characters which data is not real, and stays on screen. It is required with \`files\`, \`env\` or a \`store\` step.`,
-		`Steps have to change the page visibly: a page made by a file that the pull request adds needs ${FEWEST_USES_WHEN_NEW} different ones. \`build\` refuses a demo in which nothing on the page changes for more than 2 seconds in a row or for more than half of it, and says when.`,
+		`A title says what the person does. \`shows\` is required on every \`cli\`, \`ui\` and \`file\` scene: \`change\` says in up to ${MAX_CHANGE} characters what is different after the pull request, and stands under the title, and \`files\` names 1 to ${MAX_CHANGED_FILES} changed files that make it so. \`build\` plays each of them on the base commit too, and refuses one that looks or prints the same there. Add "sameBefore", with the reason in up to ${MAX_REASON} characters, only when no still picture or output can show a real change, such as a smoother animation. \`madeUp\` says in up to ${MAX_MADE_UP} characters which data is not real. It is required whenever some is made up, as with \`files\`, \`env\` or a \`store\` step.`,
+		`Steps have to change the page visibly, with ${FEWEST_USES_WHEN_NEW} different ones on a page made by a file that the pull request adds. \`build\` refuses a demo that stands still for too long, and says when.`,
 		`Only what the project has, and input, is on camera. \`files\` holds up to ${MAX_FILES} made-up inputs or stand-ins of ${MAX_FILE_TEXT} characters each, which are there only while the demo runs, and \`build\` refuses a scene that runs or opens a stand-in. \`prepare\` holds up to ${MAX_PREPARE} commands that run off camera before the first scene, on each commit, such as one that packs the input. \`env\` sets made-up values for the demo alone, such as {"NODE_OPTIONS":"--require ./demo/service.cjs"} to load a stand-in for a service behind the project's own command. \`start\` serves the pages of the demo when they need another server than \`app.start\`. For a library without a command, a \`cli\` scene may call the function that its users call, in one line of code of up to ${MAX_CALL} characters, and names it in \`calls\`. When no file in \`shows\` holds that function, \`callsIn\` is the path of the project's file that does. Commands run in \`app.dir\` without your sign-ins, and \`{url}\` in one is the address of the running application.`,
 	],
 	/** Returns the behaviours it shows. */
@@ -256,14 +276,14 @@ export const demo = {
 
 			if (Object.hasOwn(SCENES, scene.kind)) {
 				check.keys(scene, at, ['kind', 'title', ...SCENES[scene.kind].fields]);
-				SCENES[scene.kind].check(check, scene, at);
+				SCENES[scene.kind].check(check, scene, at, context);
 				checkScope(check, scene, at, context);
 			} else {
 				check.add(`${at}.kind`, `must be one of ${Object.keys(SCENES).join(', ')}`);
 			}
 		});
 		checkScenes(check, scenes, `${path}.scenes`, files);
-		checkPreparation(check, { ...data, scenes }, path);
+		checkPreparation(check, { ...data, scenes }, path, context);
 		await checkOnCamera(check, { ...data, scenes }, path, { getFile });
 
 		checkInputs(check, { ...data, scenes }, path);

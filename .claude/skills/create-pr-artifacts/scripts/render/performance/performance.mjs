@@ -14,6 +14,7 @@ import {
 import { METHOD_STYLE, renderMethods, renderRepeat } from './method.mjs';
 import { RUNS_STYLE, renderRuns } from './runs.mjs';
 import { SIZES_STYLE, changedFiles, renderFiles, renderSizes, total } from './sizes.mjs';
+import { describeVerdict } from './verdict.mjs';
 
 const STYLE = `
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
@@ -79,8 +80,9 @@ function describeSample(runs) {
  *
  * @typedef {object} Measurement
  * @property {{ folder: string, base: ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measureFolder>, head: ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measureFolder> } | null} built Sizes of the built files.
- * @property {{ path: string, base: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>>, head: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>> } | null} pageLoad What one page downloads.
+ * @property {{ path: string, at: string, base: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>>, head: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>> } | null} pageLoad What one page downloads, at which size.
  * @property {import('../../lib/measure/series.mjs').Series[]} pageRuns What that page costs in the browser.
+ * @property {boolean} [isAsked] Whether the data file picked the figures of the page.
  * @property {import('../../lib/measure/series.mjs').Series[]} timings What the commands and requests that were asked for cost.
  * @property {{ path: string, text: string }[]} added Files added to both commits to measure them.
  * @property {import('./method.mjs').Method[]} methods How the page, the commands and the requests were measured.
@@ -92,13 +94,13 @@ function describeSample(runs) {
 
 /**
  * Returns whether there is something to show: a size that differs, a page that is clearly faster, slower, lighter or
- * heavier, or any command or request, since those were asked for.
+ * heavier, or any figure, command or request that was asked for.
  *
  * @param {Measurement} measurement What was measured.
  * @returns {boolean} `false` when there is nothing to show.
  */
-export function hasDifference({ built, pageLoad, pageRuns, timings }) {
-	return timings.length > 0 || pageRuns.some(isClear) || sizesDiffer(built) || sizesDiffer(pageLoad);
+export function hasDifference({ built, pageLoad, pageRuns, timings, isAsked }) {
+	return timings.length > 0 || isAsked || pageRuns.some(isClear) || sizesDiffer(built) || sizesDiffer(pageLoad);
 }
 
 /**
@@ -176,7 +178,7 @@ function conditionsOf({ built, pageLoad, pageRuns, timings, app, machine }) {
 	if (pageLoad) {
 		conditions.push([
 			'First load',
-			`Files that <code>${escapeHtml(pageLoad.path)}</code> downloads from its own server with an empty cache, at 1280 by 800`,
+			`Files that <code>${escapeHtml(pageLoad.path)}</code> downloads from its own server with an empty cache, at ${pageLoad.at}`,
 		]);
 	}
 
@@ -249,7 +251,7 @@ export function renderPerformance(pr, note, measurement) {
 	const cards = Object.entries(groups).map(([group, figures]) =>
 		renderCard(inlineCode(group), figures.map(renderRunsStat)),
 	);
-	const sample = runs.length > 0 ? `<p>${describeSample(runs)} <a href="#how">How it was measured</a></p>` : '';
+	const sample = runs.length > 0 ? `<p>${describeSample(runs)}</p>` : '';
 	const body = [
 		`<div class="stats">${cards.join('')}${renderSizeCard(measurement)}</div>`,
 		`<div class="legend muted"><div class="row">${LEGEND}</div>${sample}</div>`,
@@ -262,7 +264,8 @@ export function renderPerformance(pr, note, measurement) {
 	return renderPage(pr, {
 		kind: 'Performance',
 		heading: pr.title,
-		summary: note,
+		summary: describeVerdict(measurement),
+		detail: note,
 		style: STYLE,
 		body: body.join(''),
 		notes,

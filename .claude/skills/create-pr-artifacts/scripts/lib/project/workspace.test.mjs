@@ -459,6 +459,10 @@ describe('serveSide', () => {
 
 		try {
 			assert.equal(await (await fetch(site.url)).text(), 'from the app');
+
+			const port = Number(new URL(site.url).port);
+
+			assert.ok(port >= 20_000 && port < 30_000, `the system could have given ${port} to another program`);
 		} finally {
 			await site.stop();
 		}

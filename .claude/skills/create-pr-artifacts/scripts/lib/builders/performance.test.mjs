@@ -52,7 +52,7 @@ describe('buildPerformance', () => {
 			summary,
 			/^Answer: Response time .*, Response size .*; The page `\/`: Largest contentful paint .*, JavaScript memory .*; compressed built files .*; compressed first load /,
 		);
-		assert.match(html, /then <code>click button<\/code>/);
+		assert.match(html, /Click <code>button<\/code>/);
 		assert.match(html, /One menu\.[\s\S]*5 runs of each commit/);
 		assert.match(html, /headless Chromium \d+/);
 		assert.match(html, /Up to 10 <code>GET \/<\/code> requests/);
@@ -107,6 +107,15 @@ describe('buildPerformance', () => {
 
 		assert.match(html, /First load of <code>\/<\/code>/);
 		assert.match(summary, /The page `\/`: Largest contentful paint /);
+	});
+
+	it('measures the page on the screen that the change is shown on, and says so', async () => {
+		const run = { ...live.run, screen: { show: 'phone', reason: 'x', isOnly: false } };
+		const { html } = await buildPerformance({ ...live, run }, { note: 'x', timing: [] });
+
+		assert.match(html, /empty cache, at 390 by 844, as on a phone/);
+		assert.match(html, /headless browser at 390 by 844, as on a phone\./);
+		assert.doesNotMatch(html, /1280 by 800/);
 	});
 
 	it('leaves out sizes that are the same when something else was measured', async () => {

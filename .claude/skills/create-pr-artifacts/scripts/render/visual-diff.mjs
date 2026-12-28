@@ -1,11 +1,14 @@
 // Renders every visual state of a pull request on one page, each with its screenshots, the pins on what
 // changed, and what the pages printed and requested.
-import { describeStep, describeStored } from '../lib/browser/capture.mjs';
+import { describeStored } from '../lib/browser/capture.mjs';
 import { choosePins } from '../lib/browser/compare-images.mjs';
+import { sayStep } from '../lib/browser/say-step.mjs';
+import { describeSetup } from '../lib/browser/scene-setup.mjs';
 import { shortSha } from '../lib/core/short-sha.mjs';
 import { kindOf } from '../lib/pull-request/applicability.mjs';
 import { compareStyle, renderChoices, renderComparison, renderModes } from './compare.mjs';
 import { escapeHtml, inlineCode, plural, renderPage } from './page.mjs';
+import { renderViewer } from './viewer.mjs';
 
 /** Limits that keep a page with many requests readable. */
 const MAX_LOG_ROWS = 25;
@@ -18,7 +21,6 @@ const MOST_OF_THE_SCREEN = 0.5;
 const PIN_MARGIN = 4;
 
 const STYLE = `
-.controls{justify-content:space-between;margin-bottom:12px}
 .states{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin:0 0 12px;padding:0;border:0}
 .states label{position:relative;display:grid;gap:2px;align-content:start;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inset);font-weight:600;cursor:pointer}
 .states label:hover{border-color:var(--muted)}
@@ -26,10 +28,14 @@ const STYLE = `
 .states label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 .states span{font-size:12px;font-weight:400}
 .pins-toggle{display:inline-flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
+.show-size{padding:4px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.show-size:hover{border-color:var(--accent)}
+.only-size{font-size:13px;font-weight:600;white-space:nowrap}
+.unchanged{margin-top:10px}
 .state>p{max-width:75ch;margin-bottom:12px}
 main:has([name=size][value=desktop]:checked) .size--mobile,main:has([name=size][value=mobile]:checked) .size--desktop{display:none}
 .size--mobile .compare{max-width:420px;margin:auto}
-main:has([name=mode][value=split]:checked) .size--mobile .compare{max-width:780px}
+main:has([name^=mode][value=split]:checked) .size--mobile .compare{max-width:780px}
 main:has(#pins:not(:checked)) .pins{display:none}
 .region{position:absolute;border:2px dashed var(--accent);border-radius:6px}
 .region[data-active=true]{border-style:solid;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
@@ -44,10 +50,13 @@ main:has(#pins:not(:checked)) .pins{display:none}
 .state details{margin-top:10px}
 .state details>:not(summary){margin-top:8px}
 .steps{padding-left:22px}
-.files{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none}
+.files{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none}
 .files li{max-width:100%;overflow-wrap:anywhere}
 .added,.removed{flex:none}
 `;
+
+/** What a reader calls each size. */
+const SIZE_NAMES = { desktop: 'Desktop', mobile: 'Phone' };
 
 /** Highlights a pin, its outline, and its row together, or stops highlighting them. */
 const SELECT_PIN = escapeHtml(
@@ -65,12 +74,36 @@ const SELECT_PIN = escapeHtml(
  * @property {string} head Head screenshot as a data URI.
  * @property {import('../lib/browser/compare-images.mjs').Region[]} regions What changed, largest first.
  * @property {string[]} names Name of the element in each pinned region.
+ * @property {{ name: string, away: number }[]} [apart] The things of the scene that the steps leave at different places, and
+ *     how many pixels lie between.
+ * @property {boolean} [isBeyondShift] Whether the regions leave out what only moved with the view.
  * @property {number} unstable Squares that also differ between two captures of base.
  * @property {Record<'base' | 'head', { log: import('../lib/browser/browser.mjs').PageLog, steps: { title: string, status: string, actual?: string }[], emails: number }>} sides
  *     What each commit's page did.
  */
 
-/** @typedef {{ title: string, summary: string, steps: import('../lib/browser/capture.mjs').Step[], views: CapturedView[] }} CapturedState A state at every size. */
+/** @typedef {{ title: string, summary: string, steps: import('../lib/browser/capture.mjs').Step[], setup?: import('../lib/browser/scene-setup.mjs').Setup, views: CapturedView[] }} CapturedState A state at every size, and the scene it starts from. */
+
+/** Says in which part of a picture a region is, for example `top left`. */
+function partOf({ x, y, width, height }, view) {
+	const third = (middle, whole, names) => names[Math.min(2, Math.floor((middle / whole) * 3))];
+	const across = third(x + width / 2, view.width, ['left', '', 'right']);
+	const down = third(y + height / 2, view.height, ['top', '', 'bottom']);
+
+	return [down, across].filter(Boolean).join(' ') || 'middle';
+}
+
+/** Finds an element with its words in the name of a region, as in `button#menu "Open"`. */
+const ELEMENT_WITH_WORDS = /([a-z][^\s"]*) (".*?")(?= → |, |$)/g;
+
+/** Renders the name of a region with the words that a reader sees on screen first, and the element that holds them after. */
+function renderName(title) {
+	const elements = [...title.matchAll(ELEMENT_WITH_WORDS)].map(([, element]) => element);
+
+	return elements.length > 0
+		? `${escapeHtml(title.replace(ELEMENT_WITH_WORDS, '$2'))} <code class="muted">${escapeHtml([...new Set(elements)].join(' → '))}</code>`
+		: escapeHtml(title);
+}
 
 /** Renders the numbered pins of one size, and the list that explains them. */
 function renderPins({ width, height, regions, names }) {
@@ -78,12 +111,17 @@ function renderPins({ width, height, regions, names }) {
 		Math.min(100 - margin, Math.max(margin, Math.round((value / whole) * 10_000) / 100));
 	const pins = [];
 	const rows = [];
+	const sizes = [];
 
 	for (const [index, region] of choosePins(regions).pinned.entries()) {
 		const number = index + 1;
 		const isMost = (region.width * region.height) / (width * height) > MOST_OF_THE_SCREEN;
+		const isShared = names.filter((name) => name === names[index]).length > 1;
 		// Without words of its own, the element around a region this large says nothing about it.
-		const title = isMost && !names[index].includes('"') ? 'Most of the screen' : names[index];
+		const title =
+			isMost && !names[index].includes('"')
+				? 'Most of the screen'
+				: `${names[index]}${isShared ? `, ${partOf(region, { width, height })}` : ''}`;
 		const x = percent(isMost ? region.x : region.x + region.width / 2, width, PIN_MARGIN);
 		const y = percent(region.y, height, PIN_MARGIN);
 		const control = `type="button" data-pin="${number}" data-active="false" onclick="${SELECT_PIN}"`;
@@ -97,16 +135,45 @@ function renderPins({ width, height, regions, names }) {
 		pins.push(
 			`<button ${control} class="pin" style="left:${x}%;top:${y}%" title="${escapeHtml(title)}" aria-label="${escapeHtml(`Pin ${number}: ${title}`)}">${number}</button>`,
 		);
-		rows.push(
-			`<li><button ${control}><i>${number}</i><code>${escapeHtml(title)}</code><span class="muted">${plural(region.pixels, 'changed pixel')} in ${region.width}×${region.height}</span></button></li>`,
-		);
+		rows.push(`<li><button ${control}><i>${number}</i>${renderName(title)}</button></li>`);
+		sizes.push(`<li>${plural(region.pixels, 'changed pixel')} in ${region.width}×${region.height}</li>`);
 	}
 
-	return { pins: pins.join(''), list: rows.length > 0 ? `<ol class="pin-list">${rows.join('')}</ol>` : '' };
+	return {
+		pins: pins.join(''),
+		list:
+			rows.length > 0
+				? `<ol class="pin-list">${rows.join('')}</ol><details><summary>Size of each change</summary><ol class="steps">${sizes.join('')}</ol></details>`
+				: '',
+	};
 }
 
+/** Says that a size shows no change, with a button for the size that does. */
+function renderUnchanged(size, views) {
+	const other = views.find(({ regions }) => regions.length > 0);
+	const button = other
+		? `<button type="button" class="show-size" onclick="${escapeHtml(`document.querySelector('[name=size][value=${other.size}]').checked=true`)}">Show ${SIZE_NAMES[other.size]}, where ${plural(other.regions.length, 'region')} changed</button>`
+		: '';
+
+	return `<div class="row unchanged"><p class="muted">Nothing changed on ${SIZE_NAMES[size]}.</p>${button}</div>`;
+}
+
+/** Says that the steps leave the view itself at different places, which no two pictures laid on each other can show. */
+function renderApart({ apart = [], isBeyondShift }) {
+	if (apart.length === 0) {
+		return '';
+	}
+
+	const [{ name, away }] = apart.toSorted((one, other) => other.away - one.away);
+
+	return `<p class="muted">After these steps the two commits show the view at different places: ${escapeHtml(name)} is ${plural(away, 'pixel')} away from where it is on the other. Compare them in Split.${isBeyondShift ? ' The pins mark what else is different.' : ''}</p>`;
+}
+
+/** Returns whether the pictures of a state show the same things at different places. */
+const isApart = ({ setup, views }) => Boolean(setup?.moved) || views.some(({ apart = [] }) => apart.length > 0);
+
 /** Renders one size of a state. */
-function renderView(pr, title, view) {
+function renderView(pr, title, view, views) {
 	const { pins, list } = renderPins(view);
 	const label = `${title} on ${view.size}`;
 	// A quick pull on the curtain would otherwise start dragging the image, which lets go of the curtain.
@@ -121,7 +188,7 @@ function renderView(pr, title, view) {
 		pins,
 	});
 
-	return `<div class="size size--${view.size}">${comparison}${list || '<p class="muted">Nothing changed at this size.</p>'}</div>`;
+	return `<div class="size size--${view.size}">${renderApart(view)}${comparison}${list || renderUnchanged(view.size, views)}</div>`;
 }
 
 /** Gathers what the pages printed and requested on both commits. */
@@ -158,13 +225,13 @@ function renderLogTable(caption, headings, rows) {
 }
 
 /** Renders one state with its evidence. Its title is visible only when no choice above it names the state. */
-function renderState(pr, { title, summary, steps: followed, views }, number, isOnly) {
+function renderState(pr, { title, summary, steps: followed, setup, views }, number, isOnly) {
 	const { messages, requests, errors, failed } = collectLogs(views);
-	const steps = ['Open the page', ...followed.map(describeStep)];
-	const stored = describeStored(followed);
+	const steps = ['Open the page', ...followed.map((step) => sayStep(step, step.on === 'mobile'))];
+	const start = [describeSetup(setup), describeStored(followed)].filter(Boolean).join(' ');
 
-	return `<div class="state state--${number}"><h2${isOnly ? '' : ' class="sr"'}>${escapeHtml(title)}</h2><p>${inlineCode(summary)}</p>${stored && `<p class="muted">${inlineCode(stored)}</p>`}${views.map((view) => renderView(pr, title, view)).join('')}
-<details><summary>Steps to this state (${steps.length})</summary><ol class="steps">${steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol></details>
+	return `<div class="state state--${number}"><h2${isOnly ? '' : ' class="sr"'}>${escapeHtml(title)}</h2>${isOnly ? '' : `<p>${inlineCode(summary)}</p>`}${start && `<p class="muted">${inlineCode(start)}</p>`}${views.map((view) => renderView(pr, title, view, views)).join('')}
+<details><summary>Steps to this state (${steps.length})</summary><ol class="steps">${steps.map((step) => `<li>${inlineCode(step)}</li>`).join('')}</ol></details>
 <details><summary>Console and network: ${plural(errors.head, 'console error')} and ${plural(failed.head, 'failed request')} after, ${errors.base} and ${failed.base} before</summary>${renderLogTable(
 		'Console errors and warnings',
 		['Commit', 'Screen', 'Level', 'Message', 'Location'],
@@ -247,29 +314,77 @@ function renderStateChoice(states) {
 	};
 }
 
+/** Renders the name of the only size there is. */
+const renderOnlySize = ([[, text]], [[, note]]) =>
+	`<span class="only-size">${text}<span class="muted">${note}</span></span>`;
+
+/**
+ * Renders the choice of a screen size, with what each size holds of the chosen state. It begins at the preferred size, or
+ * at the one that changed when nothing did there. Its styles hide the switch for the pins wherever the chosen size has none.
+ */
+function renderSizeChoice(states, preferred) {
+	const { views } = states[0];
+	const texts = views.map(({ size, width, height }) => [size, `${SIZE_NAMES[size]} · ${width}×${height}`]);
+	const notes = views.map(({ size }, place) => [
+		size,
+		states
+			.map(({ views: { [place]: view } }, index) => {
+				const count = view.regions.length;
+
+				return `<span class="count count--${index + 1}"> · ${count > 0 ? plural(count, 'change') : 'no change'}</span>`;
+			})
+			.join(''),
+	]);
+	const chosen = (index) => (states.length > 1 ? `:has(#state-${index + 1}:checked)` : '');
+	const rules = states.flatMap((state, index) => [
+		...(states.length > 1 ? [`main${chosen(index)} .count:not(.count--${index + 1}){display:none}`] : []),
+		...state.views
+			.filter(({ regions }) => regions.length === 0)
+			.map(
+				({ size }) =>
+					`main${chosen(index)}${views.length > 1 ? `:has([name=size][value=${size}]:checked)` : ''} .pins-toggle{display:none}`,
+			),
+	]);
+
+	const changed = views.filter(({ regions }) => regions.length > 0).map(({ size }) => size);
+
+	return {
+		sizes:
+			views.length === 1
+				? renderOnlySize(texts, notes)
+				: renderChoices(
+						'size',
+						'Screen size',
+						Object.fromEntries(texts),
+						changed.includes(preferred) ? preferred : changed[0],
+						Object.fromEntries(notes),
+					),
+		style: rules.join('\n'),
+	};
+}
+
 /**
  * Renders the visual states of a pull request.
  *
  * @param {import('./page.mjs').PullRequest & { files: import('../lib/pull-request/github.mjs').ChangedFile[] }} pr The pull request.
  * @param {CapturedState[]} states The states, each with the same sizes.
+ * @param {'desktop' | 'mobile'} [preferred] The size to begin at.
  * @returns {string} HTML.
  */
-export function renderVisualDiff(pr, states) {
+export function renderVisualDiff(pr, states, preferred = 'desktop') {
 	const views = states.flatMap((state) => state.views);
 	const { errors, failed } = collectLogs(views);
-	const regions = views.reduce((sum, view) => sum + view.regions.length, 0);
 	const chip = (noun, { base, head }) => {
+		if (head + base === 0) {
+			return '';
+		}
+
 		const tone = head > base ? ' chip--red' : ' chip--green';
 
 		return `<span class="chip${head === base ? '' : tone}">${plural(head, noun)}${head === base ? '' : `, ${base} before`}</span>`;
 	};
 	const { choice, style } = renderStateChoice(states);
-	const sizes = Object.fromEntries(
-		states[0].views.map(({ size, width, height }) => [
-			size,
-			`${size === 'mobile' ? 'Phone' : 'Desktop'} · ${width}×${height}`,
-		]),
-	);
+	const { sizes, style: sizeStyle } = renderSizeChoice(states, preferred);
 	const files = pr.files.filter(({ path }) => ['ui', 'asset'].includes(kindOf(path)));
 	const shown = files
 		.slice(0, MAX_FILES)
@@ -279,20 +394,19 @@ export function renderVisualDiff(pr, states) {
 		);
 	const fileList =
 		files.length > 0
-			? `<section class="card"><h2>${plural(files.length, 'changed interface file')}</h2><ul class="files">${shown.join('')}${files.length > MAX_FILES ? `<li class="chip">${files.length - MAX_FILES} more</li>` : ''}</ul></section>`
+			? `<details class="card"><summary>${plural(files.length, 'changed interface file')}</summary><ul class="files">${shown.join('')}${files.length > MAX_FILES ? `<li class="chip">${files.length - MAX_FILES} more</li>` : ''}</ul></details>`
 			: '';
 
 	return renderPage(pr, {
 		kind: 'Visual diff',
 		heading: pr.title,
-		summary: `${plural(states.length, 'state')} of the interface, before and after this pull request.`,
-		chips: [
-			`<span class="chip chip--blue">${plural(regions, 'changed region')}</span>`,
-			chip('console error', errors),
-			chip('failed request', failed),
-		],
-		style: compareStyle() + STYLE + style,
-		body: `<section class="card">${choice}<div class="row controls"><div class="row">${renderModes()}${renderChoices('size', 'Screen size', sizes)}</div><label class="pins-toggle"><input type="checkbox" id="pins" autocomplete="off" checked>Show pins</label></div>${states.map((state, index) => renderState(pr, state, index + 1, states.length === 1)).join('')}</section>${fileList}`,
+		summary:
+			states.length === 1
+				? states[0].summary
+				: `${states.length} states of the interface, before and after. Choose one, and look at its numbered pins, which mark what differs.`,
+		chips: [chip('console error', errors), chip('failed request', failed)],
+		style: [compareStyle(), STYLE, style, sizeStyle].join('\n'),
+		body: `<section class="card">${choice}${renderViewer(`${renderModes('states', states.some(isApart) ? 'split' : undefined)}${sizes}<label class="pins-toggle end"><input type="checkbox" id="pins" autocomplete="off" checked>Show pins</label>`, states.map((state, index) => renderState(pr, state, index + 1, states.length === 1)).join(''))}</section>${fileList}`,
 		notes: [...new Set(states.flatMap(limitsOf))],
 	});
 }

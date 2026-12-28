@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { CHANGE, CONTEXT } from '../../test-support/forms.mjs';
 import { EXIT } from '../core/cli-error.mjs';
@@ -15,7 +15,7 @@ const folders = [];
 afterEach(() => folders.splice(0).forEach((folder) => rmSync(folder, { recursive: true, force: true })));
 
 /** Returns what `forms` prints for a run in which some artifacts apply. */
-function printed({ data = { change: CHANGE }, ...state } = {}) {
+async function printed({ data = { change: CHANGE }, code = {}, ...state } = {}) {
 	const run = createRun({
 		repo: 'o/r',
 		number: 7,
@@ -32,58 +32,111 @@ function printed({ data = { change: CHANGE }, ...state } = {}) {
 		writeFileSync(join(run.dir, 'data.json'), JSON.stringify(data));
 	}
 
+	for (const [path, text] of Object.entries(code)) {
+		mkdirSync(dirname(join(run.dir, 'head', path)), { recursive: true });
+		writeFileSync(join(run.dir, 'head', path), text);
+		writeFileSync(join(run.dir, 'head.downloaded'), 'x');
+	}
+
 	return forms(run);
 }
 
 describe('forms', () => {
-	it('prints the forms and the rules of the artifacts that could apply, below the behaviours to cover', () => {
-		const text = printed();
+	it('prints the forms and the rules of the artifacts that could apply, below the behaviours to cover', async () => {
+		const text = await printed();
 
 		assert.match(
 			text,
 			/^Behaviours to show:\n- menu: A visitor presses Menu\. Before: Nothing happens\. After: The menu opens\.\n/,
 		);
 		assert.match(text, /Seen by: A visitor of the site\./);
-		assert.match(text, /\{"madeWith":\{"model":""[^}]*\},"performance":\{/);
+		assert.match(text, /\{"madeWith":\{"model":""[^}]*\},"scene":\{.*"performance":\{/);
 		assert.match(text, /`covers` names, by `id`[\s\S]*Demo: 1 to/);
 		assert.ok(!text.includes('"states":[{'));
 	});
 
-	it('refuses a change that is missing or says nothing, with every mistake', () => {
+	it('refuses a change that is missing or says nothing, with every mistake', async () => {
 		const vague = { ...CHANGE, behaviours: [{ ...CHANGE.behaviours[0], situation: '', files: ['x.ts'] }] };
 
-		assert.throws(() => printed({ data: null }), { exitCode: EXIT.usage, message: /Write .*data\.json first/ });
-		assert.throws(() => printed({ data: { madeWith: { model: 'x' } } }), {
+		await assert.rejects(printed({ data: null }), { exitCode: EXIT.usage, message: /Write .*data\.json first/ });
+		await assert.rejects(printed({ data: { madeWith: { model: 'x' } } }), {
 			exitCode: EXIT.invalidData,
 			message: /- change: is missing/,
 		});
-		assert.throws(() => printed({ data: { change: vague } }), {
+		await assert.rejects(printed({ data: { change: vague } }), {
 			exitCode: EXIT.invalidData,
 			message: /situation: needs text\n- .*files\[0\]: "x\.ts" is not a file/,
 		});
 	});
 
-	it('asks for nothing else yet, such as the name of the model', () => {
-		assert.match(printed({ data: { change: CHANGE } }), /"madeWith"/);
+	it('asks for nothing else yet, such as the name of the model', async () => {
+		assert.match(await printed({ data: { change: CHANGE } }), /"madeWith"/);
 	});
 
-	it('repeats what the user asked for', () => {
-		assert.match(printed({ verdicts: { demo: yes({ asked: true }) } }), /The user asked for demo\. Make each one/);
-	});
+	it('says whose design the pages take, and nothing without one', async () => {
+		const look = { name: 'Shop', dir: 'shop', source: 'its style sheets' };
 
-	it('leaves out the application when no artifact runs it', () => {
-		assert.ok(!printed({ verdicts: { architecture: yes() } }).includes('Application:'));
-	});
-
-	it('shows how to describe an application it does not recognize', () => {
 		assert.match(
-			printed({ app: null, project: { dir: 'packages/go', file: 'go.mod' } }),
+			await printed({ looks: { change: look } }),
+			/that of Shop \(colours from its style sheets\)\. If that is the wrong design/,
+		);
+		assert.ok(!(await printed({ looks: { app: null, change: null } })).includes('Look of the pages'));
+	});
+
+	it('says what is worth measuring for what the change is about, and for nothing else', async () => {
+		const text = await printed({ data: { change: { ...CHANGE, about: ['game'] } } });
+
+		assert.match(text, /The change is about game\. A menu, not a checklist/);
+		assert.match(text, /- game, performance: [^\n]*frame rate/);
+		assert.ok(!text.includes('- interface, '));
+	});
+
+	it('prints the form of a contract only when the change names something that others use', async () => {
+		const verdicts = { contract: yes(), architecture: yes() };
+		const without = { change: { ...CHANGE, publicChanges: [] } };
+
+		assert.match(await printed({ verdicts }), /"contract":\{[\s\S]*Contract: read first by someone who calls/);
+		assert.doesNotMatch(await printed({ verdicts, data: without }), /[Cc]ontract/);
+		assert.match(await printed({ verdicts: { contract: yes({ asked: true }) }, data: without }), /"contract":\{/);
+	});
+
+	it('repeats what the user asked for', async () => {
+		assert.match(
+			await printed({ verdicts: { demo: yes({ asked: true }) } }),
+			/The user asked for demo\. Make each one/,
+		);
+	});
+
+	it('leaves out the application when no artifact runs it', async () => {
+		assert.ok(!(await printed({ verdicts: { architecture: yes() } })).includes('Application:'));
+	});
+
+	it('shows how to describe an application it does not recognize', async () => {
+		assert.match(
+			await printed({ app: null, project: { dir: 'packages/go', file: 'go.mod' } }),
 			/Application: not recognized[\s\S]*"dir":"packages\/go"[^\n]*"start":""[\s\S]*project of packages\/go\/go\.mod/,
 		);
 	});
 
-	it('says that a command which may be a tool never runs, and when nothing is known to serve a page', () => {
-		const text = printed({
+	it('prints the form of a scene, and what the project has for one, only where an artifact opens a page', async () => {
+		const code = { 'src/main.ts': 'window.__STORE = store;\n' };
+		const text = await printed({ code });
+
+		assert.match(
+			text,
+			/What the project has for a `scene`, in .*head:\nTest hooks: window\.__STORE in src\/main\.ts\n/,
+		);
+		assert.match(text, /"scene":\{"about":""/);
+		assert.match(text, /`scene` puts every page/);
+		assert.doesNotMatch(await printed(), /What the project has/);
+
+		const command = await printed({ code, app: null, project: { dir: '', file: 'go.mod' } });
+
+		assert.doesNotMatch(command, /"scene":|`scene`/);
+	});
+
+	it('says that a command which may be a tool never runs, and when nothing is known to serve a page', async () => {
+		const text = await printed({
 			app: { ...APP, start: null, unproven: 'npm run start' },
 			verdicts: { 'visual-diff': yes() },
 		});
@@ -92,10 +145,19 @@ describe('forms', () => {
 		assert.match(text, /No command is known to serve a page/);
 	});
 
-	it('says how a demo opens an extension of VS Code, only when there can be a demo', () => {
+	it('says that the screens of a mobile app cannot be filmed when nothing opens it in a browser', async () => {
+		const native = { ...APP, start: null };
+
+		assert.match(await printed({ app: native, isMobileApp: true }), /mobile app that nothing opens in a browser/);
+		assert.match(await printed({ app: null, isMobileApp: true }), /mobile app that nothing opens in a browser/);
+		assert.doesNotMatch(await printed({ isMobileApp: true }), /nothing opens in a browser/);
+		assert.doesNotMatch(await printed({ app: native }), /nothing opens in a browser/);
+	});
+
+	it('says how a demo opens an extension of VS Code, only when there can be a demo', async () => {
 		const app = { ...APP, start: null, isWebExtension: true };
-		const text = printed({ app, verdicts: { demo: yes(), 'visual-diff': yes() } });
-		const without = printed({ app, verdicts: { 'visual-diff': yes() } });
+		const text = await printed({ app, verdicts: { demo: yes(), 'visual-diff': yes() } });
+		const without = await printed({ app, verdicts: { 'visual-diff': yes() } });
 
 		assert.match(text, /"start":"npx --no -- vscode-test-web [^"]*--port=\{port\} [^"]*demo\/workspace"/);
 		assert.match(text, /`iframe\.webview >> frame >> iframe >> frame >> /);
@@ -103,8 +165,8 @@ describe('forms', () => {
 		assert.ok(!without.includes('vscode-test-web'));
 	});
 
-	it('says where built files are looked for, and leaves out how to serve a page that no artifact needs', () => {
-		const text = printed({ app: { ...APP, start: null }, verdicts: { performance: yes() } });
+	it('says where built files are looked for, and leaves out how to serve a page that no artifact needs', async () => {
+		const text = await printed({ app: { ...APP, start: null }, verdicts: { performance: yes() } });
 
 		assert.match(text, /Built files are looked for in [^\n]*`build`/);
 		assert.ok(!text.includes('No command is known to serve a page'));

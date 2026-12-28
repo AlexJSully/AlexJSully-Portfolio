@@ -81,6 +81,18 @@ process.exit(isRefused ? 1 : 0);`,
 		assert.equal(compared, false);
 	});
 
+	it('films pages on the screen of the pull request, and says how large the window is', async () => {
+		const screen = (show) => ({ ...live, run: { ...live.run, screen: { show, reason: 'x', isOnly: false } } });
+		const scene = { kind: 'ui', title: 'Menu', path: '/', steps: USE };
+		const phone = await filmDemo(screen('phone'), { scenes: [scene] });
+		const other = await filmDemo(screen('phone'), { scenes: [{ ...scene, size: 'desktop' }] });
+
+		assert.equal(phone.clips[0][0].size.width, 390);
+		assert.ok(phone.notes.includes('The window of the page is 390 by 844, as on a phone.'));
+		assert.equal(other.clips[0][0].size.width, 1600);
+		assert.ok(other.notes.includes('"Menu" is on a desktop, because the change does not show there on a phone.'));
+	});
+
 	it('leaves the files that a running server writes', async () => {
 		const caching = {
 			...live,
@@ -267,7 +279,7 @@ require('http').createServer((request, response) => {
 			);
 		}
 
-		assert.equal(pages.steps[0], '`click button`');
+		assert.equal(pages.steps[0], 'Click `button`');
 		assert.match(commands.steps[0], /exits with code 0 before and 0 after/);
 		assert.match(commands.notes[0], /replays the output it printed/);
 	});

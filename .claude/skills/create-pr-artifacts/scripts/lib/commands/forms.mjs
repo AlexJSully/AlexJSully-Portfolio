@@ -1,9 +1,15 @@
 // Prints the forms of the artifacts, once the data file says what the pull request changes.
-import { posix } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { nameLook } from '../builders/looks.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { readDataFile } from '../core/run-state.mjs';
 import { OUTPUT_DIRS } from '../measure/measure-sizes.mjs';
-import { NEEDS_CODE } from '../pull-request/applicability.mjs';
+import { findSceneMeans } from '../project/find-scene-means.mjs';
+import { readSide, sideDir } from '../project/workspace.mjs';
+import { NEEDS_CODE, settle } from '../pull-request/applicability.mjs';
+import { adviceFor } from '../pull-request/subjects.mjs';
 import { blankForms, rulesFor, validateChange } from '../pull-request/validate-data.mjs';
 
 /** How a demo shows an extension of VS Code in use, in the version of VS Code that runs in a browser. */
@@ -11,6 +17,10 @@ const WEB_EXTENSION = [
 	'This extension runs in VS Code for the web, so a demo uses it there, live, in `ui` scenes at the path `/`. Give the demo "start":"npx --no -- vscode-test-web --browserType=none --quality=stable --port={port} --extensionDevelopmentPath=. demo/workspace", and put the workspace that it opens in `files`, such as `demo/workspace/example.json`. The first start downloads VS Code. When no `build` is known above, give the command that compiles the extension.',
 	'A panel of the extension is in two frames: `iframe.webview >> frame >> iframe >> frame >> #its-selector`. Before you click an item of a menu, hover over it and wait 600 ms, because VS Code takes no click until then.',
 ];
+
+/** Says that the screens of a mobile app cannot be shown, when nothing opens it in a browser. */
+const MOBILE_ONLY =
+	'This is a mobile app that nothing opens in a browser, so its screens cannot be filmed. When a demo would need them, skip it, and give this as the reason.';
 
 /** Says how the application will run, or shows the form to fill in for a project that is not recognized. */
 function describeApp({ app, project, verdicts }) {
@@ -50,14 +60,42 @@ function describeApp({ app, project, verdicts }) {
 			];
 }
 
+/** Says which design the pages take, so that a wrong one can be turned off. */
+function describeLook({ looks }) {
+	const look = looks?.change ?? looks?.app;
+
+	return look
+		? [`Look of the pages: ${nameLook(look)}. If that is the wrong design, add "look":{"skip":"the reason"}.`]
+		: [];
+}
+
+/** The longest to wait for the code of a run that is still being downloaded, and how long before looking again. */
+const DOWNLOAD_LIMIT_MS = 30_000;
+const LOOK_MS = 250;
+
+/** Says what the project has for the scene of its pages, once its code is there. */
+async function describeMeans({ dir, files }) {
+	const isThere = () => existsSync(join(dir, 'head.downloaded'));
+	const deadline = Date.now() + DOWNLOAD_LIMIT_MS;
+
+	while (!isThere() && readSide(dir, 'head')?.state === 'working' && Date.now() < deadline) {
+		await sleep(LOOK_MS);
+	}
+
+	const changed = files.toSorted((one, other) => other.additions - one.additions).map(({ path }) => path);
+	const means = isThere() ? findSceneMeans(sideDir(dir, 'head'), changed) : [];
+
+	return means.length > 0 ? ['', `What the project has for a \`scene\`, in ${sideDir(dir, 'head')}:`, ...means] : [];
+}
+
 /**
  * Checks what the data file says about the change, and returns the forms to fill in from it.
  *
  * @param {Record<string, any>} run The run.
- * @returns {string} Text for the model.
+ * @returns {Promise<string>} Text for the model.
  * @throws {CliError} When there is no data file, or its `change` has mistakes, all of which are named.
  */
-export function forms(run) {
+export async function forms(run) {
 	const { file, data } = readDataFile(run);
 	const problems = validateChange(data, run);
 
@@ -65,8 +103,11 @@ export function forms(run) {
 		throw new CliError(`Fix these in ${file}, then run forms again:\n- ${problems.join('\n- ')}`, EXIT.invalidData);
 	}
 
-	const { usedBy, behaviours, example } = data.change;
-	const applies = Object.keys(run.verdicts).filter((name) => run.verdicts[name].applies);
+	const { about, usedBy, behaviours, example } = data.change;
+	const verdicts = settle(run.verdicts, data.change);
+	const applies = Object.keys(verdicts).filter((name) => verdicts[name].applies);
+	const runsCode = applies.some((name) => NEEDS_CODE.includes(name));
+	const hasPages = runsCode && Boolean(run.app?.start || verdicts['visual-diff']?.applies);
 	const asked = applies.filter((name) => run.verdicts[name].asked);
 
 	return [
@@ -76,12 +117,16 @@ export function forms(run) {
 		),
 		`Seen by: ${usedBy}`,
 		`Shared example: ${example}`,
-		...(applies.some((name) => NEEDS_CODE.includes(name)) ? ['', ...describeApp(run)] : []),
+		...adviceFor(about, applies),
+		...describeLook(run),
+		...(runsCode ? ['', ...describeApp(run)] : []),
+		...(run.isMobileApp && !run.app?.start && applies.includes('demo') ? [MOBILE_ONLY] : []),
+		...(hasPages ? await describeMeans(run) : []),
 		'',
 		`Now add these to ${file}, beside \`change\`:`,
-		JSON.stringify(blankForms(applies)),
+		JSON.stringify(blankForms(applies, { hasPages })),
 		'Write {"skip": "the reason"} in place of a form when these behaviours give that artifact nothing to show. The reason says why that is so for this change. How small the change is, or how few files it has, is never one.',
-		...rulesFor(applies),
+		...rulesFor(applies, { hasPages }),
 		...(asked.length > 0
 			? [
 					`The user asked for ${asked.join(', ')}. Make each one, and skip it only when it truly cannot be made here.`,

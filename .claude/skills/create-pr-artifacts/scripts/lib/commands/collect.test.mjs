@@ -18,9 +18,11 @@ function fakeGh({
 	tree = ['package.json'],
 	manifest = {},
 	issue = {},
+	more = [],
 	...view
 }) {
 	const answers = [
+		...more,
 		[
 			/^pr view/,
 			JSON.stringify({
@@ -78,11 +80,23 @@ const PAGE = {
 };
 
 describe('collect', () => {
+	it('keeps the look of the project that changes', async () => {
+		const files = [
+			{ filename: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@\n+a' },
+		];
+		const css = [/contents\/.*theme\.css/, ':root{--bg:#fff;--text:#111;--accent:#a20}'];
+		const { dir } = await collected({ files, tree: ['package.json', 'src/a.ts', 'src/theme.css'], more: [css] });
+		const { looks } = loadRun(dir);
+
+		assert.equal(looks.change.light.accent, '#aa2200');
+		assert.deepEqual([looks.app, looks.changeDir], [looks.change, '']);
+	});
+
 	it('asks what the pull request changes, before any form of an artifact, and starts preparing the code', async () => {
 		const { text, dir, prepared } = await collected({ files: [PAGE] });
 
 		assert.match(text, /- visual-diff: could apply/);
-		assert.match(text, /\{"change":\{"purpose":""[^\n]*"behaviours":\[\{"id":""/);
+		assert.match(text, /\{"change":\{"about":\[""\],"purpose":""[^\n]*"behaviours":\[\{"id":""/);
 		assert.match(text, new RegExp(`Then run: forms --run "${dir}"`));
 
 		for (const form of ['"states"', '"stops"', '"scenes"', '"timing"', '"walk"', 'Shift+Tab', '"madeWith"']) {
@@ -116,6 +130,16 @@ describe('collect', () => {
 			material,
 			/Ways to use this project:\nCommands: cmd\/search\nExamples: examples\/menu\nTasks: package\.json/,
 		);
+	});
+
+	it('suggests what the change is about from its files', async () => {
+		const { text } = await collected({ files: [PAGE] });
+
+		assert.match(text, /suggest "about":\["interface"\]\. Correct it from the diff\./);
+
+		const { text: unknown } = await collected({ files: [{ ...PAGE, filename: 'src/colour.ts' }] });
+
+		assert.ok(!unknown.includes('suggest "about"'));
 	});
 
 	it('prints documentation, which says what the change does, before tests', async () => {
@@ -171,6 +195,23 @@ describe('collect', () => {
 		const { dir } = await collected({ files, tree: ['package.json', 'tests/fixtures/site/package.json'] });
 
 		assert.equal(loadRun(dir).app.dir, '');
+	});
+
+	it('takes a mobile app for one only when the change is in it, and not in a website beside it', async () => {
+		const expo = [/contents\/apps\/mobile\/package\.json/, JSON.stringify({ dependencies: { expo: '1' } })];
+		const site = [/contents\/apps\/site\/package\.json/, JSON.stringify({ scripts: { dev: 'vite' } })];
+		const isMobileFor = async (folder) => {
+			const { dir, text } = await collected({
+				files: [{ ...PAGE, filename: `apps/${folder}/src/Search.tsx` }],
+				tree: ['package.json', 'apps/mobile/package.json', 'apps/site/package.json'],
+				more: [expo, site],
+			});
+
+			return [loadRun(dir).isMobileApp, /visual-diff: ([^(]*) \(/.exec(text)[1]];
+		};
+
+		assert.deepEqual(await isMobileFor('mobile'), [true, 'no']);
+		assert.deepEqual(await isMobileFor('site'), [false, 'could apply']);
 	});
 
 	it('numbers the diff and hides private values', async () => {

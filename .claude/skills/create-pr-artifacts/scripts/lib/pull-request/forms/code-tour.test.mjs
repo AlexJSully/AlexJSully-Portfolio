@@ -37,6 +37,11 @@ describe('the code tour form', () => {
 			{ stops: [{ ...STOP, note: 'x'.repeat(601) }] },
 			'stops[0].note: is 601 characters, and the limit is 600',
 		],
+		[
+			'a note about code that its lines do not show',
+			{ stops: [{ ...STOP, lines: [1, 1], note: 'Then `two` and `three` run.' }] },
+			'stops[0].note: names two (first in line 2), three, which lines 1 to 1 of a.ts do not hold; point to the lines that do, or say it in words',
+		],
 		['no risk', { verify: [] }, 'verify: has 0 items, and 1 to 5 are allowed'],
 		[
 			'a risk for a behaviour that the change does not have',

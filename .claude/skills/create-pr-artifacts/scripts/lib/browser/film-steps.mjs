@@ -1,6 +1,7 @@
 // Does the steps of a demo the way a person would, so that a viewer sees them: the pointer travels, text is typed letter
 // by letter, and scrolling glides. Notes when and where each thing happens, for the stage to point at.
-import { dragPath, followSteps, targetOf } from './capture.mjs';
+import { clickOn, dragPath, followSteps, pointOf, targetOf } from './capture.mjs';
+import { pointerOf } from './pointer.mjs';
 
 /** Pause after a step, for a viewer to see what it did. */
 const AFTER_STEP_MS = 600;
@@ -39,7 +40,24 @@ export const ease = (part) => (part < 0.5 ? 4 * part ** 3 : 1 - (-2 * part + 2) 
  * @property {{ at: number, box: { x: number, y: number, width: number, height: number } | null, column?: { x: number, width: number } }[]} steps
  *     When each step started, what it acts on, and the column of the page that holds it.
  * @property {{ at: number, label: string }[]} keys Keys that were pressed.
+ * @property {boolean} [isFinger] Whether the pointer is a finger on a phone, and not a mouse.
  */
+
+/** How far around the points that a step presses the camera keeps in view, in pixels. */
+const AROUND_POINT = 70;
+
+/** Returns the box that holds points, with some room around them. */
+function boxAround(points) {
+	const [left, right] = [Math.min, Math.max].map((most) => most(...points.map(({ x }) => x)));
+	const [top, bottom] = [Math.min, Math.max].map((most) => most(...points.map(({ y }) => y)));
+
+	return {
+		x: left - AROUND_POINT,
+		y: top - AROUND_POINT,
+		width: right - left + 2 * AROUND_POINT,
+		height: bottom - top + 2 * AROUND_POINT,
+	};
+}
 
 /** Share of the window kept between an element and its edge when the page scrolls to it, for what is beside the element. */
 const SCROLL_MARGIN = 0.25;
@@ -163,8 +181,9 @@ async function glideTo(locator, always = false) {
  */
 export async function followVisibly(page, steps) {
 	const { width, height } = page.viewportSize();
+	const pointer = pointerOf(page);
 	/** @type {ActionLog} */
-	const log = { pointer: [], steps: [], keys: [] };
+	const log = { pointer: [], steps: [], keys: [], isFinger: pointer.isFinger };
 	let down = false;
 	// The pointer comes in from below.
 	let position = { x: width * 0.6, y: height + 40 };
@@ -180,7 +199,12 @@ export async function followVisibly(page, steps) {
 				x: from.x + (to.x - from.x) * ease(part),
 				y: from.y + (to.y - from.y) * ease(part),
 			};
-			await page.mouse.move(position.x, position.y);
+
+			// A page sees a finger only while it touches the screen.
+			if (down || !pointer.isFinger) {
+				await pointer.move(position);
+			}
+
 			note();
 			await page.waitForTimeout(8);
 		}
@@ -233,7 +257,18 @@ export async function followVisibly(page, steps) {
 
 		return step.box;
 	};
+	/** Starts a step that presses places of the page, and not elements of it. */
+	const beginAt = (points) => log.steps.push({ at: Date.now(), box: boxAround(points) });
 	const point = async (step) => {
+		if (step.at) {
+			const place = await pointOf(page, step);
+
+			beginAt([place]);
+			await goTo(place);
+
+			return;
+		}
+
 		const { x, y, width: across, height: tall } = await begin(target(step));
 
 		await goTo({ x: x + across / 2, y: y + tall / 2 });
@@ -246,19 +281,30 @@ export async function followVisibly(page, steps) {
 	const results = await followSteps(page, steps, {
 		click: shown(async (step) => {
 			await point(step);
-			await press(() => target(step).click());
+			await press(() => clickOn(page, step));
 		}),
 		doubleClick: shown(async (step) => {
 			await point(step);
-			await press(() => target(step).dblclick());
+			await press(() => clickOn(page, step, { clicks: 2 }));
 		}),
 		rightClick: shown(async (step) => {
 			await point(step);
-			await press(() => target(step).click({ button: 'right' }));
+			await press(() => clickOn(page, step, { button: 'right' }));
 		}),
 		hover: shown(async (step) => {
 			await point(step);
-			await target(step).hover();
+
+			if (!step.at) {
+				await target(step).hover();
+			}
+		}),
+		hold: shown(async (step) => {
+			await point(step);
+			await press(async () => {
+				await pointer.down(position);
+				await page.waitForTimeout(Number(step.value));
+				await pointer.up();
+			});
 		}),
 		select: shown(async (step) => {
 			await point(step);
@@ -270,7 +316,7 @@ export async function followVisibly(page, steps) {
 			await point(step);
 
 			if (await field.evaluate((element, typed) => element.matches(typed), TYPED)) {
-				await press(() => field.click());
+				await press(() => clickOn(page, step));
 				await field.fill('');
 				await field.pressSequentially(step.value, { delay: typingPause(step.value) });
 			} else {
@@ -282,19 +328,25 @@ export async function followVisibly(page, steps) {
 			await page.keyboard.type(step.value, { delay: typingPause(step.value) });
 		}),
 		drag: shown(async (step) => {
-			await begin(target(step));
+			if (!step.at) {
+				await begin(target(step));
+			}
 
 			const [first, ...others] = await dragPath(page, step);
 
+			if (step.at) {
+				beginAt([first, ...others]);
+			}
+
 			await goTo(first);
 			await press(async () => {
-				await page.mouse.down();
+				await pointer.down(first);
 
 				for (const next of others) {
 					await travel(next, DRAG_MS);
 				}
 
-				await page.mouse.up();
+				await pointer.up();
 			});
 		}),
 		focus: shown(async (step) => {

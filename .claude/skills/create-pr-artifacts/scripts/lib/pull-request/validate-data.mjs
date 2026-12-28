@@ -4,15 +4,20 @@ import { architecture } from './forms/architecture.mjs';
 import { COVERS_RULE, behaviourIds, change } from './forms/change.mjs';
 import { Checker, checkCommand, checkEnv, isInside } from './forms/checker.mjs';
 import { codeTour } from './forms/code-tour.mjs';
+import { contract } from './forms/contract.mjs';
 import { demo } from './forms/demo.mjs';
 import { performance } from './forms/performance.mjs';
+import { scene, thingsOf } from './forms/scene.mjs';
 import { visualDiff } from './forms/visual-diff.mjs';
 
 /** The name of a model, a tool or an effort level, which leaves no room for a sentence. */
 const MODEL_NAME = /^[\p{L}\d][\p{L}\d .:()/_-]{0,59}$/u;
 
 /** What each artifact asks for. */
-const FORMS = { 'visual-diff': visualDiff, 'code-tour': codeTour, architecture, performance, demo };
+const FORMS = { 'visual-diff': visualDiff, 'code-tour': codeTour, architecture, contract, performance, demo };
+
+/** The artifacts that can open a page, which the scene puts in one state. */
+const OPENS_PAGES = ['visual-diff', 'performance', 'demo'];
 
 /** What holds for every artifact. */
 const SHARED_RULES = [
@@ -28,24 +33,28 @@ export const ARTIFACTS = Object.keys(FORMS);
  * Returns what the forms do not show, such as how much each may hold, for the artifacts that apply.
  *
  * @param {string[]} names Artifacts to include.
+ * @param {{ hasPages?: boolean }} [options] Whether the project serves pages that an artifact can open.
  * @returns {string[]} The rules, each once.
  */
-export function rulesFor(names) {
+export function rulesFor(names, { hasPages = false } = {}) {
+	const shown = hasPages && names.some((name) => OPENS_PAGES.includes(name)) ? scene.rules : [];
 	const rules = ARTIFACTS.filter((name) => names.includes(name)).flatMap((name) => FORMS[name].rules);
 
-	return [...new Set([...SHARED_RULES, ...rules])];
+	return [...new Set([...SHARED_RULES, ...shown, ...rules])];
 }
 
 /**
  * Returns the blank data file for the artifacts that apply.
  *
  * @param {string[]} names Artifacts to include.
+ * @param {{ hasPages?: boolean }} [options] Whether the project serves pages that an artifact can open.
  * @returns {Record<string, object>} The forms.
  */
-export function blankForms(names) {
+export function blankForms(names, { hasPages = false } = {}) {
+	const shown = hasPages && names.some((name) => OPENS_PAGES.includes(name)) ? { scene: scene.form } : {};
 	const forms = ARTIFACTS.filter((name) => names.includes(name)).map((name) => [name, FORMS[name].form]);
 
-	return { madeWith: { model: '', tool: '', effort: '' }, ...Object.fromEntries(forms) };
+	return { madeWith: { model: '', tool: '', effort: '' }, ...shown, ...Object.fromEntries(forms) };
 }
 
 /** The part of the data file that comes before every artifact, and what it does not show. */
@@ -152,7 +161,7 @@ export async function validateData(data, context) {
 		return ['the file must hold one JSON object'];
 	}
 
-	check.keys(data, 'data', ['madeWith', 'app', 'change', ...ARTIFACTS]);
+	check.keys(data, 'data', ['madeWith', 'app', 'look', 'change', 'scene', ...ARTIFACTS]);
 	checkMadeWith(check, data.madeWith);
 	change.check(check, data.change, 'change', context);
 
@@ -160,6 +169,15 @@ export async function validateData(data, context) {
 
 	if (data.app) {
 		checkApp(check, data.app);
+	}
+
+	if (data.look !== undefined) {
+		check.keys(data.look, 'look', ['skip']);
+		check.text(data.look?.skip, 'look.skip', 200);
+	}
+
+	if (data.scene) {
+		scene.check(check, data.scene, 'scene');
 	}
 
 	for (const name of ARTIFACTS) {
@@ -176,7 +194,13 @@ export async function validateData(data, context) {
 		} else if ('skip' in form) {
 			check.text(form.skip, `${name}.skip`, 200);
 		} else {
-			await FORMS[name].check(check, form, name, { ...context, behaviours });
+			await FORMS[name].check(check, form, name, {
+				...context,
+				behaviours,
+				publicChanges: data.change?.publicChanges,
+				things: thingsOf(data.scene),
+				hasScene: Boolean(data.scene),
+			});
 		}
 	}
 

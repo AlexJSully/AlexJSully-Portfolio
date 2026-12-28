@@ -52,6 +52,14 @@ describe('the architecture form', () => {
 		}
 	});
 
+	it('takes the boxes where the data starts and ends, and only two that exist', async () => {
+		assert.deepEqual(await problemsWithData({ ends: { start: 'a', end: 'b' } }), []);
+		assert.deepEqual(await problemsWithData({ ends: { start: 'a', end: 'zip' } }), [
+			'architecture.data.ends.end: "zip" is not the id of a box in the data diagram',
+		]);
+		assert.match((await problemsWithData({ ends: { start: 'a', end: 'a' } })).join(), /ends: names one box twice/);
+	});
+
 	it('goes on with the other checks when the data is not an object', async () => {
 		for (const data of ['unchanged', 5, true, ['skip']]) {
 			assert.deepEqual(await problemsWith({ data, title: '' }), [

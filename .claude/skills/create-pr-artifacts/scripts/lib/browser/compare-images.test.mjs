@@ -104,6 +104,22 @@ describe('image work in the browser', () => {
 		assert.deepEqual(await compare({ base: plain, baseAgain: marked, head: marked }), [0, 2]);
 	});
 
+	it('leaves out what only moved with the view, and keeps what is new', async () => {
+		const draw = async (...lefts) => {
+			await page.setContent(
+				`<body style="margin:0;background:#fff">${lefts.map((left) => `<div style="position:absolute;left:${left}px;top:16px;width:16px;height:8px;background:#0969da"></div>`).join('')}`,
+			);
+
+			return page.screenshot();
+		};
+		const [base, head] = [await draw(16), await draw(56, 112)];
+		const compare = async (shift) =>
+			(await compareCaptures(page, { base, head }, [], shift)).regions.map(({ x }) => x);
+
+		assert.deepEqual(await compare({ x: 40, y: 0 }), [112]);
+		assert.equal((await compare()).length, 3);
+	});
+
 	it('encodes WebP', async () => {
 		assert.match(await toWebp(page, marked, 0.8), /^data:image\/webp;base64,/);
 	});

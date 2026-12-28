@@ -62,6 +62,13 @@ describe('renderCodeTour', () => {
 		assert.ok(html.includes('<span class="changed" data-line="4">if (a &lt; b) {</span>'));
 	});
 
+	it('sets the names of the shown code as code', () => {
+		const excerpt = { rows: [{ number: 4, text: 'hasTerms(query)', changed: true }], hidden: 0 };
+		const named = renderCodeTour(PR, { ...TOUR, stops: [{ ...STOP, note: 'hasTerms refuses.', excerpt }] }, FILES);
+
+		assert.ok(named.includes('<p><code>hasTerms</code> refuses.</p>'));
+	});
+
 	it('links removed code to the base commit', () => {
 		const removed = renderCodeTour(PR, { ...TOUR, stops: [{ ...STOP, side: 'base' }] }, FILES);
 
@@ -107,8 +114,37 @@ describe('renderCodeTour', () => {
 			assert.match(await progress(), /done 1 /);
 			await page.locator('.stop > summary').click();
 			assert.equal(await page.getByLabel('Reviewed').isVisible(), false);
-			await page.getByRole('button', { name: 'Stop 1' }).click();
+			await page.getByRole('button', { name: 'Stop 1', exact: true }).click();
 			assert.equal(await page.getByLabel('Reviewed').isVisible(), true);
+		} finally {
+			await browser.close();
+		}
+	});
+
+	it('keeps the progress and a button for every stop in view, and leads to a stop that the bar does not cover', async () => {
+		const browser = await openTestBrowser();
+		const { page } = await openPage(browser, { viewport: { width: 900, height: 700 } });
+		const rows = Array.from({ length: 40 }, (_, index) => ({ number: index + 1, text: 'x', changed: false }));
+		const stops = ['One', 'Two', 'Three', 'Four'].map((title) => ({
+			...STOP,
+			title,
+			excerpt: { rows, hidden: 0 },
+		}));
+
+		try {
+			await page.setContent(renderCodeTour(PR, { ...TOUR, stops }, FILES));
+			await page.locator('#stop-3').evaluate((stop) => stop.scrollIntoView());
+
+			for (const number of [4, 2]) {
+				await page.getByRole('button', { name: `Go to stop ${number}` }).click();
+
+				const [bar, stop] = await Promise.all(
+					['.tools', `#stop-${number}`].map((selector) => page.locator(selector).boundingBox()),
+				);
+
+				assert.ok(bar.y >= 0 && bar.y < 2, 'the bar is not at the top');
+				assert.ok(stop.y >= bar.y + bar.height && stop.y < 120, `stop ${number} is at ${stop.y}`);
+			}
 		} finally {
 			await browser.close();
 		}

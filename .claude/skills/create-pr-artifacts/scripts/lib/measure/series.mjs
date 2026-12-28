@@ -8,7 +8,7 @@ import { CliError } from '../core/cli-error.mjs';
  * @property {string} group What was measured, with code in backticks.
  * @property {string} name The figure, such as `Time`.
  * @property {string} about What the figure is.
- * @property {'ms' | 'bytes' | 'count'} unit Unit of every value.
+ * @property {'ms' | 'bytes' | 'count' | 'fps' | 'score'} unit Unit of every value.
  * @property {'less' | 'more' | 'neither'} [better] Which direction is an improvement; `less` when left out.
  * @property {number[]} base One value per counted run of the base commit.
  * @property {number[]} head One value per counted run of the head commit.

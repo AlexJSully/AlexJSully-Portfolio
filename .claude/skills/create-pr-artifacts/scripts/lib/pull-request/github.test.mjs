@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkRequirements, currentHead, fetchPullRequest, readFileAt, resolvePullRequest } from './github.mjs';
+import {
+	checkRequirements,
+	currentHead,
+	fetchPullRequest,
+	readBytesAt,
+	readFileAt,
+	resolvePullRequest,
+} from './github.mjs';
 
 /** Returns a stand-in for `gh` that answers the first rule whose text the arguments contain. */
 function fakeGh(rules) {
@@ -199,6 +206,16 @@ describe('readFileAt', () => {
 
 		assert.equal(await readFileAt('o/r', 'a', 'abc', answer('gh: Not Found (HTTP 404)')), null);
 		await assert.rejects(readFileAt('o/r', 'a', 'abc', answer('gh: Server Error (HTTP 502)')), /HTTP 502/);
+	});
+});
+
+describe('readBytesAt', () => {
+	it('decodes the lines that GitHub answers with, and returns null without a file', async () => {
+		const gh = fakeGh([['contents/', { stdout: 'iVBO\nRw0K\n' }]]);
+		const none = fakeGh([['contents/', { status: 1, stderr: 'gh: Not Found (HTTP 404)' }]]);
+
+		assert.equal((await readBytesAt('o/r', 'a.png', 'abc', gh)).toString('hex'), '89504e470d0a');
+		assert.equal(await readBytesAt('o/r', 'a.png', 'abc', none), null);
 	});
 });
 

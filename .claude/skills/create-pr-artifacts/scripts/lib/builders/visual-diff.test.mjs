@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { serve } from '../../test-support/browser.mjs';
 import { OPEN, startExample } from '../../test-support/example-site.mjs';
+import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { pageProblems } from '../core/guard.mjs';
 import { buildVisualDiff } from './visual-diff.mjs';
 
@@ -69,6 +70,34 @@ describe('buildVisualDiff', () => {
 		} finally {
 			await broken.stop();
 		}
+	});
+
+	it('captures a mobile app on a phone alone', async () => {
+		const run = { ...live.run, screen: { show: 'phone', reason: 'x', isOnly: true } };
+		const { html } = await buildVisualDiff({ ...live, run }, { states: [STATE] });
+
+		assert.ok(html.includes('class="size size--mobile"') && !html.includes('class="size size--desktop"'));
+	});
+
+	it('starts both commits from one scene, and names a change in a picture after what it is beside', async () => {
+		const map = { ...STATE, title: 'Road', path: '/map.html', steps: [DRAG] };
+		const withScene = (scene) => ({
+			...live,
+			run: { ...live.run, scene: { about: 'one map', things: THINGS, ...scene } },
+		});
+
+		writeFileSync(join(live.run.dir, 'base', 'map.html'), mapPage());
+		writeFileSync(join(live.run.dir, 'head', 'map.html'), mapPage({ camera: 60, builds: true }));
+
+		await assert.rejects(buildVisualDiff(withScene({}), { states: [map] }), /"Road": .*the depot/s);
+
+		const { html } = await buildVisualDiff(withScene({ set: 'game.look(30)' }), { states: [map] });
+
+		assert.match(html, /title="(?:At|Beside) the (?:depot|home)"/);
+		assert.match(html, /Drag from the depot to the home/);
+		// The drag moves the map on base, and builds a road on head.
+		assert.match(html, /the view at different places: the (?:depot|home) is \d+ pixels away/);
+		assert.match(html, /one map/);
 	});
 
 	it('makes no page when nothing changed', async () => {

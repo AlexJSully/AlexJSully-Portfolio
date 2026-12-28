@@ -1,10 +1,13 @@
 // Films a demo: its scenes in order with the pull request applied, or one scene on both commits, and says what it did.
-import { describeStep, describeStored } from '../browser/capture.mjs';
+import { VIEWPORTS, describeStored, nameSize } from '../browser/capture.mjs';
 import { replayTimes } from '../browser/record-demo.mjs';
-import { REPLAY_MS, filmScenes } from '../browser/record-scenes.mjs';
+import { FILMED, PANE, REPLAY_MS, filmScenes } from '../browser/record-scenes.mjs';
+import { sayStep } from '../browser/say-step.mjs';
+import { describeSetup } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { code } from '../core/code-span.mjs';
 import { SIDES, withFiles } from '../project/workspace.mjs';
+import { isElsewhere, otherScreen } from '../pull-request/screen.mjs';
 import { stopSites, withOwn } from './live.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
 import { prepareBase, proveScenes } from './prove-scenes.mjs';
@@ -24,6 +27,7 @@ import { prepareBase, proveScenes } from './prove-scenes.mjs';
  * @property {string} [path] Address of the page, or path of the input inside the application's folder.
  * @property {{ file: string, look: string }[]} [open] Files of the input to open, each with text from the line that matters.
  * @property {string} [file] The file, inside the application's folder.
+ * @property {'desktop' | 'phone'} [size] The screen that a page is shown on, when it is not that of the pull request.
  * @property {import('../browser/capture.mjs').Step[]} [steps] What happens on the page.
  * @property {{ change: string, files: string[] }} [shows] The part of the change it shows, and the changed files behind it.
  * @property {string} [sameBefore] Why a still picture or an output cannot show that change.
@@ -40,9 +44,6 @@ import { prepareBase, proveScenes } from './prove-scenes.mjs';
  * @property {Record<string, string>} [env] Made-up values that hold only for the demo.
  * @property {string} [start] What serves its pages, when that is not what serves the application.
  */
-
-/** Size of a filmed page when two stand side by side. */
-const PANE = { width: 960, height: 640 };
 
 /** Size of the page that fills the video before a comparison, in the shape of its window. */
 const WIDE = { width: 2420, height: 800 };
@@ -65,14 +66,31 @@ function describeCommands(recordings) {
 }
 
 /** Says how pages were recorded. */
-function describePages(steps, { emails, answers }) {
+function describePages(steps, { emails, answers }, { screen, scene }) {
 	const stored = describeStored(steps);
 
 	return [
-		'The clicks and typing are automated, in a headless browser, against a local copy of the code. The pointer is drawn where each one happened.',
+		`The ${screen.show === 'phone' ? 'touches' : 'clicks'} and typing are automated, in a headless browser, against a local copy of the code. The ${screen.show === 'phone' ? 'fingertip' : 'pointer'} is drawn where each one happened.`,
+		...(scene ? [describeSetup(scene)] : []),
 		...answers.map((answer) => `${answer}.`),
 		...(emails > 0 ? ['Email addresses are covered with dots.'] : []),
 		...(stored ? [stored] : []),
+	];
+}
+
+/** Says how large the application's pages are, and why one is on another screen than the rest. */
+function describeScreens(scenes, screen, size) {
+	const pages = scenes.filter(({ kind }) => kind === 'ui');
+	const sizes = pages.map((scene) => nameSize(scene.size === 'phone' ? VIEWPORTS.mobile : size));
+
+	return [
+		...(pages.length > 0 ? [`The window of the page is ${[...new Set(sizes)].join(', and ')}.`] : []),
+		...pages
+			.filter((scene) => isElsewhere(scene, screen))
+			.map(
+				({ title, size: show }) =>
+					`"${title}" is on a ${show}, because the change does not show there on a ${otherScreen(show)}.`,
+			),
 	];
 }
 
@@ -84,8 +102,8 @@ function describeInput(scenes) {
 }
 
 /** Returns what happens on a page, step by step. */
-function describeSteps(steps) {
-	return steps.filter(({ action }) => !['store', 'wait'].includes(action)).map((step) => code(describeStep(step)));
+function describeSteps(steps, isTouched) {
+	return steps.filter(({ action }) => !['store', 'wait'].includes(action)).map((step) => sayStep(step, isTouched));
 }
 
 /**
@@ -106,7 +124,7 @@ function requireWork(scenes, recordings) {
 }
 
 /** Returns what the text says of a scene, once it is ready. */
-function describeScene({ kind, title, text, path, file, open, steps = [] }, { recording }) {
+function describeScene({ kind, title, text, path, file, open, size }, { recording, steps = [] }) {
 	if (kind === 'text') {
 		return `${title}: the card shows ${code(text)}.`;
 	}
@@ -121,7 +139,7 @@ function describeScene({ kind, title, text, path, file, open, steps = [] }, { re
 
 	const what = kind === 'ui' ? `the page ${code(path)}` : code(file);
 
-	return `${title}: ${[`opens ${what}`, ...describeSteps(steps)].join(', then ')}.`;
+	return `${title}: ${[`Open ${what}`, ...describeSteps(steps, size === 'phone')].join('. ')}.`;
 }
 
 /**
@@ -166,7 +184,8 @@ function filmInOrder(shared, data) {
 			notes: [
 				...describeInput(scenes),
 				...describeCommands(recordings),
-				...(pageSteps.length > 0 ? describePages(pageSteps.flat(), found) : []),
+				...(pageSteps.length > 0 ? describePages(pageSteps.flat(), found, live.run) : []),
+				...describeScreens(scenes, live.run.screen, FILMED),
 			],
 			proof: await proveScenes(live, scenes, { head: ready, wasFilmed: true }, options),
 		};
@@ -191,7 +210,6 @@ const filmLast = (live, ready) => filmScenes(live.browser, ready.slice(-1), PANE
 /** Films a page on both commits, or on head alone when base cannot do a step. */
 async function comparePages(shared, data) {
 	const { scenes } = data;
-	const { steps } = scenes.at(-1);
 	const { impossible, ...compared } = await withScenes(shared, data, async (live, options) => {
 		const film = async (prepared, ready) => ({ prepared, ...(await filmLast(live, ready)) });
 		const [base, head] = await Promise.allSettled([
@@ -215,20 +233,26 @@ async function comparePages(shared, data) {
 		const ready = { base: base.value.prepared, head: head.value.prepared };
 		const proof = await proveScenes(live, scenes, ready, options, PANE);
 		const input = await filmInput(live, scenes, ready.head);
+		const { steps } = ready.head.at(-1);
 
 		return {
 			clips: [...input.clips, filmed.flatMap(({ clips }) => clips)],
 			compared: true,
 			proof,
-			steps: [...input.steps, ...describeSteps(steps)],
+			steps: [...input.steps, ...describeSteps(steps, scenes.at(-1).size === 'phone')],
 			notes: [
 				...input.notes,
-				...describePages(steps, {
-					emails: base.value.emails + head.value.emails,
-					answers: SIDES.flatMap((side, index) =>
-						filmed[index].answers.map((answer) => `On ${side}, ${answer}`),
-					),
-				}),
+				...describePages(
+					steps,
+					{
+						emails: base.value.emails + head.value.emails,
+						answers: SIDES.flatMap((side, index) =>
+							filmed[index].answers.map((answer) => `On ${side}, ${answer}`),
+						),
+					},
+					live.run,
+				),
+				...describeScreens(scenes, live.run.screen, PANE),
 			],
 		};
 	});
@@ -298,9 +322,13 @@ function compareCommands(shared, data) {
  * @throws {CliError} When a scene cannot be shown, or shows nothing that the pull request changes.
  */
 export function filmDemo(live, data) {
+	const { show } = live.run.screen;
+	const scenes = data.scenes.map((scene) => (scene.kind === 'ui' ? { size: show, ...scene } : scene));
+	const shown = { ...data, scenes };
+
 	if (!data.compare) {
-		return filmInOrder(live, data);
+		return filmInOrder(live, shown);
 	}
 
-	return data.scenes.at(-1).kind === 'ui' ? comparePages(live, data) : compareCommands(live, data);
+	return scenes.at(-1).kind === 'ui' ? comparePages(live, shown) : compareCommands(live, shown);
 }

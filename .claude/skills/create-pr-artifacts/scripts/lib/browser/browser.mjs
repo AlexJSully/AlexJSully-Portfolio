@@ -173,6 +173,16 @@ function seedRandom() {
 	}
 }
 
+/** The browser contexts whose pages act as a phone. */
+const phones = new WeakSet();
+
+/**
+ * Returns whether a page acts as a phone, which is touched and has no mouse.
+ *
+ * @param {import('playwright-core').Page} page A page that {@link openPage} opened.
+ */
+export const usesTouch = (page) => phones.has(page.context());
+
 /** Returns whether an address stays on this computer or inside the page. */
 function isLocal(url) {
 	return /^(?:data|blob|about):/.test(url) || LOCAL_HOST.test(new URL(url).hostname);
@@ -209,6 +219,10 @@ export async function openPage(
 		serviceWorkers: serviceWorkers ? 'allow' : 'block',
 	});
 	const log = { console: [], requests: [], blocked: [] };
+
+	if (mobile) {
+		phones.add(context);
+	}
 
 	await context.addInitScript(seedRandom);
 	await context.route(

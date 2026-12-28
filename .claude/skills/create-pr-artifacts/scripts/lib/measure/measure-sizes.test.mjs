@@ -135,6 +135,15 @@ describe('measurePageLoad', () => {
 			assert.equal(groups.CSS.raw, 3);
 			assert.ok(requests >= 3);
 			await assert.rejects(measurePageLoad(browser, site.url, '/none'), /`\/none` answered with status 404/);
+
+			writeFileSync(
+				join(root, 'site', 'small.html'),
+				'<!doctype html><meta name="viewport" content="width=device-width"><script>if (innerWidth < 500) fetch("/small.html?phone")</script>',
+			);
+
+			const at = async (size) => (await measurePageLoad(browser, site.url, '/small.html', size)).requests;
+
+			assert.ok((await at('mobile')) > (await at('desktop')));
 		} finally {
 			await Promise.all([browser.close(), site.stop()]);
 		}

@@ -5,9 +5,11 @@ import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync 
 import { basename, join } from 'node:path';
 import { renderArchitecture } from '../../render/architecture.mjs';
 import { renderCodeTour } from '../../render/code-tour.mjs';
+import { describeEffects, renderContract } from '../../render/contract.mjs';
 import { openBrowser } from '../browser/browser.mjs';
 import { buildDemo } from '../builders/demo.mjs';
 import { createLive } from '../builders/live.mjs';
+import { describeLooks, findArtifactLooks } from '../builders/looks.mjs';
 import { buildPerformance } from '../builders/performance.mjs';
 import { buildVisualDiff } from '../builders/visual-diff.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
@@ -15,9 +17,11 @@ import { pageProblems, privateValueProblems } from '../core/guard.mjs';
 import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
 import { completeApp } from '../project/detect-app.mjs';
 import { SIDES, ensurePrepared, serveSide } from '../project/workspace.mjs';
-import { NEEDS_CODE, NOT_REVIEWED, kindOf } from '../pull-request/applicability.mjs';
+import { NEEDS_CODE, NOT_REVIEWED, kindOf, settle } from '../pull-request/applicability.mjs';
 import { changedLines, excerptOf } from '../pull-request/excerpts.mjs';
 import { readFileAt } from '../pull-request/github.mjs';
+import { chooseScreen, describeScreen } from '../pull-request/screen.mjs';
+import { questionsAbout } from '../pull-request/subjects.mjs';
 import { coversOf, validateData } from '../pull-request/validate-data.mjs';
 
 /**
@@ -38,7 +42,8 @@ import { coversOf, validateData } from '../pull-request/validate-data.mjs';
 /** Reads the data file and checks it, reporting every mistake at once. */
 async function readData(run, getFile) {
 	const { file, data } = readDataFile(run);
-	const named = (key) => Object.keys(run.verdicts).filter((name) => run.verdicts[name][key]);
+	const verdicts = settle(run.verdicts, data?.change);
+	const named = (key) => Object.keys(verdicts).filter((name) => verdicts[name][key]);
 	const problems = await validateData(data, {
 		applies: named('applies'),
 		ruledOut: named('ruledOut'),
@@ -86,22 +91,44 @@ async function buildCodeTour(run, data, getFile) {
 	};
 }
 
-/** Lists the artifacts to build, those that need no running application first. The others name its settings. */
-function plan(run, data, getFile, live) {
+/** Lists the artifacts to build, those that need no running application first. The others name its settings and the screen. */
+function plan(settings, data, getFile, live, lookFor) {
+	/** Returns the running application, with the look of one artifact. */
+	const running = async (run, needed) => ({ ...(await live.get(needed)), run });
 	const makers = {
-		'code-tour': (form) => buildCodeTour(run, form, getFile),
-		architecture: (form) => ({
+		'code-tour': (form, run) => buildCodeTour(run, form, getFile),
+		architecture: (form, run) => ({
 			html: renderArchitecture(run, form),
 			summary: form.data.skip && `without a data diagram: ${form.data.skip}`,
 		}),
-		'visual-diff': async (form) => buildVisualDiff(await live.get(), form),
-		performance: async (form) => buildPerformance(await live.get(), form),
-		demo: async (form) => buildDemo(await live.get(form.compare ? SIDES : ['head']), form),
+		contract: (form, run) => ({ html: renderContract(run, form), summary: describeEffects(form.entries) }),
+		'visual-diff': async (form, run) => buildVisualDiff(await running(run), form),
+		performance: async (form, run) => buildPerformance(await running(run), form),
+		demo: async (form, run) => buildDemo(await running(run, form.compare ? SIDES : ['head']), form),
 	};
 
 	return Object.entries(makers)
 		.filter(([name]) => data[name])
-		.map(([name, make]) => ({ name, make, form: data[name], app: NEEDS_CODE.includes(name) ? run.app : null }));
+		.map(([name, make]) => {
+			const look = lookFor(name);
+
+			return {
+				name,
+				look,
+				make: (form) => make(form, { ...settings, look }),
+				form: data[name],
+				app: NEEDS_CODE.includes(name) ? settings.app : null,
+				screen: NEEDS_CODE.includes(name) ? { ...settings.screen, reason: null } : null,
+				scene: NEEDS_CODE.includes(name) ? settings.scene : undefined,
+			};
+		});
+}
+
+/** Returns whether an artifact of the data opens a page of the application, so that its screen matters. */
+function opensPage({ 'visual-diff': visualDiff, demo, performance }) {
+	const measuresPage = performance?.note && (performance.page || !performance.timing?.length);
+
+	return Boolean(visualDiff?.states || demo?.scenes?.some(({ kind }) => kind === 'ui') || measuresPage);
 }
 
 /** Writes an artifact after checking that it may be published. */
@@ -158,16 +185,35 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	const getFile = cachedFiles(run, used.readFile);
 	const data = await readData(run, getFile);
 	const madeWith = withEffort(data.madeWith, used.env);
-	const settings = { ...run, madeWith, app: completeApp(run.app, data.app), added: data.performance?.files ?? [] };
+	const settings = {
+		...run,
+		madeWith,
+		app: completeApp(run.app, data.app),
+		added: data.performance?.files ?? [],
+		screen: chooseScreen(data.change, Boolean(run.isMobileApp)),
+		scene: data.scene,
+	};
 	const live = createLive(settings, used);
 	const results = {};
+	let looks = [];
+
+	const asked = run.asked ?? [];
 
 	run.change = data.change;
+	run.screen = opensPage(data) ? settings.screen : null;
+	run.questions = questionsAbout(data).filter((question) => !asked.includes(question));
+	run.asked = [...asked, ...run.questions];
 
 	try {
-		for (const step of plan(settings, data, getFile, live)) {
+		const steps = plan(settings, data, getFile, live, await findArtifactLooks(run, settings, data, live, report));
+
+		looks = steps.map(({ name, look }) => [name, look]);
+
+		for (const step of steps) {
 			const key = createHash('sha256')
-				.update(JSON.stringify([step.form, step.app, madeWith, run.headSha]))
+				.update(
+					JSON.stringify([step.form, step.app, madeWith, run.headSha, step.look, step.screen, step.scene]),
+				)
 				.digest('hex');
 			const earlier = run.results[step.name];
 			const isKept = [earlier?.file, earlier?.video].every((file) => !file || existsSync(file));
@@ -204,6 +250,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	}
 
 	run.results = results;
+	run.look = describeLooks(Object.fromEntries(looks.filter(([name]) => results[name].status === 'ready')));
 	saveRun(run);
 
 	return results;
@@ -228,8 +275,8 @@ function describeCoverage({ change, results }) {
 }
 
 /** Lists the artifacts that were never offered, each with its reason. */
-function describeNotOffered({ verdicts, results }) {
-	const lines = Object.entries(verdicts)
+function describeNotOffered({ verdicts, results, change }) {
+	const lines = Object.entries(settle(verdicts, change))
 		.filter(([name, { applies, ruledOut }]) => !applies && !ruledOut && !results[name])
 		.map(([name, { reason }]) => `- ${name}: ${reason}`);
 
@@ -279,6 +326,18 @@ export function describeResults(run) {
 	}
 
 	sections.push(...describeCoverage(run));
+
+	if (run.screen) {
+		sections.push('', describeScreen(run.screen));
+	}
+
+	if (run.look) {
+		sections.push('', run.look);
+	}
+
+	if (run.questions?.length > 0) {
+		sections.push('', 'Answer these once, for yourself:', ...run.questions.map((question) => `- ${question}`));
+	}
 
 	const pictures = all.flatMap(([, { review, reused }]) => (review && !reused ? review : []));
 

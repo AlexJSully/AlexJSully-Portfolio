@@ -1,7 +1,11 @@
 // Checks that each scene of a demo shows something that the base commit does not, so that a demo is never a tour.
 import { compareLooks, compareText, playOnce } from '../browser/compare-scenes.mjs';
+import { FILMED } from '../browser/record-scenes.mjs';
+import { isAimed } from '../browser/same-start.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { isElsewhere } from '../pull-request/screen.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
+import { findElsewhere } from './try-screens.mjs';
 
 /** Kinds of scenes that are compared by what they print. */
 const PRINTED = ['cli', 'lines'];
@@ -50,13 +54,18 @@ function creditCommands(scenes, results, head) {
 	}
 }
 
-/** Throws when a scene that has to show the change is the same without it. */
-function requireDifferences(scenes, results) {
+/** Throws when a scene that has to show the change is the same without it. `elsewhere` says where it does show. */
+function requireDifferences(scenes, results, elsewhere) {
 	const same = namesWith(scenes, results, (result) => result === null);
+
+	const hints = [...elsewhere]
+		.filter(([index]) => results.get(index) === null)
+		.map(([index, hint]) => `. The change does show in ${nameOf(scenes, index)} ${hint}`)
+		.join('');
 
 	if (same.length > 0) {
 		throw new CliError(
-			`${same.join(', ')} ${same.length === 1 ? 'is' : 'are'} the same on the base commit at every step, so nothing there shows what the pull request changes. Remove ${same.length === 1 ? 'it' : 'them'}, or change the steps so that they reach the difference that \`shows\` names. Only when no still picture or output can show a real change, add "sameBefore" with the reason`,
+			`${same.join(', ')} ${same.length === 1 ? 'is' : 'are'} the same on the base commit at every step, so nothing there shows what the pull request changes. Remove ${same.length === 1 ? 'it' : 'them'}, or change the steps so that they reach the difference that \`shows\` names. Only when no still picture or output can show a real change, add "sameBefore" with the reason${hints}`,
 		);
 	}
 }
@@ -74,6 +83,17 @@ function requireSameInput(scenes, base, head) {
 	}
 }
 
+/** Throws when a scene is on another screen than the pull request, though the change shows on that one too. */
+function requireScreen(scenes, elsewhere, screen) {
+	const [index] = [...elsewhere.keys()].filter((key) => isElsewhere(scenes[key], screen));
+
+	if (index !== undefined) {
+		throw new CliError(
+			`${nameOf(scenes, index)} is on a ${scenes[index].size}, though this pull request is shown on a ${screen.show} and the change shows there too, ${elsewhere.get(index)}. Leave out its \`size\``,
+		);
+	}
+}
+
 /** Throws when head could not play a scene again, because the comparison then ended before it found anything. */
 function requireRepeats(scenes, results) {
 	const stuck = [...results]
@@ -83,6 +103,19 @@ function requireRepeats(scenes, results) {
 	if (stuck.length > 0) {
 		throw new CliError(
 			`${stuck.join('. ')}. The step worked when the scene was filmed, so an earlier play used up what it needs, or it does not work every time. Add steps or a command before it that put this back, or show the change with something that can be used again`,
+		);
+	}
+}
+
+/** Throws when steps that aim at a picture change nothing that differs, because where they started then proves nothing. */
+function requireEffect(scenes, results) {
+	const [stuck] = [...results].filter(([, result]) => result?.isUnused);
+
+	if (stuck) {
+		const [index, { where }] = stuck;
+
+		throw new CliError(
+			`${nameOf(scenes, index)} differs from the base commit only ${where}, and no step makes a difference of its own. Start both from the same view with \`scene\`, and change the steps so that they do what the pull request changes`,
 		);
 	}
 }
@@ -211,7 +244,7 @@ export async function proveScenes(live, scenes, { head, base, wasFilmed = false 
 				found.set(index, { where: `the base commit cannot show it: ${before.reason}` });
 			}
 		} else if (!PRINTED.includes(after.kind) && !LEADS_IN.includes(after.kind)) {
-			looks.push({ index, base: before, head: after, compared });
+			looks.push({ index, base: before, head: after, compared, isChecked: true });
 		} else if (compared) {
 			texts.push({ index, base: before, head: after });
 		}
@@ -241,13 +274,32 @@ export async function proveScenes(live, scenes, { head, base, wasFilmed = false 
 	const results = new Map([...found].sort(([first], [second]) => first - second));
 
 	creditCommands(scenes, results, head);
-	requireDifferences(scenes, results);
+
+	const { screen } = live.run;
+	const doubtful = looks
+		.filter(({ index, head: shown }) => scenes[index].kind === 'ui' && results.has(index) && !isAimed(shown.steps))
+		.filter(({ index }) => (results.get(index) === null) !== isElsewhere(scenes[index], screen))
+		.map(({ index }) => index);
+	const elsewhere = await findElsewhere(
+		live.browser,
+		looks.map((look) => ({ ...look, scene: scenes[look.index] })),
+		doubtful,
+		screen,
+		size ?? FILMED,
+	);
+
+	requireDifferences(scenes, results, elsewhere);
+	requireScreen(scenes, elsewhere, screen);
 	requireRepeats(scenes, results);
+	requireEffect(scenes, results);
 	requireUse(scenes, results);
 
 	return {
 		summary: [...results]
-			.map(([index, { where }]) => `${nameOf(scenes, index)} first differs: ${where}`)
+			.map(
+				([index, { where, isAtStart }]) =>
+					`${nameOf(scenes, index)} first differs: ${where}${isAtStart ? ', before any step. Is that the change itself, and not another starting point?' : ''}`,
+			)
 			.join('; '),
 		notes: [
 			...(results.size > 0

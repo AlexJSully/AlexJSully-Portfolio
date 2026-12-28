@@ -74,6 +74,7 @@ export async function startExample() {
 		headSha: 'b'.repeat(40),
 		files: [],
 		trusted: true,
+		screen: { show: 'desktop', reason: 'x', isOnly: false },
 		workedMs: 0,
 		lastActiveAt: Date.now(),
 	};

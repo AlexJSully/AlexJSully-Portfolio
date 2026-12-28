@@ -18,6 +18,10 @@ const KINDS = {
 		noun: 'architecture diagram',
 		shares: 'The model wrote the text and chose the boxes and arrows. Scripts drew them.',
 	},
+	Contract: {
+		noun: 'contract',
+		shares: 'The model listed the changes and wrote the text. Scripts checked each name and signature against the code of its commit.',
+	},
 	Performance: {
 		noun: 'performance report',
 		shares: 'The model chose what to measure and wrote the text. Scripts ran the code and took every figure.',

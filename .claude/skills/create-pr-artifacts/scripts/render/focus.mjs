@@ -1,6 +1,8 @@
 // Lets a reader pick one part or one step of a comparison, which lights it in both diagrams, dims the rest, and shows
 // what there is to know about it. One set of radio buttons holds the choice, so that it works from a keyboard.
+import { NAMES_HEIGHT } from './compare.mjs';
 import { escapeHtml, inlineCode } from './page.mjs';
+import { BAR_HEIGHT } from './viewer.mjs';
 
 /**
  * Something to pick.
@@ -18,31 +20,44 @@ import { escapeHtml, inlineCode } from './page.mjs';
  * @property {string} html What to show about it.
  */
 
-/** Style of the buttons that pick a part or a step, and of what they light and show. */
+/** Height in pixels of what is on screen with a diagram, beside the text about a pick, where that is under the diagram. */
+const AROUND_FRAME = BAR_HEIGHT + 190;
+
+/** The least height in pixels of the text about a pick, where that is beside the diagram. */
+const LEAST_TEXT = 340;
+
+/**
+ * Style of the buttons that pick a part or a step, and of what they light and show. A diagram scrolls in a frame that
+ * fits on the screen. Under it, every text takes the height of the longest one, and beside it, that of the diagram, so
+ * that a pick moves nothing else.
+ */
 export const FOCUS_STYLE = `
-.focus{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.focus{--about:min(30vh,300px);display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.focus .compare-view{max-height:max(200px,calc(100vh - ${AROUND_FRAME}px - var(--about)));overflow:auto}
 .focus .box[onclick]{cursor:pointer}
 .focus .box[onclick]:hover .outline{stroke-width:2.5}
 .focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:.2}
 .focus .drawing :is(.box,.link,.words){transition:opacity .15s}
-.panel{position:sticky;bottom:0;z-index:1;display:grid;gap:10px;margin:0 -20px -16px;padding:12px 20px 14px;border-top:1px solid var(--line);border-radius:0 0 12px 12px;background:var(--card);box-shadow:0 -6px 14px -10px rgb(0 0 0/.35)}
-.picks{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:0;padding:0;border:0;min-width:0}
+.panel{position:sticky;bottom:0;z-index:1;display:grid;gap:10px;margin:0 -20px 12px;padding:12px 20px 14px;border-top:1px solid var(--line);border-radius:0 0 12px 12px;background:var(--card);box-shadow:0 -6px 14px -10px rgb(0 0 0/.35)}
+.picks{display:flex;gap:5px;align-items:center;margin:0;padding:3px;border:0;min-width:0;overflow-x:auto;scrollbar-width:thin}
+.picks>*{flex:none}
 .picks legend{float:left;min-width:44px;padding:0;font-size:12px;font-weight:600;color:var(--muted)}
+.moves{position:sticky;left:-3px;z-index:1;display:flex;gap:5px;padding-right:5px;background:var(--card)}
 .picks label,.move{position:relative;padding:3px 10px;border:1px solid var(--line);border-radius:6px;background:var(--inset);font:600 13px/1.5 system-ui,sans-serif;color:var(--fg);cursor:pointer}
 .picks label:hover,.move:hover{border-color:var(--accent)}
 .picks label:has(:checked){border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
 .picks label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.abouts{max-height:min(36vh,340px);overflow:auto}
-.about{display:none;gap:8px;align-content:start}
-.focus:has(.pick--none:checked) .about--none{display:grid}
+.abouts{display:grid;grid-template-columns:minmax(0,1fr)}
+.about{grid-area:1/1;display:grid;gap:8px;align-content:start;max-height:var(--about);overflow:auto;visibility:hidden}
+.focus:has(.pick--none:checked) .about--none{visibility:visible}
 .about h3{font-size:15px}
 .versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 18px}
 .about h4{margin:0 0 2px;font-size:12px;color:var(--muted)}
 @keyframes flow{to{stroke-dashoffset:-24}}
-@media (min-width:1100px){.focus{grid-template-columns:minmax(0,1fr) 370px}.panel{top:12px;bottom:auto;align-self:start;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;box-shadow:none}.abouts{max-height:max(240px,calc(100vh - 230px))}}
-@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
-@media (max-width:600px){.panel{margin:0 -14px -13px;padding:10px 14px}.abouts{max-height:30vh}.picks{flex-wrap:nowrap;overflow-x:auto;padding:3px}.picks>*{flex:none}}
-@media print{.focus{grid-template-columns:minmax(0,1fr)}.panel{position:static;box-shadow:none}.picks{display:none}.abouts{max-height:none;overflow:visible}.about{display:grid;margin-bottom:12px;break-inside:avoid}.about--none{display:none!important}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:1!important}}
+@media (min-width:1100px){.focus{--about:none;grid-template-columns:minmax(0,1fr) 370px;align-items:stretch}.focus .compare-view{max-height:max(300px,calc(100vh - ${BAR_HEIGHT + 75}px))}.panel{position:static;grid-template-rows:auto auto minmax(0,1fr);margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;box-shadow:none}.picks{flex-wrap:wrap;overflow:visible}.moves{position:static}.abouts{grid-template-rows:minmax(0,1fr);min-height:${LEAST_TEXT}px;contain:size}}
+@media (prefers-reduced-motion:no-preference){html,.focus .compare-view{scroll-behavior:smooth}}
+@media (max-width:600px){.panel{margin:0 -14px 12px;padding:10px 14px}}
+@media print{.focus{grid-template-columns:minmax(0,1fr)}.abouts{contain:none}.focus .compare-view{max-height:none}.panel{position:static;box-shadow:none}.picks{display:none}.about{grid-area:auto;max-height:none;overflow:visible;visibility:visible;margin-bottom:12px;break-inside:avoid}.about--none{display:none}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:1!important}}
 `;
 
 /** Returns the `id` of the button of a pick. */
@@ -56,7 +71,7 @@ function styleOf(view, { nodes, picked = [], edges }, index) {
 		list.map(({ index: edge }) => `.shot--${side} .e${edge}`),
 	);
 	const rules = [
-		`${chosen} .about--${index}{display:grid}`,
+		`${chosen} .about--${index}{visibility:visible}`,
 		`${chosen} :is(${[...boxes, ...arrows].join(',')}){opacity:1}`,
 		...picked.map((node) => `${chosen} .n${node} .outline{stroke-width:3}`),
 	];
@@ -91,21 +106,59 @@ export function focusStyle(view, picks) {
 		.join('\n');
 }
 
-/** Finds the text about what is picked, which a screen reader announces when it changes. */
-const ABOUTS = `.closest('.focus').querySelector('.abouts')`;
-
-/** Returns a script that makes a screen reader announce the next pick in the comparison that holds `element`. */
-const announce = (element) => `${element}${ABOUTS}.setAttribute('aria-live','polite')`;
-
 /**
- * Returns a script that picks something in another comparison. That fires no change event, so the page does not scroll
- * there, and a screen reader does not announce it beside what the reader picked.
+ * Runs in the page when something is picked: shows the place of the pick by scrolling the frame of its diagram alone, and
+ * never the page. It does the same in the comparison that follows this one, where a screen reader announces nothing.
  */
-function follow(follower, index = 'none') {
-	return follower
-		? `;var f=document.getElementById('${idOf(follower, index)}');f${ABOUTS}.setAttribute('aria-live','off');f.checked=true`
-		: '';
+function onPick(event) {
+	const radio = event.target;
+
+	if (radio.type !== 'radio') {
+		return;
+	}
+
+	const show = (picked, live) => {
+		const focus = picked.closest('.focus');
+		const { place } = picked.dataset;
+		const row = picked.closest('.picks');
+		const button = picked.parentElement.getBoundingClientRect();
+		const { left, width } = row.getBoundingClientRect();
+
+		row.scrollLeft += button.left + button.width / 2 - left - width / 2;
+		focus.querySelector('.abouts').setAttribute('aria-live', live);
+		picked.checked = true;
+
+		if (!place) {
+			return;
+		}
+
+		// Of a part that is on both sides, the one after the change is the last.
+		const target = [...focus.querySelectorAll(place)].at(-1);
+		const box = target.getBoundingClientRect();
+		const view = target.closest('.compare-view');
+		const frame = view.getBoundingClientRect();
+		const names = Number(focus.dataset.names);
+		const top = frame.top + names;
+
+		if (box.top < top || box.bottom > frame.bottom) {
+			view.scrollTop += (box.top + box.bottom - top - frame.bottom) / 2;
+		}
+
+		if (box.left < frame.left || box.right > frame.right) {
+			view.scrollLeft += (box.left + box.right - frame.left - frame.right) / 2;
+		}
+	};
+	const { follower } = radio.closest('.focus').dataset;
+
+	show(radio, 'polite');
+
+	if (follower) {
+		show(document.getElementById(`${follower}-${radio.dataset.follows ?? 'none'}`), 'off');
+	}
 }
+
+/** Returns a script that picks the radio button in the variable `r`. */
+const PICK = `r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}))`;
 
 /**
  * Renders a button that goes to a pick of another comparison.
@@ -116,7 +169,7 @@ function follow(follower, index = 'none') {
  * @returns {string} HTML.
  */
 export function renderJump(view, index, text) {
-	const handler = `var r=document.getElementById('${idOf(view, index)}');r.checked=true;r.focus({preventScroll:true});r.onchange()`;
+	const handler = `var r=document.getElementById('${idOf(view, index)}');r.focus({preventScroll:true});${PICK};r.closest('.viewer').scrollIntoView()`;
 
 	return `<button type="button" class="move" onclick="${escapeHtml(handler)}">${escapeHtml(text)}</button>`;
 }
@@ -126,18 +179,17 @@ export function renderJump(view, index, text) {
  *
  * @param {string} view Name of the comparison.
  * @param {number} index Position of the part among the picks.
- * @param {string} [follower] Name of a comparison that lets go of what is picked in it.
  * @returns {string} Attributes, with a space before them.
  */
-export function pickOnClick(view, index, follower) {
-	const handler = `var r=document.getElementById('${idOf(view, index)}');${announce('r')};(r.checked?document.getElementById('${idOf(view, 'none')}'):r).checked=true${follow(follower)}`;
+export function pickOnClick(view, index) {
+	const handler = `var r=document.getElementById('${idOf(view, index)}');if(r.checked)r=document.getElementById('${idOf(view, 'none')}');${PICK}`;
 
 	return ` onclick="${escapeHtml(handler)}"`;
 }
 
 /** Renders a button that goes to the step before or after the current one, and to the first when there is none. */
 function moveButton(text, by) {
-	const handler = `var s=Array.from(this.closest('.focus').querySelectorAll('.pick--step')),i=s.findIndex(function(r){return r.checked});n=s[Math.max(0,Math.min(s.length-1,i+${by}))];n.checked=true;n.onchange()`;
+	const handler = `var s=Array.from(this.closest('.focus').querySelectorAll('.pick--step')),i=s.findIndex(function(r){return r.checked});r=s[Math.max(0,Math.min(s.length-1,i+${by}))];${PICK}`;
 
 	return `<button type="button" class="move" onclick="${escapeHtml(handler)}">${text}</button>`;
 }
@@ -149,12 +201,11 @@ function placeOf({ picked, edges }) {
 	return picked ? `.n${picked[0]}` : `.shot--${side} .link.e${lit[0].index}`;
 }
 
-/** Renders the button of one pick, which brings its place in the diagram into view. */
-function renderPick(view, pick, index, follower) {
-	const { type, name, title } = pick;
-	const handler = `${announce('this')};this.closest('.focus').querySelector('${placeOf(pick)}').scrollIntoView({block:'center'})${follow(follower, pick.follows)}`;
+/** Renders the button of one pick, with its place in the diagram and the pick that follows it. */
+function renderPick(view, pick, index) {
+	const { type, name, title, follows } = pick;
 
-	return `<label${title ? ` title="${escapeHtml(title)}"` : ''}><input class="sr pick pick--${type}" type="radio" name="${view}" id="${idOf(view, index)}" value="${index}" autocomplete="off" onchange="${escapeHtml(handler)}"${title ? ` aria-label="${escapeHtml(title)}"` : ''}>${escapeHtml(name)}</label>`;
+	return `<label${title ? ` title="${escapeHtml(title)}"` : ''}><input class="sr pick pick--${type}" type="radio" name="${view}" id="${idOf(view, index)}" value="${index}" autocomplete="off" data-place="${placeOf(pick)}"${follows === undefined ? '' : ` data-follows="${follows}"`}${title ? ` aria-label="${escapeHtml(title)}"` : ''}>${escapeHtml(name)}</label>`;
 }
 
 /**
@@ -163,17 +214,18 @@ function renderPick(view, pick, index, follower) {
  * @param {string} view Name of the comparison.
  * @param {Pick[]} picks What can be picked.
  * @param {string} comparison The two diagrams, as HTML.
- * @param {string} [follower] Name of a comparison that moves along with this one.
+ * @param {{ follower?: string, start?: string }} [options] Name of a comparison that moves along with this one, and what
+ *     to show, as HTML, while nothing is picked.
  * @returns {string} HTML.
  */
-export function renderFocus(view, picks, comparison, follower) {
+export function renderFocus(view, picks, comparison, { follower, start = '' } = {}) {
 	const buttonsOf = (type) =>
-		picks.map((pick, index) => (pick.type === type ? renderPick(view, pick, index, follower) : '')).join('');
-	const abouts = picks.map(({ html }, index) => `<div class="about about--${index}">${html}</div>`);
+		picks.map((pick, index) => (pick.type === type ? renderPick(view, pick, index) : '')).join('');
+	const abouts = picks.map(({ html }, index) => `<div class="about about--${index}" tabindex="0">${html}</div>`);
 	const steps = picks.filter(({ type }) => type === 'step').length;
-	const none = `<label><input class="sr pick--none" type="radio" name="${view}" id="${idOf(view, 'none')}" value="none" autocomplete="off" checked onchange="${escapeHtml(`${announce('this')}${follow(follower)}`)}">All</label>`;
+	const none = `<label><input class="sr pick--none" type="radio" name="${view}" id="${idOf(view, 'none')}" value="none" autocomplete="off" checked>All</label>`;
 
-	return `<div class="focus">${comparison}<div class="panel"><fieldset class="picks"><legend>Walk</legend>${moveButton('‹ Back', -1)}${moveButton('Next ›', 1)}${buttonsOf('step')}</fieldset><fieldset class="picks"><legend>Parts</legend>${none}${buttonsOf('part')}</fieldset><div class="abouts" aria-live="polite" tabindex="0" role="group" aria-label="What is picked"><p class="about about--none muted">Press Next to follow it in ${steps} steps, or select a part, here or in the diagram, to see what changes there and why.</p>${abouts.join('')}</div></div></div>`;
+	return `<div class="focus" data-names="${NAMES_HEIGHT}"${follower ? ` data-follower="${follower}"` : ''} onchange="${escapeHtml(`(${onPick})(event)`)}">${comparison}<div class="panel"><fieldset class="picks"><legend>Walk</legend><span class="moves">${moveButton('‹ Back', -1)}${moveButton('Next ›', 1)}</span>${buttonsOf('step')}</fieldset><fieldset class="picks"><legend>Parts</legend>${none}${buttonsOf('part')}</fieldset><div class="abouts" aria-live="polite" role="group" aria-label="What is picked"><div class="about about--none">${start}<p class="muted">Press Next to follow it in ${steps} steps, or select a part, here or in the diagram, to see more about it.</p></div>${abouts.join('')}</div></div></div>`;
 }
 
 /**

@@ -82,7 +82,7 @@ const NO_APP = {
 };
 
 /** Files that mark the root of a project in other languages. */
-const PROJECT_FILE =
+export const PROJECT_FILE =
 	/^(?:go\.mod|Cargo\.toml|pyproject\.toml|setup\.py|requirements\.txt|pom\.xml|build\.gradle(?:\.kts)?|Gemfile|composer\.json|Package\.swift|mix\.exs|pubspec\.yaml|CMakeLists\.txt|Makefile|.+\.(?:csproj|fsproj|sln))$/;
 
 /**
@@ -132,14 +132,14 @@ export function findProject({ paths, changed }) {
 }
 
 /** Returns the folder of a path, which is `''` at the root. */
-function folderOf(path) {
+export function folderOf(path) {
 	const folder = posix.dirname(path);
 
 	return folder === '.' ? '' : folder;
 }
 
 /** Returns a folder and each folder above it, up to the root, which is `''`. */
-function foldersAbove(folder) {
+export function foldersAbove(folder) {
 	const folders = [folder];
 
 	while (folders.at(-1) !== '') {
@@ -288,7 +288,7 @@ function servesPages(name, scripts, dependencies, seen = []) {
 }
 
 /** Reads a `package.json`. One that is not valid JSON, as a test fixture can be, describes no application. */
-function parseManifest(text) {
+export function parseManifest(text) {
 	try {
 		return JSON.parse(text ?? '{}') ?? {};
 	} catch (error) {

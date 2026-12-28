@@ -1,14 +1,32 @@
 // Opens a page, follows the steps that lead to one state of it, and takes a screenshot.
 import { CliError } from '../core/cli-error.mjs';
 import { redact } from '../core/guard.mjs';
-import { openPage } from './browser.mjs';
+import { openPage, usesTouch } from './browser.mjs';
 import { coverEmails } from './cover-emails.mjs';
+import { pointerOf } from './pointer.mjs';
+import { arrange, placeOf, placesOf } from './scene-setup.mjs';
 
 /** The two sizes every visual state is captured at, which match GitHub's own example. */
 export const VIEWPORTS = {
 	desktop: { width: 1280, height: 800 },
 	mobile: { width: 390, height: 844 },
 };
+
+/**
+ * Returns how a page is opened at one of the two sizes. The smaller one acts as a phone.
+ *
+ * @param {keyof typeof VIEWPORTS} size `desktop` or `mobile`.
+ * @returns {{ viewport: { width: number, height: number }, mobile: boolean }} Options for `openPage`.
+ */
+export const openingOf = (size) => ({ viewport: VIEWPORTS[size], mobile: size === 'mobile' });
+
+/**
+ * Names the size of a page for a reader.
+ *
+ * @param {{ width: number, height: number }} viewport Its size.
+ * @returns {string} For example `1280 by 800`.
+ */
+export const nameSize = ({ width, height }) => `${width} by ${height}${height > width ? ', as on a phone' : ''}`;
 
 /** The longest one step may wait for its element, on a page that has already settled. */
 export const STEP_TIMEOUT_MS = 5000;
@@ -34,8 +52,12 @@ const PAINT_MS = 250;
  *
  * @typedef {object} Step
  * @property {string} action One of the names in {@link ACTIONS}.
- * @property {string} [selector] Selector of the element, as {@link locate} reads it, for example `role=button[name="Send"]`.
- * @property {string} [value] Text to type, key to press, points to drag over, milliseconds to wait, or `key=value` to store.
+ * @property {string} [selector] Selector of the element, as {@link locate} reads it, for example `role=button[name="Send"]`,
+ *     or the name of a thing of the scene.
+ * @property {string} [value] Text to type, key to press, points or things to drag over, milliseconds to wait or to hold,
+ *     or `key=value` to store.
+ * @property {string} [at] Where the thing that `selector` names is, as an expression that the page evaluates.
+ * @property {string[]} [to] Where the things are that a drag passes.
  * @property {keyof typeof VIEWPORTS} [on] The only size that needs the step; every size does without it.
  */
 
@@ -67,33 +89,47 @@ export function targetOf(page, { selector }) {
 	return locate(page, selector).first();
 }
 
-/** Puts `key=value` in the page's local storage and loads the page again, so that its scripts start with it. */
-async function store(page, { value }) {
-	const split = value.indexOf('=');
-
-	await page.evaluate(
-		([key, text]) => localStorage.setItem(key, text),
-		[value.slice(0, split), value.slice(split + 1)],
-	);
+/** Puts values in the page's local storage and loads the page again, so that its scripts start with them. */
+async function storeValues(page, values) {
+	await page.evaluate((entries) => entries.forEach(([key, text]) => localStorage.setItem(key, text)), values);
 	await page.reload({ waitUntil: 'load' });
 	await settle(page);
 }
 
+/** Stores the one value of a step, written as `key=value`. */
+function store(page, { value }) {
+	const split = value.indexOf('=');
+
+	return storeValues(page, [[value.slice(0, split), value.slice(split + 1)]]);
+}
+
 /** Points of a drag inside its element, such as `20% > 80%` or `10%,50% > 90%,20%`. */
-const DRAG_POINTS = /^\s*\d{1,3}%(?:\s*,\s*\d{1,3}%)?(?:\s*>\s*\d{1,3}%(?:\s*,\s*\d{1,3}%)?)*\s*$/;
+const DRAG_POINTS =
+	/^\s*\d{1,3}(?:\.\d+)?%(?:\s*,\s*\d{1,3}(?:\.\d+)?%)?(?:\s*>\s*\d{1,3}(?:\.\d+)?%(?:\s*,\s*\d{1,3}(?:\.\d+)?%)?)*\s*$/;
 
 /** How many moves a drag makes between two points, so that a page sees it travel. */
 const DRAG_MOVES = 8;
+
+/**
+ * Returns whether a drag names its points by their share of the element, and not by what is there.
+ *
+ * @param {Step} step The step.
+ */
+export const isDragByShare = ({ action, value, at, to }) => action === 'drag' && !at && !to && DRAG_POINTS.test(value);
 
 /**
  * Finds where a drag starts and what it passes. With one point, it starts at the thumb of a slider or at the centre of
  * any other element.
  *
  * @param {import('playwright-core').Page} page The page.
- * @param {Step} step The step. Its value holds the points, or the selector of the element to drop on.
+ * @param {Step} step The step. Its value holds the points, the selector of the element to drop on, or names of things.
  * @returns {Promise<{ x: number, y: number }[]>} At least two points of the page's visible part.
  */
-export async function dragPath(page, { selector, value }) {
+export async function dragPath(page, { selector, value, at: from, to }) {
+	if (from) {
+		return Promise.all([from, ...to].map((code) => placeOf(page, code)));
+	}
+
 	const target = targetOf(page, { selector });
 
 	await target.scrollIntoViewIfNeeded();
@@ -122,6 +158,10 @@ export async function dragPath(page, { selector, value }) {
 		return at(box, share);
 	};
 
+	if (to) {
+		return [await start(), ...(await Promise.all(to.map((code) => placeOf(page, code))))];
+	}
+
 	if (!DRAG_POINTS.test(value)) {
 		return [await start(), at(await boxOf(locate(page, value).first()), 50)];
 	}
@@ -131,26 +171,115 @@ export async function dragPath(page, { selector, value }) {
 	return points.length > 1 ? points : [await start(), ...points];
 }
 
-/** Presses the mouse at the first point, moves it over the others, and lets go. */
+/** Presses at the first point, moves over the others, and lets go. */
 async function drag(page, step) {
 	const [first, ...others] = await dragPath(page, step);
+	const pointer = pointerOf(page);
+	let from = first;
 
-	await page.mouse.move(first.x, first.y);
-	await page.mouse.down();
+	await pointer.down(first);
 
-	for (const { x, y } of others) {
-		await page.mouse.move(x, y, { steps: DRAG_MOVES });
+	for (const to of others) {
+		for (let move = 1; move <= DRAG_MOVES; move += 1) {
+			const part = move / DRAG_MOVES;
+
+			await pointer.move({ x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part });
+		}
+
+		from = to;
 	}
 
-	await page.mouse.up();
+	await pointer.up();
+}
+
+/**
+ * Finds the point that a step presses: the thing that it names, or the centre of its element.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {Step} step The step.
+ * @returns {Promise<{ x: number, y: number }>} The point.
+ */
+export async function pointOf(page, step) {
+	if (step.at) {
+		return placeOf(page, step.at);
+	}
+
+	const target = targetOf(page, step);
+
+	await target.scrollIntoViewIfNeeded();
+
+	const box = await target.boundingBox();
+
+	if (!box) {
+		throw new Error('the element is not visible');
+	}
+
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Presses at a point for as long as the step's value says, in milliseconds. */
+async function hold(page, step) {
+	const pointer = pointerOf(page);
+
+	await pointer.down(await pointOf(page, step));
+	await page.waitForTimeout(Number(step.value));
+	await pointer.up();
+}
+
+/**
+ * Clicks what a step names, or taps it on a phone.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {Step} step The step.
+ * @param {{ clicks?: number, button?: 'left' | 'right' }} [options] How often, and with which button of the mouse.
+ */
+export async function clickOn(page, step, { clicks = 1, button = 'left' } = {}) {
+	const isTapped = usesTouch(page) && button === 'left';
+	const target = step.at ? null : targetOf(page, step);
+
+	if (!isTapped) {
+		const options = { button, clickCount: clicks };
+
+		if (target) {
+			await target.click(options);
+		} else {
+			const { x, y } = await placeOf(page, step.at);
+
+			await page.mouse.click(x, y, options);
+		}
+
+		return;
+	}
+
+	for (let tap = 0; tap < clicks; tap += 1) {
+		if (target) {
+			await target.tap();
+		} else {
+			const { x, y } = await placeOf(page, step.at);
+
+			await page.touchscreen.tap(x, y);
+		}
+	}
+}
+
+/** Moves the mouse over what a step names. */
+async function hover(page, step) {
+	if (step.at) {
+		const { x, y } = await placeOf(page, step.at);
+
+		await page.mouse.move(x, y);
+	} else {
+		await targetOf(page, step).hover();
+	}
 }
 
 /** What each action does. */
 const ACTIONS = {
-	click: (page, step) => targetOf(page, step).click(),
-	hover: (page, step) => targetOf(page, step).hover(),
-	doubleClick: (page, step) => targetOf(page, step).dblclick(),
-	rightClick: (page, step) => targetOf(page, step).click({ button: 'right' }),
+	click: (page, step) => clickOn(page, step),
+	hover,
+	doubleClick: (page, step) => clickOn(page, step, { clicks: 2 }),
+	rightClick: (page, step) => clickOn(page, step, { button: 'right' }),
+	hold,
 	focus: (page, step) => targetOf(page, step).focus(),
 	scrollTo: (page, step) => targetOf(page, step).scrollIntoViewIfNeeded(),
 	fill: (page, step) => targetOf(page, step).fill(step.value),
@@ -196,10 +325,11 @@ export function describeStored(steps) {
  *
  * @param {import('playwright-core').Page} page The page.
  * @param {string} url Address on localhost.
+ * @param {import('./scene-setup.mjs').Setup} [setup] The scene to put in place once it has loaded.
  * @returns {Promise<number>} Status of the answer.
- * @throws {CliError} When it does not load.
+ * @throws {CliError} When it does not load, or cannot be put into the scene.
  */
-export async function visit(page, url) {
+export async function visit(page, url, setup) {
 	page.setDefaultTimeout(STEP_TIMEOUT_MS);
 
 	try {
@@ -209,10 +339,36 @@ export async function visit(page, url) {
 
 		await settle(page);
 
+		if (setup) {
+			await putInPlace(page, setup);
+		}
+
 		return response.status();
 	} catch (error) {
+		if (error.isSetup) {
+			throw error;
+		}
+
 		throw new CliError(`\`${new URL(url).pathname}\` did not load: ${error.message.split('\n')[0]}`);
 	}
+}
+
+/**
+ * Puts a loaded page into a scene, with the values that its scripts start from.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {import('./scene-setup.mjs').Setup} setup The scene.
+ * @throws {CliError} When the page cannot be put into it.
+ */
+export async function putInPlace(page, setup) {
+	const values = Object.entries(setup.store ?? {});
+
+	if (values.length > 0) {
+		await storeValues(page, values);
+	}
+
+	await arrange(page, setup);
+	await settle(page);
 }
 
 /**
@@ -307,7 +463,8 @@ export async function followSteps(page, steps, visible = {}) {
 			results.push({ title: describeStep(step), status: 'passed' });
 		} catch (error) {
 			const reason = error.message.split('\n')[0];
-			const more = error.name === 'TimeoutError' && step.selector ? await explainTimeout(page, step) : '';
+			const more =
+				error.name === 'TimeoutError' && step.selector && !step.at ? await explainTimeout(page, step) : '';
 
 			results.push({ title: describeStep(step), status: 'failed', actual: reason + more });
 		}
@@ -362,6 +519,7 @@ export function takeShot(page) {
  * @property {Awaited<ReturnType<typeof followSteps>>} steps What happened at each step.
  * @property {import('./browser.mjs').PageLog} log Console problems, requests, and blocked hosts.
  * @property {number} emails How many email addresses were covered.
+ * @property {Awaited<ReturnType<typeof placesOf>>} places Where the things of the scene are in the screenshot.
  * @property {(regions: { x: number, y: number, width: number, height: number }[]) => Promise<string[]>} describe
  *     Names the element that each region shows.
  * @property {() => Promise<void>} close Closes the page.
@@ -372,19 +530,19 @@ export function takeShot(page) {
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {string} origin Address of the site, without a path.
- * @param {{ path: string, steps: Step[], colorScheme?: 'light' | 'dark' }} state Page and steps.
+ * @param {{ path: string, steps: Step[], colorScheme?: 'light' | 'dark', setup?: import('./scene-setup.mjs').Setup }} state
+ *     Page, steps, and the scene that they start from.
  * @param {keyof typeof VIEWPORTS} size `desktop` or `mobile`.
  * @returns {Promise<Capture>} The capture.
  */
 export async function captureState(browser, origin, state, size) {
 	const { page, log, close } = await openPage(browser, {
-		viewport: VIEWPORTS[size],
-		mobile: size === 'mobile',
+		...openingOf(size),
 		colorScheme: state.colorScheme,
 	});
 
 	try {
-		const status = await visit(page, `${origin}${state.path}`);
+		const status = await visit(page, `${origin}${state.path}`, state.setup);
 
 		const steps = await followSteps(
 			page,
@@ -398,6 +556,7 @@ export async function captureState(browser, origin, state, size) {
 		await page.waitForTimeout(PAINT_MS);
 
 		const png = await takeShot(page);
+		const places = await placesOf(page, state.setup?.things);
 
 		return {
 			status,
@@ -405,6 +564,7 @@ export async function captureState(browser, origin, state, size) {
 			steps,
 			log,
 			emails: countEmails(),
+			places,
 			close,
 			describe: (regions) => describeRegions(page, regions),
 		};
@@ -432,6 +592,7 @@ export async function describeRegions(page, regions) {
  */
 function nameElements(regions) {
 	const withText = 'a, button, input, select, textarea, label, h1, h2, h3, h4, h5, h6, img, li, p, svg';
+	const labelled = '[aria-label], dialog, nav, header, footer, aside, form';
 
 	return regions.map(({ x, y, width, height }) => {
 		const area = width * height;
@@ -451,6 +612,14 @@ function nameElements(regions) {
 
 		if (!element || element === document.body || element === document.documentElement) {
 			return 'page';
+		}
+
+		// A reader knows a part of the page by its label, not by the box inside it that a style needs.
+		const part = element.matches(withText) ? null : element.closest(labelled);
+		const around = part?.getBoundingClientRect();
+
+		if (around && around.width * around.height <= area * 2) {
+			element = part;
 		}
 
 		const box = element.getBoundingClientRect();

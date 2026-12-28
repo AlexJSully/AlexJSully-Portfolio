@@ -43,23 +43,67 @@ const POINTER = 46;
 /** Room under the windows for the line that says which data is made up. */
 const NOTE_HEIGHT = 44;
 
-/** Places of the windows. The title and what is different stand above them. `alone` is for one clip among pairs. */
-const ONE = { width: 1280, height: 824, windows: [{ x: 80, y: 102, width: 1120, height: 700 }] };
+/**
+ * The colours around the windows: the two ends of the background, the title, the other text, and the names of the sides.
+ *
+ * @typedef {{ background: [string, string], title: string, text: string, sides: [string, string] }} StageColours
+ */
+
+/** @type {StageColours} */
+const STANDARD = {
+	background: ['#dbe7f7', '#c3cfe6'],
+	title: '#1f2328',
+	text: '#32383f',
+	sides: ['#1158c7', '#196c2e'],
+};
+
+/** Places of the windows. The title, what is different, and a pressed key stand above them. `alone` is for one clip among pairs. */
+const ONE = { width: 1280, height: 854, windows: [{ x: 80, y: 132, width: 1120, height: 700 }] };
 const TWO = {
 	width: 1960,
 	height: 784,
 	alone: { x: 12, y: 132, width: 1936, height: 640 },
 	windows: [
-		{ x: 12, y: 132, width: 960, height: 640, label: 'Before', color: '#1158c7' },
-		{ x: 988, y: 132, width: 960, height: 640, label: 'After', color: '#196c2e' },
+		{ x: 12, y: 132, width: 960, height: 640, label: 'Before' },
+		{ x: 988, y: 132, width: 960, height: 640, label: 'After' },
+	],
+};
+
+/** The same places for a video with a page at phone size, which is taller than it is wide. */
+const ONE_PHONE = { width: 1280, height: 1054, windows: [{ x: 80, y: 132, width: 1120, height: 900 }] };
+const TWO_PHONES = {
+	width: 1280,
+	height: 1036,
+	alone: { x: 80, y: 132, width: 1120, height: 880 },
+	windows: [
+		{ x: 80, y: 132, width: 550, height: 880, label: 'Before' },
+		{ x: 650, y: 132, width: 550, height: 880, label: 'After' },
 	],
 };
 
 const mix = (from, to, part) => from + (to - from) * part;
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value));
 
-/** Returns the windows that the clips of one scene play in. */
-const windowsFor = ({ windows, alone }, clips) => (clips.length === 1 && alone ? [alone] : windows);
+/** Returns whether a clip shows a page at phone size. */
+const isPhone = ({ size }) => size.height > size.width;
+
+/** Returns the largest place in the shape of a clip in the middle of a window. */
+function fit(window, size) {
+	const scale = Math.min(window.width / size.width, window.height / size.height);
+	const [width, height] = [size.width, size.height].map((length) => Math.round(length * scale));
+
+	return {
+		...window,
+		x: window.x + Math.round((window.width - width) / 2),
+		y: window.y + Math.round((window.height - height) / 2),
+		width,
+		height,
+	};
+}
+
+/** Returns the places that the clips of one scene play in. */
+const placesFor = ({ windows, alone }, clips) =>
+	clips.map(({ size }, side) => fit(clips.length === 1 && alone ? alone : windows[side], size));
 
 /** Returns the index of the last entry that is not after `at`, or -1. */
 function latest(entries, at) {
@@ -104,13 +148,13 @@ export function cutIdle(busy, length) {
 
 /**
  * Returns the view of a page that shows a box closely, or the whole width of the page when the box is most of it. Where
- * the box is too tall for the view, the part with `target` is shown.
+ * the box is too tall for the view, the part with `target` is shown, unless all of it `isNeeded`.
  */
-function viewOf(box, target, size, shape) {
+function viewOf(box, target, size, shape, isNeeded) {
 	const wanted = Math.max(
 		size.width * CLOSEST,
 		box.width + MARGIN * 2,
-		(box.height + MARGIN * 2) * shape * TALL_PART,
+		(box.height + MARGIN * 2) * shape * (isNeeded ? 1 : TALL_PART),
 	);
 	const width = wanted > size.width * NEARLY_ALL ? size.width : wanted;
 	const height = width / shape;
@@ -136,26 +180,54 @@ function stillShows(view, box, closer, shape) {
 }
 
 /**
+ * Returns what one clip shows between a step and the next one: when it begins, what it acts on, and what changes. A clip
+ * without that step shows nothing.
+ */
+function momentOf({ size, length, log }, changes, index) {
+	const step = log.steps[index];
+
+	if (!step) {
+		return null;
+	}
+
+	const { at, box, column } = step;
+	const until = log.steps[index + 1]?.at ?? length;
+	// A column of the page is shown in its whole width, so that no text is cut.
+	const isNarrow = box && column && column.width < size.width * NEARLY_ALL;
+
+	return {
+		at,
+		used: [...(box ? [box] : []), ...(isNarrow ? [{ ...column, y: box.y, height: box.height }] : [])],
+		caused: changes.filter((change) => change.at >= at && change.at < until),
+	};
+}
+
+/**
  * Plans where the camera looks. For each step it shows what the step acts on together with what changes because of it,
- * and it stays where it is when that is in view already.
+ * and it stays where it is when that is in view already. Two clips that play side by side share one camera, which also
+ * keeps in view whatever differs between them, and shows the whole page where that does not fit.
  *
- * @param {Pick<import('./record-scenes.mjs').Clip, 'size' | 'length' | 'log' | 'follow'>} clip The clip.
- * @param {import('./measure-motion.mjs').Change[]} changes What changes in it.
- * @param {number} shape Width of the clip's place in the video, divided by its height.
+ * @param {Pick<import('./record-scenes.mjs').Clip, 'size' | 'length' | 'log' | 'follow'>[]} clips One clip, or the two of a pair.
+ * @param {import('./measure-motion.mjs').Change[][]} changes What changes in each.
+ * @param {number} shape Width of a clip's place in the video, divided by its height.
+ * @param {import('./measure-motion.mjs').Change[][]} [differences] Where the two clips differ at the end of each step.
  * @returns {{ at: number, x: number, y: number, width: number }[]} The views, each with the time at which the camera
  *     starts to move there. The first is where it starts.
  */
-export function planCamera({ size, length, log, follow }, changes, shape) {
+export function planCamera(clips, changes, shape, differences = []) {
+	const [{ size, follow }] = clips;
+	const isPair = clips.length > 1;
 	const views = [{ at: 0, x: 0, y: 0, width: size.width }];
 
-	if (!follow) {
+	// All of a page at phone size can be read, so the camera stays.
+	if (!follow || isPhone({ size })) {
 		return views;
 	}
 
 	const look = (at, boxes, box) => {
 		if (boxes.length > 0) {
 			const shown = around(boxes);
-			const view = viewOf(shown, box, size, shape);
+			const view = viewOf(shown, box, size, shape, isPair);
 
 			// What is taller than the view cannot all be shown, so what the step acts on has to be.
 			const { y, height } = shown.height > view.width / shape ? (box ?? shown) : shown;
@@ -167,20 +239,19 @@ export function planCamera({ size, length, log, follow }, changes, shape) {
 		}
 	};
 
-	for (const [index, { at, box, column }] of log.steps.entries()) {
-		const until = log.steps[index + 1]?.at ?? length;
-		const caused = changes.filter((change) => change.at >= at && change.at < until);
-		// A column of the page is shown in its whole width, so that no text is cut.
-		const isNarrow = box && column && column.width < size.width * NEARLY_ALL;
-		const beside = isNarrow ? [{ ...column, y: box.y, height: box.height }] : [];
+	for (let index = 0; index < Math.max(...clips.map(({ log }) => log.steps.length)); index++) {
+		const moments = clips.map((clip, side) => momentOf(clip, changes[side], index)).filter(Boolean);
+		const at = Math.min(...moments.map((moment) => moment.at));
+		const apart = differences[index] ?? [];
+		const box = isPair ? null : clips[0].log.steps[index].box;
 
-		look(at, [...(box ? [box] : []), ...beside, ...caused], box);
+		look(at, [...moments.flatMap(({ used, caused }) => [...used, ...caused]), ...apart], box);
 
-		const later = caused.filter((change) => change.at > at + EFFECT_MS);
+		const later = moments.flatMap((moment) => moment.caused.filter((change) => change.at > moment.at + EFFECT_MS));
 
 		// After a step that changes the whole page, the camera moves to what goes on changing, such as playback.
 		if (views.at(-1).width === size.width && later.length > 0) {
-			look(later[0].at, later, null);
+			look(Math.min(...later.map((change) => change.at)), [...later, ...apart], null);
 		}
 	}
 
@@ -203,7 +274,7 @@ function viewAt(views, at) {
 }
 
 /** Returns where the pointer is at a time, or null before it comes in. */
-function pointerAt(pointer, at) {
+function pointerAt({ pointer, isFinger = false }, at) {
 	const index = latest(pointer, at);
 
 	if (index < 0) {
@@ -214,7 +285,7 @@ function pointerAt(pointer, at) {
 	const to = pointer[index + 1] ?? from;
 	const part = to.at > from.at ? (at - from.at) / (to.at - from.at) : 0;
 
-	return { x: mix(from.x, to.x, part), y: mix(from.y, to.y, part), down: from.down };
+	return { x: mix(from.x, to.x, part), y: mix(from.y, to.y, part), down: from.down, isFinger };
 }
 
 /** Returns the key that was pressed last, while it is shown. */
@@ -230,7 +301,7 @@ function pictureAt({ clip, views, index }, at) {
 		clip: index,
 		frame: latest(clip.frames, at),
 		view: viewAt(views, at),
-		pointer: pointerAt(clip.log.pointer, at),
+		pointer: pointerAt(clip.log, at),
 		key: keyAt(clip.log.keys, at),
 	};
 }
@@ -241,10 +312,12 @@ function pictureAt({ clip, views, index }, at) {
  * @param {import('./record-scenes.mjs').Clip[][]} scenes The scenes in order, each with one clip, or two side by side.
  * @param {import('./measure-motion.mjs').Change[][][]} changes What changes in each clip.
  * @param {typeof ONE} stage Where the windows are.
+ * @param {import('./measure-motion.mjs').Change[][][]} [differences] Where two clips side by side differ at the end of
+ *     each step, by scene.
  * @returns {{ frames: object[], ends: number[], ms: number, changed: number[], cut: boolean }} The frames, when each scene ends,
  *     the length, when a page changes, all in milliseconds, and whether dead time was cut.
  */
-export function planFilm(scenes, changes, stage) {
+export function planFilm(scenes, changes, stage, differences = []) {
 	const frames = [];
 	const ends = [];
 	const changed = [];
@@ -261,12 +334,9 @@ export function planFilm(scenes, changes, stage) {
 			[...moves, ...pointer].toSorted((a, b) => a - b),
 			length,
 		);
-		const places = windowsFor(stage, clips);
-		const windows = clips.map((clip, side) => {
-			const { width, height } = places[side];
-
-			return { clip, index: index++, views: planCamera(clip, changes[number][side], width / height) };
-		});
+		const places = placesFor(stage, clips);
+		const views = planCamera(clips, changes[number], places[0].width / places[0].height, differences[number]);
+		const windows = clips.map((clip) => ({ clip, index: index++, views }));
 		const { title, change } = clips[0];
 		const show = (at) => ({ title, change, places, pictures: windows.map((window) => pictureAt(window, at)) });
 
@@ -299,8 +369,31 @@ export function planFilm(scenes, changes, stage) {
 	return { frames, ends, ms, changed: changed.toSorted((a, b) => a - b), cut };
 }
 
+/** Finds where the pages of two clips side by side differ once each step has had its effect. */
+async function findDifferences(page, clips, urls) {
+	const steps = Math.min(...clips.map(({ log }) => log.steps.length));
+
+	if (clips.length === 1 || !clips[0].follow) {
+		return [];
+	}
+
+	const found = [];
+
+	for (let index = 0; index < steps; index++) {
+		const shown = clips.map(({ frames, log, length }, side) => {
+			const until = log.steps[index + 1]?.at ?? length;
+
+			return { at: side * FRAME_MS * FPS, url: urls[side][Math.max(0, latest(frames, until))] };
+		});
+
+		found.push(await findChanges(page, shown, clips[0].size));
+	}
+
+	return found;
+}
+
 /** Draws the frames and encodes them. Runs inside the page, so it uses nothing from this file. */
-async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, keyFrameMs }) {
+async function drawFrames({ frames, stage, colours, madeUp, sources, pointer, bitrate, keyFrameMs }) {
 	const { width, height, windows } = stage;
 	const canvas = new OffscreenCanvas(width, height);
 	const context = canvas.getContext('2d', { alpha: false });
@@ -308,6 +401,15 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
 	const pictures = new Map();
 	const background = context.createLinearGradient(0, 0, width, height);
 	const arrow = new Path2D('M0 0 L0 15.8 L3.9 12.4 L6.6 18.6 L8.9 17.6 L6.3 11.6 L11.4 11.6 Z');
+	const drawFinger = (x, y, isDown) => {
+		context.beginPath();
+		context.arc(x, y, pointer * (isDown ? 0.42 : 0.5), 0, 2 * Math.PI);
+		context.fillStyle = isDown ? 'rgb(9 105 218 / .5)' : 'rgb(31 35 40 / .2)';
+		context.fill();
+		context.lineWidth = isDown ? 4 : 2.5;
+		context.strokeStyle = isDown ? '#fff' : 'rgb(255 255 255 / .85)';
+		context.stroke();
+	};
 	const toBase64 = (bytes) => {
 		let text = '';
 
@@ -329,8 +431,8 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
 		},
 	});
 
-	background.addColorStop(0, '#dbe7f7');
-	background.addColorStop(1, '#c3cfe6');
+	background.addColorStop(0, colours.background[0]);
+	background.addColorStop(1, colours.background[1]);
 	encoder.configure({ codec: 'vp8', width, height, bitrate, framerate: 30 });
 
 	const load = (clip, frame) => {
@@ -380,7 +482,9 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
 			place.height,
 		);
 
-		if (at) {
+		if (at?.isFinger) {
+			drawFinger(place.x + (at.x - view.x) * scale, place.y + (at.y - view.y) * scale, at.down);
+		} else if (at) {
 			const x = place.x + (at.x - view.x) * scale;
 			const y = place.y + (at.y - view.y) * scale;
 			const size = (pointer / 18.6) * (at.down ? 0.82 : 1);
@@ -410,22 +514,17 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
 		context.restore();
 
 		if (key) {
-			context.font = '600 30px system-ui, sans-serif';
+			context.font = '600 24px system-ui, sans-serif';
 
-			const wide = context.measureText(key).width + 48;
-			const box = {
-				x: place.x + (place.width - wide) / 2,
-				y: place.y + place.height - 84,
-				width: wide,
-				height: 60,
-			};
+			const wide = context.measureText(key).width + 32;
+			const box = { x: place.x + place.width - wide, y: place.y - 41, width: wide, height: 36 };
 
-			context.fillStyle = 'rgb(31 35 40 / .9)';
-			rounded(box, 12);
+			context.fillStyle = colours.title;
+			rounded(box, 8);
 			context.fill();
-			context.fillStyle = '#fff';
+			context.fillStyle = colours.background[0];
 			context.textAlign = 'center';
-			context.fillText(key, box.x + wide / 2, box.y + 41);
+			context.fillText(key, box.x + wide / 2, box.y + 27);
 			context.textAlign = 'left';
 		}
 	}
@@ -440,12 +539,10 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
 	};
 
 	async function drawScene({ title, change, places, pictures: shown }, shift) {
-		const left = places[0].x + 4;
-
-		write(title, '650 30px', '#1f2328', left, 48, shift);
+		write(title, '650 30px', colours.title, margin, 48, shift);
 
 		if (change) {
-			write(change, '22px', '#32383f', left, 82, shift);
+			write(change, '22px', colours.text, margin, 82, shift);
 		}
 
 		for (const [side, picture] of shown.entries()) {
@@ -453,7 +550,7 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
 
 			if (place.label) {
 				context.font = '650 24px system-ui, sans-serif';
-				context.fillStyle = place.color;
+				context.fillStyle = colours.sides[side];
 				context.fillText(place.label, place.x + 4, place.y - 14);
 			}
 
@@ -485,7 +582,7 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
 		}
 
 		if (madeUp) {
-			write(madeUp, 'italic 20px', '#32383f', margin, height - 18);
+			write(madeUp, 'italic 20px', colours.text, margin, height - 18);
 		}
 
 		const picture = new VideoFrame(canvas, { timestamp: Math.round(at) * 1000 });
@@ -516,14 +613,16 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {import('./record-scenes.mjs').Clip[][]} scenes The scenes in order, each with one clip, or two side by side. Scenes of both kinds can
  *     follow each other.
- * @param {{ madeUp?: string, bitrate?: number }} [options] Which data in it is made up, which it says all the time, and its
- *     quality in bits per second.
+ * @param {{ madeUp?: string, bitrate?: number, colours?: StageColours }} [options] Which data in it is made up, which it says
+ *     all the time, its quality in bits per second, and the colours around the windows.
  * @returns {Promise<{ webm: Buffer, seconds: number, ends: number[], cut: boolean, stillness: import('./measure-motion.mjs').Stillness, unused: string[] }>}
  *     The video, its length, when each scene ends, whether dead time was cut, how much of it stands still, and the titles
  *     of the scenes with a page on which nothing changes.
  */
-export async function makeVideo(browser, scenes, { madeUp, bitrate = BITRATE } = {}) {
-	const layout = scenes.some((together) => together.length > 1) ? TWO : ONE;
+export async function makeVideo(browser, scenes, { madeUp, bitrate = BITRATE, colours = STANDARD } = {}) {
+	const isPair = scenes.some((together) => together.length > 1);
+	const [one, two] = scenes.flat().some(isPhone) ? [ONE_PHONE, TWO_PHONES] : [ONE, TWO];
+	const layout = isPair ? two : one;
 	const stage = { ...layout, height: layout.height + (madeUp ? NOTE_HEIGHT : 0) };
 	const clips = scenes.flat();
 	const sources = clips.map(({ frames }, clip) => frames.map((_, frame) => `http://localhost/${clip}/${frame}`));
@@ -554,10 +653,25 @@ export async function makeVideo(browser, scenes, { madeUp, bitrate = BITRATE } =
 
 		let next = 0;
 		const changes = scenes.map((side) => side.map(() => found[next++]));
-		const { frames, ends, ms, changed, cut } = planFilm(scenes, changes, stage);
+		const differences = [];
+
+		next = 0;
+
+		for (const together of scenes) {
+			differences.push(
+				await findDifferences(
+					page,
+					together,
+					together.map(() => sources[next++]),
+				),
+			);
+		}
+
+		const { frames, ends, ms, changed, cut } = planFilm(scenes, changes, stage, differences);
 		const chunks = await page.evaluate(drawFrames, {
 			frames,
 			stage,
+			colours,
 			madeUp,
 			sources,
 			pointer: POINTER,

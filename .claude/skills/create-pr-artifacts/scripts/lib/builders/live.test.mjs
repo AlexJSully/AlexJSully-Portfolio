@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createLive, stopSites, withOwn } from './live.mjs';
+import { createLive, inScene, stopSites, withOwn } from './live.mjs';
 
 const RUN = { trusted: true, author: 'sam', workedMs: 0, lastActiveAt: Date.now() };
 const READY = { base: { state: 'ready' }, head: { state: 'ready' } };
@@ -84,6 +84,32 @@ describe('createLive', () => {
 		assert.equal(events.filter((event) => event === 'head started').length, 4);
 		await stopSites(sites);
 		await live.stop();
+	});
+
+	it('serves the scene with a command of its own once for every artifact, and the application as usual', async () => {
+		const events = [];
+		const seen = [];
+		const services = fakeServices(events);
+		const run = { ...RUN, app: { start: 'serve', env: {} }, scene: { about: 'x', start: 'serve --hooks' } };
+		const live = createLive(run, {
+			...services,
+			serveSide: (settings, side) => {
+				seen.push(settings.app.start);
+
+				return services.serveSide(settings, side);
+			},
+		});
+		const shared = await live.get();
+		const sites = [];
+
+		await shared.urlOf('head');
+		await inScene(shared).urlOf('head');
+		await withOwn(shared, {}, sites).urlOf('head');
+		await withOwn(shared, { prepare: ['seed'] }, sites).urlOf('head');
+		assert.deepEqual(seen, ['serve', 'serve --hooks', 'serve --hooks']);
+		await stopSites(sites);
+		await live.stop();
+		assert.equal(events.filter((event) => event === 'head stopped').length, 3);
 	});
 
 	it('needs only the commits that an artifact shows', async () => {

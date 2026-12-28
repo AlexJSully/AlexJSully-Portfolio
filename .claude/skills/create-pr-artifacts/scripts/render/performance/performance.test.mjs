@@ -24,7 +24,7 @@ const side = (raw, gzip) => ({
 
 const MEASUREMENT = {
 	built: { folder: 'dist', command: 'npm run build', base: side(4000, 1000), head: side(6000, 1500) },
-	pageLoad: { path: '/', steps: [], base: side(4000, 1000), head: side(6000, 1500) },
+	pageLoad: { path: '/', at: '1280 by 800', steps: [], base: side(4000, 1000), head: side(6000, 1500) },
 	pageRuns: [
 		{
 			group: 'The page `/`',
@@ -94,6 +94,20 @@ describe('renderPerformance', () => {
 	const html = renderPerformance(PR, 'Adds a parser.', MEASUREMENT);
 
 	it('can be published', () => assert.deepEqual(pageProblems(html), []));
+
+	it('opens with what was found, then says why it could change', () => {
+		assert.match(
+			html,
+			/<p class="lede">Start: Time is 50% lower\. No clear difference: JavaScript memory \(The page <code>\/<\/code>\)\.[^<]*<\/p>\n<p class="lede muted">Adds a parser\.</,
+		);
+	});
+
+	it('folds the figures without a clear difference, and no other', () => {
+		const [, chart] = html.split('<h2>Every run');
+		const fold = chart.indexOf('Show the figures without a clear difference');
+
+		assert.ok(chart.indexOf('<h4>Time') < fold && fold < chart.indexOf('<h4>JavaScript memory'));
+	});
 
 	it('shows the totals, the change of each file, and how it was measured', () => {
 		assert.match(

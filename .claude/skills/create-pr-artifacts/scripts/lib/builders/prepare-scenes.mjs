@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { browserEnv } from '../browser/browser.mjs';
 import { recordCommand } from '../browser/record-demo.mjs';
+import { nameThings } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { code } from '../core/code-span.mjs';
 import { cleanOutput, privateValueProblems } from '../core/guard.mjs';
@@ -214,9 +215,13 @@ export async function prepareScenes(live, scenes, side, { removeLater, sites, of
 		}
 
 		if (kind === 'ui') {
+			const { scene: setup } = live.run;
+
 			return {
 				...scene,
 				kind: 'page',
+				steps: nameThings(scene.steps, setup?.things),
+				...(setup && { setup: { ...setup, side } }),
 				url: `${await live.urlOf(side)}${scene.path}`,
 				usesServiceWorkers: Boolean(live.usesServiceWorkers),
 			};

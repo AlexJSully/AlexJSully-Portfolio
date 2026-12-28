@@ -51,6 +51,20 @@ describe('renderPage', () => {
 		assert.match(html, /<h1>Search &lt;fast&gt;<\/h1>/);
 	});
 
+	it('gives more under the summary only where there is some', () => {
+		const more = renderPage(PR, {
+			kind: 'Demo',
+			heading: 'x',
+			summary: 'x',
+			detail: 'It `could`.',
+			style: '',
+			body: '',
+		});
+
+		assert.match(more, /<p class="lede muted">It <code>could<\/code>\.<\/p>/);
+		assert.ok(!html.includes('lede muted'));
+	});
+
 	it('names the commits and the limits', () => {
 		assert.match(html, new RegExp(`compare/${PR.baseSha}\\.\\.\\.${PR.headSha}`));
 		assert.ok(html.includes(`main@${PR.baseSha.slice(0, 7)}`));
@@ -63,6 +77,29 @@ describe('renderPage', () => {
 			html,
 			new RegExp(`<p>Made for commit ${PR.headSha}\\. A later push needs a new one\\.</p></footer>`),
 		);
+	});
+
+	it('takes the look of a project, after every other style, and has no trace of one otherwise', () => {
+		const content = { kind: 'Demo', heading: 'x', summary: 'x', style: '.own{color:red}', body: '' };
+		const colours = { page: '#101418', fg: '#eceef1', accent: '#f4b555' };
+		const look = {
+			light: null,
+			dark: colours,
+			radius: null,
+			font: null,
+			icon: 'data:image/png;base64,iVBO',
+			name: 'The <Shop>',
+		};
+		const own = renderPage({ ...PR, look }, content);
+
+		assert.match(own, /\.own\{color:red\}\n:root\{color-scheme:dark;--page:#101418;/);
+		assert.match(
+			own,
+			/<p class="kicker"><img class="brand" src="data:image\/png;base64,iVBO" alt="">The &lt;Shop&gt; · Demo/,
+		);
+		assert.deepEqual(pageProblems(own), []);
+		assert.equal(renderPage({ ...PR, look: null }, content), renderPage(PR, content));
+		assert.doesNotMatch(renderPage(PR, content), /brand|on-accent/);
 	});
 
 	it('leaves the limits out when there are none', () => {
