@@ -89,6 +89,8 @@ describe('fetchPullRequest', () => {
 		headRefName: 'search',
 		headRefOid: 'head',
 		isCrossRepository: false,
+		commits: [],
+		closingIssuesReferences: [],
 	};
 	const rules = [
 		['pr view', { stdout: JSON.stringify(view) }],
@@ -126,6 +128,36 @@ describe('fetchPullRequest', () => {
 		const { title, body } = await fetchPullRequest('octo/app', 12, fakeGh(answers));
 
 		assert.deepEqual([title, body], ['Write to [REDACTED]', 'In [REDACTED]/app']);
+	});
+
+	it('reads the commits and the issues that it closes, also in another repository, without private values', async () => {
+		const linked = (number, name) => ({
+			number,
+			url: `https://github.com/octo/${name}/issues/${number}`,
+			repository: { name, owner: { login: 'octo' } },
+		});
+		const written = {
+			...view,
+			commits: [{ messageHeadline: 'Search', messageBody: 'By jo@company.io' }],
+			closingIssuesReferences: [linked(3, 'app'), linked(4, 'plans')],
+		};
+		const gh = fakeGh([
+			['pr view', { stdout: JSON.stringify(written) }],
+			[
+				'issue view 3 --repo octo/app',
+				{ stdout: JSON.stringify({ title: 'Find', body: 'In /Users/jolee/app' }) },
+			],
+			['issue view 4 --repo octo/plans', { status: 1, stderr: 'GraphQL: Could not resolve' }],
+			['api user', {}],
+			...rules.slice(1),
+		]);
+		const { commits, issues } = await fetchPullRequest('octo/app', 12, gh);
+
+		assert.deepEqual(commits, [{ title: 'Search', body: 'By [REDACTED]' }]);
+		assert.deepEqual(issues, [
+			{ name: 'octo/app#3', title: 'Find', body: 'In [REDACTED]/app' },
+			{ name: 'octo/plans#4', problem: 'GraphQL: Could not resolve' },
+		]);
 	});
 
 	it('leaves the viewer unknown when the token has no user', async () => {

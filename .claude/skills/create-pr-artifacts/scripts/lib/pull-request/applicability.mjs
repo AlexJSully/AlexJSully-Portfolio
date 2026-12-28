@@ -1,11 +1,8 @@
 // Decides which artifacts could apply to a pull request, from its files, its application, and what the user said.
 
-/** A code tour is made above either limit, counting only files a person reviews. */
+/** A pull request without code or settings, such as one of documentation, gets a code tour above either limit. */
 const TOUR_FILES = 5;
 const TOUR_LINES = 200;
-
-/** An architecture comparison is offered when imports change in at least this many source files. */
-const REWIRED_FILES = 3;
 
 /** The most files that a reason names. */
 const MOST_NAMED = 3;
@@ -56,23 +53,8 @@ export const NEEDS_CODE = ['visual-diff', 'performance', 'demo'];
 /** Kinds a person does not review line by line. */
 export const NOT_REVIEWED = ['lockfile', 'generated', 'asset'];
 
-/** An added or removed line that connects one module to another. */
-const IMPORT_LINE =
-	/^[+-]\s*(?:import\b|from\s+\S+\s+import\b|export\s+.*\bfrom\b|use\s+[\w:]+|#include\b|using\s+\w|require\b|.*\brequire\()/m;
-
-/** A file that says what data holds: a schema, a model, a migration, or a message format. */
-const DATA_FILE =
-	/\.(?:sql|proto|graphqls?|gql|avsc|prisma|xsd|thrift)$|(?:^|\/)(?:migrations?|migrate|schemas?|models?|entities|dtos?)\/|(?:^|[._/-])(?:schema|model|migration|dto|entity|entities|models)\.\w+$/i;
-
-/** An added or removed line that sends, stores, reads, parses or serializes data. */
-const DATA_LINE =
-	/^[+-].*(?:\b(?:fetch|axios(?:\.\w+)?|requests\.\w+|urlopen|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(|\bhttp\.(?:get|post|put|patch|delete|request|NewRequest)\s*\(|\.(?:query|execute|insert\w*|upsert|save|publish|enqueue|produce|putItem|send_?message|send)\s*\(|\b(?:localStorage|sessionStorage|indexedDB)\b|\bJSON\.(?:parse|stringify)\s*\(|\bjson\.(?:loads?|dumps?|Unmarshal|Marshal|NewDecoder|NewEncoder)\s*\(|\b(?:de)?seriali[sz]e\w*\s*(?:<[^()]*>)?\s*\()/im;
-
-/** An added or removed line with a query in SQL, which is told from words such as "select" and "from" by its capitals. */
-const SQL_LINE = /^[+-].*\b(?:INSERT\s+INTO|DELETE\s+FROM|SELECT\b.+\bFROM|UPDATE\b.+\bSET)\b/m;
-
-/** Kinds in which data that is mentioned is not data that the project moves. */
-const NOT_DATA = ['lockfile', 'generated', 'test', 'docs', 'tooling'];
+/** Kinds that hold neither code nor settings. A change to any other can alter how the project works, however small it is. */
+const NO_LOGIC = [...NOT_REVIEWED, 'test', 'docs', 'tooling'];
 
 /**
  * Returns what kind of file a path is.
@@ -85,14 +67,13 @@ export function kindOf(path) {
 }
 
 /**
- * Returns whether a file holds something that a person can use, run or see. A folder that starts with a dot can hold a
- * tool, such as a hook, an action or a skill, so its code counts as well.
+ * Returns what kind of file a path is once the folders that start with a dot count as any other, because such a folder can
+ * hold a tool, a hook, an action, a workflow or a skill.
  */
-function isUsable(path) {
-	const shown = path.replace(/(^|\/)\.(?=[^/]+\/)/g, '$1');
+const kindInside = (path) => kindOf(path.replace(/(^|\/)\.(?=[^/]+\/)/g, '$1'));
 
-	return ['source', 'ui', 'infrastructure'].includes(kindOf(shown));
-}
+/** Returns whether a file holds something that a person can use, run or see. */
+const isUsable = (path) => ['source', 'ui', 'infrastructure'].includes(kindInside(path));
 
 /**
  * Whether one artifact could apply, and why.
@@ -132,28 +113,24 @@ function assessFiles(files, app) {
 	const of = (...kinds) => changed.filter(({ kind }) => kinds.includes(kind));
 	const reviewed = changed.filter(({ kind }) => !NOT_REVIEWED.includes(kind));
 	const lines = reviewed.reduce((sum, file) => sum + file.additions + file.deletions, 0);
-	const code = of('source', 'ui', 'infrastructure');
+	const logic = files.filter(({ path }) => !NO_LOGIC.includes(kindInside(path)));
 	const usable = files.filter(({ path }) => isUsable(path));
 	const added = usable.filter(({ status }) => status === 'added').length;
-	const moved = code.filter(({ status }) => status !== 'modified');
-	const rewired = code.filter(({ patch }) => IMPORT_LINE.test(patch));
-	const movesData = ({ patch }) => DATA_LINE.test(patch) || SQL_LINE.test(patch);
-	const data = changed.filter(
-		(file) =>
-			!NOT_DATA.includes(file.kind) && (DATA_FILE.test(file.path) || (code.includes(file) && movesData(file))),
-	);
 	const visual = of('ui', 'asset');
 	const weighed = of('source', 'ui', 'asset', 'manifest', 'lockfile');
 	const noApp = 'no web application or static page was found to run';
 
 	return {
-		'code-tour': verdict(
-			reviewed.length > TOUR_FILES || lines > TOUR_LINES,
-			`${reviewed.length} reviewable files and ${lines} lines; the limits are ${TOUR_FILES} files or ${TOUR_LINES} lines`,
-		),
+		'code-tour':
+			logic.length > 0
+				? verdict(true, worksDifferently(logic))
+				: verdict(
+						reviewed.length > TOUR_FILES || lines > TOUR_LINES,
+						`no code or settings change, and there are ${reviewed.length} files with ${lines} changed lines to read`,
+					),
 		architecture: verdict(
-			of('infrastructure').length > 0 || moved.length > 1 || rewired.length >= REWIRED_FILES || data.length > 0,
-			`${moved.length} code files added, removed or renamed, imports changed in ${rewired.length}, and ${data.length} files that define or move data${data.length > 0 ? `: ${nameSome(data)}` : ''}`,
+			logic.length > 0,
+			logic.length > 0 ? worksDifferently(logic) : 'no code or settings change',
 		),
 		'visual-diff': app
 			? verdict(
@@ -179,6 +156,11 @@ function assessFiles(files, app) {
 				: `${usable.length} code files changed`,
 		),
 	};
+}
+
+/** Says where a change can alter how the project works. It gives no count, because one line can alter all of it. */
+function worksDifferently(files) {
+	return `code or settings change in ${nameSome(files)}; the diff decides whether a part, the data or a rule does`;
 }
 
 /** Names the first files of a list. */

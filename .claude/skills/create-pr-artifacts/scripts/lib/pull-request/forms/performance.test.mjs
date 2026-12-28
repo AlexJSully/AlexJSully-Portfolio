@@ -13,6 +13,24 @@ describe('the performance form', () => {
 		assert.deepEqual(await problemsWith(timing), []);
 	});
 
+	it('takes a measurement that has to stay the same, beside one that shows the change', async () => {
+		const { covers: _covers, ...same } = METHOD;
+		const control = { name: 'Plain', command: 'make', ...same, control: 'Input that the change leaves alone.' };
+		const shown = { name: 'Menu', command: 'make menu', ...METHOD };
+
+		assert.deepEqual(await problemsWith(shown, control), []);
+		assert.match((await problemsWith(control)).join('\n'), /^performance: measures no behaviour of `change`/);
+		assert.match((await problemsWith()).join('\n'), /^performance: measures no behaviour of `change`/);
+		assert.match(
+			(await problemsWith(shown, { ...control, covers: ['menu'] })).join('\n'),
+			/^performance\.timing\[1\]\.control: is for a measurement that shows no behaviour; leave out `covers` or/,
+		);
+		assert.match(
+			(await problemsWith(shown, { ...control, control: undefined })).join('\n'),
+			/^performance\.timing\[1\]\.covers: is missing: name the behaviours/,
+		);
+	});
+
 	it('refuses a written file outside the project, and one for a request', async () => {
 		const outside = { name: 'x', command: 'make', ...METHOD, outputFiles: ['../x.csv'] };
 		const asked = { name: 'x', request: '/', ...ASKED, outputFiles: ['x.csv'] };

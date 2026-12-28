@@ -42,6 +42,13 @@ const textOf = (html) =>
 		.replaceAll('&amp;', '&');
 
 describe('renderMethods', () => {
+	it('says why a measurement of input that the change leaves alone is there', () => {
+		const html = renderMethods(PR, [{ ...METHOD, control: 'Shows that <old> guides cost the same.' }], [], [], []);
+
+		assert.match(html, /Why it is here<\/dt><dd>Shows that &lt;old&gt; guides cost the same\./);
+		assert.doesNotMatch(renderMethods(PR, [METHOD], [], [], []), /Why it is here/);
+	});
+
 	it('says what ran, on what data and how big it is, how often, and what is left out', () => {
 		const html = renderMethods(PR, [METHOD], [{ path: 'bench/main.go', text: 'a < b' }], [], []);
 

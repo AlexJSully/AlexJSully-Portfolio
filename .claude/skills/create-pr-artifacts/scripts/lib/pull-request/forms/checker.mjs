@@ -252,6 +252,7 @@ export function checkAddedFiles(check, files = [], path, most) {
  * @typedef {object} Context
  * @property {import('../github.mjs').ChangedFile[]} files The changed files.
  * @property {(side: string, path: string) => Promise<string | null>} getFile Reads a file of a commit.
+ * @property {unknown[]} behaviours The ids of the behaviours that the pull request changes.
  */
 
 /**

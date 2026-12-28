@@ -12,13 +12,13 @@ import { buildPerformance } from '../builders/performance.mjs';
 import { buildVisualDiff } from '../builders/visual-diff.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { pageProblems, privateValueProblems } from '../core/guard.mjs';
-import { clock, saveRun } from '../core/run-state.mjs';
+import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
 import { completeApp } from '../project/detect-app.mjs';
 import { SIDES, ensurePrepared, serveSide } from '../project/workspace.mjs';
 import { NEEDS_CODE, NOT_REVIEWED, kindOf } from '../pull-request/applicability.mjs';
 import { changedLines, excerptOf } from '../pull-request/excerpts.mjs';
 import { readFileAt } from '../pull-request/github.mjs';
-import { validateData } from '../pull-request/validate-data.mjs';
+import { coversOf, validateData } from '../pull-request/validate-data.mjs';
 
 /**
  * One artifact of a run.
@@ -32,24 +32,12 @@ import { validateData } from '../pull-request/validate-data.mjs';
  * @property {string | string[]} [review] A picture, or several, for a person to review.
  * @property {boolean} [chosen] Whether the data said to skip it.
  * @property {string} [reason] Why there is none, or what to know about it.
+ * @property {string[]} [covers] The behaviours of the change that it shows.
  */
 
 /** Reads the data file and checks it, reporting every mistake at once. */
 async function readData(run, getFile) {
-	const file = join(run.dir, 'data.json');
-
-	if (!existsSync(file)) {
-		throw new CliError(`Write ${file} first, in the form that \`collect\` printed.`, EXIT.usage);
-	}
-
-	let data;
-
-	try {
-		data = JSON.parse(readFileSync(file, 'utf8'));
-	} catch (error) {
-		throw new CliError(`${file} is not valid JSON: ${error.message}`, EXIT.invalidData);
-	}
-
+	const { file, data } = readDataFile(run);
 	const named = (key) => Object.keys(run.verdicts).filter((name) => run.verdicts[name][key]);
 	const problems = await validateData(data, {
 		applies: named('applies'),
@@ -117,7 +105,7 @@ function plan(run, data, getFile, live) {
 }
 
 /** Writes an artifact after checking that it may be published. */
-function save(run, name, { html, markdown, video, review, note, motion, summary }) {
+function save(run, name, { html, markdown, video, review, note, motion, summary, covers }) {
 	const file = join(run.dir, 'out', `${name}.${html ? 'html' : 'md'}`);
 	const problems = html ? pageProblems(html) : privateValueProblems(markdown);
 
@@ -129,7 +117,7 @@ function save(run, name, { html, markdown, video, review, note, motion, summary 
 
 	const about = [motion, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ');
 
-	return { status: 'ready', file, video, review, reason: about || summary };
+	return { status: 'ready', file, video, review, reason: about || summary, covers };
 }
 
 /** Builds one artifact and returns how it went. A mistake in these scripts is reported as `failed`. */
@@ -139,7 +127,7 @@ async function attempt(run, { name, form, make }) {
 	}
 
 	try {
-		return save(run, name, await make(form));
+		return save(run, name, { covers: coversOf(name, form), ...(await make(form)) });
 	} catch (error) {
 		if (error instanceof CliError) {
 			return { status: 'skipped', reason: error.message, review: error.review };
@@ -173,6 +161,8 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	const settings = { ...run, madeWith, app: completeApp(run.app, data.app), added: data.performance?.files ?? [] };
 	const live = createLive(settings, used);
 	const results = {};
+
+	run.change = data.change;
 
 	try {
 		for (const step of plan(settings, data, getFile, live)) {
@@ -219,6 +209,33 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	return results;
 }
 
+/** Says which artifacts show each behaviour of the change, so that one which nobody sees stands out. */
+function describeCoverage({ change, results }) {
+	const all = Object.entries(results);
+
+	// Until everything is built, a behaviour without an artifact says nothing.
+	if (all.some(([, { status }]) => status === 'waiting')) {
+		return [];
+	}
+
+	const lines = change.behaviours.map(({ id }) => {
+		const shownBy = all.filter(([, { covers = [] }]) => covers.includes(id)).map(([name]) => name);
+
+		return `- ${id}: ${shownBy.join(', ') || 'no artifact shows it. Add it to one, or tell the user why none can'}`;
+	});
+
+	return ['', 'What shows each behaviour:', ...lines];
+}
+
+/** Lists the artifacts that were never offered, each with its reason. */
+function describeNotOffered({ verdicts, results }) {
+	const lines = Object.entries(verdicts)
+		.filter(([name, { applies, ruledOut }]) => !applies && !ruledOut && !results[name])
+		.map(([name, { reason }]) => `- ${name}: ${reason}`);
+
+	return lines.length > 0 ? ['', 'Not offered:', ...lines] : [];
+}
+
 /**
  * Describes the results for a person.
  *
@@ -255,9 +272,13 @@ export function describeResults(run) {
 		sections.push(...(entries.length > 0 ? ['', heading, ...entries] : []));
 	}
 
+	sections.push(...describeNotOffered(run));
+
 	if (ruledOut.length > 0) {
 		sections.push('', `Left out, as you asked: ${ruledOut.join(', ')}.`);
 	}
+
+	sections.push(...describeCoverage(run));
 
 	const pictures = all.flatMap(([, { review, reused }]) => (review && !reused ? review : []));
 

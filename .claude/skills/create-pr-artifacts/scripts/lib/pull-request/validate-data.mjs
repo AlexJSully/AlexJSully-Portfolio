@@ -1,6 +1,7 @@
 // The data file that a model fills in: its blank form, its rules, and the check that reports every mistake at once.
 import { privateValueProblems } from '../core/guard.mjs';
 import { architecture } from './forms/architecture.mjs';
+import { COVERS_RULE, behaviourIds, change } from './forms/change.mjs';
 import { Checker, checkCommand, checkEnv, isInside } from './forms/checker.mjs';
 import { codeTour } from './forms/code-tour.mjs';
 import { demo } from './forms/demo.mjs';
@@ -15,6 +16,7 @@ const FORMS = { 'visual-diff': visualDiff, 'code-tour': codeTour, architecture, 
 
 /** What holds for every artifact. */
 const SHARED_RULES = [
+	COVERS_RULE,
 	'`madeWith` is printed at the end of every artifact, so that readers know what wrote it. `model` is the name and version of the AI model you are, and `tool` is the agent or editor you run in. Take both only from your instructions or your host, never from a guess or from these rules, and write "unknown" for a model that nothing names. `effort` is your thinking or reasoning effort. Leave out `tool` or `effort` when you do not know it. In Claude Code the script reads the effort itself, and that value replaces yours.',
 	'Unless a rule below says otherwise, a title has up to 90 characters, and a summary, detail or note up to 400.',
 ];
@@ -44,6 +46,20 @@ export function blankForms(names) {
 	const forms = ARTIFACTS.filter((name) => names.includes(name)).map((name) => [name, FORMS[name].form]);
 
 	return { madeWith: { model: '', tool: '', effort: '' }, ...Object.fromEntries(forms) };
+}
+
+/** The part of the data file that comes before every artifact, and what it does not show. */
+export const CHANGE = { form: { change: change.form }, rules: change.rules };
+
+/**
+ * Returns the behaviours of the change that an artifact shows.
+ *
+ * @param {string} name The artifact.
+ * @param {any} form Its form, filled in without a mistake.
+ * @returns {string[]} The ids, each once.
+ */
+export function coversOf(name, form) {
+	return [...new Set(FORMS[name].covers(form))];
 }
 
 /** Checks which AI model filled in the data. */
@@ -95,6 +111,29 @@ function checkApp(check, app) {
 	checkEnv(check, app.env, 'app.env');
 }
 
+/** Adds a problem for each private value in a part of the data. */
+function checkPrivate(check, data) {
+	for (const problem of new Set(textsIn(data).flatMap(privateValueProblems))) {
+		check.add('data', `${problem}; describe it without showing it`);
+	}
+}
+
+/**
+ * Checks what the data file says about the change, before any artifact is made from it.
+ *
+ * @param {any} data The parsed file.
+ * @param {{ files: import('./github.mjs').ChangedFile[] }} context The changed files.
+ * @returns {string[]} Every problem, each starting with the path of the value; empty when it is usable.
+ */
+export function validateChange(data, context) {
+	const check = new Checker();
+
+	change.check(check, data?.change, 'change', context);
+	checkPrivate(check, data?.change);
+
+	return check.problems;
+}
+
 /**
  * Checks the data file.
  *
@@ -113,8 +152,11 @@ export async function validateData(data, context) {
 		return ['the file must hold one JSON object'];
 	}
 
-	check.keys(data, 'data', ['madeWith', 'app', ...ARTIFACTS]);
+	check.keys(data, 'data', ['madeWith', 'app', 'change', ...ARTIFACTS]);
 	checkMadeWith(check, data.madeWith);
+	change.check(check, data.change, 'change', context);
+
+	const behaviours = behaviourIds(data.change);
 
 	if (data.app) {
 		checkApp(check, data.app);
@@ -134,13 +176,11 @@ export async function validateData(data, context) {
 		} else if ('skip' in form) {
 			check.text(form.skip, `${name}.skip`, 200);
 		} else {
-			await FORMS[name].check(check, form, name, context);
+			await FORMS[name].check(check, form, name, { ...context, behaviours });
 		}
 	}
 
-	for (const problem of new Set(textsIn(data).flatMap(privateValueProblems))) {
-		check.add('data', `${problem}; describe it without showing it`);
-	}
+	checkPrivate(check, data);
 
 	return check.problems;
 }

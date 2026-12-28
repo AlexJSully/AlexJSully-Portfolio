@@ -108,9 +108,9 @@ async function renderToFit({ run, browser }, states) {
  * be shown is there no page.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {{ states: { title: string, summary: string, path: string, steps: import('../browser/capture.mjs').Step[] }[] }} data The states.
- * @returns {Promise<{ html: string, review: string[], summary: string }>} The page, a picture per state for a
- *     person to review, and which states are on the page.
+ * @param {{ states: { covers: string[], title: string, summary: string, path: string, steps: import('../browser/capture.mjs').Step[] }[] }} data The states.
+ * @returns {Promise<{ html: string, review: string[], summary: string, covers: string[] }>} The page, a picture per state
+ *     for a person to review, which states are on the page, and the behaviours that these show.
  */
 export async function buildVisualDiff(live, { states }) {
 	const shown = [];
@@ -154,5 +154,5 @@ export async function buildVisualDiff(live, { states }) {
 		...leftOut.map((reason) => `left out ${reason}`),
 	].join('; ');
 
-	return { html, review, summary };
+	return { html, review, summary, covers: [...new Set(shown.flatMap(({ covers }) => covers))] };
 }

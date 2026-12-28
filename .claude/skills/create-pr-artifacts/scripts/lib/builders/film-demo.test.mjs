@@ -26,6 +26,48 @@ describe('filmDemo', () => {
 		);
 	});
 
+	it('shows the input first, then what each commit makes of it, also when that is a refusal', async () => {
+		for (const side of ['base', 'head']) {
+			writeFileSync(
+				join(live.run.dir, side, 'check.cjs'),
+				`const text = require('fs').readFileSync(process.argv[2] + '/a.json', 'utf8');
+const isRefused = ${side === 'head'} && text.includes('draft');
+console.log(isRefused ? 'a.json is a draft' : 'a.json is fine');
+process.exit(isRefused ? 1 : 0);`,
+			);
+		}
+
+		const files = [{ path: 'demo/guide/a.json', text: '{ "status": "draft" }' }];
+		const input = {
+			kind: 'input',
+			title: 'A draft',
+			path: 'demo/guide',
+			open: [{ file: 'a.json', look: 'draft' }],
+		};
+		const shows = { covers: ['draft'], change: 'A draft is refused.', files: ['check.cjs'] };
+		const use = { kind: 'cli', title: 'Check it', command: 'node check.cjs demo/guide', shows };
+		const { clips, steps, notes, proof } = await film([input, use], { files, compare: true });
+
+		assert.deepEqual(
+			clips.map((together) => together.map(({ size }) => size.width)),
+			[[2420], [960, 960]],
+		);
+		assert.deepEqual(steps, [
+			'A draft: opens `a.json` in `demo/guide`.',
+			'`node check.cjs demo/guide` exits with code 0 before and 1 after.',
+		]);
+		assert.match(notes[0], /file browser is drawn for this video/);
+		assert.match(proof.summary, /^scene 2 \("Check it"\) first differs: /);
+	});
+
+	it('names the scene that a page cannot show by its place after the input', async () => {
+		const files = [{ path: 'demo/guide/a.json', text: 'draft' }];
+		const input = { kind: 'input', title: 'x', path: 'demo/guide', open: [{ file: 'a.json', look: 'draft' }] };
+		const page = { kind: 'ui', title: 'Lost', path: '/', steps: [{ action: 'waitFor', selector: '#never' }] };
+
+		await assert.rejects(film([input, page], { files, compare: true }), /^CliError: scene 2 \("Lost"\): /);
+	});
+
 	it('shows head alone when base cannot follow the steps', async () => {
 		const { compared, notes } = await film(
 			[{ kind: 'ui', title: 'Hover', path: '/', steps: [...USE, { action: 'hover', selector: '#new' }] }],

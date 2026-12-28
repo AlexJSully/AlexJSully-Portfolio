@@ -2,20 +2,24 @@
 
 Builds interactive artifacts for a GitHub pull request, so that reviewers can see and explore a change in the pull request's Artifacts tab. It works with any pull request in any repository you can read, and publishes only after you say yes.
 
+## How it decides what to show
+
+It reads the description, the commits, the issues that the pull request closes, and the diff. From these the agent first writes down what works differently, for whom, and in which situation. Every artifact then has to name which of these behaviours it shows, and a behaviour that none of them shows is reported. A small change is treated like a large one: what it does decides, not how many files it has.
+
 ## What it makes
 
 Each one is a separate artifact, made only when it applies to the pull request, unless you ask for it or rule it out.
 
 - **Visual diff**: base and head screenshots of up to three states on one page, at desktop and phone size, with a curtain to drag, a split view, an onion skin, and pins on what changed.
 - **Code tour**: the risks to verify, a flow diagram, and ordered stops that link to the file and line.
-- **Architecture**: a page to learn the change from. Diagrams show how the parts connect before and after, in the same viewer as the screenshots. Select a part to see what changes there, why, and where its code is, or follow one real action step by step while the page lights each arrow. Each box has the shape of what it is, such as a database, a function, a server, or a document, and a frame can surround the parts that belong together. Words a reader may not know are explained. When the change alters data, or how data is read, a second diagram follows one made-up example through the code and marks each line of it that differs. It follows the steps of the first diagram that concern this data, and shows the whole flow at the others. Fields that are added, removed, renamed, or of another type are listed in a table.
-- **Performance**: before against after for what the change touches, with the code and data behind each figure, the number of runs, and the commands to repeat it. Green is better, orange is up to 10% worse, red is worse by more, and grey is unclear or neither. It holds whichever of these apply:
+- **Architecture**: a page to learn the change from, offered for any change to code or settings. Diagrams show how the parts connect before and after, in the same viewer as the screenshots. Select a part to see what changes there, why, and where its code is, or follow one real action step by step while the page lights each arrow. Each box has the shape of what it is, such as a database, a function, a server, or a document, and a frame can surround the parts that belong together. Words a reader may not know are explained. When the change alters data, or how data is read, a second diagram follows one made-up example through the code and marks each line of it that differs. It follows the steps of the first diagram that concern this data, and shows the whole flow at the others. Fields that are added, removed, renamed, or of another type are listed in a table.
+- **Performance**: before against after for the situation that the change is about, with the code and data behind each figure, the number of runs, and the commands to repeat it. Green is better, orange is up to 10% worse, red is worse by more, and grey is unclear or neither. It holds whichever of these apply:
     - What a command costs, in any language: time, processor time, peak memory, and the size of what it prints and writes.
     - Figures that a command counts itself, such as queries, calls to a service, rows, or cache hits.
     - How fast a server answers a request, and how much it sends.
     - What a page costs in the browser: paint, main-thread work, script memory, and network calls.
     - The size of the built files, and what a page downloads.
-- **Demo**: one short video of how to use what the change adds or alters, what it does, and what comes out. It shows the change and not the rest of the project: every scene is also played on the base commit, and one that looks the same there is refused. It types and runs the project's own commands, uses its pages with a pointer you can follow, and opens and uses the files they make. The video says under each title what is different, and names the data that is made up. A demo in which too little happens is refused. Where a tool needs an account or a service, a small script stands in for it off camera. A script that the agent wrote is refused in the video, and is listed below it so that you can repeat the demo. A tool that only an AI agent can run gets no demo.
+- **Demo**: one short video of how to use what the change adds or alters, what it does, and what comes out. It shows the change and not the rest of the project: every scene is also played on the base commit, and one that looks the same there is refused. It can open the folder or archive that the project works on, point at the line that matters, and then show what the project makes of it, before and after side by side. It types and runs the project's own commands, uses its pages with a pointer you can follow, and opens and uses the files they make. The video says under each title what is different, and names the data that is made up. A demo in which too little happens is refused. Where a tool needs an account or a service, a small script stands in for it off camera. A script that the agent wrote is refused in the video, and is listed below it so that you can repeat the demo. A tool that only an AI agent can run gets no demo.
 
 The agent writes the words and picks what to show. Scripts take every screenshot, measure every number, and draw every page, so nothing in an artifact is mocked up. What could not be shown is reported as skipped, with the reason.
 
@@ -47,7 +51,7 @@ Run it again after each push, because GitHub shows the artifacts of the current 
 
 ## What it does on your computer
 
-- It downloads both commits from GitHub into a temporary folder, and never touches your checkout.
+- It reads the pull request, its commits, and the issues it closes, and downloads both commits from GitHub into a temporary folder, and never touches your checkout.
 - It installs, builds, and starts the project there, without your tokens or home folder in its environment. This is not a sandbox: the project's code runs as you, so it can read your files, your saved credentials, and the environment variables of programs you are running, and it can use the network. For a pull request by someone else, or from someone else's fork, it asks you first.
 - It starts a project only with a command that serves a page, so a command-line tool is not run unless the agent picks one of its commands to time or to show.
 - A demo runs the project's commands in the downloaded copy, without your sign-ins. Files that only the demo needs are added there while it runs, and commands that prepare its data run before the video starts.

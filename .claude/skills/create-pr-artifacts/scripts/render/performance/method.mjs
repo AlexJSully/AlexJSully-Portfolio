@@ -32,6 +32,7 @@ export const METHOD_STYLE = `
  * @property {string} input The data that code works on.
  * @property {string} perRun What one run does.
  * @property {string} leavesOut What of the change it does not measure.
+ * @property {string} [control] Why it measures input that the change leaves alone.
  * @property {{ path: string, base: number | null, head: number | null }[]} inputFiles Files of the repository it
  *     reads, with their size in bytes on each commit, or `null` where a commit does not have the file.
  * @property {{ base: string, head: string } | null} output What the command printed on each commit.
@@ -69,13 +70,14 @@ function renderOutput({ base, head }) {
 }
 
 /** Returns the terms of one method, each with its description as HTML. */
-function termsOf(pr, { calls, input, perRun, leavesOut, inputFiles, runs }) {
+function termsOf(pr, { calls, input, perRun, leavesOut, control, inputFiles, runs }) {
 	const sample =
 		runs.base === runs.head
 			? `${plural(runs.head, 'run')} of each commit`
 			: `${plural(runs.base, 'run')} before and ${runs.head} after`;
 
 	return [
+		...(control ? [['Why it is here', inlineCode(control)]] : []),
 		['Code it runs', inlineCode(calls)],
 		['Data', inlineCode(input)],
 		...(inputFiles.length > 0 ? [['Input files', renderInputFiles(pr, inputFiles)]] : []),

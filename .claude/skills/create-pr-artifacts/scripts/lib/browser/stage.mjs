@@ -43,11 +43,12 @@ const POINTER = 46;
 /** Room under the windows for the line that says which data is made up. */
 const NOTE_HEIGHT = 44;
 
-/** Places of the windows. The title and what is different stand above them. */
+/** Places of the windows. The title and what is different stand above them. `alone` is for one clip among pairs. */
 const ONE = { width: 1280, height: 824, windows: [{ x: 80, y: 102, width: 1120, height: 700 }] };
 const TWO = {
 	width: 1960,
 	height: 784,
+	alone: { x: 12, y: 132, width: 1936, height: 640 },
 	windows: [
 		{ x: 12, y: 132, width: 960, height: 640, label: 'Before', color: '#1158c7' },
 		{ x: 988, y: 132, width: 960, height: 640, label: 'After', color: '#196c2e' },
@@ -56,6 +57,9 @@ const TWO = {
 
 const mix = (from, to, part) => from + (to - from) * part;
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value));
+
+/** Returns the windows that the clips of one scene play in. */
+const windowsFor = ({ windows, alone }, clips) => (clips.length === 1 && alone ? [alone] : windows);
 
 /** Returns the index of the last entry that is not after `at`, or -1. */
 function latest(entries, at) {
@@ -257,13 +261,14 @@ export function planFilm(scenes, changes, stage) {
 			[...moves, ...pointer].toSorted((a, b) => a - b),
 			length,
 		);
+		const places = windowsFor(stage, clips);
 		const windows = clips.map((clip, side) => {
-			const { width, height } = stage.windows[side];
+			const { width, height } = places[side];
 
 			return { clip, index: index++, views: planCamera(clip, changes[number][side], width / height) };
 		});
 		const { title, change } = clips[0];
-		const show = (at) => ({ title, change, pictures: windows.map((window) => pictureAt(window, at)) });
+		const show = (at) => ({ title, change, places, pictures: windows.map((window) => pictureAt(window, at)) });
 
 		if (before) {
 			for (let at = 0; at < SLIDE_MS; at += FRAME_MS) {
@@ -425,24 +430,26 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
 		}
 	}
 
-	/** Writes a line as wide as the windows at most. */
-	const write = (text, font, colour, x, y) => {
+	const margin = windows[0].x + 4;
+
+	/** Writes a line from `x` that ends where the windows do at most, moved by `shift` while a scene slides. */
+	const write = (text, font, colour, x, y, shift = 0) => {
 		context.font = `${font} system-ui, sans-serif`;
 		context.fillStyle = colour;
-		context.fillText(text, x, y, width - windows[0].x * 2 - 8);
+		context.fillText(text, x + shift, y, width - x - margin);
 	};
 
-	async function drawScene({ title, change, pictures: shown }, shift) {
-		const left = windows[0].x + 4 + shift;
+	async function drawScene({ title, change, places, pictures: shown }, shift) {
+		const left = places[0].x + 4;
 
-		write(title, '650 30px', '#1f2328', left, 48);
+		write(title, '650 30px', '#1f2328', left, 48, shift);
 
 		if (change) {
-			write(change, '22px', '#32383f', left, 82);
+			write(change, '22px', '#32383f', left, 82, shift);
 		}
 
 		for (const [side, picture] of shown.entries()) {
-			const place = { ...windows[side], x: windows[side].x + shift };
+			const place = { ...places[side], x: places[side].x + shift };
 
 			if (place.label) {
 				context.font = '650 24px system-ui, sans-serif';
@@ -478,7 +485,7 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
 		}
 
 		if (madeUp) {
-			write(madeUp, 'italic 20px', '#32383f', windows[0].x + 4, height - 18);
+			write(madeUp, 'italic 20px', '#32383f', margin, height - 18);
 		}
 
 		const picture = new VideoFrame(canvas, { timestamp: Math.round(at) * 1000 });
@@ -507,7 +514,8 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
  * Makes the video.
  *
  * @param {import('playwright-core').Browser} browser The browser.
- * @param {import('./record-scenes.mjs').Clip[][]} scenes The scenes in order, each with one clip, or two side by side.
+ * @param {import('./record-scenes.mjs').Clip[][]} scenes The scenes in order, each with one clip, or two side by side. Scenes of both kinds can
+ *     follow each other.
  * @param {{ madeUp?: string, bitrate?: number }} [options] Which data in it is made up, which it says all the time, and its
  *     quality in bits per second.
  * @returns {Promise<{ webm: Buffer, seconds: number, ends: number[], cut: boolean, stillness: import('./measure-motion.mjs').Stillness, unused: string[] }>}
@@ -515,7 +523,7 @@ async function drawFrames({ frames, stage, madeUp, sources, pointer, bitrate, ke
  *     of the scenes with a page on which nothing changes.
  */
 export async function makeVideo(browser, scenes, { madeUp, bitrate = BITRATE } = {}) {
-	const layout = scenes[0].length > 1 ? TWO : ONE;
+	const layout = scenes.some((together) => together.length > 1) ? TWO : ONE;
 	const stage = { ...layout, height: layout.height + (madeUp ? NOTE_HEIGHT : 0) };
 	const clips = scenes.flat();
 	const sources = clips.map(({ frames }, clip) => frames.map((_, frame) => `http://localhost/${clip}/${frame}`));

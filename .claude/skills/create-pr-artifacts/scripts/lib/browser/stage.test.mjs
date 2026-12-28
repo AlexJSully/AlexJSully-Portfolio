@@ -138,8 +138,8 @@ describe('makeVideo', () => {
 	after(() => browser?.close());
 
 	/** Films a page that turns into one colour. */
-	async function filmColour(colour, about = {}) {
-		const { page, close } = await openPage(browser, { viewport: SIZE, motion: true });
+	async function filmColour(colour, about = {}, viewport = SIZE) {
+		const { page, close } = await openPage(browser, { viewport, motion: true });
 
 		await page.setContent('<h1>Before</h1>');
 
@@ -183,9 +183,9 @@ describe('makeVideo', () => {
 		);
 	}
 
-	/** Returns the length of a video, its size, and the colour at each of some points near its end. */
-	async function play(webm, points) {
-		const frame = await openFrame(webm, -0.1);
+	/** Returns the length of a video, its size, and the colour at each of some points at a time, by default near its end. */
+	async function play(webm, points, seconds = -0.1) {
+		const frame = await openFrame(webm, seconds);
 
 		return frame.evaluate(
 			({ context, duration, width, height }, points) => ({
@@ -258,6 +258,21 @@ describe('makeVideo', () => {
 			assert.equal(shown.colour, without.colour);
 		});
 	}
+
+	it('shows one clip in the whole width before two clips side by side', async () => {
+		const wide = await filmColour('lime', {}, { width: 1210, height: 400 });
+		const pair = [await filmColour('red'), await filmColour('lime')];
+		const { webm, ends } = await makeVideo(browser, [[wide], pair]);
+		const [left, right] = [
+			[200, 700],
+			[1760, 700],
+		];
+		const first = await play(webm, [left, right], ends[0] - 0.2);
+
+		assert.deepEqual(first.size, [1960, 784]);
+		assert.deepEqual(first.colours, ['lime', 'lime']);
+		assert.deepEqual((await play(webm, [left, right])).colours, ['red', 'lime']);
+	});
 
 	it('shows two clips side by side', async () => {
 		const { webm } = await makeVideo(browser, [[await filmColour('red'), await filmColour('lime')]]);

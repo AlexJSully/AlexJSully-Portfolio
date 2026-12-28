@@ -49,10 +49,10 @@ describe('kindOf', () => {
 });
 
 describe('assess', () => {
-	it('offers nothing for configuration, documentation and tests', () => {
+	it('offers nothing for documentation, tests and the settings of a tool', () => {
 		const paths = [
-			'.github/workflows/ci.yaml',
 			'.eslintrc.js',
+			'web/.gitignore',
 			'.claude/skills/x/SKILL.md',
 			'.claude/skills/x/scripts/a.test.mjs',
 			'docs/a.md',
@@ -61,9 +61,15 @@ describe('assess', () => {
 		assert.deepEqual(applying(paths.map((path) => file(path))), []);
 	});
 
-	it('offers a demo alone for code in a folder that starts with a dot', () => {
+	it('offers a comparison and a tour, and nothing that runs, for a change to settings', () => {
+		for (const path of ['.github/workflows/ci.yaml', 'config/limits.toml', 'Makefile']) {
+			assert.deepEqual(applying([file(path)]), ['code-tour', 'architecture'], path);
+		}
+	});
+
+	it('reads code in a folder that starts with a dot as code', () => {
 		for (const path of ['.claude/skills/x/scripts/a.mjs', '.github/actions/x/index.js', 'tools/.bin/run']) {
-			assert.deepEqual(applying([file(path)]), ['demo'], path);
+			assert.deepEqual(applying([file(path)]), ['code-tour', 'architecture', 'demo'], path);
 		}
 	});
 
@@ -84,7 +90,7 @@ describe('assess', () => {
 		);
 	});
 
-	it('offers a code tour above 5 reviewable files, not at 5', () => {
+	it('offers a code tour of documentation alone above 5 files, not at 5', () => {
 		const files = Array.from({ length: 6 }, (_, index) => file(`docs/${index}.md`));
 
 		assert.deepEqual(applying(files), ['code-tour']);
@@ -99,8 +105,14 @@ describe('assess', () => {
 		assert.deepEqual(applying([file('docs/a.md', { additions: 201 })]), ['code-tour']);
 	});
 
-	it('offers a visual diff, performance and a demo for an interface change', () => {
-		assert.deepEqual(applying([file('src/Button.tsx')]), ['visual-diff', 'performance', 'demo']);
+	it('offers everything for an interface change', () => {
+		assert.deepEqual(applying([file('src/Button.tsx')]), [
+			'code-tour',
+			'architecture',
+			'visual-diff',
+			'performance',
+			'demo',
+		]);
 	});
 
 	it('names the files that make performance worth a look', () => {
@@ -113,64 +125,63 @@ describe('assess', () => {
 	});
 
 	it('offers a visual diff for a dependency update, which can change how a page looks', () => {
-		assert.deepEqual(applying([file('package.json'), file('package-lock.json')]), ['visual-diff', 'performance']);
+		assert.deepEqual(applying([file('package.json'), file('package-lock.json')]), [
+			'code-tour',
+			'architecture',
+			'visual-diff',
+			'performance',
+		]);
+		assert.deepEqual(applying([file('package-lock.json')]), ['performance']);
 	});
 
 	it('offers no visual diff for a dependency update of a package that serves no page', () => {
-		assert.deepEqual(applying([file('package.json')], { app: { kind: 'node', start: null } }), ['performance']);
+		assert.deepEqual(applying([file('package.json')], { app: { kind: 'node', start: null } }), [
+			'code-tour',
+			'architecture',
+			'performance',
+		]);
 	});
 
 	it('offers commands to measure and show, but no picture, when there is no page', () => {
-		assert.deepEqual(applying([file('src/lib.rs')], { app: null }), ['performance', 'demo']);
-		assert.deepEqual(applying([file('Cargo.toml')], { app: null }), []);
+		assert.deepEqual(applying([file('src/lib.rs')], { app: null }), [
+			'code-tour',
+			'architecture',
+			'performance',
+			'demo',
+		]);
+		assert.deepEqual(applying([file('Cargo.toml')], { app: null }), ['code-tour', 'architecture']);
 	});
 
-	it('offers an architecture comparison when modules appear or connect differently', () => {
-		const added = [file('a.go', { status: 'added' }), file('b.go', { status: 'added' })];
-		const rewired = ['a.ts', 'b.ts', 'c.ts'].map((path) => file(path, { patch: "+import { x } from '../x';" }));
+	it('offers a comparison and a tour for two changed lines, whatever they say', () => {
+		const patch = '@@ -4 +4 @@\n-	if (depth > 0) {\n+	if (depth > 1) {';
+		const { architecture, 'code-tour': tour } = assess([file('src/reader.go', { patch, deletions: 1 })], {
+			app: null,
+		});
 
-		assert.ok(applying(added).includes('architecture'));
-		assert.ok(applying(rewired).includes('architecture'));
-		assert.ok(!applying(rewired.slice(1)).includes('architecture'));
+		assert.deepEqual([architecture.applies, tour.applies], [true, true]);
 	});
 
-	it('offers an architecture comparison when what data holds or where it goes can change', () => {
-		const offers = (path, line = '+x') => applying([file(path, { patch: line })]).includes('architecture');
+	it('offers a comparison when one file changes how the others are read, beside its tests and documentation', () => {
+		const files = [
+			file('packages/go/reader/archive.go', { additions: 61, deletions: 9 }),
+			file('packages/go/reader/metadata.go', { status: 'added', additions: 88 }),
+			file('packages/go/reader/archive_test.go', { additions: 140 }),
+			file('docs/usage/guides.md'),
+		];
 
-		for (const path of [
-			'db/migrations/004_add.rb',
-			'api/order.proto',
-			'prisma/schema.prisma',
-			'src/user.model.ts',
-		]) {
-			assert.ok(offers(path), path);
+		assert.equal(assess(files, { app: null }).architecture.applies, true);
+	});
+
+	it('names the files behind a comparison and a tour, and gives no count to read as a verdict', () => {
+		const files = ['a.ts', 'b.ts', 'c.ts', 'd.ts'].map((path) => file(`src/${path}`));
+		const { architecture, 'code-tour': tour } = assess([file('docs/a.md'), ...files], { app: null });
+
+		for (const { reason } of [architecture, tour]) {
+			assert.match(reason, /^code or settings change in src\/a\.ts, src\/b\.ts, src\/c\.ts and 1 more; the diff/);
+			assert.doesNotMatch(reason, /limit|\d+ files|\d+ lines/);
 		}
 
-		for (const line of [
-			"+await fetch('/api/orders')",
-			'-cursor.execute("SELECT id FROM orders")',
-			'+query = "UPDATE orders SET paid = 1"',
-			'+channel.publish(message)',
-			"+localStorage.setItem('seen', 1)",
-			'-const order = JSON.parse(text)',
-			'+order = json.loads(text)',
-			'+if err := json.Unmarshal(body, &order); err != nil {',
-			'+Order order = JsonSerializer.Deserialize<Order>(text);',
-		]) {
-			assert.ok(offers('src/orders.py', line), line);
-			assert.ok(!offers('tests/orders_test.py', line), line);
-		}
-
-		for (const line of [
-			'+total = price * count',
-			"+import { Select } from './select'",
-			'+<Select label="Sent">from</Select>',
-			'+// Update the label and set the title',
-		]) {
-			assert.ok(!offers('src/orders.ts', line), line);
-		}
-
-		assert.ok(!offers('src/orders.py', " await fetch('/api/orders')"));
+		assert.equal(assess([file('docs/a.md')], { app: null }).architecture.reason, 'no code or settings change');
 	});
 
 	for (const name of ['code-tour', 'architecture', 'visual-diff', 'performance', 'demo']) {

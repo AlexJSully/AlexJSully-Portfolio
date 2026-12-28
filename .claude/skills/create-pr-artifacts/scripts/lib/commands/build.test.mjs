@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { CHANGE, METHOD } from '../../test-support/forms.mjs';
 import { createRun, loadRun } from '../core/run-state.mjs';
 import { build, describeResults } from './build.mjs';
 
@@ -16,15 +17,23 @@ const GRAPH = {
 
 const WALKED = { title: 'Read', from: 'a', to: 'b', before: 'Nothing.', after: 'Reads a line.' };
 
+/** What the pull request changes: two behaviours, of which the second is shown nowhere. */
+const BEHAVIOURS = [
+	{ ...CHANGE.behaviours[0], files: ['a.ts'] },
+	{ ...CHANGE.behaviours[0], id: 'close', files: ['a.ts'] },
+];
+
 const DATA = {
 	madeWith: { model: 'Model 1', effort: 'low' },
+	change: { ...CHANGE, behaviours: BEHAVIOURS },
 	'code-tour': {
 		summary: 'Adds a parser.',
-		verify: [],
+		verify: [{ covers: ['menu'], title: 'Empty', detail: 'None.', stops: [1] }],
 		flow: null,
 		stops: [{ title: 'Parser', file: 'a.ts', lines: [1, 2], note: 'Reads.' }],
 	},
 	architecture: {
+		covers: ['menu'],
 		title: 'Parser',
 		summary: 'New part.',
 		before: GRAPH,
@@ -32,7 +41,7 @@ const DATA = {
 		walk: [WALKED, WALKED],
 		data: { skip: 'It reads the same lines.' },
 	},
-	performance: { note: 'Adds a parser.', timing: [] },
+	performance: { note: 'Adds a parser.', timing: [{ name: 'Start', command: 'node a.js', ...METHOD }] },
 };
 
 const NEVER = () => assert.fail('this must not run');
@@ -129,7 +138,11 @@ describe('build', () => {
 
 		writeFileSync(first['code-tour'].file, 'kept');
 
-		const second = await buildWith({ madeWith: DATA.madeWith, 'code-tour': DATA['code-tour'] });
+		const second = await buildWith({
+			madeWith: DATA.madeWith,
+			change: DATA.change,
+			'code-tour': DATA['code-tour'],
+		});
 
 		assert.equal(readFileSync(second['code-tour'].file, 'utf8'), 'kept');
 		assert.equal(existsSync(first.architecture.file), false);
@@ -230,6 +243,25 @@ describe('build', () => {
 });
 
 describe('describeResults', () => {
+	it('says which artifacts show each behaviour, and which behaviour none shows', async () => {
+		await buildWith(DATA);
+
+		assert.match(
+			describeResults(run),
+			/What shows each behaviour:\n- menu: code-tour, architecture\n- close: no artifact shows it\. Add it to one, or tell the user why none can\n/,
+		);
+		run.workedMs = 11 * 60_000;
+		await buildWith({ ...DATA, architecture: { ...DATA.architecture, title: 'Other' } });
+		assert.doesNotMatch(describeResults(run), /What shows each behaviour/);
+	});
+
+	it('says why an artifact was never offered', async () => {
+		run.verdicts['visual-diff'] = { applies: false, reason: 'no file of the interface changes' };
+		await buildWith(DATA);
+
+		assert.match(describeResults(run), /Not offered:\n- visual-diff: no file of the interface changes\n/);
+	});
+
 	it('names first what the user asked for and did not get, and what they ruled out', async () => {
 		run.verdicts = {
 			performance: { applies: true, asked: true },

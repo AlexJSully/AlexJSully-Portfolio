@@ -1,6 +1,7 @@
 // Builds the performance comparison from what the change affects: commands, requests, a page, and built files.
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
+import { isClear } from '../../render/performance/figures.mjs';
 import {
 	describeMeasurement,
 	hasDifference,
@@ -88,13 +89,14 @@ function inputFilesOf({ dir }, paths = []) {
 }
 
 /** Describes how one page, command or request was measured. */
-function methodOf(run, { name, calls, input, perRun, leavesOut, inputFiles }, series, rest) {
+function methodOf(run, { name, calls, input, perRun, leavesOut, control, inputFiles }, series, rest) {
 	return {
 		name,
 		calls,
 		input,
 		perRun,
 		leavesOut,
+		control,
 		inputFiles: inputFilesOf(run, inputFiles),
 		output: null,
 		runs: { base: series[0].base.length, head: series[0].head.length },
@@ -141,10 +143,27 @@ async function timeCommand(run, item, mayContinue) {
 	return { series, method: methodOf(run, item, series, { kind: 'command', target: item.command, output: shown }) };
 }
 
+/**
+ * Returns what to check about a measurement that covers a behaviour and in which nothing clearly differed: its input can
+ * be one that the change leaves alone.
+ *
+ * @param {{ name: string, covers?: string[] }} item What was measured, and the behaviours it covers.
+ * @param {import('../measure/series.mjs').Series[]} series Its figures.
+ * @returns {string[]} One text, or none.
+ */
+export function describeDoubt({ name, covers }, series) {
+	return covers && !series.some(isClear)
+		? [
+				`"${name}" shows no clear difference for ${covers.join(', ')}: check that its input is in that situation, and mark it as \`control\` when it is not`,
+			]
+		: [];
+}
+
 /** Measures each command and request, noting any that could not be measured. */
 async function measureTimings({ run, mayContinue }, timing, origins, notes) {
 	const timings = [];
 	const methods = [];
+	const measured = [];
 
 	for (const item of timing) {
 		const missing = `"${item.name}" was not measured`;
@@ -164,13 +183,14 @@ async function measureTimings({ run, mayContinue }, timing, origins, notes) {
 
 		timings.push(...result.series);
 		methods.push(result.method);
+		measured.push({ item, series: result.series });
 
 		if (item.command && !result.series.some(({ name, around }) => name === 'Peak memory' && around !== undefined)) {
 			notes.push(`The peak memory of "${item.name}" was not measured, because this computer does not report it.`);
 		}
 	}
 
-	return { timings, methods };
+	return { timings, methods, measured };
 }
 
 /** Says what one run of a request does. */
@@ -189,9 +209,10 @@ const FIRST_PAGE = {
  * A page is measured only when it is given, or when nothing else is asked for.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {{ note: string, files?: { path: string, text: string }[], page?: { path: string, input: string, leavesOut: string, inputFiles?: string[], steps?: import('../browser/capture.mjs').Step[] }, timing?: { name: string, command?: string, request?: string, calls: string, input: string, perRun?: string, leavesOut: string, inputFiles?: string[], outputFiles?: string[] }[] }} data
+ * @param {{ note: string, files?: { path: string, text: string }[], page?: { covers?: string[], path: string, input: string, leavesOut: string, inputFiles?: string[], steps?: import('../browser/capture.mjs').Step[] }, timing?: { covers?: string[], name: string, command?: string, request?: string, calls: string, input: string, perRun?: string, leavesOut: string, inputFiles?: string[], outputFiles?: string[] }[] }} data
  *     What to say, files added to both commits, the page to measure, and what to time.
- * @returns {Promise<{ html: string, summary: string }>} The page, and its main figures in words.
+ * @returns {Promise<{ html: string, summary: string, covers: string[] }>} The page, its main figures in words with what to
+ *     check about them, and the behaviours that it measures.
  */
 export async function buildPerformance(live, { note, files = [], page, timing = [] }) {
 	const { run } = live;
@@ -217,7 +238,7 @@ export async function buildPerformance(live, { note, files = [], page, timing = 
 		wantsPage && origins
 			? await measureWebsite(live.browser, origins, target, notes)
 			: { pageLoad: null, pageRuns: [] };
-	const { timings, methods } = await measureTimings(live, timing, origins, notes);
+	const { timings, methods, measured } = await measureTimings(live, timing, origins, notes);
 	const tools = await describeTools([app.build, app.start, ...timing.map(({ command }) => command)], {
 		cwd: appDir(run, 'head'),
 		env: isolatedEnv(run.dir, app.env),
@@ -238,12 +259,21 @@ export async function buildPerformance(live, { note, files = [], page, timing = 
 		notes,
 	};
 
+	if (page && website.pageRuns.length > 0) {
+		measured.push({ item: { ...page, name: `The page \`${page.path}\`` }, series: website.pageRuns });
+	}
+
 	if (!hasDifference(measurement)) {
 		throw new CliError(['base and head measure the same, and nothing was timed', ...notes].join('. '));
 	}
 
 	return {
 		html: renderPerformance(run, note, measurement),
-		summary: [describeMeasurement(measurement), ...notes].join('; '),
+		summary: [
+			describeMeasurement(measurement),
+			...notes,
+			...measured.flatMap(({ item, series }) => describeDoubt(item, series)),
+		].join('; '),
+		covers: [...new Set(measured.flatMap(({ item }) => item.covers ?? []))],
 	};
 }

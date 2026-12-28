@@ -2,6 +2,7 @@
 // pages that are used. The stage makes one video of the clips.
 import { escapeHtml } from '../../render/page.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { BROWSER_STYLE, browseInput, drawInput } from './browse-input.mjs';
 import { openPage } from './browser.mjs';
 import { followSteps, requireSteps, visit } from './capture.mjs';
 import { coverEmails } from './cover-emails.mjs';
@@ -44,7 +45,7 @@ const STYLE = `
 	.card{margin:auto;width:1240px}.card pre{padding:48px 56px;border:3px solid #0969da;border-radius:24px;background:#f6f8fa;font-size:52px;line-height:1.4}
 	.card p{margin:32px 8px 0;color:#59636e;opacity:0;transition:opacity .4s}.card p.shown{opacity:1}
 	.typed::after{content:"";display:inline-block;width:.12em;height:1.1em;margin-left:.08em;vertical-align:-.18em;background:#0969da}
-	img{margin:auto;max-width:94%;max-height:94%;object-fit:contain}`;
+	img{margin:auto;max-width:94%;max-height:94%;object-fit:contain}${BROWSER_STYLE}`;
 
 /**
  * One scene, ready to be filmed.
@@ -53,6 +54,7 @@ const STYLE = `
  *     | { kind: 'text', text: string, note?: string }
  *     | { kind: 'cli', recording: import('./record-demo.mjs').TerminalRecording }
  *     | { kind: 'page', url: string, steps: import('./capture.mjs').Step[], colorScheme?: 'light' | 'dark', usesServiceWorkers?: boolean }
+ *     | ({ kind: 'input' } & Parameters<typeof drawInput>[0])
  *     | { kind: 'picture', data: string }
  *     | { kind: 'lines', text: string }
  * )} Scene
@@ -197,6 +199,10 @@ const SCENES = {
 			return log;
 		},
 	},
+	input: {
+		ready: (page, input) => draw(page, drawInput(input)),
+		act: browseInput,
+	},
 	picture: {
 		ready: showPicture,
 		act: (page) => page.waitForTimeout(PICTURE_MS),
@@ -275,20 +281,24 @@ export function pageFor(scenes, viewport) {
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {Scene[]} scenes The scenes.
  * @param {{ width: number, height: number }} [size] Size of the page.
+ * @param {number} [before] How many scenes of the demo come before these, for an error to name the right one.
  * @returns {Promise<{ clips: Clip[], emails: number, answers: string[] }>} The clips, how many email addresses were
  *     covered, and which pages answered with an error of the client, such as 404.
  * @throws {CliError} When a scene cannot be shown. Its `step` describes the step that the page could not do, if any.
  */
-export async function filmScenes(browser, scenes, size = FILMED) {
+export async function filmScenes(browser, scenes, size = FILMED, before = 0) {
 	const { page, close } = await openPage(browser, { ...pageFor(scenes, size), motion: true });
 	const about = async (index, work) => {
 		try {
 			return await work();
 		} catch (error) {
 			throw error instanceof CliError
-				? Object.assign(new CliError(`scene ${index + 1} ("${scenes[index].title}"): ${error.message}`), {
-						step: error.step,
-					})
+				? Object.assign(
+						new CliError(`scene ${before + index + 1} ("${scenes[index].title}"): ${error.message}`),
+						{
+							step: error.step,
+						},
+					)
 				: error;
 		}
 	};

@@ -1,5 +1,6 @@
 // The form of the code tour, and its checks.
 import { MAX_EXCERPT_LINES } from '../excerpts.mjs';
+import { checkCovers } from './change.mjs';
 import { checkPlace } from './checker.mjs';
 import { EXAMPLE_GRAPH, GRAPH_RULE, checkGraph } from './graph.mjs';
 
@@ -31,14 +32,16 @@ async function checkStop(check, stop, path, context) {
 export const codeTour = {
 	form: {
 		summary: '',
-		verify: [{ title: '', detail: '', stops: [1] }],
+		verify: [{ covers: [''], title: '', detail: '', stops: [1] }],
 		flow: { title: '', ...EXAMPLE_GRAPH },
 		stops: [{ title: '', file: '', lines: [1, 20], note: '' }],
 	},
 	rules: [
-		`Code tour: up to ${MAX_STOPS} stops of ${MAX_EXCERPT_LINES} lines each, with 600 characters in a note, and up to ${MAX_RISKS} risks, with 400 characters in a detail. Add "side":"base" to a stop for removed code.`,
+		`Code tour: up to ${MAX_STOPS} stops of ${MAX_EXCERPT_LINES} lines each, with 600 characters in a note, and 1 to ${MAX_RISKS} risks in \`verify\`, with 400 characters in a detail. Each risk \`covers\` the behaviours that it could break. Add "side":"base" to a stop for removed code.`,
 		GRAPH_RULE,
 	],
+	/** Returns the behaviours it shows. */
+	covers: ({ verify }) => verify.flatMap(({ covers }) => covers),
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
 		check.keys(data, path, ['summary', 'verify', 'flow', 'stops']);
@@ -47,10 +50,11 @@ export const codeTour = {
 		const stops = check.list(data.stops, `${path}.stops`, 1, MAX_STOPS);
 
 		await Promise.all(stops.map((stop, index) => checkStop(check, stop, `${path}.stops[${index}]`, context)));
-		check.list(data.verify, `${path}.verify`, 0, MAX_RISKS).forEach((item, index) => {
+		check.list(data.verify, `${path}.verify`, 1, MAX_RISKS).forEach((item, index) => {
 			const at = `${path}.verify[${index}]`;
 
-			check.keys(item, at, ['title', 'detail', 'stops']);
+			check.keys(item, at, ['covers', 'title', 'detail', 'stops']);
+			checkCovers(check, item.covers, `${at}.covers`, context);
 			check.text(item.title, `${at}.title`, 90);
 			check.text(item.detail, `${at}.detail`, 400);
 

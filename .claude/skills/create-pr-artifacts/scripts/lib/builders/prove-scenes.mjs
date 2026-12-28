@@ -6,6 +6,9 @@ import { prepareScenes } from './prepare-scenes.mjs';
 /** Kinds of scenes that are compared by what they print. */
 const PRINTED = ['cli', 'lines'];
 
+/** Kinds of scenes that lead to the change, and are the same on both commits. */
+const LEADS_IN = ['text', 'input'];
+
 /**
  * How a demo keeps and removes files, and stops servers.
  *
@@ -54,6 +57,19 @@ function requireDifferences(scenes, results) {
 	if (same.length > 0) {
 		throw new CliError(
 			`${same.join(', ')} ${same.length === 1 ? 'is' : 'are'} the same on the base commit at every step, so nothing there shows what the pull request changes. Remove ${same.length === 1 ? 'it' : 'them'}, or change the steps so that they reach the difference that \`shows\` names. Only when no still picture or output can show a real change, add "sameBefore" with the reason`,
+		);
+	}
+}
+
+/** Throws when the input that a scene shows is another one on base, because what base prints then differs for that reason. */
+function requireSameInput(scenes, base, head) {
+	const other = head.findIndex(
+		({ kind, opened }, index) => kind === 'input' && JSON.stringify(opened) !== JSON.stringify(base[index].opened),
+	);
+
+	if (other !== -1) {
+		throw new CliError(
+			`${nameOf(scenes, other)} shows files that are not the same on the base commit, so a difference after it says nothing about the change. Give the demo its own copy of the input in \`files\`, in a folder that neither commit has`,
 		);
 	}
 }
@@ -164,6 +180,9 @@ export async function proveScenes(live, scenes, { head, base, wasFilmed = false 
 	}
 
 	const { ready, again } = prepared;
+
+	requireSameInput(scenes, ready, head);
+
 	const isCompared = ({ shows, sameBefore }) => Boolean(shows) && !sameBefore;
 	const found = new Map();
 	let repeated;
@@ -191,7 +210,7 @@ export async function proveScenes(live, scenes, { head, base, wasFilmed = false 
 			if (compared) {
 				found.set(index, { where: `the base commit cannot show it: ${before.reason}` });
 			}
-		} else if (!PRINTED.includes(after.kind) && after.kind !== 'text') {
+		} else if (!PRINTED.includes(after.kind) && !LEADS_IN.includes(after.kind)) {
 			looks.push({ index, base: before, head: after, compared });
 		} else if (compared) {
 			texts.push({ index, base: before, head: after });

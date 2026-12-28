@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { serve } from '../../test-support/browser.mjs';
@@ -57,6 +57,23 @@ describe('proveScenes', () => {
 			/^scene 1 \("Menu"\) first differs: when it opens, at a#new "New"; scene 2 \("Run"\) first differs: line 1 is "\d+"/,
 		);
 		assert.equal(notes.length, 1);
+	});
+
+	it('refuses input that is another one on base, and compares only what uses the input', async () => {
+		const input = { kind: 'input', title: 'Site', path: 'site', open: [{ file: 'a.txt', look: 'here' }] };
+		const write = (side, text) => {
+			mkdirSync(join(live.run.dir, side, 'site'), { recursive: true });
+			writeFileSync(join(live.run.dir, side, 'site', 'a.txt'), text);
+		};
+
+		write('base', 'here');
+		write('head', 'here');
+
+		const { summary } = await prove([input, menu]);
+
+		assert.match(summary, /^scene 2 \("Menu"\) first differs: /);
+		write('head', 'also here');
+		await assert.rejects(prove([input, menu]), /scene 1 \("Site"\) shows files that are not the same on the base/);
 	});
 
 	it('names every scene that is the same on base, and none that differs', async () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SHOWS, STATE, USED, demoOf, problemsOf } from '../../../test-support/forms.mjs';
+import { INPUT, SHOWS, STATE, USED, demoOf, problemsOf } from '../../../test-support/forms.mjs';
 
 const MAKE = { kind: 'cli', command: 'make', shows: SHOWS };
 const PAGE = { kind: 'file', file: 'a.html', steps: USED, shows: { ...SHOWS, files: ['new.ts'] } };
@@ -27,6 +27,16 @@ describe('the demo form', () => {
 		await assertProblem([LOOK, { ...LOOK, shows: { files: ['a.ts'] } }], /scenes\[1\]\.shows\.change: needs text/);
 		await assertProblem([MAKE, { ...PAGE, shows: undefined }], /scenes\[1\]\.shows: is missing: name the `change`/);
 		await assertProblem([{ ...LOOK, shows: { ...SHOWS, files: [] } }], /shows\.files: has 0 items/);
+	});
+
+	it('compares one page or command, after any input that both commits get', async () => {
+		const use = { kind: 'cli', command: 'mytool demo/guide', shows: SHOWS };
+		const compare = (...scenes) => problemsOf({ demo: { ...demoOf(...scenes).demo, compare: true } });
+
+		assert.deepEqual(await compare(INPUT, use), []);
+		assert.deepEqual(await compare(INPUT, { ...INPUT, title: 'y' }, LOOK), []);
+		assert.match((await compare(use, LOOK)).join(), /demo\.compare: needs exactly one scene/);
+		assert.match((await compare(LOOK, INPUT)).join(), /demo\.compare: needs exactly one scene/);
 	});
 
 	it('refuses a file that the pull request does not change, and one that nobody sees in use', async () => {

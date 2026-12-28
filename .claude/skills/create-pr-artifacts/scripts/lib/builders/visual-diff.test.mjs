@@ -7,7 +7,7 @@ import { OPEN, startExample } from '../../test-support/example-site.mjs';
 import { pageProblems } from '../core/guard.mjs';
 import { buildVisualDiff } from './visual-diff.mjs';
 
-const STATE = { title: 'Open menu', summary: 'Turns green.', path: '/', steps: OPEN };
+const STATE = { covers: ['menu'], title: 'Open menu', summary: 'Turns green.', path: '/', steps: OPEN };
 
 let live;
 let sites;
@@ -40,11 +40,12 @@ describe('buildVisualDiff', () => {
 	});
 
 	it('leaves out a state that cannot be shown, and says so', async () => {
-		const lost = { ...STATE, title: 'Lost', steps: [{ action: 'waitFor', selector: '#never' }] };
-		const { html, review, summary } = await buildVisualDiff(live, { states: [lost, STATE] });
+		const lost = { ...STATE, covers: ['lost'], title: 'Lost', steps: [{ action: 'waitFor', selector: '#never' }] };
+		const { html, review, summary, covers } = await buildVisualDiff(live, { states: [lost, STATE] });
 
 		assert.ok(html.includes('Open menu') && !html.includes('Lost'));
 		assert.equal(review.length, 1);
+		assert.deepEqual(covers, ['menu']);
 		assert.match(summary, /^shows "Open menu"; left out "Lost": head could not do/);
 	});
 

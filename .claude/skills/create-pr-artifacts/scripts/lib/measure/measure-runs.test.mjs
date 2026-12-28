@@ -46,8 +46,8 @@ describe('measureCommand', () => {
 
 		assert.deepEqual(output, { base: '1\n', head: `${200 * MEGABYTE}\n` });
 		assert.deepEqual([time.group, time.name], ['Hold', 'Time']);
-		assert.equal(time.base.length, 3);
-		assert.equal(time.head.length, 3);
+		assert.equal(time.base.length, 5);
+		assert.equal(time.head.length, 5);
 	});
 
 	it('measures the peak memory', { skip: withoutTime }, async () => {
@@ -71,8 +71,8 @@ describe('measureCommand', () => {
 		assert.deepEqual(
 			[series[0].base, series[0].head],
 			[
-				[3.5, 3.5, 3.5],
-				[2.5, 2.5, 2.5],
+				[3.5, 3.5, 3.5, 3.5, 3.5],
+				[2.5, 2.5, 2.5, 2.5, 2.5],
 			],
 		);
 		assert.deepEqual([series[0].around, series[1].name, series[1].around], [undefined, 'Time', true]);
@@ -108,7 +108,7 @@ describe('measureCommand', () => {
 		);
 		const named = Object.fromEntries(series.map((item) => [item.name, item]));
 
-		assert.deepEqual(named['Size of `out.json`'].base, [20, 20, 20]);
+		assert.deepEqual(named['Size of `out.json`'].base, [20, 20, 20, 20, 20]);
 		assert.equal(named['Size of `out.json`'].better, 'neither');
 		assert.equal(named['Size of `out.json`'].around, undefined);
 		assert.equal(named['Printed text'].base[0] - named['Printed text'].head[0], 15);
@@ -172,9 +172,9 @@ describe('measureRequest', () => {
 		const timing = { name: 'Slow', request: '/slow' };
 		const [time, size] = await measureRequest(timing, { base: origin, head: origin }, () => false);
 
-		assert.equal(time.base.length, 3);
+		assert.equal(time.base.length, 5);
 		assert.ok(Math.min(...time.base, ...time.head) >= 25);
-		assert.deepEqual([size.name, size.base], ['Response size', [2, 2, 2]]);
+		assert.deepEqual([size.name, size.base], ['Response size', [2, 2, 2, 2, 2]]);
 	});
 
 	it('says why a request could not be measured', async () => {

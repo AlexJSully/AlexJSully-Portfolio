@@ -11,11 +11,33 @@ export const CONTEXT = {
 		{ path: 'a.test.ts', status: 'modified' },
 	],
 	getFile: async (side, path) =>
-		({ 'head:a.ts': 'one\ntwo\n', 'base:a.ts': 'one\n', 'base:gone.ts': 'x\n' })[`${side}:${path}`] ?? null,
+		({ 'head:a.ts': 'one\ntwo\n', 'head:api.py': 'def load():\n', 'base:a.ts': 'one\n', 'base:gone.ts': 'x\n' })[
+			`${side}:${path}`
+		] ?? null,
 };
+
+/** What the pull request changes. */
+export const CHANGE = {
+	purpose: 'The menu did not open.',
+	usedBy: 'A visitor of the site.',
+	behaviours: [
+		{
+			id: 'menu',
+			situation: 'A visitor presses Menu.',
+			before: 'Nothing happens.',
+			after: 'The menu opens.',
+			files: ['a.ts', 'new.ts'],
+		},
+	],
+	example: 'A menu with two dishes.',
+};
+
+/** The behaviours that an artifact shows. */
+const COVERS = ['menu'];
 
 /** One state of a page. */
 export const STATE = {
+	covers: COVERS,
 	title: 'Menu',
 	summary: 'Opens.',
 	path: '/',
@@ -34,8 +56,9 @@ export const GRAPH = {
 /** One stop of a code tour. */
 export const STOP = { title: 'Parser', file: 'a.ts', lines: [1, 2], note: 'Reads.' };
 
-/** How a command was measured. */
+/** How a command was measured, and what it shows. */
 export const METHOD = {
+	covers: COVERS,
 	calls: 'The `main` function.',
 	input: 'No data.',
 	perRun: 'Starts once.',
@@ -43,7 +66,7 @@ export const METHOD = {
 };
 
 /** Which part of the change a scene shows. */
-export const SHOWS = { change: 'The menu opens.', files: ['a.ts'] };
+export const SHOWS = { covers: COVERS, change: 'The menu opens.', files: ['a.ts'] };
 
 /** Steps that use a page. */
 export const USED = [
@@ -51,6 +74,14 @@ export const USED = [
 	{ action: 'click', selector: 'button' },
 	{ action: 'scrollTo', selector: 'footer' },
 ];
+
+/** A scene that shows a folder of input. */
+export const INPUT = {
+	kind: 'input',
+	title: 'A guide with a draft',
+	path: 'demo/guide',
+	open: [{ file: 'a.json', look: '"draft"' }],
+};
 
 const STEP = { title: 'Send', from: 'a', to: 'b', before: 'Sends a name.', after: 'Sends an address.' };
 const EXPLAINED = [
@@ -65,6 +96,7 @@ const FLOW = {
 
 /** The architecture form, with its data. */
 export const ARCHITECTURE = {
+	covers: COVERS,
 	title: 'Move',
 	summary: 'Moves.',
 	before: { ...GRAPH, points: [] },
@@ -93,10 +125,11 @@ export const ARCHITECTURE = {
 /** Every form, filled in. */
 export const GOOD = {
 	madeWith: { model: 'Model 5.6 (mini)', tool: 'Codex', effort: 'high' },
+	change: CHANGE,
 	'visual-diff': { states: [STATE] },
 	'code-tour': {
 		summary: 'Adds.',
-		verify: [{ title: 'Empty', detail: 'None.', stops: [1] }],
+		verify: [{ covers: COVERS, title: 'Empty', detail: 'None.', stops: [1] }],
 		flow: { title: 'Flow', ...GRAPH },
 		stops: [STOP],
 	},
@@ -127,11 +160,14 @@ export function problemsOf(changes) {
 }
 
 /**
- * Returns the complete demo with other scenes.
+ * Returns the complete demo with other scenes, and a reason to show no input when nothing but a terminal is in them.
  *
  * @param {...object} scenes The scenes, of which a title may be left out.
  * @returns {{ demo: object }} The form.
  */
 export function demoOf(...scenes) {
-	return { demo: { ...GOOD.demo, scenes: scenes.map((scene) => ({ title: 'x', ...scene })) } };
+	const isTerminal = scenes.every(({ kind }) => ['cli', 'text'].includes(kind));
+	const noInput = isTerminal ? { noInput: 'It reads no data.' } : {};
+
+	return { demo: { ...GOOD.demo, ...noInput, scenes: scenes.map((scene) => ({ title: 'x', ...scene })) } };
 }

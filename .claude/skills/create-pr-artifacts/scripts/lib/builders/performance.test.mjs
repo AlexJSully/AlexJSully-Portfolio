@@ -6,7 +6,7 @@ import { APP, OPEN, startExample } from '../../test-support/example-site.mjs';
 import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { pageProblems } from '../core/guard.mjs';
-import { buildPerformance } from './performance.mjs';
+import { buildPerformance, describeDoubt } from './performance.mjs';
 
 const METHOD = { calls: 'The `main` function.', input: 'No data.', perRun: 'Starts once.', leavesOut: 'Nothing.' };
 
@@ -18,6 +18,22 @@ before(async () => {
 });
 
 after(() => stop());
+
+describe('describeDoubt', () => {
+	const same = { base: [5, 6, 7], head: [6, 7, 8] };
+	const less = { base: [5, 6, 7], head: [1, 2, 3] };
+
+	it('doubts the input of a measurement that covers a behaviour when none of its figures differs', () => {
+		assert.match(
+			describeDoubt({ name: 'Many', covers: ['batch'] }, [same])[0],
+			/^"Many" shows no clear difference for batch: check/,
+		);
+		assert.deepEqual(describeDoubt({ name: 'Many', covers: ['batch'] }, [same, less]), []);
+	});
+
+	it('expects no difference in a control', () =>
+		assert.deepEqual(describeDoubt({ name: 'One', control: 'Costs the same.' }, [same]), []));
+});
 
 describe('buildPerformance', () => {
 	const none = { ...APP, kind: 'none' };
@@ -77,6 +93,15 @@ describe('buildPerformance', () => {
 		assert.ok(!html.includes('First load') && !html.includes('contentful paint'));
 	});
 
+	it('returns the behaviours that it measured, without those of a command that failed', async () => {
+		const timing = [
+			{ name: 'Many', command: 'node -e 0', ...METHOD, covers: ['batch'] },
+			{ name: 'Fail', command: 'node -e "process.exit(3)"', ...METHOD, covers: ['lost'] },
+		];
+
+		assert.deepEqual((await buildPerformance(live, { note: 'x', timing })).covers, ['batch']);
+	});
+
 	it('measures the first page when nothing else is asked for', async () => {
 		const { html, summary } = await buildPerformance(live, { note: 'x', timing: [] });
 
@@ -117,7 +142,7 @@ describe('buildPerformance', () => {
 			timing: [{ name: 'Start', command: 'node -e 0', ...METHOD }],
 		});
 
-		assert.match(html, /<h3>Start<\/h3>[\s\S]*3 runs of each commit/);
+		assert.match(html, /<h3>Start<\/h3>[\s\S]*5 runs of each commit/);
 	});
 
 	it('measures the commands of a project without a page, and serves nothing', async () => {
