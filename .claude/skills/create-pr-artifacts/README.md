@@ -18,7 +18,12 @@ This is no guarantee. Scripts can prove that a quote is in the code, but not tha
 ## How to read a page
 
 - **Glossary**: a page that uses technical words has a glossary that you can search. Each word is explained in simple words, then with its technical definition and an example. "Read more" links the code or the documentation that the definition rests on. An idea that words alone do not carry, such as a file format or a queue, can have a drawing that you go through step by step.
-- **Zoom**: diagrams zoom with the buttons, with the `+`, `-`, and `0` keys, with Ctrl or ⌘ and the mouse wheel, and by pinching. "Fit" shows all of a diagram.
+- **What this is**: point at the type of the artifact in its top left corner, tab to it, or tap it. A box says what this type shows, how to read it, and why it was made for this change.
+- **Diagrams**: drag to move one, and turn the mouse wheel to zoom at the pointer. On a touch screen, move it with one finger and zoom with two. The arrow keys move it, and `+`, `-`, and `0` zoom. "Fit" shows all of it. A page that is already scrolling when the pointer reaches a diagram goes on scrolling.
+- **Sections**: each one closes and opens by its heading, and two buttons at the top do that for all. All are open at first. What you only look up, such as the list of sources, is closed.
+- **Charts**: point at a mark, or tap it, for its exact value. On a chart over time, drag or use the arrow keys to go from one measured point to the next.
+- **Labels**: each group of labels has one colour and one sign on the whole page, such as `✎` for made-up data and `✓` or `✗` for what got better or worse. A label with a border and a pointer is a button, and the others only inform.
+- **Code**: the words of code have colours, which are found while the page is built. A language that the skill does not know stays plain.
 - **Links**: an icon before each link shows where it leads. A link that leaves the repository of the pull request shows its full address and a warning before it opens. Icons are part of the page, and none is fetched from another site.
 
 ## What it makes
@@ -29,7 +34,7 @@ Each one is a separate artifact, made only when it applies to the pull request, 
 - **Code tour**: the risks to verify, a flow diagram, and ordered stops that link to the file and line. A stop whose note names code that its lines do not hold is refused.
 - **Architecture**: a page to learn the change from, offered for any change to code or settings. Diagrams show how the parts connect before and after, in the same viewer as the screenshots. Select a part to see what changes there, why, and where its code is, or follow one real action step by step while the page lights each arrow. Each box has the shape of what it is, such as a database, a function, a server, or a document, and a frame can surround the parts that belong together. When the change alters data, or how data is read, a second diagram follows one made-up example through the code and marks each line of it that differs. It follows the steps of the first diagram that concern this data, and shows the whole flow at the others. Where data passes through from a start to an end, both are marked, and a strip shows what goes in and what comes out. Fields that are added, removed, renamed, or of another type are listed in a table. Where it can be recorded, a few made-up records then go through the same places on both commits. A lane for each record shows where it is altered, refused, or left out, and a table says what happened to those that the two commits treat differently.
 - **Contract**: what the people who use the project have to change, offered when the pull request alters something that others call, type, configure, or read, such as a function, an endpoint, an option, or a file format. It opens with a map from what callers have in their code to what goes there instead, and says how they notice a change that they miss: nothing warns them, the program fails, the build fails, or the result differs. A search command finds which of these their code uses. Below the map, each change is one edit, shown as code before and after. One switch turns every edit to the definitions on both commits, with links to the code and the places where the repository still has an old name. A script checks that every name and every replacement is in the code, and that a name that is gone is not called safe.
-- **Performance**: a card for each measurement with every figure now and before, how much it changed, and who took it, for the situation that the change is about. Below are a dot for every run, the way from the data through the code to the result, and the commands to repeat it. Time that passes only inside a game or a simulation is marked. Green is better, orange is up to 10% worse, red is worse by more, and grey is unclear or neither. It holds whichever of these apply:
+- **Performance**: a card for each measurement with every figure now and before, how much it changed, and who took it, for the situation that the change is about. Below are a dot for every run, the way from the data through the code to the result, and the commands to repeat it. Time that passes only inside a game or a simulation is marked. One colour stands for better, one for worse, and grey for unclear or neither. It holds whichever of these apply:
     - What a command costs, in any language: time, processor time, peak memory, and the size of what it prints and writes.
     - Figures that a command counts itself, such as queries, calls to a service, rows, or cache hits.
     - How fast a server answers a request, and how much it sends.
@@ -45,7 +50,7 @@ Pages are shown and measured in a desktop window. A phone is used instead when y
 
 One slim bar stays in view while you scroll. It holds the buttons that switch a comparison, step through a diagram, go to a stop of the code tour, or turn the contract to its definitions. Everything else scrolls with the page, and stepping through a diagram never moves it.
 
-Each artifact is about what the change is about, so none of them holds everything above. It takes the colours, corners, font, icon, and name of the project that it shows, from its running page, its style sheets, or its web manifest. In a repository of several projects, that is the one on screen, or the one that changes. A project without a design system gets GitHub's colours, and so does a change to several projects at once. Both follow your light or dark setting.
+Each artifact is about what the change is about, so none of them holds everything above. It takes the colours, corners, font, icon, and name of the project that it shows, from its running page, its style sheets, its theme files, or its web manifest. The groups of labels take the project's colours for success, warnings, and errors, and the ones closest to them in its palette. A group for which the project has no fitting colour gets a standard one. In a repository of several projects, that is the one on screen, or the one that changes. A project without a design system gets GitHub's colours, and so does a change to several projects at once. Both follow your light or dark setting.
 
 The agent writes the words and picks what to show. Scripts take every screenshot, measure every number, and draw every page, so nothing in an artifact is mocked up. What could not be shown is reported as skipped, with the reason.
 
@@ -61,7 +66,7 @@ Every artifact also says at its end that it was made with AI, by this skill, wit
 - Write access to the repository, to publish.
 - Optional: ffmpeg on your path, for an MP4 demo. Without it the demo is a WebM video, which GitHub also plays.
 
-The first run asks before it downloads a headless browser, which cannot open a window, into your cache folder.
+The first run asks before it downloads a headless browser, which cannot open a window, and a package that colours code, into your cache folder. It asks again when a new version of the skill needs another version of them.
 
 ## Usage
 
@@ -91,7 +96,7 @@ Run it again after each push, because GitHub shows the artifacts of the current 
 - A command that runs a script of `package.json` that deploys or publishes is refused, on either commit, and the output says so.
 - Email addresses in a page's text and form fields are covered with dots. Tokens, keys, home folders, your account name, and your computer's name and network address are replaced in what a command prints. Tokens, keys, and email addresses are replaced in the code that a tour shows. The performance page names the project's environment variables without their values. Each file is checked for tokens, keys, email addresses, and personal paths before you see it. No script reads the text inside a picture, a canvas, or a video, so look at those before you agree to publish.
 
-Runs stay in your system's temporary folder. The browser library and packages stay in `create-pr-artifacts` inside your cache folder. The browser itself is in the folder that Playwright shares between projects, `ms-playwright` inside your cache folder (`%LOCALAPPDATA%` on Windows), so one that is already there is not downloaded again. You can delete both at any time. Set `CREATE_PR_ARTIFACTS_CACHE` to a folder to keep everything there.
+Runs stay in your system's temporary folder. The browser library, the code highlighter, and the packages of the projects stay in `create-pr-artifacts` inside your cache folder. The browser itself is in the folder that Playwright shares between projects, `ms-playwright` inside your cache folder (`%LOCALAPPDATA%` on Windows), so one that is already there is not downloaded again. You can delete both at any time. Set `CREATE_PR_ARTIFACTS_CACHE` to a folder to keep everything there.
 
 A finished page contacts nobody. It holds no script file, no tracker, and no address that it loads something from, and it carries a rule that makes the browser block any connection. Its links do not tell the other site which page they were on.
 
@@ -106,6 +111,34 @@ A finished page contacts nobody. It holds no script file, no tracker, and no add
 - The memory of a running server and of a graphics card is not measured on any system.
 - It has been run on macOS. It is written for Linux and Windows too, but has not been tested there.
 
+## Third-party software
+
+The skill uses the six things below that others made. Every artifact names them too, with their versions, and says which of them it used.
+
+| Name                                                                                                                                                  | Version                      | Licence                 | What it does                                                     | How it arrives         | What it can reach                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ----------------------- | ---------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| [highlight.js](https://github.com/highlightjs/highlight.js/tree/11.12.0)                                                                              | 11.12.0                      | BSD-3-Clause            | Finds the words to colour in code, while a page is built         | npm, on `setup`        | The code to colour. It runs without the environment, the network, other programs, or the right to write |
+| [playwright-core](https://github.com/microsoft/playwright/tree/v1.66.0)                                                                               | 1.66.0                       | Apache-2.0              | Drives the headless browser                                      | npm, on `setup`        | Playwright's servers, to download the browser on `setup`, and the browser on this computer after that   |
+| [Chromium headless shell](https://www.chromium.org/Home/)                                                                                             | 160.0.8195.19                | BSD-3-Clause and others | Shows, measures and records pages                                | Playwright, on `setup` | Only addresses of this computer                                                                         |
+| [FFmpeg](https://ffmpeg.org/)                                                                                                                         | 7.0.1, Playwright build 1013 | LGPL-2.1-or-later       | Records the video of a demo                                      | Playwright, on `setup` | Files and pipes. This build has no network access                                                       |
+| [Octicons](https://github.com/primer/octicons/tree/35b70b19ae02abf88ae6d91af1e523ac44b9d9eb)                                                          | 19.43.0                      | MIT                     | Is GitHub's mark beside links to GitHub                          | Bundled, one icon      | Nothing. It is a drawing                                                                                |
+| [Visual diff report](https://github.com/github/pr-artifacts-getting-started/tree/32946a71ef72d44ec2f64b27ee2196c714b97137/recipes/visual-diff-report) | 32946a7                      | MIT                     | Is what the curtain, split and onion skin views are adapted from | Bundled, adapted       | Nothing outside the page                                                                                |
+
+Each version was scanned before it shipped:
+
+- **highlight.js**, 2026-12-29: no known vulnerability, no install script, no network call, and a verified signature and build record.
+- **playwright-core**, 2026-12-29: no known vulnerability, no install script, no usage tracking, and a verified signature and build record.
+- **Chromium headless shell**, 2026-12-29: a stable build of 9 December 2026. Its code was not read, and later builds have fixes that it lacks.
+- **FFmpeg**, 2026-12-29: built with only the formats that recording needs. Its code was not read, and later versions have fixes that it lacks.
+- **Octicons**, 2026-12-29: no known vulnerability, and the same file as in its source.
+- **Visual diff report**, 2026-12-29: adapted by hand and read in full. It contacts nothing.
+
+- **The scan never runs on your computer.** Each version is fixed, `setup` installs only files whose checksum matches the one that was scanned, and it runs no install script of a package. A check of the skill fails when a version changes without a new scan.
+- **A scan lowers a risk and does not rule it out.** A problem that is found later reaches you as a new version of the skill.
+- **The code highlighter reads untrusted code**, so it runs in a separate process that can read only its input and its own files. It is stopped after ten seconds, and code that it did not finish has no colours.
+- An MP4 demo is converted by the ffmpeg on your path, if you have one. That is your own copy, and it is not part of this list.
+- The packages of the pull request's project are not part of this list either, because the skill does not choose them.
+
 ## Licence
 
-MIT. The full text is in `LICENSE.txt`. The comparison viewer adapts GitHub's own recipe, which is also MIT. Its licence and source are in `scripts/vendor/visual-diff-report`.
+MIT. The full text is in `LICENSE.txt`. The comparison viewer adapts GitHub's own recipe, which is also MIT. Its licence and source are in `scripts/vendor/visual-diff-report`, and those of the icon are in `scripts/vendor/octicons`.

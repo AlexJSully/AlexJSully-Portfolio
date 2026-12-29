@@ -30,7 +30,10 @@ describe('renderIdea', () => {
 	const html = renderIdea(IDEA, 'it');
 
 	it('says that it is an idea and not the project, and that its data is made up', () => {
-		assert.match(html, /<h4>A &lt;queue&gt;<span class="chip chip--amber">Made-up data<\/span><\/h4>/);
+		assert.match(
+			html,
+			/<h4>A &lt;queue&gt;<span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Made-up data<\/span><\/h4>/,
+		);
 		assert.match(html, /A drawing of the idea, not of this project\./);
 
 		const plain = { ...IDEA, nodes: IDEA.nodes.map(({ sample: _sample, ...node }) => node) };

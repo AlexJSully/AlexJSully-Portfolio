@@ -29,7 +29,7 @@ describe('measureVisualDiff', () => {
 		const { text, review } = await make(live, { states: [STATE] });
 
 		assert.deepEqual(pageProblems(text), []);
-		assert.match(text, /title="button &quot;Menu&quot;"/);
+		assert.match(text, /data-tip="button &quot;Menu&quot;"/);
 		assert.ok(existsSync(review[0]));
 		assert.match(text, /change by themselves/);
 		assert.doesNotMatch(text, /title="canvas#noise"/);
@@ -126,7 +126,7 @@ describe('measureVisualDiff', () => {
 
 		const { text } = await make(withScene({ set: 'game.look(30)' }), { states: [map] });
 
-		assert.match(text, /title="(?:At|Beside) the (?:depot|home)"/);
+		assert.match(text, /data-tip="(?:At|Beside) the (?:depot|home)"/);
 		assert.match(text, /Drag from the depot to the home/);
 		// The drag moves the map on base, and builds a road on head.
 		assert.match(text, /the view at different places: the (?:depot|home) is \d+ pixels away/);

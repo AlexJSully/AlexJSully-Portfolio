@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { READABLE, contrast, parseColour } from '../lib/core/colour.mjs';
 import { POLICY, pageProblems } from '../lib/core/guard.mjs';
-import { brandOf, fontsOf, lookStyle, paletteOf, stageColours } from './look.mjs';
+import { TINTED } from './chip.mjs';
+import { brandOf, fontsOf, lookStyle, paletteOf, stageColours, standardGroups } from './look.mjs';
 
 const theme = (page, fg, accent, more) => ({ page, fg, accent, card: null, muted: null, line: null, ...more });
 const LOOK = {
@@ -36,9 +37,10 @@ describe('paletteOf', () => {
 				}
 			}
 
-			for (const status of ['green', 'amber', 'red']) {
-				assert.ok(ratio(palette, status, `${status}-bg`) >= READABLE);
-				assert.ok(ratio(palette, status, 'card') >= READABLE);
+			for (const group of TINTED) {
+				for (const back of ['page', 'card', 'inset', `${group}-bg`]) {
+					assert.ok(ratio(palette, group, back) >= READABLE, `${group} on ${back}`);
+				}
 			}
 
 			assert.ok(ratio(palette, 'on-accent', 'accent') >= READABLE);
@@ -88,6 +90,32 @@ describe('lookStyle', () => {
 			pageProblems(`<meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${style}</style>`),
 			[],
 		);
+	});
+});
+
+describe('the groups of a look', () => {
+	const groups = Object.fromEntries(
+		['light', 'dark'].map((name) => [name, { named: { new: '#00a35c' }, palette: [], syntax: {} }]),
+	);
+
+	it('gives a page the colours of its project, and names the groups that have none', () => {
+		assert.deepEqual(standardGroups({ ...LOOK, groups }), [
+			'made',
+			'better',
+			'worse',
+			'changed',
+			'removed',
+			'behaviour',
+			'attention',
+		]);
+		assert.notEqual(paletteOf(LOOK.light, groups.light).new, paletteOf(LOOK.light).new);
+	});
+
+	it('gives the standard page the colours of a project that sets none for its own page', () => {
+		const style = lookStyle({ dir: '', source: null, light: null, dark: null, icon: null, name: null, groups });
+
+		assert.match(style, /:root\{--made:light-dark\(/);
+		assert.doesNotMatch(style, /--page:/);
 	});
 });
 

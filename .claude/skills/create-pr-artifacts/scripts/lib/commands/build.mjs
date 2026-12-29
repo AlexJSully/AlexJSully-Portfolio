@@ -8,6 +8,7 @@ import { createLive } from '../builders/live.mjs';
 import { describeLooks, findArtifactLooks } from '../builders/looks.mjs';
 import { planArtifacts } from '../builders/plan.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
+import { canColour, findSyntax } from '../core/colour-code.mjs';
 import { UNWATCHED } from '../core/memory.mjs';
 import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
 import { openCommits } from '../project/commits.mjs';
@@ -42,6 +43,7 @@ import { isKept, keep, readKept, recordOf, sumOf } from '../records/record.mjs';
  * @property {string} [reason] Why there is none, or what to know about it.
  * @property {string[]} [failures] What the project printed when something could not be measured.
  * @property {string[]} [covers] The behaviours of the change that it shows.
+ * @property {boolean} [isPlain] Whether its code has no colours, because the highlighter is not installed.
  * @property {boolean} [isPartial] Whether something is missing from it, so that the next build makes it again.
  */
 
@@ -87,10 +89,29 @@ function measuredBefore({ dir }, name, earlier, measureKey) {
 const describe = ({ summary, note }) =>
 	[summary, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ') || undefined;
 
+/** Finds the coloured words of the code on a page, and says what stays plain. */
+async function findColours(record, { dir }, { getFile, canColour: isInstalled, report }) {
+	const wanted = [];
+
+	drawRecord(record, undefined, wanted);
+
+	if (wanted.length === 0 || !isInstalled()) {
+		return { isPlain: wanted.length > 0 };
+	}
+
+	const { syntax, problems } = await findSyntax(wanted, { getFile, dir });
+
+	problems.forEach((problem) => report(`Some code of ${record.name} has no colours: ${problem}`));
+
+	return { syntax, isPlain: false };
+}
+
 /** Keeps the record of an artifact, and draws its draft from that, after checking that it may be published. */
-function draft(run, { name, form }, { measured, versions, served, video, review, covers, ...made }) {
+async function draft(run, { name, form }, { measured, versions, served, video, review, covers, ...made }, services) {
 	const { dir } = run;
-	const record = keep(dir, name, recordOf(name, { ...run, versions, served }, { form, measured }));
+	const plain = recordOf(name, { ...run, versions, served }, { form, measured });
+	const { syntax, isPlain } = await findColours(plain, run, services);
+	const record = keep(dir, name, { ...plain, pr: { ...plain.pr, syntax } });
 	const file = join(dir, 'draft', fileNameOf(name));
 	const text = drawRecord(readKept(dir, name, record));
 	const problems = problemsOf(file, text);
@@ -116,19 +137,22 @@ function draft(run, { name, form }, { measured, versions, served, video, review,
 		review,
 		reason: describe(made),
 		covers: covers ?? coversOf(name, form),
+		isPlain,
 		isPartial: made.isPartial ?? false,
 		failures: made.failures ?? [],
 	};
 }
 
 /** Makes the draft of one artifact and returns how it went. A mistake in these scripts is reported as `failed`. */
-async function attempt(step, earlier, memory) {
+async function attempt(step, earlier, services) {
+	const { memory } = services;
+
 	if (step.form.skip) {
 		return { status: 'skipped', chosen: true, reason: step.form.skip };
 	}
 
 	try {
-		return draft(step.run, step, earlier ?? (await step.measure()));
+		return await draft(step.run, step, earlier ?? (await step.measure()), services);
 	} catch (error) {
 		if (memory.reason() || error.exitCode === EXIT.lowMemory) {
 			return { status: 'stopped', reason: memory.reason() ?? error.message };
@@ -150,10 +174,11 @@ function withEffort(madeWith, env) {
 }
 
 /** Returns whether an earlier result of the same data can stay as it is, which includes that it would be drawn the same now. */
-function canStay({ dir }, name, earlier, key) {
+function canStay({ dir }, name, earlier, key, isInstalled) {
 	return (
 		MADE.includes(earlier?.status) &&
 		!earlier.isPartial &&
+		!(earlier.isPlain && isInstalled()) &&
 		earlier.key === key &&
 		isKept(dir, name, earlier.record) &&
 		[earlier.file, earlier.video].every((file) => !file || existsSync(file)) &&
@@ -183,7 +208,15 @@ function removeOthers(folder, results) {
  * @returns {Promise<Record<string, Result>>} One result per artifact, in build order.
  */
 export async function build(run, { proceed = false }, report, services = {}) {
-	const used = { openBrowser, ensurePrepared, serveSide, env: process.env, memory: UNWATCHED, ...services };
+	const used = {
+		openBrowser,
+		ensurePrepared,
+		serveSide,
+		canColour,
+		env: process.env,
+		memory: UNWATCHED,
+		...services,
+	};
 	const commits = openCommits(run, services);
 	const { data, sources, entries, paths } = await readData(run, commits, services);
 	const settings = {
@@ -220,7 +253,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 			const keys = keysOf(name, step.run, form, paths);
 			const earlier = run.results[name];
 
-			if (canStay(run, name, earlier, keys.key)) {
+			if (canStay(run, name, earlier, keys.key, used.canColour)) {
 				results[name] = { ...earlier, reused: true };
 				continue;
 			}
@@ -236,7 +269,11 @@ export async function build(run, { proceed = false }, report, services = {}) {
 				report(`${measured ? 'Drawing' : 'Building'} ${name}...`);
 			}
 
-			results[name] = { ...(await attempt(step, measured, used.memory)), ...keys, isRedrawn: Boolean(measured) };
+			results[name] = {
+				...(await attempt(step, measured, { ...used, getFile: commits.getFile, report })),
+				...keys,
+				isRedrawn: Boolean(measured),
+			};
 			// A build that is stopped halfway keeps what is done.
 			run.results = { ...run.results, ...results };
 			saveRun(run);
@@ -246,6 +283,12 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	}
 
 	run.results = results;
+	if (Object.values(results).some(({ isPlain }) => isPlain)) {
+		report(
+			'Code has no colours, because highlight.js is not installed. Ask the user whether to download it; if yes, run setup --yes and build again.',
+		);
+	}
+
 	run.look = describeLooks(Object.fromEntries(looks.filter(([name]) => MADE.includes(results[name].status))));
 	await openAudit(run, entries, commits);
 	['draft', 'out'].forEach((folder) => removeOthers(join(run.dir, folder), run.results));

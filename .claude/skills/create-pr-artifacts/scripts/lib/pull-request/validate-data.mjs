@@ -1,4 +1,5 @@
 // The data file that a model fills in: its blank form, its rules, and the check that reports every mistake at once.
+import { ASKED } from '../../render/origin.mjs';
 import { privateValueProblems } from '../core/guard.mjs';
 import { openDocs } from '../project/docs.mjs';
 import { architecture } from './forms/architecture.mjs';
@@ -45,9 +46,13 @@ const filesIn = (data) =>
 		'architecture.data.recorded.files': data.architecture?.data?.recorded?.files,
 	}).map(([path, files]) => [path, listOf(files)]);
 
+/** The most characters of the reason for an artifact. */
+const MAX_CHOSEN = 160;
+
 /** What holds for every artifact. */
 const SHARED_RULES = [
 	COVERS_RULE,
+	`\`chosen\` says in one sentence of up to ${MAX_CHOSEN} characters why this kind of artifact helps to review this change: what it shows that the list of changed files does not. The page shows it beside its name, and \`audit\` compares it with \`change\`, so take every fact in it from there. Write "${ASKED}" when the user asked for this artifact by name.`,
 	...sources.rules,
 	'Say of every input whether it is made up, as its field asks. The page prints that beside the input, so call nothing real that you invented.',
 	...terms.rules,
@@ -91,7 +96,7 @@ export function blankForms(names, { hasPages = false, changesData = false } = {}
 	const followed = { ...form, data: { ...form.data, recorded: recorded.form } };
 	const forms = ARTIFACTS.filter((name) => names.includes(name)).map((name) => [
 		name,
-		name === 'architecture' && changesData ? followed : FORMS[name].form,
+		{ chosen: '', ...(name === 'architecture' && changesData ? followed : FORMS[name].form) },
 	]);
 
 	return {
@@ -141,6 +146,16 @@ function checkMadeWith(check, madeWith) {
 		if (madeWith?.[key] && !MODEL_NAME.test(madeWith[key])) {
 			check.add(`madeWith.${key}`, 'must be a name, or be left out');
 		}
+	}
+}
+
+/** Checks why an artifact was made, which rests on what the data says about the change. */
+function checkChosen(check, chosen, name, { purpose, usedBy, behaviours } = {}) {
+	if (chosen !== ASKED) {
+		check.statement(chosen, `${name}.chosen`, MAX_CHOSEN, {
+			beside: [{ form: { purpose, usedBy, behaviours }, name: 'What the change does' }],
+			about: `Why there is an artifact called ${name}`,
+		});
 	}
 }
 
@@ -264,7 +279,10 @@ export async function checkData(data, { applies, ruledOut, pull, commits, docs =
 		} else if ('skip' in form) {
 			check.text(form.skip, `${name}.skip`, 200);
 		} else {
-			await FORMS[name].check(check, form, name, {
+			const { chosen, ...own } = form;
+
+			checkChosen(check, chosen, name, data.change);
+			await FORMS[name].check(check, own, name, {
 				...context,
 				behaviours,
 				publicChanges: data.change?.publicChanges,

@@ -1,5 +1,6 @@
 // Draws the sizes of files on both commits: by kind, and for each file that changed.
 import { escapeHtml, plural, scrollable } from '../html.mjs';
+import { renderFold, renderSection } from '../section.mjs';
 import { formatBytes, formatChange, toneOf } from './figures.mjs';
 
 /** The most files listed one by one. */
@@ -7,9 +8,8 @@ const MAX_FILES = 5;
 
 /** Styles of the size charts. */
 export const SIZES_STYLE = `
-.head-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 14px;align-items:center;margin-bottom:12px}
-.head-row h2{margin:0}
-.bar--base{background:var(--before)}.bar--head{background:var(--tone)}
+.head-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:12px}
+.bar--base{background:var(--older)}.bar--head{background:var(--tone)}
 .bars{display:grid;gap:12px;margin-bottom:12px}
 tbody th{font-weight:400}
 .group{display:grid;grid-template-columns:104px minmax(0,1fr);gap:0 12px;align-items:center}
@@ -25,7 +25,7 @@ tbody th{font-weight:400}
 .delta i{height:12px;margin-top:4px;width:var(--w);min-width:2px;background:var(--tone)}
 .delta .less{justify-self:end;border-radius:4px 0 0 4px}
 .delta .more{grid-column:2;border-radius:0 4px 4px 0}
-.change--better{color:var(--green)}.change--worse{color:var(--amber)}.change--bad{color:var(--red)}
+.change--better{color:var(--better)}.change--worse{color:var(--worse)}
 @media (max-width:600px){.files tr>:nth-child(2){display:none}.group{grid-template-columns:1fr}}
 @media (forced-colors:active){.bar,.delta i{forced-color-adjust:none}:where(#unit-raw:checked~.head-row [for="unit-raw"],#unit-gzip:checked~.head-row [for="unit-gzip"]){outline:2px solid Highlight;outline-offset:-2px}}
 `;
@@ -41,7 +41,7 @@ function renderBars(base, head, unit) {
 	const size = (groups, name) => groups[name]?.[unit] ?? 0;
 	const scale = Math.max(1, ...names.flatMap((name) => [size(base, name), size(head, name)]));
 	const line = (side, name, bytes) =>
-		`<div class="line" title="${escapeHtml(`${name}, ${side === 'base' ? 'before' : 'after'}: ${bytes.toLocaleString('en-CA')} bytes`)}"><div class="bar bar--${side}" style="--w:${((bytes / scale) * 100).toFixed(2)}%"></div><span>${formatBytes(bytes)}</span></div>`;
+		`<div class="line" data-tip="${escapeHtml(`${name}, ${side === 'base' ? 'before' : 'after'}: ${bytes.toLocaleString('en-CA')} bytes`)}"><div class="bar bar--${side}" style="--w:${((bytes / scale) * 100).toFixed(2)}%"></div><span>${formatBytes(bytes)}</span></div>`;
 	const groups = names
 		.sort((a, b) => size(head, b) - size(head, a))
 		.map(
@@ -68,7 +68,12 @@ export function renderSizes(heading, base, head) {
 			`<tr><th scope="row">${name}</th>${['gzip', 'raw'].map((unit) => cell(base, name, unit) + cell(head, name, unit)).join('')}</tr>`,
 	);
 
-	return `<section class="card"><input class="sr" type="radio" name="unit" id="unit-gzip" checked><input class="sr" type="radio" name="unit" id="unit-raw"><div class="head-row"><h2>${heading}</h2><div class="tabs"><label for="unit-gzip">Compressed</label><label for="unit-raw">Uncompressed</label></div></div>${renderBars(base, head, 'gzip')}${renderBars(base, head, 'raw')}<details><summary>Show as a table</summary><div class="scroll"${scrollable('Built files by kind')}><table><thead><tr><th>Kind</th><th class="num">Before, gzip</th><th class="num">After, gzip</th><th class="num">Before, raw</th><th class="num">After, raw</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details></section>`;
+	const table = `<div class="scroll"${scrollable('Built files by kind')}><table><thead><tr><th>Kind</th><th class="num">Before, gzip</th><th class="num">After, gzip</th><th class="num">Before, raw</th><th class="num">After, raw</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+
+	return renderSection(
+		heading,
+		`<input class="sr" type="radio" name="unit" id="unit-gzip" checked><input class="sr" type="radio" name="unit" id="unit-raw"><div class="head-row"><div class="tabs"><label for="unit-gzip">Compressed</label><label for="unit-raw">Uncompressed</label></div></div>${renderBars(base, head, 'gzip')}${renderBars(base, head, 'raw')}${renderFold('The same as a table', table)}`,
+	);
 }
 
 /** Pairs a file that only base has with one that only head has, when one folder's name is all that differs. */
@@ -162,9 +167,15 @@ export function renderFiles(files) {
 		const bar = `<div class="delta" aria-hidden="true"><i class="${head < base ? 'less' : 'more'} tone--${toneOf(base, head)}" style="--w:${width}%"></i></div>`;
 		const label = `<code translate="no">${escapeHtml(name)}</code>${count > 1 ? ` <span class="muted">(${count} files)</span>` : ''}`;
 
-		return `<tr><th scope="row">${label}</th><td>${bar}</td><td class="num"><span class="change change--${toneOf(base, head)}">${describeFile(base, head)}</span></td></tr>`;
+		return `<tr data-tip="${escapeHtml(`Before ${formatBytes(base)}, after ${formatBytes(head)}`)}"><th scope="row">${label}</th><td>${bar}</td><td class="num"><span class="change change--${toneOf(base, head)}">${describeFile(base, head)}</span></td></tr>`;
 	});
 	const more = files.length - shown.length;
 
-	return `<section class="card files"><h2>Files that changed most, compressed</h2><div class="scroll"${scrollable('Files that changed most')}><table><thead><tr><th>File</th><th>Smaller ← → larger</th><th class="num">Change</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>${more > 0 ? `<p class="muted">${plural(more, 'more file')} changed by less.</p>` : ''}</section>`;
+	const table = `<div class="scroll"${scrollable('Files that changed most')}><table><thead><tr><th>File</th><th>Smaller ← → larger</th><th class="num">Change</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+
+	return renderSection(
+		'Files that changed most, compressed',
+		`${table}${more > 0 ? `<p class="muted">${plural(more, 'more file')} changed by less.</p>` : ''}`,
+		{ className: 'files' },
+	);
 }

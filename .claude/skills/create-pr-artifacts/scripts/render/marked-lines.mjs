@@ -1,18 +1,19 @@
 // Shows lines of code before and after as one short edit, with a sign on each line that goes or comes and a mark on the
 // words that differ.
+import { dedent, holdCode } from './code.mjs';
 import { markSamples } from './diagram/sample.mjs';
-import { escapeHtml } from './html.mjs';
+import { escapeHtml, scrollable } from './html.mjs';
 
 /** Style of an edit. The signs are not selected with the lines, so that a reader copies code alone. */
 export const LINES_STYLE = `
-.lines{margin:0;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:var(--inset);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55}
+.lines{display:grid;grid-template-columns:minmax(max-content,1fr);margin:0;overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--inset);white-space:pre;font-size:13px;line-height:1.55}
 .lines div{padding:2px 10px 2px 28px;text-indent:-18px}
 .lines div:first-child{padding-top:6px}.lines div:last-child{padding-bottom:6px}
 .lines div::before{content:attr(data-sign);display:inline-block;width:18px;text-indent:0;font-weight:700}
-.lines .was{background:var(--red-bg)}.lines .now{background:var(--green-bg)}
-.lines .was::before{color:var(--red)}.lines .now::before{color:var(--green)}
+.lines .was{background:var(--removed-bg)}.lines .now{background:var(--new-bg)}
+.lines .was::before{color:var(--removed)}.lines .now::before{color:var(--new)}
 .lines mark{color:inherit;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;background:none}
-.lines .was mark{text-decoration-color:var(--red)}.lines .now mark{text-decoration-color:var(--green)}
+.lines .was mark{text-decoration-color:var(--removed)}.lines .now mark{text-decoration-color:var(--new)}
 `;
 
 /** How a line is shown: its class, its sign, and what a screen reader says before it. */
@@ -101,6 +102,36 @@ function writeBlock({ removed, added }) {
 		: { removed: removed.map(escapeHtml), added: added.map(escapeHtml) };
 }
 
+/**
+ * Returns what gives each next line of one version its place, from which its words get their colours.
+ *
+ * @param {string[]} lines The lines of the version.
+ * @param {import('./code.mjs').CodePlace} [place] Where the first of them is from. Text that is not code has none.
+ * @returns {(lines: string[]) => string[]} Takes the next lines as HTML.
+ */
+function placeLines(lines, place) {
+	const { path, side, line = 1 } = place ?? {};
+	const within = side ? undefined : lines.join('\n');
+	let next = line;
+
+	return (some) =>
+		some.map((html) => {
+			const held = path ? holdCode({ path, side, line: next, within }, html) : html;
+
+			next += 1;
+
+			return held;
+		});
+}
+
+/** Splits both versions into lines without the indentation that all of them share. */
+function dedentBoth(before, after) {
+	const [older, newer] = [linesOf(before), linesOf(after)];
+	const lines = dedent([...older, ...newer]);
+
+	return [lines.slice(0, older.length), lines.slice(older.length)];
+}
+
 /** Writes lines of one side as HTML, each with its sign and what a screen reader says. */
 function writeLines(side, lines) {
 	const { name, sign, said } = SIDES[side];
@@ -112,27 +143,38 @@ function writeLines(side, lines) {
 /** Returns the lines of a text, of which an empty one has none. */
 const linesOf = (text) => (text ? text.split('\n') : []);
 
+/** Puts lines into a block that scrolls sideways. */
+const wrapLines = (rows, name) => `<pre class="lines" translate="no"${scrollable(name)}>${rows}</pre>`;
+
+/**
+ * Where the lines of each version are from, when they are code.
+ *
+ * @typedef {{ before?: import('./code.mjs').CodePlace, after?: import('./code.mjs').CodePlace }} Places
+ */
+
 /**
  * Renders two texts as two blocks to stand beside each other, with the lines that differ marked in each.
  *
  * @param {string} before The text before.
  * @param {string} after The text after.
+ * @param {Places} [places] What they are.
  * @returns {{ before: string, after: string }} HTML of each.
  */
-export function renderBeside(before, after) {
+export function renderBeside(before, after, places = {}) {
+	const [older, newer] = dedentBoth(before, after);
+	const [placeOld, placeNew] = [placeLines(older, places.before), placeLines(newer, places.after)];
 	const sides = { before: '', after: '' };
 
-	for (const { kept, ...block } of joinLines(linesOf(before), linesOf(after))) {
-		const { removed, added } = kept ? {} : writeBlock(block);
-		const same = kept && writeLines('kept', kept.map(escapeHtml));
+	for (const { kept, ...block } of joinLines(older, newer)) {
+		const { removed, added } = kept
+			? { removed: kept.map(escapeHtml), added: kept.map(escapeHtml) }
+			: writeBlock(block);
 
-		sides.before += same ?? writeLines('removed', removed);
-		sides.after += same ?? writeLines('added', added);
+		sides.before += writeLines(kept ? 'kept' : 'removed', placeOld(removed));
+		sides.after += writeLines(kept ? 'kept' : 'added', placeNew(added));
 	}
 
-	const wrap = (rows) => `<pre class="lines" translate="no">${rows}</pre>`;
-
-	return { before: wrap(sides.before), after: wrap(sides.after) };
+	return { before: wrapLines(sides.before, 'Before'), after: wrapLines(sides.after, 'After') };
 }
 
 /**
@@ -140,18 +182,35 @@ export function renderBeside(before, after) {
  *
  * @param {string} [before] The lines before. Something new has none.
  * @param {string} [after] The lines after. Something that goes has none.
+ * @param {Places & { name?: string }} [places] Where they are from, and what a screen reader calls the block, which no
+ *     other block on the page is called.
  * @returns {string} HTML.
  */
-export function renderEdit(before, after) {
-	const rows = joinLines(linesOf(before), linesOf(after)).map(({ kept, ...block }) => {
+export function renderEdit(before, after, { name = 'Code before and after', ...places } = {}) {
+	const [older, newer] = dedentBoth(before, after);
+	const [placeOld, placeNew] = [placeLines(older, places.before), placeLines(newer, places.after)];
+	const rows = joinLines(older, newer).map(({ kept, ...block }) => {
 		if (kept) {
-			return writeLines('kept', kept.map(escapeHtml));
+			const lines = kept.map(escapeHtml);
+
+			// The line is in both versions, so both go on to their next one.
+			placeOld(lines);
+
+			return writeLines('kept', placeNew(lines));
 		}
 
 		const { removed, added } = writeBlock(block);
 
-		return writeLines('removed', removed) + writeLines('added', added);
+		return writeLines('removed', placeOld(removed)) + writeLines('added', placeNew(added));
 	});
 
-	return `<pre class="lines" translate="no">${rows.join('')}</pre>`;
+	return wrapLines(rows.join(''), name);
 }
+
+/**
+ * Returns the place of a text that a program sent, received or printed, whose words have colours when it is JSON.
+ *
+ * @param {string} [text] The text.
+ * @returns {import('./code.mjs').CodePlace | undefined} The place, or nothing for any other text.
+ */
+export const placeOfText = (text = '') => (/^\s*[[{]/.test(text) ? { path: 'text.json' } : undefined);

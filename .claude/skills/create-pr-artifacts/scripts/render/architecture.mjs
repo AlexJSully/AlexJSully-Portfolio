@@ -1,5 +1,6 @@
 // Renders how the parts connect and how data flows before and after the change, for a reader to explore.
 import { shortSha } from '../lib/core/short-sha.mjs';
+import { renderChip } from './chip.mjs';
 import { compareStyle, renderComparison, renderModes, stackStyle } from './compare.mjs';
 import { DATA_STYLE, nameArrows, renderDataChanges, renderDataStep, renderLinkedStep } from './data-flow.mjs';
 import { DIAGRAM_STYLE, drawBeforeAndAfter, markArrows, markReplacements, renderAsText } from './diagram.mjs';
@@ -11,6 +12,7 @@ import { FOCUS_STYLE, besideStyle, focusStyle, pickOnClick, renderFocus, renderM
 import { escapeHtml, inlineCode, renderMadeUp } from './html.mjs';
 import { readBoth } from './methods.mjs';
 import { renderPage } from './page.mjs';
+import { renderSection } from './section.mjs';
 import { ENDS_STYLE, renderStartToEnd } from './start-to-end.mjs';
 import { renderViewer } from './viewer.mjs';
 import { explainWalk } from './walk.mjs';
@@ -32,12 +34,12 @@ main{max-width:1480px}
 .shapes+.sides{margin-top:16px}
 .points{padding-left:20px;display:grid;gap:4px}
 .key{display:inline-block;width:14px;height:14px;border:1.5px solid var(--muted);border-radius:4px;background:var(--card)}
-.key--new{border-color:var(--green);background:var(--green-bg)}
-.key--changed{border-color:var(--accent);background:var(--accent-bg)}
-.key--removed{border-color:var(--red);background:var(--red-bg);border-style:dashed}
+.key--new{border-color:var(--new);background:var(--new-bg)}
+.key--changed{border-color:var(--changed);background:var(--changed-bg)}
+.key--removed{border-color:var(--removed);background:var(--removed-bg);border-style:dashed}
 .key--arrow{height:0;border-width:2px 0 0;border-radius:0}
-.key--added{border-color:var(--green)}
-.key--dropped{border-color:var(--red);border-top-style:dashed}
+.key--added{border-color:var(--new)}
+.key--dropped{border-color:var(--removed);border-top-style:dashed}
 `;
 
 /**
@@ -71,7 +73,7 @@ function renderPoints({ before, after }) {
 			: '';
 	const sides = side('Before', before.points) + side('After', after.points);
 
-	return sides && `<section class="card"><h2>What is different</h2><div class="sides">${sides}</div></section>`;
+	return sides && renderSection('What is different', `<div class="sides">${sides}</div>`);
 }
 
 /** Renders both sides of a comparison as text. */
@@ -119,7 +121,7 @@ function renderLegend(graphs) {
 	const names = { ...KIND_NAMES, ...(isReplaced ? { removed: 'Removed or replaced by this PR' } : {}) };
 	const kinds = new Set(nodes.map(({ kind }) => kind));
 	const changes = new Set(graphs.flatMap(({ edges }) => edges.map(({ change }) => change)));
-	const chip = (key, name) => `<span class="chip"><span class="key key--${key}"></span>${escapeHtml(name)}</span>`;
+	const chip = (key, name) => renderChip('fact', `<span class="key key--${key}"></span>${escapeHtml(name)}`);
 
 	return [
 		...Object.entries(names)
@@ -202,7 +204,7 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, da
 	const parts = compareParts(pr, { title, before, after, walk }, data, flow);
 	const shown = [parts, ...(flow ? [flow] : [])];
 	const flowCards = flow
-		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p>${renderMadeUp('The data in the boxes shows what the change does to it, and is not from a real run.')}<p class="muted">A line with − is gone or moved, and one with + is new or moved.</p>${renderStartToEnd(flow.merged.nodes, data.ends)}${flow.html}${renderSidesAsText(flow)}</section>${recorded?.html ?? ''}${renderDataChanges(flow.merged, data.records ?? [])}${recorded?.added ?? ''}`
+		? `${renderSection('How the data flows', `<p>${inlineCode(data.summary)}</p>${renderMadeUp('The data in the boxes shows what the change does to it, and is not from a real run.')}<p class="muted">A line with − is gone or moved, and one with + is new or moved.</p>${renderStartToEnd(flow.merged.nodes, data.ends)}${flow.html}${renderSidesAsText(flow)}`)}${recorded?.html ?? ''}${renderDataChanges(flow.merged, data.records ?? [])}${recorded?.added ?? ''}`
 		: '';
 
 	return renderPage(pr, {
@@ -222,7 +224,7 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, da
 			...shown.map(({ style }) => style),
 			recorded?.style ?? '',
 		].join(''),
-		body: `${renderPoints({ before, after })}<section class="card"><h2>How the parts connect</h2><p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}${renderSidesAsText(parts)}</section>${flowCards}`,
+		body: `${renderPoints({ before, after })}${renderSection('How the parts connect', `<p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}${renderSidesAsText(parts)}`)}${flowCards}`,
 		notes: recorded?.notes,
 		making: describeMaking(pr, Boolean(flow), recorded?.making),
 	});

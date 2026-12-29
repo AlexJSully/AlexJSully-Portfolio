@@ -1,5 +1,6 @@
 // Describes each part of a comparison: what changes there and why, what it connects to, and where its code is.
 import { SHAPES } from '../lib/pull-request/shapes.mjs';
+import { renderChip } from './chip.mjs';
 import { labelOf, shownFace } from './diagram.mjs';
 import { markOf } from './diagram/box.mjs';
 import { renderSample } from './diagram/sample.mjs';
@@ -10,7 +11,8 @@ import { renderLink } from './link.mjs';
 /** Says what an arrow's change means, with a sign so that the colour is never alone. */
 const CHANGES = { added: ['+', 'added'], removed: ['−', 'removed'] };
 
-const CHIPS = { new: 'chip--green', changed: 'chip--blue', removed: 'chip--red', context: '' };
+/** Renders how the pull request affects a box as a tag. */
+const renderMark = (face) => renderChip(face.kind === 'context' ? 'fact' : face.kind, escapeHtml(markOf(face)));
 
 /** Style of the list of a part's arrows. */
 export const EXPLORE_STYLE = `
@@ -48,7 +50,7 @@ export function renderChanges(view, { nodes }, offset) {
 
 		const why = after?.why || before?.why;
 
-		return `<li><span class="row"><button type="button"${pickOnClick(view, offset + index)}>${escapeHtml(nameOf(node))}</button><span class="chip ${CHIPS[shown.kind]}">${escapeHtml(markOf(shown))}</span></span>${why ? `<p>${inlineCode(why)}</p>` : ''}</li>`;
+		return `<li><span class="row"><button type="button"${pickOnClick(view, offset + index)}>${escapeHtml(nameOf(node))}</button>${renderMark(shown)}</span>${why ? `<p>${inlineCode(why)}</p>` : ''}</li>`;
 	});
 
 	return items.length > 0 ? `<h3>What changes</h3><ul class="changes">${items.join('')}</ul>` : '';
@@ -109,7 +111,7 @@ export function explainParts(pr, { nodes, edges }) {
 		const says = (face) => (face ? face.detail || face.label : 'Not there.');
 		const lit = joined.map(({ position }) => ({ index: position }));
 		const parts = [
-			`<h3>${escapeHtml(name)} <span class="chip ${CHIPS[shown.kind]}">${escapeHtml(markOf(shown))}</span></h3><p class="muted">${escapeHtml(SHAPES[shown.shape].name)}</p>`,
+			`<h3>${escapeHtml(name)} ${renderMark(shown)}</h3><p class="muted">${escapeHtml(SHAPES[shown.shape].name)}</p>`,
 			why ? `<p>${inlineCode(why)}</p>` : '',
 			renderVersions(says(before), says(after)),
 			renderSample('The data here', node),

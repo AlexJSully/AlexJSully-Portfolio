@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { readThemeFiles, sortGroupTokens } from './read-group-tokens.mjs';
+import { readGroups } from './read-tokens.mjs';
+
+describe('sortGroupTokens', () => {
+	it('sorts colours by what their names say, and keeps the rest as a palette', () => {
+		assert.deepEqual(
+			sortGroupTokens([
+				['--color-success', '#0a7d33'],
+				['--success-foreground', '#ffffff'],
+				['--mui-palette-error-main', '#c62828'],
+				['--bs-info', 'rgb(13 110 253)'],
+				['--warning-500', '#ffb300'],
+				['--warning-bg', '#fff3cd'],
+				['--violet', '#7a28c4'],
+				['--grey-500', '#888888'],
+				['--syntax-keyword', '#aa0000'],
+			]),
+			{
+				named: { new: '#0a7d33', removed: '#c62828', changed: '#0d6efd', attention: '#ffb300' },
+				palette: ['#7a28c4'],
+				syntax: { keyword: '#aa0000' },
+			},
+		);
+	});
+
+	it('takes the colour of a diff before that of a state', () => {
+		assert.equal(
+			sortGroupTokens([
+				['--success', '#00ff00'],
+				['--diff-added', '#0a7d33'],
+			]).named.new,
+			'#0a7d33',
+		);
+	});
+
+	it('returns nothing without a colour', () => {
+		assert.equal(sortGroupTokens([['--gap', '4px']]), null);
+	});
+});
+
+describe('readThemeFiles', () => {
+	it('reads the colours of a theme as text, alone and as the main step of a scale', () => {
+		assert.deepEqual(
+			readThemeFiles([
+				`export default createTheme({ palette: { success: { light: '#81c784', main: '#2e7d32' }, 'brand': "#663399" /* error: '#f00' */ } })`,
+			]),
+			[
+				['success', '#2e7d32'],
+				['brand', '#663399'],
+			],
+		);
+	});
+});
+
+describe('readGroups', () => {
+	it('reads each theme, follows references, and adds a theme that is written as code', () => {
+		const groups = readGroups(
+			[
+				':root{--green-7:#0a7d33;--success:var(--green-7)}',
+				'@media (prefers-color-scheme:dark){:root{--success:#5ee08a}}',
+			],
+			[`error: { main: '#c62828' }`],
+		);
+
+		assert.deepEqual(groups.light.named, { new: '#0a7d33', removed: '#c62828' });
+		assert.deepEqual(groups.dark.named, { new: '#5ee08a', removed: '#c62828' });
+	});
+
+	it('returns nothing for a project without colours', () => {
+		assert.equal(readGroups(['p{color:red}']), null);
+	});
+});

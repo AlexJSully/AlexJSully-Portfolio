@@ -1,4 +1,5 @@
 // Names the calls that do something specific: a retry, a repeat, or a turn to another service. Any other call has no name.
+import { renderChip } from '../chip.mjs';
 import { escapeHtml } from '../html.mjs';
 import { formatMs } from '../performance/figures.mjs';
 
@@ -58,9 +59,8 @@ export function renderBehaviour(calls) {
 		Repeat: () => '',
 		'Other service': () => `after ${calls[0].leaves} failed`,
 	}[behaviour.kind]();
-	const tone = behaviour.kind === 'Other service' ? 'blue' : 'amber';
 
-	return `<span class="did"><span class="chip chip--${tone}">${behaviour.label}</span>${more ? ` ${escapeHtml(more)}` : ''}</span>`;
+	return `<span class="did">${renderChip('behaviour', behaviour.label)}${more ? ` ${escapeHtml(more)}` : ''}</span>`;
 }
 
 /**

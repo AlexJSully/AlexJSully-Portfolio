@@ -13,7 +13,8 @@ import {
 	setUp,
 } from './methods.mjs';
 
-const render = (making, pr = PULL) => renderMethodsSection(pr, 'Code tour', making, '<ol></ol>');
+const render = (making, pr = PULL) =>
+	renderMethodsSection(pr, 'Code tour', making, { sources: '<ol></ol>', thirdParty: '<p>Octicons</p>' });
 
 describe('quote', () => {
 	it('gives a shell back what it was given', () => {
@@ -94,7 +95,10 @@ describe('renderMethodsSection', () => {
 		assert.match(html, /<dt>Made by<\/dt><dd><p>Made with AI by .*using Model 1/);
 		assert.match(html, /<dt>What ran<\/dt><dd><p>A script read <code translate="no">a\.js<\/code>\.<\/p>/);
 		assert.match(html, /<dt>Checked<\/dt>/);
-		assert.match(html, /<ol><\/ol><\/section>$/);
+		assert.match(
+			html,
+			/<dt>Third-party software<\/dt><dd><p>Octicons<\/p><\/dd><\/dl><ol><\/ol><\/div><\/details><\/section>$/,
+		);
 		assert.doesNotMatch(html, /Repeat it yourself|Made up<|<dt>With/);
 	});
 
@@ -113,7 +117,7 @@ describe('renderMethodsSection', () => {
 		assert.match(html, /<dt>Made up<\/dt><dd><p>The answers\.<\/p>/);
 		assert.match(
 			html,
-			/<p>More<\/p><h3>Repeat it yourself<\/h3><p>Times differ\.<\/p>.*echo &quot;&lt;a&gt;&quot;<\/pre>/,
+			/<p>More<\/p><details class="fold"><summary>[^<]*<\/summary><p>Times differ\.<\/p>.*echo &quot;&lt;a&gt;&quot;<\/hl><\/pre>/,
 		);
 	});
 });

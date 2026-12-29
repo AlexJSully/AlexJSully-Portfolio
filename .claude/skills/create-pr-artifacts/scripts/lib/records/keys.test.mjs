@@ -4,7 +4,11 @@ import { PULL, SOURCES } from '../../test-support/pull-request.mjs';
 import { keysOf, namedSources } from './keys.mjs';
 
 const RUN = { ...PULL, sources: SOURCES, terms: [], scene: { about: 'one map', set: 'look(30)' } };
-const FORM = { note: 'Adds a parser.[^retry]', timing: [{ name: 'Start', command: 'node a.js', perRun: 'Once.' }] };
+const FORM = {
+	chosen: 'asked',
+	note: 'Adds a parser.[^retry]',
+	timing: [{ name: 'Start', command: 'node a.js', perRun: 'Once.' }],
+};
 const STATED = ['performance.note', 'performance.timing[0].perRun', 'scene.about', 'architecture.summary'];
 const keys = (form = {}, run = {}, name = 'performance') =>
 	keysOf(name, { ...RUN, ...run }, { ...FORM, ...form }, STATED);
@@ -47,12 +51,17 @@ describe('keysOf', () => {
 		assert.deepEqual(compare({}, { app: null }), [false, false]);
 	});
 
-	it('films a demo again for every text but its summary, since the video shows them', () => {
+	it('keeps what was measured when another reason than the wish of the user is given for the artifact', () => {
+		assert.deepEqual(compare({ chosen: 'It shows the time.' }), [false, true]);
+	});
+
+	it('films a demo again for every text but its summary and its reason, since the video shows them', () => {
 		const stated = ['demo.summary', 'demo.scenes[0].note'];
 		const keyOf = (form) => keysOf('demo', RUN, form, stated).measureKey;
 		const form = { summary: 'It opens.', scenes: [{ note: 'Press it.' }] };
 
 		assert.equal(keyOf({ ...form, summary: 'It is open.' }), keyOf(form));
+		assert.equal(keyOf({ ...form, chosen: 'It moves.' }), keyOf({ ...form, chosen: 'asked' }));
 		assert.notEqual(keyOf({ ...form, scenes: [{ note: 'Press Menu.' }] }), keyOf(form));
 	});
 });

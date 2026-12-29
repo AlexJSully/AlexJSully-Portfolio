@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PULL } from '../test-support/pull-request.mjs';
-import { describeOrigin } from './origin.mjs';
+import { describeOrigin, explainKind, renderAbout, renderKind } from './origin.mjs';
 
 const PLAIN = { link: (text, url) => `${text} <${url}>`, text: (value) => value };
 
@@ -33,5 +33,41 @@ describe('describeOrigin', () => {
 
 	it('escapes the name for the artifact it is written in', () => {
 		assert.match(made({ model: 'x' }, { ...PLAIN, text: (value) => `[${value}]` }), /using \[x\]\./);
+	});
+});
+
+describe('what a kind of artifact is', () => {
+	it('is one sentence for each kind, with the reason for this one after it', () => {
+		const kinds = [
+			'Visual diff',
+			'Code tour',
+			'Architecture',
+			'Contract',
+			'Performance',
+			'Network calls',
+			'Bug fix',
+			'Demo',
+		];
+
+		for (const kind of kinds) {
+			const { reads, why } = explainKind(kind, 'It moves `menu`.');
+
+			assert.match(reads, /^[^.]+\.$/, kind);
+			assert.equal(why, 'It moves `menu`.');
+		}
+
+		assert.equal(explainKind('Demo', 'asked').why, 'The person who made this page asked for it.');
+	});
+
+	it('is what the button with its name opens and describes', () => {
+		const [, about, id] = /data-about="([^"]+)" aria-describedby="([^"]+)"/.exec(renderKind('Contract'));
+
+		assert.equal(about, id);
+		assert.match(
+			renderAbout('Contract', 'It drops `a`.'),
+			new RegExp(
+				`id="${id}" hidden><p>Lists .*<strong>Why this one:</strong> It drops <code translate="no">a</code>`,
+			),
+		);
 	});
 });

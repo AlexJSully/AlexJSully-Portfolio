@@ -3,6 +3,7 @@
 import { stageIds } from '../lib/runs/read-stages.mjs';
 import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp } from './html.mjs';
 import { renderLink } from './link.mjs';
+import { renderFold, renderSection } from './section.mjs';
 import { SITUATION_STYLE, makingOf, renderAdded, renderServices } from './situation.mjs';
 import { RECORDED } from './sources.mjs';
 
@@ -52,10 +53,10 @@ const STYLE = `
 .lane::before{content:'';position:absolute;left:calc(50% - 1px);width:2px;top:0;bottom:0;background:var(--line)}
 .lane.first::before,.lane--new::before{top:50%}.lane.last::before{bottom:50%}.lane--absent::before{display:none}
 .sign{position:relative;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--card);color:var(--muted);font:700 14px/1 system-ui,sans-serif}
-.sign--altered{color:var(--accent)}.sign--new{color:var(--green)}.sign--refused{color:var(--red)}.sign--left{color:var(--amber)}
+.sign--altered{color:var(--changed)}.sign--new{color:var(--new)}.sign--refused{color:var(--worse)}.sign--left{color:var(--removed)}
 .sign sup{position:absolute;left:14px;top:-3px;font-size:12px;color:var(--fg)}
 .sign--absent{width:9px;height:9px;border:1px solid var(--muted)}
-.lane.parts{background:var(--amber-bg)}
+.lane.parts{background:var(--changed-bg)}
 .no-stage{padding:12px 0;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
 .told{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}.told>p{margin-bottom:12px}
 .record+.record{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
@@ -64,7 +65,7 @@ const STYLE = `
 .record thead th:first-child{width:22%}
 .record th[scope=row]{font-weight:600}
 .record td p+p{margin-top:2px}
-.record tr.parts td{background:var(--amber-bg)}
+.record tr.parts td{background:var(--changed-bg)}
 .record code{overflow-wrap:anywhere}
 .record .sign{display:inline-grid;vertical-align:middle;background:none}
 .commit{display:none}
@@ -120,7 +121,7 @@ function renderLanes(side, { id }, { records, ids }) {
 			record.partsAt.includes(id) ? 'parts' : '',
 		];
 
-		return `<span class="${names.filter(Boolean).join(' ')}" title="${escapeHtml(`${index + 1}, ${record.name}: ${sayStep(step)}`)}">${renderMark(step.is, step.count)}</span>`;
+		return `<span class="${names.filter(Boolean).join(' ')}" data-tip="${escapeHtml(`${index + 1}, ${record.name}: ${sayStep(step)}`)}">${renderMark(step.is, step.count)}</span>`;
 	});
 	const counts = countSteps(steps);
 	const said = records.map((record, index) => `${record.name} ${sayStep(steps[index])}`).join(', ');
@@ -247,11 +248,17 @@ export function renderPipeline(run, { input, command, stages, records, runs, ser
 	const show = (list) => list.map((record) => renderRecord(record, stages, record.number)).join('');
 	const rest =
 		alike.length > 0
-			? `<details class="fold"><summary>Show ${plural(alike.length, 'record')} that both commits treat alike</summary>${show(alike)}</details>`
+			? renderFold(`${plural(alike.length, 'record')} that both commits treat alike`, show(alike), {
+					isOpen: true,
+				})
 			: '';
 
 	return {
-		html: `<section class="card" id="${RECORDED}"><h2>What happens to each record</h2><p class="lede">${escapeHtml(describeFlow(records))}. ${inlineCode(input)}</p>${renderMadeUp('What each commit does with these records was recorded from a run of its code.')}${renderStages(run, { stages, records, ids })}<div class="told"><p class="muted">A stage that passes a record on as it is has no row. The marked ones let it out in another way than before.</p>${show(parted)}</div>${rest}</section>`,
+		html: renderSection(
+			'What happens to each record',
+			`<p>${escapeHtml(describeFlow(records))}. ${inlineCode(input)}</p>${renderMadeUp('What each commit does with these records was recorded from a run of its code.')}${renderStages(run, { stages, records, ids })}<div class="told"><p class="muted">A stage that passes a record on as it is has no row. The marked ones let it out in another way than before.</p>${show(parted)}</div>${rest}`,
+			{ id: RECORDED },
+		),
 		added: renderServices(services, []) + renderAdded(files),
 		style: STYLE,
 		notes: [

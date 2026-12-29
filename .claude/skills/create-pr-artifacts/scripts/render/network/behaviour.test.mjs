@@ -15,8 +15,8 @@ describe('renderBehaviour', () => {
 	it('counts the retries of a call, and says how long the caller paused', () =>
 		assert.deepEqual(chipsOf([madeCall('/a', 0, FAILS), madeCall('/a', 110, FAILS), madeCall('/a', 122)]), [
 			'',
-			'Retry 1 after a pause of 100 ms',
-			'Retry 2 without a pause',
+			'↻Retry 1 after a pause of 100 ms',
+			'↻Retry 2 without a pause',
 		]));
 
 	it('says no single pause for retries in one row that paused differently', () => {
@@ -29,12 +29,12 @@ describe('renderBehaviour', () => {
 	});
 
 	it('names a call that is made again without a failure', () =>
-		assert.deepEqual(chipsOf([madeCall('/a', 0), madeCall('/a', 20)]), ['', 'Repeat']));
+		assert.deepEqual(chipsOf([madeCall('/a', 0), madeCall('/a', 20)]), ['', '↻Repeat']));
 
 	it('names the turn to another service after a failure', () =>
 		assert.deepEqual(chipsOf([madeCall('/a', 0, { ...FAILS, service: 'B & C' }), madeCall('/b', 20)]), [
 			'',
-			'Other service after B &amp; C failed',
+			'↻Other service after B &amp; C failed',
 		]));
 });
 

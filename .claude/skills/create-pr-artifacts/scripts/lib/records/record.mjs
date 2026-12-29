@@ -22,6 +22,7 @@ const ABOUT = [
 	'terms',
 	'versions',
 	'served',
+	'syntax',
 ];
 
 /**

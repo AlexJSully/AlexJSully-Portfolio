@@ -90,7 +90,7 @@ describe('renderMethods', () => {
 		assert.match(html, /conditions of every measurement[\s\S]*Computer<\/dt><dd>Test CPU/);
 	});
 
-	it('draws the way from the data through the code to the figures, and folds the rest', () => {
+	it('draws the way from the data through the code to the figures, and lets a reader fold the rest', () => {
 		const runs = ['Time', 'Peak memory'].map((name) => ({ group: 'Validate', name, about: 'x' }));
 		const [path, folded] = renderMethods(PULL, [METHOD], [], runs, []).split('</ol>');
 
@@ -102,7 +102,7 @@ describe('renderMethods', () => {
 				'Measured: Time and Peak memory',
 			],
 		);
-		assert.match(folded, /^<details><summary>Input, runs, and what is not covered<\/summary>/);
+		assert.match(folded, /^<details class="fold" open><summary>Input, runs, and what is not covered<\/summary>/);
 	});
 });
 

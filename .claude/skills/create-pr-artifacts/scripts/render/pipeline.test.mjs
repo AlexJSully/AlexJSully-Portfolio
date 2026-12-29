@@ -40,7 +40,7 @@ describe('renderPipeline', () => {
 	it('marks the records as made up, above what happens to them', () => {
 		assert.match(
 			html,
-			/<p class="lede">[^\n]*?<p class="made-up"><span class="chip chip--amber">Made-up data<\/span> <span>What each commit does with these records was recorded/,
+			/<h2>What happens to each record<\/h2>[^\n]*?<p class="made-up"><span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Made-up data<\/span> <span>What each commit does with these records was recorded/,
 		);
 	});
 
@@ -52,9 +52,8 @@ describe('renderPipeline', () => {
 	});
 
 	it('shows what happens to a record that the commits treat differently, and folds the others', () => {
-		const [, told, folded] = /What happens to each record(.*)Show 1 record that both commits treat alike(.*)/s.exec(
-			html,
-		);
+		const [, told, folded] =
+			/What happens to each record(.*)<summary>1 record that both commits treat alike(.*)/s.exec(html);
 
 		assert.match(told, /2\. <code translate="no">b<\/code>/);
 		assert.match(told, /Refused: no &lt;number&gt;/);

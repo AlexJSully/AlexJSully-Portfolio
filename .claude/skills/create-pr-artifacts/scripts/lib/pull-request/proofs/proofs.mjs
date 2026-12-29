@@ -75,7 +75,7 @@ async function readBeside(beside, { files, commits }) {
 		const text = JSON.stringify(beside.form, null, 1);
 
 		return {
-			evidence: { name: 'What runs', text: cut(text, MAX_FORM_LINES) },
+			evidence: { name: beside.name ?? 'What runs', text: cut(text, MAX_FORM_LINES) },
 			held: text,
 			whole: '',
 			isAnywhere: true,

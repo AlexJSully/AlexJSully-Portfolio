@@ -15,27 +15,28 @@ import { renderLink } from './link.mjs';
 import { LINES_STYLE, renderEdit } from './marked-lines.mjs';
 import { readBoth } from './methods.mjs';
 import { renderPage } from './page.mjs';
+import { renderFold, renderSection } from './section.mjs';
 import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from './viewer.mjs';
 
 /** The most places that are named where the repository still has an old name. */
 const MOST_LEFT = 5;
 
 const STYLE = `
-.contract h2{margin:0;font-size:19px;text-wrap:balance}
-.contract h2+p{margin-top:2px}
-.use+.use{margin-top:28px}
-.use h2{font-size:16px;color:var(--muted)}
+.contract h2{font-size:19px}
+.use{margin:0}
+.use+.use{margin-top:18px}
+.use h3{font-size:16px;color:var(--muted)}
 .edit{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:14px 0 18px;scroll-margin-top:${BAR_HEIGHT}px}
 .edit+.edit{border-top:1px solid var(--line)}
 .edit:focus{outline:none}
 .edit:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
-.edit h3{font-size:17px;line-height:1.35}
-.edit p{max-width:75ch}
+.edit h4{margin:0;font-size:17px;line-height:1.35}
 .own,.proof{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
 .links{font-size:13px}
 .safe{display:grid;gap:8px;margin:10px 0 0;padding-left:20px}
 .to-map{padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:600 13px/1.5 system-ui,sans-serif;cursor:pointer}
-.to-map:hover{border-color:var(--accent)}
+.to-map:hover{border-color:var(--accent);background:var(--accent-bg)}
+.to-map:active{background:var(--line)}
 .to-map .arrow{display:none}
 @media (max-width:600px){.to-map .wide{display:none}.to-map .arrow{display:inline}}
 .viewer:has([name=view][value=code]:checked) .proof,.viewer:has([name=view][value=definitions]:checked) .own{display:none}
@@ -139,6 +140,13 @@ function renderOrigin(pr, { notice, calls: { file } }) {
 	);
 }
 
+/** Returns the language of the code of a caller: that of its file, or else that of what it calls. */
+function callPlaces({ calls, before, after }) {
+	const path = calls.file ?? (after ?? before)?.file;
+
+	return path ? { before: { path }, after: { path } } : {};
+}
+
 /** Renders one entry that asks something of a caller: the edit in their code, or the definitions behind it. */
 function renderEntry(pr, entry, number) {
 	const { notice, action, calls, ifNothing, what, before, after, stillThere } = entry;
@@ -146,9 +154,9 @@ function renderEntry(pr, entry, number) {
 		? `<p>The word also stands in <code translate="no">${escapeHtml(before.file)}</code> for something else: ${inlineCode(stillThere)}</p>`
 		: '';
 
-	return `<article class="edit" id="edit-${number}" tabindex="-1"><div class="row"><h3>${inlineCode(action)}</h3>${renderNotice(notice)}</div>
-<div class="own">${renderOrigin(pr, entry)}${renderEdit(calls.before, calls.after)}<p><strong>If you change nothing:</strong> ${inlineCode(ifNothing)}</p>${after ? `<p class="links">${linkTo(pr, 'New definition', pr.headSha, after)}</p>` : ''}</div>
-<div class="proof"><p>${inlineCode(what)}</p>${renderEdit(before?.signature, after?.signature)}<p class="row links">${renderLinks(pr, entry)}</p>${still}${renderLeft(pr, entry)}</div></article>`;
+	return `<article class="edit" id="edit-${number}" tabindex="-1"><div class="row"><h4>${inlineCode(action)}</h4>${renderNotice(notice)}</div>
+<div class="own">${renderOrigin(pr, entry)}${renderEdit(calls.before, calls.after, { name: `Your code before and after, change ${number}`, ...callPlaces(entry) })}<p><strong>If you change nothing:</strong> ${inlineCode(ifNothing)}</p>${after ? `<p class="links">${linkTo(pr, 'New definition', pr.headSha, after)}</p>` : ''}</div>
+<div class="proof"><p>${inlineCode(what)}</p>${renderEdit(before?.signature, after?.signature, { name: `Definition before and after, change ${number}`, before: before && { path: before.file }, after: after && { path: after.file } })}<p class="row links">${renderLinks(pr, entry)}</p>${still}${renderLeft(pr, entry)}</div></article>`;
 }
 
 /** Renders an entry that asks nothing of a caller, on one line. */
@@ -167,7 +175,11 @@ function usesOf(entries) {
 function renderAnswer(entries, uses) {
 	const silence = describeSilence(entries);
 
-	return `<section class="card contract" id="map" tabindex="-1"><h2>What to change</h2>${silence ? `<p>${silence}</p>` : ''}${renderMap(uses)}${renderSearch(uses.flatMap(([, members]) => members))}</section>`;
+	return renderSection(
+		'What to change',
+		`${silence ? `<p>${silence}</p>` : ''}${renderMap(uses)}${renderSearch(uses.flatMap(([, members]) => members))}`,
+		{ id: 'map', className: 'contract' },
+	);
 }
 
 /** Renders each edit under what it belongs to, with a switch that turns all of them to their definitions. */
@@ -180,11 +192,11 @@ function renderEdits(pr, uses) {
 			return renderEntry(pr, entry, number);
 		});
 
-		return `<section class="use"><h2>${inlineCode(where)}</h2>${edits.join('')}</section>`;
+		return renderFold(`<h3>${inlineCode(where)}</h3>`, edits.join(''), { isOpen: true, className: 'use' });
 	});
-	const tools = `${renderChoices('view', 'What to show for each change', { code: 'Your code', definitions: 'Definitions, for reviewers' })}<button class="to-map end" type="button" aria-label="Back to all changes" onclick="document.getElementById('map').scrollIntoView({block:'start'})"><span class="wide">Back to all changes</span><span class="arrow">↑</span></button>`;
+	const tools = `${renderChoices('view', 'What to show for each change', { code: 'Your code', definitions: 'Definitions, for reviewers' })}<button class="to-map end" type="button" aria-label="Back to all changes" data-go="map"><span class="wide">Back to all changes</span><span class="arrow">↑</span></button>`;
 
-	return `<section class="card contract">${renderViewer(tools, sections.join(''))}</section>`;
+	return renderSection('Each change', renderViewer(tools, sections.join('')), { className: 'contract' });
 }
 
 /**
@@ -213,7 +225,11 @@ export function renderContract(pr, { summary, entries }) {
 	const uses = usesOf(asking);
 	const nothing =
 		safe.length > 0
-			? `<section class="card contract"><h2>Nothing to do for ${safe.length === 1 ? 'this' : 'these'}</h2><ul class="safe">${safe.map((entry) => renderSafe(pr, entry)).join('')}</ul></section>`
+			? renderSection(
+					`Nothing to do for ${safe.length === 1 ? 'this' : 'these'}`,
+					`<ul class="safe">${safe.map((entry) => renderSafe(pr, entry)).join('')}</ul>`,
+					{ className: 'contract' },
+				)
 			: '';
 
 	return renderPage(pr, {

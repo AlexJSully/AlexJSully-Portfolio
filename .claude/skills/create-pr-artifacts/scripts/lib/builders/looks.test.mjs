@@ -133,7 +133,7 @@ describe('describeLooks', () => {
 	it('names each design once, with its artifacts, and says nothing without one', () => {
 		assert.match(
 			describeLooks({ architecture: DESIGN, 'visual-diff': SHOP, demo: SHOP, performance: null }),
-			/^Look: that of `design` \(colours from its style sheets\) for architecture; that of `shop` \([^)]*\) for visual-diff, demo\. /,
+			/^Look: that of `design` \(colours from its style sheets\) for architecture\. Its tags for made, .+ have standard colours\. that of `shop` \([^)]*\) for visual-diff, demo\. /,
 		);
 		assert.equal(describeLooks({ demo: null }), null);
 	});

@@ -3,9 +3,11 @@
 import { sentOf } from '../../lib/runs/compare-runs.mjs';
 import { placeCalls } from '../../lib/runs/place-calls.mjs';
 import { MAX_SENT } from '../../lib/runs/stand-in.mjs';
+import { renderChip } from '../chip.mjs';
 import { escapeHtml, inlineCode, plural } from '../html.mjs';
-import { LINES_STYLE, renderEdit } from '../marked-lines.mjs';
+import { LINES_STYLE, placeOfText, renderEdit } from '../marked-lines.mjs';
 import { renderPage } from '../page.mjs';
+import { renderFold, renderSection } from '../section.mjs';
 import {
 	SITUATION_STYLE,
 	countRuns,
@@ -26,7 +28,6 @@ import { WATERFALL_STYLE, renderWaterfall } from './waterfall.mjs';
 const MOST_SENT = 4;
 
 const STYLE = `
-.case h2{margin:0;font-size:18px;text-wrap:balance}
 .said{margin:2px 0 0;font-size:15px}
 .tiles{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 14px;padding:0;list-style:none}
 .tiles small{display:block;color:var(--muted);font-size:12px}
@@ -69,7 +70,11 @@ function renderAddresses({ base, head }, nameOf) {
 	const addresses = [...new Set(calls.map(({ method, path }) => `${method} ${path}`))];
 
 	return isShort
-		? `<details class="fold full"><summary>Show every address in full</summary><ul>${addresses.map((address) => `<li><code translate="no">${escapeHtml(address)}</code></li>`).join('')}</ul></details>`
+		? renderFold(
+				'Every address in full',
+				`<ul>${addresses.map((address) => `<li><code translate="no">${escapeHtml(address)}</code></li>`).join('')}</ul>`,
+				{ className: 'full' },
+			)
 		: '';
 }
 
@@ -102,7 +107,7 @@ function renderSent({ base, head }, nameOf) {
 		.slice(0, MOST_SENT)
 		.map(
 			({ call, before, after, isCut }) =>
-				`<p><code translate="no">${escapeHtml(`${call.method} ${nameOf(call)}`)}</code></p>${renderEdit(before, after)}${describeHidden(before === after, isCut)}`,
+				`<p><code translate="no">${escapeHtml(`${call.method} ${nameOf(call)}`)}</code></p>${renderEdit(before, after, { name: `Sent with ${call.method} ${nameOf(call)}, before and after`, before: placeOfText(before), after: placeOfText(after) })}${describeHidden(before === after, isCut)}`,
 		);
 	const more =
 		pairs.length > MOST_SENT ? `<p class="muted">And ${plural(pairs.length - MOST_SENT, 'more call')}.</p>` : '';
@@ -124,14 +129,15 @@ function nameEnd({ exit, statuses, failed }) {
 }
 
 /** Shows what came out for whoever caused the calls, with a mark when that depends on something made up. */
-function renderResult({ base, head, differences }, madeUp) {
+function renderResult({ title, base, head, differences }, madeUp) {
 	const textOf = ({ outcome }) => `${nameEnd(outcome).replaceAll('`', '')}\n${outcome.text}`.trim();
 	const isSame = !differences.includes('outcome') && textOf(base) === textOf(head);
 	const { before, after } = cutOutputs(textOf(base), textOf(head));
+	const name = `What comes out, before and after: ${title}`;
 
 	return isSame
-		? `<details class="fold"><summary>What comes out is the same</summary>${madeUp}${renderEdit(after, after)}</details>`
-		: `<div class="result"><h3>What comes out</h3>${madeUp}${renderEdit(before, after)}</div>`;
+		? renderFold('What comes out is the same', `${madeUp}${renderEdit(after, after, { name })}`)
+		: `<div class="result"><h3>What comes out</h3>${madeUp}${renderEdit(before, after, { name })}</div>`;
 }
 
 /** Says how to read the drawing of the calls. */
@@ -159,7 +165,11 @@ function renderCase(run, item, { hasNames, given }, isFirst) {
 	};
 	const calls = `${renderFigures(item)}<div class="falls">${renderWaterfall('base', base, scale)}${renderWaterfall('head', head, scale)}</div>${renderSigns(item)}${renderAddresses(item, nameOf)}${renderSent(item, nameOf)}${renderResult(item, markMadeUp(given, item))}`;
 
-	return `<section class="card case"${isFirst ? ` id="${RECORDED}"` : ''}><h2>${inlineCode(item.title)}</h2><p class="said"><strong>${escapeHtml(capitalize(describeCalls(item)))}.</strong>${control ? ` ${inlineCode(control)}` : ''}</p>${renderWay(item, run)}${control ? `<details><summary>Show the calls</summary><div class="fold">${calls}</div></details>` : calls}</section>`;
+	return renderSection(
+		inlineCode(item.title),
+		`<p class="said"><strong>${escapeHtml(capitalize(describeCalls(item)))}.</strong>${control ? ` ${inlineCode(control)}` : ''}</p>${renderWay(item, run)}${control ? renderFold('The calls', calls, { isOpen: true }) : calls}`,
+		{ id: isFirst ? RECORDED : undefined },
+	);
 }
 
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -185,7 +195,7 @@ export function renderNetwork(run, { summary, files, services, cases }) {
 		heading: `${first.title}: ${describeCalls(first).split('; ')[0]}`,
 		summary,
 		detail: `Recorded in ${plural(Math.min(...sides.map(({ runs }) => runs)), 'run')} of each commit, of which one is drawn.`,
-		chips: names.size === 1 ? [`<span class="chip">To ${escapeHtml([...names][0])}</span>`] : [],
+		chips: names.size === 1 ? [renderChip('fact', `To ${escapeHtml([...names][0])}`)] : [],
 		style: STYLE,
 		body: [
 			renderServices(services, cases),

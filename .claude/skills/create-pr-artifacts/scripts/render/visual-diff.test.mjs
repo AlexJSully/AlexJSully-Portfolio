@@ -47,9 +47,9 @@ describe('renderVisualDiff', () => {
 		const html = renderVisualDiff(PR, [state([view('desktop'), view('mobile')])]);
 
 		assert.deepEqual(pageProblems(html), []);
-		assert.match(html, /style="left:20%;top:10%" title="button &quot;Send&quot;"/);
-		assert.match(html, /<p class="lede">The button turns green\.<\/p>/);
-		assert.match(html, /<details><summary>Size of each change<\/summary>.*1 changed pixel in 200×100/);
+		assert.match(html, /style="left:20%;top:10%" data-tip="button &quot;Send&quot;"/);
+		assert.match(html, /<p>The button turns green\.<\/p>/);
+		assert.match(html, /<details class="fold"><summary>Size of each change<\/summary>.*1 changed pixel in 200×100/);
 		assert.ok(html.includes('src/a.css') && !html.includes('src/a.ts'));
 	});
 
@@ -96,8 +96,8 @@ describe('renderVisualDiff', () => {
 		const html = renderVisualDiff(PR, [state([view('desktop', {}, { regions, names: ['page'] })])]);
 		const named = renderVisualDiff(PR, [state([view('desktop', {}, { regions, names: ['div "Results"'] })])]);
 
-		assert.match(html, /style="left:4%;top:4%" title="Most of the screen"/);
-		assert.match(named, /style="left:4%;top:4%" title="div &quot;Results&quot;"/);
+		assert.match(html, /style="left:4%;top:4%" data-tip="Most of the screen"/);
+		assert.match(named, /style="left:4%;top:4%" data-tip="div &quot;Results&quot;"/);
 		assert.ok(!html.includes('class="region"') && !named.includes('class="region"'));
 	});
 
@@ -116,8 +116,8 @@ describe('renderVisualDiff', () => {
 		const names = ['Beside the depot', 'Beside the depot'];
 		const html = renderVisualDiff(PR, [state([view('desktop', {}, { regions, names })])]);
 
-		assert.match(html, /title="Beside the depot, top left"/);
-		assert.match(html, /title="Beside the depot, bottom right"/);
+		assert.match(html, /data-tip="Beside the depot, top left"/);
+		assert.match(html, /data-tip="Beside the depot, bottom right"/);
 	});
 
 	it('says what both commits start from, and opens side by side when the change moves the view', () => {
@@ -166,14 +166,20 @@ describe('renderVisualDiff', () => {
 		const same = view('desktop', { log });
 
 		same.sides.base = same.sides.head;
-		assert.match(renderVisualDiff(PR, [state([view('desktop', { log })])]), /chip--red">1 console error, 0 before/);
+		assert.match(
+			renderVisualDiff(PR, [state([view('desktop', { log })])]),
+			/chip--worse"><span class="sign" aria-hidden="true">✗<\/span>1 console error, 0 before/,
+		);
 		assert.doesNotMatch(renderVisualDiff(PR, [state([same])]), /class="chip[^>]*>1 console error/);
 		assert.match(renderVisualDiff(PR, [state([same])]), /<\/div><\/div>.*Console and network: 1 console error/s);
 
 		const fixed = view('desktop');
 
 		fixed.sides.base = { ...fixed.sides.base, log };
-		assert.match(renderVisualDiff(PR, [state([fixed])]), /chip--green">0 console errors, 1 before/);
+		assert.match(
+			renderVisualDiff(PR, [state([fixed])]),
+			/chip--better"><span class="sign" aria-hidden="true">✓<\/span>0 console errors, 1 before/,
+		);
 	});
 
 	it('lists failed requests first, and says when the list is cut', () => {

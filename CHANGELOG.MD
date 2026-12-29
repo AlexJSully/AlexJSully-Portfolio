@@ -23,7 +23,9 @@ AI tooling:
 - `create-pr-artifacts` now names a source for every statement, checks that each quote is in the code, and audits every artifact before you see it
 - `create-pr-artifacts` artifacts now end with how they were made, what was checked and the commands to repeat them
 - `create-pr-artifacts` pages now have a glossary you can search, which links the documentation behind each definition and can explain an idea with a diagram you go through step by step
-- `create-pr-artifacts` pages now have diagrams that zoom, icons on links, and a warning before a link leaves the repository
+- `create-pr-artifacts` pages now have diagrams you can drag and zoom with the mouse wheel or by touch, sections that collapse, charts that show the exact value you point at, icons on links, and a warning before a link leaves the repository
+- `create-pr-artifacts` pages now say what each type of artifact shows and why it was made, colour the words of code, and give each group of labels one colour, taken from the design system of the project
+- `create-pr-artifacts` now names all third-party software in its README and on every artifact, with the version, the licence and the result of its security and privacy scan
 - `create-pr-artifacts` pages now block every network connection
 - `create-pr-artifacts` demos now show what a command works on before they run it, and show the pages it makes at a size you can read
 - `create-pr-artifacts` now opens fewer pages at once, runs one build at a time, and stops before your computer runs out of memory

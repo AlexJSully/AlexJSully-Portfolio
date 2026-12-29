@@ -1,25 +1,20 @@
 // Formats measured figures and says whether a change is better or worse.
 import { median } from '../../lib/measure/series.mjs';
+import { renderChip } from '../chip.mjs';
 import { inlineCode } from '../html.mjs';
-
-/** The largest share of a change for the worse, in percent, that counts as slightly worse. */
-const SLIGHT_CHANGE = 10;
 
 /** The smallest share, in percent, that does not read as 0.0%. */
 export const SMALLEST_SHARE = 0.05;
 
-/** Colours of the commit before, and of the commit after by how it compares. */
+/** Colours of the commit before, and of the commit after by how it compares. They are those of the tags. */
 export const TONE_STYLE = `
-:root{--before:light-dark(#0969da,#388bfd)}
-.tone--better{--tone:light-dark(#1a7f37,#2ea043)}
-.tone--worse{--tone:light-dark(#9a6700,#d29922)}
-.tone--bad{--tone:light-dark(#cf222e,#f85149)}
-.tone--same{--tone:light-dark(#59636e,#9198a1)}
-.key{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--tone,var(--before))}
+:root{--older:var(--muted)}
+.tone--better{--tone:var(--better)}.tone--worse{--tone:var(--worse)}.tone--same{--tone:var(--fg)}
+.key{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--tone,var(--older))}
 `;
 
-/** The chip that carries each tone. */
-const CHIPS = { better: ' chip--green', worse: ' chip--amber', bad: ' chip--red', same: '' };
+/** The group of the tag that carries each tone. */
+const GROUPS = { better: 'better', worse: 'worse', same: 'fact' };
 
 /** Returns a size with a unit, in steps of 1000 as browsers show it. */
 export function formatBytes(bytes) {
@@ -67,7 +62,7 @@ export const sayName = ({ name, unit }) => (unit === 'simulated ms' ? `${name} (
 
 /** Renders the name of a figure, with a mark on time that passes only inside a simulation. */
 export function renderName({ name, unit }) {
-	return `${inlineCode(name)}${unit === 'simulated ms' ? ' <span class="chip chip--amber">Simulated time</span>' : ''}`;
+	return `${inlineCode(name)}${unit === 'simulated ms' ? ` ${renderChip('made', 'Simulated time')}` : ''}`;
 }
 
 /** Describes the lowest and highest of several values, or the one value they all show. */
@@ -117,19 +112,14 @@ export function shareOf(before, after) {
  * @param {number} before Figure of the base commit.
  * @param {number} after Figure of the head commit.
  * @param {'less' | 'more' | 'neither'} [better] Which direction is an improvement.
- * @returns {'better' | 'worse' | 'bad' | 'same'} `worse` for a change of up to 10% in the wrong direction, `bad` for
- *     more, and `same` for a change that rounds to nothing or that is neither better nor worse.
+ * @returns {'better' | 'worse' | 'same'} `same` for a change that rounds to nothing or that is neither better nor worse.
  */
 export function toneOf(before, after, better = 'less') {
 	if (better === 'neither' || before === after || shareOf(before, after) < SMALLEST_SHARE) {
 		return 'same';
 	}
 
-	if (after < before === (better === 'less')) {
-		return 'better';
-	}
-
-	return shareOf(before, after) <= SLIGHT_CHANGE ? 'worse' : 'bad';
+	return after < before === (better === 'less') ? 'better' : 'worse';
 }
 
 /**
@@ -205,16 +195,8 @@ export function sayRunsShare(series) {
 	return shareOf(...closest) < SMALLEST_SHARE ? `up to ${most}` : `${least.replace(/ \w+$/, '')} to ${most}`;
 }
 
-/** Says how much a figure changed, with an arrow, for example `▼ 35% less`. */
-function describeShare(before, after, words) {
-	if (before === after) {
-		return 'no change';
-	}
-
-	return shareOf(before, after) < SMALLEST_SHARE
-		? 'under 0.1% change'
-		: `${after < before ? '▼' : '▲'} ${sayShare(before, after, words)}`;
-}
+/** Returns the arrow of a change, which tells its direction without a colour. */
+const arrowOf = (before, after) => (after < before ? '▼' : '▲');
 
 /**
  * Says what the runs of one commit come to: their median where the runs support a difference, and their range where they do
@@ -230,22 +212,26 @@ export function sayRuns(series, side) {
 	return isClear(series) || isUnchanged(series) ? format(median(series[side])) : formatRange(series[side], format);
 }
 
-/** Renders a change as a coloured chip, in words and with an arrow so that the colour is never alone. */
+/** Renders a change as a tag, in words and with an arrow so that the colour is never alone. */
 export function renderBadge(before, after, words, better) {
-	return `<span class="chip${CHIPS[toneOf(before, after, better)]}">${describeShare(before, after, words)}</span>`;
+	if (before === after) {
+		return renderChip('fact', 'no change');
+	}
+
+	return shareOf(before, after) < SMALLEST_SHARE
+		? renderChip('fact', 'under 0.1% change')
+		: renderChip(GROUPS[toneOf(before, after, better)], sayShare(before, after, words), arrowOf(before, after));
 }
 
-/** Renders the change between repeated runs as a chip, which is grey when they support no difference. */
+/** Renders the change between repeated runs as a tag, which has no colour when they support no difference. */
 export function renderRunsBadge(series) {
 	if (isUnchanged(series)) {
-		return '<span class="chip">no change</span>';
+		return renderChip('fact', 'no change');
 	}
 
 	if (!isClear(series)) {
-		return '<span class="chip">no clear difference</span>';
+		return renderChip('fact', 'no clear difference');
 	}
 
-	const [before, after] = limitsOf(series).closest;
-
-	return `<span class="chip${CHIPS[toneOfRuns(series)]}">${after < before ? '▼' : '▲'} ${sayRunsShare(series)}</span>`;
+	return renderChip(GROUPS[toneOfRuns(series)], sayRunsShare(series), arrowOf(...limitsOf(series).closest));
 }

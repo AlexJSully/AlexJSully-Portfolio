@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { READABLE, colourfulness, contrast, hexOf, isDark, makeReadable, mix, parseColour } from './colour.mjs';
+import {
+	READABLE,
+	colourfulness,
+	contrast,
+	difference,
+	hexOf,
+	hueDifference,
+	isDark,
+	makeReadable,
+	mix,
+	parseColour,
+	turnHue,
+} from './colour.mjs';
 
 describe('parseColour', () => {
 	for (const [text, expected] of [
@@ -70,4 +82,19 @@ describe('makeReadable', () => {
 			),
 			null,
 		));
+});
+
+describe('the look of two colours beside each other', () => {
+	it('tells how different they are', () => {
+		assert.ok(Math.abs(difference([0, 0, 0], [255, 255, 255]) - 1) < 0.001);
+		assert.equal(difference([9, 105, 218], [9, 105, 218]), 0);
+	});
+
+	it('turns a hue and keeps the rest', () => {
+		const turned = turnHue([90, 110, 90], 30);
+
+		assert.ok(Math.abs(hueDifference([90, 110, 90], turned) - 30) < 3);
+		assert.ok(Math.abs(contrast(turned, [255, 255, 255]) - contrast([90, 110, 90], [255, 255, 255])) < 1);
+		assert.ok(hueDifference([255, 0, 0], [250, 0, 20]) < 20);
+	});
 });

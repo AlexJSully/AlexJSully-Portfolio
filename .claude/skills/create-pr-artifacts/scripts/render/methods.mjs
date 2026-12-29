@@ -1,9 +1,11 @@
 // Writes the section that ends every page: who made it and how, what ran, what is made up, what was checked, and the
 // commands with which a reader repeats it.
 import { posix } from 'node:path';
-import { escapeHtml, inlineCode, plural } from './html.mjs';
+import { holdCode } from './code.mjs';
+import { escapeHtml, inlineCode, plural, scrollable } from './html.mjs';
 import { renderLink } from './link.mjs';
 import { describeOrigin } from './origin.mjs';
+import { renderFold, renderSection } from './section.mjs';
 
 /**
  * How the content of one page came to be.
@@ -24,7 +26,7 @@ export const METHODS = 'how';
 export const METHODS_STYLE = `
 .how{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;margin:0 0 14px}
 .how dt{color:var(--muted);font-weight:600}
-.how dd{margin:0;max-width:75ch;overflow-wrap:anywhere}
+.how dd{margin:0;overflow-wrap:anywhere}
 .how ul{margin:0;padding-left:18px}
 .how dd p+p{margin-top:6px}
 #${METHODS} h3{margin:16px 0 8px}
@@ -172,16 +174,22 @@ export function describeCheck({ audit, headSha }) {
 	return `${found}${named} compared ${plural(statements, 'statement')} with the code, the words or the recorded run that each one rests on, ${where}. Nothing else was checked, and a statement can still be wrong. All of it is for commit ${headSha}, and a later push needs a new page.`;
 }
 
+/** Links the version of Node.js that ran to its release notes. */
+const linkVersions = (pr, versions) =>
+	escapeHtml(versions).replace(/Node\.js (\d+\.\d+\.\d+)/, (name, version) =>
+		renderLink(pr, `https://github.com/nodejs/node/releases/tag/v${version}`, name),
+	);
+
 /**
  * Renders the section.
  *
  * @param {import('./page.mjs').PullRequest} pr The pull request.
  * @param {string} kind What the page is, as `describeOrigin` knows it.
  * @param {Making} making How its content came to be.
- * @param {string} sources Where the list of sources goes.
+ * @param {{ sources: string, thirdParty: string }} slots Where the list of sources and what others made go.
  * @returns {string} HTML.
  */
-export function renderMethodsSection(pr, kind, making, sources) {
+export function renderMethodsSection(pr, kind, making, { sources, thirdParty }) {
 	const { ran, versions, madeUp = [], details = '', commands = [], compare } = making;
 	const origin = describeOrigin(pr, kind, {
 		link: (text, url) => renderLink(pr, url, text),
@@ -190,14 +198,22 @@ export function renderMethodsSection(pr, kind, making, sources) {
 	const terms = [
 		['Made by', `<p>${origin}</p>`],
 		['What ran', renderSentences(ran)],
-		...(versions ? [['With', `<p>${escapeHtml(versions)}</p>`]] : []),
+		...(versions ? [['With', `<p>${linkVersions(pr, versions)}</p>`]] : []),
 		...(madeUp.length > 0 ? [['Made up', renderSentences(madeUp)]] : []),
 		['Checked', `<p>${escapeHtml(describeCheck(pr))}</p>`],
+		['Third-party software', thirdParty],
 	];
 	const repeat =
 		commands.length > 0
-			? `<h3>Repeat it yourself</h3>${compare ? `<p>${inlineCode(compare)}</p>` : ''}<details><summary>Show the commands</summary><pre class="block" translate="no" tabindex="0" role="region" aria-label="Commands to repeat it">${escapeHtml(commands.join('\n'))}</pre></details>`
+			? renderFold(
+					'Commands to repeat it',
+					`${compare ? `<p>${inlineCode(compare)}</p>` : ''}<pre class="block" translate="no"${scrollable('Commands to repeat it')}>${holdCode({ path: 'commands.sh' }, escapeHtml(commands.join('\n')))}</pre>`,
+				)
 			: '';
 
-	return `<section class="card" id="${METHODS}"><h2>How this was made, and how to repeat it</h2>${renderTerms(terms)}${details}${repeat}${sources}</section>`;
+	return renderSection(
+		'How this was made, and how to repeat it',
+		`${renderTerms(terms)}${details}${repeat}${sources}`,
+		{ id: METHODS },
+	);
 }

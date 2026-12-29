@@ -142,14 +142,14 @@ const COMMANDS = {
 	setup: async ({ yes }) => {
 		if (!yes) {
 			throw new CliError(
-				'Ask the user whether to download the headless browser, then pass --yes.',
+				'Ask the user whether to download the headless browser and the code highlighter, then pass --yes.',
 				EXIT.needsApproval,
 			);
 		}
 
 		await installBrowser(report);
 
-		return 'The headless browser is installed.';
+		return 'The headless browser and the code highlighter are installed.';
 	},
 
 	prepare: async ({ run: folder, 'trust-code': trust }) => {

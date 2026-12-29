@@ -47,11 +47,11 @@ describe('renderWaterfall', () => {
 		const marks = [{ change: 'same' }, { change: 'only' }];
 		const html = renderWaterfall('head', { calls, marks, figures: { calls: 2 } }, scale);
 
-		assert.match(html, /<i class="bad" style="--x:0\.00%;--w:25\.00%" title="step 1: status 503/);
+		assert.match(html, /<i class="bad" style="--x:0\.00%;--w:25\.00%" data-tip="step 1: status 503/);
 		assert.match(html, /<u style="--x:25\.00%;--w:25\.00%"><\/u><i class="good" style="--x:50\.00%/);
 		assert.match(
 			html,
-			/<small>Rates<\/small><span class="did"><span class="chip chip--amber">Retry 1<\/span> after a pause of 100 ms/,
+			/<small>Rates<\/small><span class="did"><span class="chip chip--behaviour"><span class="sign" aria-hidden="true">↻<\/span>Retry 1<\/span> after a pause of 100 ms/,
 		);
 		assert.match(html, /<span class="sr"> on step 3, <\/span>/);
 		assert.match(html, /Only after the change: /);
@@ -92,7 +92,7 @@ describe('renderWaterfall', () => {
 		const calls = readCalls(Array.from({ length: 14 }, (_, id) => madeCall(`/${'x'.repeat(id + 1)}`, id)));
 		const html = renderWaterfall('base', { calls, marks: only(calls), figures: { calls: 14 } }, scale);
 
-		assert.match(html, /Show 2 more rows/);
+		assert.match(html, /<details class="fold"><summary>2 more rows</);
 		assert.match(renderWaterfall('base', { calls: [], marks: [], figures: { calls: 0 } }, scale), /No call at all/);
 	});
 });

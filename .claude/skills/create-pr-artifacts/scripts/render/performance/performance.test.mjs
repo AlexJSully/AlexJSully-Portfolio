@@ -90,7 +90,7 @@ describe('renderPerformance', () => {
 	it('opens with what was found, then says why it could change', () => {
 		assert.match(
 			html,
-			/<p class="lede">4 figures: 1 better, 2 worse, 1 with no clear difference\.<\/p>\n<p class="lede muted">Adds a parser\.</,
+			/<p>4 figures: 1 better, 2 worse, 1 with no clear difference\.<\/p>\n<p class="muted">Adds a parser\.</,
 		);
 	});
 
@@ -99,11 +99,11 @@ describe('renderPerformance', () => {
 
 		assert.match(
 			summary,
-			/<h2>Start<\/h2>.*<p class="muted">Time<\/p><div class="row"><strong>55 ms<\/strong><span class="muted">was 110 ms<\/span><span class="chip chip--green">▼ 40% to 58% less</,
+			/<h2>Start<\/h2>.*<p class="muted">Time<\/p><div class="row"><strong>55 ms<\/strong><span class="muted">was 110 ms<\/span><span class="chip chip--better"><span class="sign" aria-hidden="true">▼<\/span>40% to 58% less</,
 		);
 		assert.match(
 			summary,
-			/<h2>The page .*JavaScript memory<\/p><div class="row"><strong>5\.1 kB to 5\.3 kB<\/strong><span class="muted">was 5\.0 kB to 5\.2 kB<\/span><span class="chip">no clear difference</,
+			/<h2>The page .*JavaScript memory<\/p><div class="row"><strong>5\.1 kB to 5\.3 kB<\/strong><span class="muted">was 5\.0 kB to 5\.2 kB<\/span><span class="chip chip--fact">no clear difference</,
 		);
 		assert.match(summary, /<h2>Size, compressed<\/h2>/);
 		assert.doesNotMatch(summary, /class="track"/);
@@ -114,8 +114,8 @@ describe('renderPerformance', () => {
 			Array.from({ length: count }, (_, index) => ({ ...MEASUREMENT.timings[0], name: `Figure ${index}` }));
 		const draw = (count) => renderPerformance(PULL, 'x', { ...MEASUREMENT, timings: figures(count) });
 
-		assert.match(draw(4), /<section class="card stat stat--wide"><h2>Start</);
-		assert.match(draw(3), /<section class="card stat"><h2>Start</);
+		assert.match(draw(4), /<section class="card stat stat--wide"><details class="part" open><summary><h2>Start</);
+		assert.match(draw(3), /<section class="card stat"><details class="part" open><summary><h2>Start</);
 	});
 
 	it('says on each card who took its figures, and marks time that passes only in a simulation', () => {
@@ -135,7 +135,10 @@ describe('renderPerformance', () => {
 		const added = [{ path: 'bench/day.mjs', text: 'x' }];
 
 		assert.match(html, /Measured from outside, while the code ran\./);
-		assert.match(card, /First house opens <span class="chip chip--amber">Simulated time<\/span>/);
+		assert.match(
+			card,
+			/First house opens <span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Simulated time<\/span>/,
+		);
 		assert.match(card, /Printed by the project's own command\./);
 		assert.doesNotMatch(card, /Whole run/);
 		assert.match(
@@ -155,7 +158,7 @@ describe('renderPerformance', () => {
 	it('shows the totals, the change of each file, and how it was measured', () => {
 		assert.match(
 			html,
-			/<strong>1\.6 kB<\/strong><span class="muted">was 1\.1 kB<\/span><span class="chip chip--red">▲ 45% larger</,
+			/<strong>1\.6 kB<\/strong><span class="muted">was 1\.1 kB<\/span><span class="chip chip--worse"><span class="sign" aria-hidden="true">▲<\/span>45% larger</,
 		);
 		assert.match(html, /app-\*\.js<\/code> <span class="muted">\(2 files\)/);
 		assert.match(html, /after <code translate="no">npm run build<\/code>/);
@@ -165,11 +168,11 @@ describe('renderPerformance', () => {
 	it('states a change in speed or memory only when the runs support it', () => {
 		assert.match(
 			html,
-			/<h3>Time<\/h3><span class="chip chip--green">▼ 40% to 58% less<.*<span>110 ms<\/span>.*<strong>55 ms</,
+			/<h3>Time<\/h3><span class="chip chip--better"><span class="sign" aria-hidden="true">▼<\/span>40% to 58% less<.*<span>110 ms<\/span>.*<strong>55 ms</,
 		);
 		assert.match(
 			html,
-			/<h3>JavaScript memory<\/h3><span class="chip">no clear difference<.*<span>5\.0 kB to 5\.2 kB<\/span>.*<strong>5\.1 kB to 5\.3 kB</,
+			/<h3>JavaScript memory<\/h3><span class="chip chip--fact">no clear difference<.*<span>5\.0 kB to 5\.2 kB<\/span>.*<strong>5\.1 kB to 5\.3 kB</,
 		);
 	});
 
@@ -193,7 +196,7 @@ describe('renderPerformance', () => {
 			'<h2>Every run: Start',
 			'<h2>Built files by kind',
 			'<h2>How this was made, and how to repeat it',
-			'<h3>Repeat it yourself',
+			'<summary>Commands to repeat it',
 		].map((heading) => page.indexOf(heading));
 
 		assert.deepEqual(pageProblems(page), []);
@@ -218,7 +221,7 @@ describe('renderPerformance', () => {
 	it('says how many runs are behind the figures, and how many files a page downloads only when that changed', () => {
 		const more = { ...MEASUREMENT.pageLoad, head: { ...side(6000, 1500), requests: 5 } };
 
-		assert.match(textOf(html), /the line is the median of the 3 on each commit/);
+		assert.match(textOf(html), /The line is the median of the 3 on each commit/);
 		assert.match(html, /First load of <code translate="no">\/<\/code><\/p>/);
 		assert.match(
 			renderPerformance(PULL, 'x', { ...MEASUREMENT, pageLoad: more }),
@@ -237,7 +240,10 @@ describe('renderPerformance', () => {
 		};
 		const page = renderPerformance(PULL, 'x', { ...MEASUREMENT, timings: [queries] });
 
-		assert.match(page, /<h3>Queries<\/h3><span class="chip chip--green">.*<span>1,400<\/span>.*<strong>2</);
+		assert.match(
+			page,
+			/<h3>Queries<\/h3><span class="chip chip--better"><span class="sign" aria-hidden="true">▼<\/span>.*<span>1,400<\/span>.*<strong>2</,
+		);
 		assert.ok(page.indexOf('<h2>Report') < page.indexOf('<h2>The page'));
 		assert.ok(page.indexOf('<h2>The page') < page.indexOf('<h2>Size'));
 	});

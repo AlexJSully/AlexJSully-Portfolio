@@ -3,9 +3,11 @@
 import { isStored, isTyped } from '../lib/browser/capture.mjs';
 import { sayStep } from '../lib/browser/say-step.mjs';
 import { nameThings } from '../lib/browser/scene-setup.mjs';
+import { holdCode } from './code.mjs';
 import { markSamples } from './diagram/sample.mjs';
 import { MADE_UP, escapeHtml, inlineCode, plural, renderMadeUp } from './html.mjs';
 import { PORT, quote, serveCommands, setUp } from './methods.mjs';
+import { renderFold, renderSection } from './section.mjs';
 
 /** Who runs a service, in the words of a reader. */
 const KINDS = {
@@ -24,11 +26,8 @@ const MOST_LINES = 24;
 /** Style of these parts. */
 export const SITUATION_STYLE = `
 .way{margin:4px 0 12px;color:var(--muted)}
-.listing{margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--inset);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}
-.listing{max-height:420px;overflow:auto}
+.listing{margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--inset);color:var(--fg);max-height:420px;overflow:auto;tab-size:4}
 .played{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-.fold{margin-top:10px}
-.fold>*+*{margin-top:8px}
 `;
 
 /** Says which command, requests or steps play a situation. */
@@ -216,7 +215,10 @@ export function renderServices(services, cases) {
 		...own.map(({ title, answers }) => `// First, in "${title}"\n${answers.map(writeAnswer).join('\n')}`),
 	].join('\n\n');
 
-	return `<section class="card"><h2>Who answered the calls ${MADE_UP}</h2><ul class="played">${rows.join('')}</ul><p class="muted">${limits.join(' ')}</p><details class="fold"><summary>Show the made-up answers</summary><pre class="listing" tabindex="0" translate="no">${escapeHtml(text)}</pre></details></section>`;
+	return renderSection(
+		`Who answered the calls ${MADE_UP}`,
+		`<ul class="played">${rows.join('')}</ul><p class="muted">${limits.join(' ')}</p>${renderFold('The made-up answers', `<pre class="listing" tabindex="0" translate="no">${escapeHtml(text)}</pre>`)}`,
+	);
 }
 
 /**
@@ -227,7 +229,17 @@ export function renderServices(services, cases) {
  */
 export function renderAdded(files) {
 	return files.length > 0
-		? `<section class="card"><details><summary>Show ${files.length === 1 ? 'the file' : plural(files.length, 'file')} added to both commits to record this</summary>${files.map(({ path, text }) => `<p><code translate="no">${escapeHtml(path)}</code></p><pre class="listing" tabindex="0" translate="no">${escapeHtml(text)}</pre>`).join('')}</details></section>`
+		? renderSection(
+				`${files.length === 1 ? 'The file' : plural(files.length, 'file')} added to both commits to record this`,
+				files
+					.map(({ path, text }) =>
+						renderFold(
+							`<code translate="no">${escapeHtml(path)}</code>`,
+							`<pre class="listing" tabindex="0" translate="no">${holdCode({ path }, escapeHtml(text))}</pre>`,
+						),
+					)
+					.join(''),
+			)
 		: '';
 }
 

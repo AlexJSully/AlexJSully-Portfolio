@@ -1,6 +1,7 @@
 // Draws figures that were measured repeatedly on both commits: one dot for each run, beside what they come to.
 import { median } from '../../lib/measure/series.mjs';
 import { escapeHtml, inlineCode, scrollable } from '../html.mjs';
+import { renderFold, renderSection } from '../section.mjs';
 import { FORMATS, renderName, renderRunsBadge, sayName, sayRuns, toneOfRuns } from './figures.mjs';
 import { TIMELINE_STYLE, renderTimeline } from './timeline.mjs';
 
@@ -14,8 +15,9 @@ export const RUNS_STYLE = `
 .runs strong{font-size:16px}
 .track{position:relative;height:20px;margin:0 6px;background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat}
 .track i{position:absolute;top:5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;opacity:.65;left:var(--x);background:var(--side)}
+.track i::after{content:"";position:absolute;inset:-5px -3px}
+.track i:hover{opacity:1;outline:2px solid var(--fg);outline-offset:1px}
 .track b{position:absolute;top:0;width:2px;height:20px;margin-left:-1px;left:var(--x);background:var(--fg)}
-.fold{margin-top:14px}
 .fold .figures{margin-top:12px}
 @media (forced-colors:active){.track,.track i,.track b{forced-color-adjust:none}}
 ${TIMELINE_STYLE}`;
@@ -28,13 +30,16 @@ function renderFigure(series) {
 	const largest = Math.max(...base, ...head) || 1;
 	const at = (value) => `--x:${((value / largest) * 100).toFixed(1)}%`;
 	const row = (label, colour, values) => {
-		const dots = values.map((value) => `<i style="${at(value)}" title="${format(value)}"></i>`);
+		const dots = values.map(
+			(value, index) =>
+				`<i style="${at(value)}" data-tip="${label}, run ${index + 1} of ${values.length}: ${format(value)}"></i>`,
+		);
 
 		return `<span>${label}</span><div class="track" style="--side:var(${colour})">${dots.join('')}<b style="${at(median(values))}"></b></div>`;
 	};
 	const label = `${group}, ${sayName(series)}: before ${before}, after ${after}`;
 
-	return `<div class="figure tone--${toneOfRuns(series)}${trace ? ' figure--long' : ''}"><div class="row"><h3>${renderName(series)}</h3>${renderRunsBadge(series)}</div><div class="runs" role="img" aria-label="${escapeHtml(label)}">${row('Before', '--before', base)}<span>${before}</span>${row('After', '--tone', head)}<strong>${after}</strong></div>${renderTimeline(series)}</div>`;
+	return `<div class="figure tone--${toneOfRuns(series)}${trace ? ' figure--long' : ''}"><div class="row"><h3>${renderName(series)}</h3>${renderRunsBadge(series)}</div><div class="runs" role="img" aria-label="${escapeHtml(label)}">${row('Before', '--older', base)}<span>${before}</span>${row('After', '--tone', head)}<strong>${after}</strong></div>${renderTimeline(series)}</div>`;
 }
 
 /**
@@ -49,10 +54,14 @@ export function renderFigures(group, list) {
 	const draw = (series) => `<div class="figures">${series.map(renderFigure).join('')}</div>`;
 	const whole =
 		around.length > 0
-			? `<details class="fold"><summary>Show the whole program, with its start and the reading of its input</summary>${draw(around)}</details>`
+			? renderFold('The whole program, with its start and the reading of its input', draw(around), {
+					isOpen: true,
+				})
 			: '';
 
-	return `<section class="card stat"><h2>Every run: ${inlineCode(group)}</h2>${main.length > 0 ? draw(main) : ''}${whole}</section>`;
+	return renderSection(`Every run: ${inlineCode(group)}`, `${main.length > 0 ? draw(main) : ''}${whole}`, {
+		className: 'stat',
+	});
 }
 
 /**
@@ -73,5 +82,8 @@ export function renderTable(list) {
 		return `<tr><th scope="row">${inlineCode(group)}</th><td>${renderName(series)}</td>${cell(base)}${cell(head)}</tr>`;
 	});
 
-	return `<details><summary>Show every run as a table</summary><div class="scroll"${scrollable('Every run')}><table><thead><tr><th>Measurement</th><th>Figure</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details>`;
+	return renderFold(
+		'Every run as a table',
+		`<div class="scroll"${scrollable('Every run')}><table><thead><tr><th>Measurement</th><th>Figure</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`,
+	);
 }

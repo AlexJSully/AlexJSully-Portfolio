@@ -32,18 +32,18 @@ export const BOX_STYLE = `
 .box .what{fill:var(--muted);font-size:12px}
 .box .mark{font-size:12px;font-weight:700}
 .box .data{font:12px ui-monospace,SFMono-Regular,Consolas,monospace}
-.box .data--added{fill:var(--green);font-weight:700}
-.box .data--removed{fill:var(--red);font-weight:700}
+.box .data--added{fill:var(--new);font-weight:700}
+.box .data--removed{fill:var(--removed);font-weight:700}
 .box .paper{fill:var(--inset);stroke:none}
-.box--new :is(.outline,.stroke){stroke:var(--green)}
-.box--new .outline{fill:var(--green-bg);stroke-width:1.5}
-.box--new .mark{fill:var(--green)}
-.box--changed :is(.outline,.stroke){stroke:var(--accent)}
-.box--changed .outline{fill:var(--accent-bg);stroke-width:1.5}
-.box--changed .mark{fill:var(--accent)}
-.box--removed :is(.outline,.stroke){stroke:var(--red)}
-.box--removed .outline{fill:var(--red-bg);stroke-width:1.5;stroke-dasharray:5 3}
-.box--removed .mark{fill:var(--red)}
+.box--new :is(.outline,.stroke){stroke:var(--new)}
+.box--new .outline{fill:var(--new-bg);stroke-width:1.5}
+.box--new .mark{fill:var(--new)}
+.box--changed :is(.outline,.stroke){stroke:var(--changed)}
+.box--changed .outline{fill:var(--changed-bg);stroke-width:1.5}
+.box--changed .mark{fill:var(--changed)}
+.box--removed :is(.outline,.stroke){stroke:var(--removed)}
+.box--removed .outline{fill:var(--removed-bg);stroke-width:1.5;stroke-dasharray:5 3}
+.box--removed .mark{fill:var(--removed)}
 .box--new .what,.box--changed .what,.box--removed .what{fill:var(--fg)}
 `;
 

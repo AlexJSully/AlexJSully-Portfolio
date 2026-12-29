@@ -1,8 +1,10 @@
 // Renders what was measured on the base and head commits: sizes, speed, memory, and counts.
 import { posix } from 'node:path';
 import { median } from '../../lib/measure/series.mjs';
+import { renderChip } from '../chip.mjs';
 import { escapeHtml, inlineCode, plural } from '../html.mjs';
 import { renderPage } from '../page.mjs';
+import { renderSection } from '../section.mjs';
 import { RECORDED } from '../sources.mjs';
 import {
 	FORMATS,
@@ -25,12 +27,11 @@ import { describeVerdict } from './verdict.mjs';
 
 const STYLE = `
 .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;grid-auto-flow:dense}
-.stat{display:grid;gap:12px;align-content:start}
+.stat .section-body{display:grid;gap:12px;align-content:start}
 .stat--wide{grid-column:1/-1}
 .stat--wide .figures{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
-.stat h2{margin:0}
 .stat strong{font-size:24px;line-height:1.2;letter-spacing:-.02em}
-.stat .from{align-self:end;font-size:12px}
+.stat .from{font-size:12px}
 .legend{display:grid;gap:4px;font-size:12px;padding:0 2px}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 tbody th{font-weight:400}
@@ -44,8 +45,7 @@ const LEGEND = [
 	['', 'Before'],
 	['tone--better', 'After, better'],
 	['tone--worse', 'After, worse'],
-	['tone--bad', 'worse by more than 10% even between the closest runs'],
-	['tone--same', 'no clear difference, or neither better nor worse'],
+	['tone--same', 'After, with no clear difference, or neither better nor worse'],
 ]
 	.map(([tone, text]) => `<span><i class="key ${tone}"></i>${text}</span>`)
 	.join('');
@@ -71,7 +71,9 @@ function renderSizeStat(label, base, head) {
 function renderCard(heading, stats, from) {
 	const width = stats.length > MOST_IN_COLUMN ? ' stat--wide' : '';
 
-	return `<section class="card stat${width}"><h2>${heading}</h2><div class="figures">${stats.join('')}</div><p class="muted from">${from}</p></section>`;
+	return renderSection(heading, `<div class="figures">${stats.join('')}</div><p class="muted from">${from}</p>`, {
+		className: `stat${width}`,
+	});
 }
 
 /** Returns whether a command runs one of the files that were written for the comparison. */
@@ -101,7 +103,7 @@ function describeSource(figures, target, added) {
 function renderSummary(group, list, { methods, added }) {
 	const figures = list.filter(({ around }) => !around);
 	const { target = '', madeUp } = methods.find(({ name }) => name === group) ?? {};
-	const mark = madeUp ? '<span class="chip chip--amber">Made-up input</span> ' : '';
+	const mark = madeUp ? `${renderChip('made', 'Made-up input')} ` : '';
 	const stats = figures.map((series) =>
 		renderStat(renderName(series), sayRuns(series, 'head'), sayRuns(series, 'base'), renderRunsBadge(series)),
 	);
@@ -114,7 +116,7 @@ function describeSample(runs) {
 	const counts = runs.map(({ head }) => head.length);
 	const [low, high] = [Math.min(...counts), Math.max(...counts)];
 
-	return `Each dot is one run, and the line is the median of the ${low === high ? low : `${low} to ${high}`} on each commit. Every scale starts at zero. A share such as "10% to 30% less" goes from the two runs that are closest to each other to the two that are farthest apart. Where the difference is not clear, the range stands in place of the median.`;
+	return `Each dot is one run: point at it for its figure. The line is the median of the ${low === high ? low : `${low} to ${high}`} on each commit. Every scale starts at zero. A share such as "10% to 30% less" goes from the two runs that are closest to each other to the two that are farthest apart. Where the difference is not clear, the range stands in place of the median.`;
 }
 
 /**
@@ -227,18 +229,18 @@ function conditionsOf({ built, pageLoad, pageRuns, timings, app }) {
 	if (built || pageLoad) {
 		conditions.push([
 			'Compressed',
-			'Each file by itself with gzip at level 9, then added up. A server or CDN may compress differently',
+			'Each file by itself with gzip at level 9, then added up. A server or CDN may compress differently.',
 		]);
 	}
 
 	if (pageRuns.length > 0) {
-		conditions.push(['Network', 'The server is on the same computer, so a visitor waits longer than these times']);
+		conditions.push(['Network', 'The server is on the same computer, so a visitor waits longer than these times.']);
 	}
 
 	if (pageRuns.length + timings.length > 0) {
 		conditions.push([
 			'Comparison',
-			'The commits took turns, so a busy moment affects both. A difference counts only when every run of one commit is above every run of the other',
+			'The commits took turns, so a busy moment affects both. A difference counts only when every run of one commit is above every run of the other.',
 		]);
 	}
 

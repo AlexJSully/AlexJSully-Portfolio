@@ -52,11 +52,11 @@ export const FOCUS_STYLE = `
 .picks label,.move{position:relative;padding:3px 10px;border:1px solid var(--line);border-radius:6px;background:var(--inset);font:600 13px/1.5 system-ui,sans-serif;color:var(--fg);cursor:pointer}
 .picks label{max-width:100%;overflow-wrap:anywhere}
 .picks label:hover,.move:hover{border-color:var(--accent)}
+.picks label:active,.move:active{background:var(--line)}
 .picks label:has(:checked){border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
 .picks label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 .about{display:none;gap:8px;align-content:start}
 .focus:has(.pick--none:checked) .about--none{display:grid}
-.about>p{max-width:75ch}
 .about h3{font-size:15px}
 .versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 18px}
 .about h4{margin:0 0 2px;font-size:12px;color:var(--muted)}

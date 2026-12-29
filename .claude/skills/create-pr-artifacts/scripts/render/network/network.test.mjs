@@ -71,7 +71,10 @@ describe('renderNetwork', () => {
 		const html = page([situation([run(once)], [run([], { text: 'bad' })])]);
 
 		assert.ok(html.indexOf('Who answered the calls') < html.indexOf('<h2>It fails'));
-		assert.match(html, /<h3>What comes out<\/h3><p class="made-up"><span class="chip chip--amber">Made-up data</);
+		assert.match(
+			html,
+			/<h3>What comes out<\/h3><p class="made-up"><span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Made-up data</,
+		);
 		assert.doesNotMatch(mainOf(page([situation([run(once)], [run([])])], [])), /Made-up data/);
 	});
 
@@ -80,8 +83,8 @@ describe('renderNetwork', () => {
 		const html = page([situation([run([calls[0]])], [run(calls)])]);
 
 		assert.match(html, /GET \/s\?…&amp;page=2/);
-		assert.match(html, /Show every address in full<\/summary>.*GET \/s\?db=a&amp;page=2/);
-		assert.doesNotMatch(page([situation([run(once)], [run([])])]), /every address in full/);
+		assert.match(html, /Every address in full<\/summary>.*GET \/s\?db=a&amp;page=2/);
+		assert.doesNotMatch(page([situation([run(once)], [run([])])]), /every address in full/i);
 	});
 
 	it('shows what is sent and what comes out where they differ', () => {
@@ -110,12 +113,12 @@ describe('renderNetwork', () => {
 		assert.match(html, /differs only in what is not shown: after the first 600 characters, or in a private value/);
 	});
 
-	it('folds the calls of a situation that is there to show no difference, and says who answers for the project', () => {
+	it('lets a reader fold the calls of a situation that is there to show no difference, and says who answers for the project', () => {
 		const same = situation([run(once)], [run(once)], { control: 'It stays so.' });
 		const html = page([situation([run(once)], [run([])]), same], [{ ...SERVICE, kind: 'own' }]);
 
 		assert.match(html, /The same call on both commits\.<\/strong> It stays so\./);
-		assert.match(html, /<summary>Show the calls<\/summary>/);
+		assert.match(html, /<details class="fold" open><summary>The calls<\/summary>/);
 		assert.match(html, /A call without such an answer reached the real code/);
 	});
 

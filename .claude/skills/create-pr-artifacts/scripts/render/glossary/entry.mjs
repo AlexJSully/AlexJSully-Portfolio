@@ -11,15 +11,14 @@ export const ENTRY_STYLE = `
 .entry[hidden]{display:none}
 .entry:focus{outline:none}
 .entry:focus-visible h3{outline:2px solid var(--accent);outline-offset:4px;border-radius:2px}
-.entry h3{font-size:22px;line-height:1.25;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere}
+.entry h3{font-size:22px;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere}
 .entry h3+p{margin-top:2px;font-size:13px}
 .entry h4{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:600}
-.entry .plain{font-size:17px;line-height:1.55;text-wrap:pretty}
-.entry section>p{max-width:64ch}
+.entry .plain{font-size:17px;line-height:1.55}
 .reads{display:grid;gap:6px;margin:0;padding:0;list-style:none}
 .reads .link{overflow-wrap:anywhere}
 @media (max-width:700px){.entry{gap:18px}.entry .plain{font-size:16px}}
-@media (pointer:coarse){.reads .link{display:inline-flex;flex-wrap:wrap;align-items:center;min-height:${LEAST_TOUCH}px}}
+@media (pointer:coarse){.reads .link{display:inline-flex;flex-wrap:wrap;align-items:center;min-height:${LEAST_TOUCH}px}.reads .link::before{top:calc(50% - .5em)}}
 `;
 
 /**

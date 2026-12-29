@@ -44,12 +44,14 @@ export const DATA = {
 	change: { ...CHANGE, behaviours: BEHAVIOURS },
 	sources: { parser: { file: 'a.ts', quote: 'const parsed = two(line);' } },
 	'code-tour': {
+		chosen: 'asked',
 		summary: 'Adds a parser.[^parser]',
 		verify: [{ covers: ['menu'], title: 'Empty', detail: 'None.', stops: [1] }],
 		flow: null,
 		stops: [{ title: 'Parser', file: 'a.ts', lines: [1, 2], note: 'Reads.' }],
 	},
 	architecture: {
+		chosen: 'asked',
 		covers: ['menu'],
 		title: 'Parser',
 		summary: 'New part.[^parser]',
@@ -59,6 +61,7 @@ export const DATA = {
 		data: { skip: 'It reads the same lines.' },
 	},
 	performance: {
+		chosen: 'asked',
 		note: 'Adds a parser.[^parser]',
 		timing: [{ name: 'Start', command: 'node a.js', ...METHOD, calls: 'The parser.' }],
 	},
@@ -144,6 +147,7 @@ export function buildWith(run, data, options = {}, services = {}, report = () =>
 		openBrowser: NEVER,
 		ensurePrepared: NEVER,
 		serveSide: NEVER,
+		canColour: () => false,
 		env: {},
 		...services,
 	});

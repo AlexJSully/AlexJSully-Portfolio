@@ -56,8 +56,8 @@ describe('renderSizes', () => {
 			{ JavaScript: { raw: 9, gzip: 1500 }, CSS: { raw: 9, gzip: 90 } },
 		);
 
-		assert.match(html, /tone--bad"><div class="line" title="JavaScript, before: 1,000 bytes">/);
-		assert.match(html, /tone--better"><div class="line" title="CSS, before: 100 bytes">/);
+		assert.match(html, /tone--worse"><div class="line" data-tip="JavaScript, before: 1,000 bytes">/);
+		assert.match(html, /tone--better"><div class="line" data-tip="CSS, before: 100 bytes">/);
 		assert.match(html, /JavaScript, before: 1,000 bytes"><div class="bar bar--base" style="--w:66\.67%"/);
 		assert.match(html, /JavaScript, after: 1,500 bytes"><div class="bar bar--head" style="--w:100\.00%"/);
 	});
@@ -69,7 +69,7 @@ describe('renderFiles', () => {
 	it('names new and removed files, and colours each change', () => {
 		const html = renderFiles([file('new.js', 0, 40), file('gone.js', 30, 0), file('grew.js', 100, 105)]);
 
-		assert.match(html, /change--bad">\+40 B, new</);
+		assert.match(html, /change--worse">\+40 B, new</);
 		assert.match(html, /change--better">−30 B, removed</);
 		assert.match(html, /change--worse">\+5 B \(\+5\.0%\)</);
 	});

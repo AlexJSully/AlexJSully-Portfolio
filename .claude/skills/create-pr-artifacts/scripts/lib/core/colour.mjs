@@ -162,3 +162,61 @@ export function makeReadable(colour, backgrounds) {
 
 	return null;
 }
+
+/**
+ * Returns where a colour is in OKLab, where equal distances look about equally large.
+ *
+ * @param {Colour} colour The colour.
+ * @returns {[number, number, number]} How light it is, and its place from green to red and from blue to yellow.
+ */
+export function toOklab(colour) {
+	const [red, green, blue] = colour.map((channel) => {
+		const share = channel / 255;
+
+		return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+	});
+	const long = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+	const medium = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+	const short = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+
+	return [
+		0.2104542553 * long + 0.793617785 * medium - 0.0040720468 * short,
+		1.9779984951 * long - 2.428592205 * medium + 0.4505937099 * short,
+		0.0259040371 * long + 0.7827717662 * medium - 0.808675766 * short,
+	];
+}
+
+/** Returns how different two colours look, where 0 is the same and black and white are 1 apart. */
+export function difference(one, other) {
+	const [from, to] = [toOklab(one), toOklab(other)];
+
+	return Math.hypot(...from.map((value, index) => value - to[index]));
+}
+
+/** Returns how many degrees the hues of two colours are apart, from 0 to 180. */
+export function hueDifference(one, other) {
+	const [from, to] = [one, other].map((colour) => {
+		const [, a, b] = toOklab(colour);
+
+		return (Math.atan2(b, a) * 180) / Math.PI;
+	});
+	const apart = Math.abs(from - to);
+
+	return Math.min(apart, 360 - apart);
+}
+
+/**
+ * Turns the hue of a colour, and keeps how light and how far from grey it is.
+ *
+ * @param {Colour} colour The colour.
+ * @param {number} degrees How far to turn it.
+ * @returns {Colour} The colour, within what a screen shows.
+ */
+export function turnHue(colour, degrees) {
+	const [lightness, a, b] = toOklab(colour);
+	const hue = (Math.atan2(b, a) * 180) / Math.PI + degrees;
+
+	return fromOklch([String(lightness), String(Math.hypot(a, b)), String(hue)]).map((channel) =>
+		Math.round(clamp(channel, 255)),
+	);
+}

@@ -142,6 +142,7 @@ export const RECORDED = {
 
 /** The architecture form, with its data. */
 export const ARCHITECTURE = {
+	chosen: 'asked',
 	covers: COVERS,
 	title: 'Move',
 	summary: 'Moves.[^menu]',
@@ -179,8 +180,19 @@ export const SERVICE = {
 	],
 };
 
+/** Returns forms of which each says that the user asked for the artifact, unless it gives another reason. */
+const askedFor = (forms) =>
+	Object.fromEntries(
+		Object.entries(forms).map(([name, form]) => [
+			name,
+			ARTIFACTS.includes(name) && Object(form) === form && !Array.isArray(form) && !form.skip
+				? { chosen: 'asked', ...form }
+				: form,
+		]),
+	);
+
 /** Every form, filled in. */
-export const GOOD = {
+export const GOOD = askedFor({
 	madeWith: { model: 'Model 5.6 (mini)', tool: 'Codex', effort: 'high' },
 	change: CHANGE,
 	sources: PROVED_BY,
@@ -248,16 +260,17 @@ export const GOOD = {
 			{ kind: 'ui', title: 'Open it', path: '/', steps: STATE.steps, shows: SHOWS },
 		],
 	},
-};
+});
 
 /**
- * Returns the problems of the complete data file with some of its forms replaced.
+ * Returns the problems of the complete data file with some of its forms replaced. A form that says nothing of why it was made
+ * counts as asked for.
  *
  * @param {Record<string, unknown>} changes The replacements.
  * @returns {Promise<string[]>} The problems.
  */
 export function problemsOf(changes) {
-	return validateData({ ...GOOD, ...changes }, PLACES);
+	return validateData({ ...GOOD, ...askedFor(changes) }, PLACES);
 }
 
 /**

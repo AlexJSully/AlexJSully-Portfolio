@@ -1,7 +1,9 @@
 // Says what each measurement ran, on what data, how often, and how to repeat it.
+import { holdCode } from '../code.mjs';
 import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp, scrollable } from '../html.mjs';
 import { renderLink } from '../link.mjs';
 import { PORT, quote, renderTerms, serveCommands, setUp } from '../methods.mjs';
+import { renderFold } from '../section.mjs';
 import { formatBytes } from './figures.mjs';
 
 /** What only a shell understands, so that a command holding it has to go through one: a variable set first, or a character. */
@@ -14,7 +16,6 @@ export const METHOD_STYLE = `
 .path li{position:relative;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
 .path strong{display:block;font-size:12px;color:var(--muted)}
 .path li+li::before{position:absolute;right:100%;top:50%;width:26px;color:var(--muted);font-size:18px;line-height:0;text-align:center;content:'→'}
-.method details,.written{margin-top:8px}
 @media (max-width:600px){.path{grid-template-columns:minmax(0,1fr)}.path li+li::before{right:auto;left:14px;top:-13px;content:'↓'}}
 `;
 
@@ -60,7 +61,7 @@ function renderOutput({ base, head }, name) {
 			? `<p>Both commits:</p>${block(head, 'on both commits')}`
 			: `<p>Before:</p>${block(base, 'before')}<p>After:</p>${block(head, 'after')}`;
 
-	return `<details><summary>What the first counted run printed</summary>${parts}</details>`;
+	return renderFold('What the first counted run printed', parts);
 }
 
 /** Returns the terms of one method, each with its description as HTML. */
@@ -123,7 +124,7 @@ export function renderMethods(pr, methods, added, runs, conditions) {
 		const printed = output && (output.base || output.head) ? renderOutput(output, name) : '';
 		const more =
 			terms.length > 0
-				? `<details><summary>Input, runs, and what is not covered</summary>${renderTerms(terms)}</details>`
+				? renderFold('Input, runs, and what is not covered', renderTerms(terms), { isOpen: true })
 				: '';
 
 		const mark = method.madeUp
@@ -132,13 +133,15 @@ export function renderMethods(pr, methods, added, runs, conditions) {
 
 		return `<div class="method"><h3>${inlineCode(name)}</h3>${mark}${renderPath(method, runs)}${more}${printed}</div>`;
 	});
-	const sources = added.map(
-		({ path, text }) =>
-			`<details class="written"><summary>Source of <code translate="no">${escapeHtml(path)}</code>, written for this measurement and not part of the pull request</summary><pre class="block" translate="no"${scrollable(`Source of ${path}`)}>${escapeHtml(text)}</pre></details>`,
+	const sources = added.map(({ path, text }) =>
+		renderFold(
+			`Source of <code translate="no">${escapeHtml(path)}</code>, written for this measurement and not part of the pull request`,
+			`<pre class="block" translate="no"${scrollable(`Source of ${path}`)}>${holdCode({ path }, escapeHtml(text))}</pre>`,
+		),
 	);
 	const everywhere = [...(all[0] ?? []).filter(isShared), ...describeFigures(runs), ...conditions];
 
-	return `${own.join('')}<details><summary>What each figure means, and the conditions of every measurement</summary>${renderTerms(everywhere)}</details>${sources.join('')}`;
+	return `${own.join('')}${renderFold('What each figure means, and the conditions of every measurement', renderTerms(everywhere), { isOpen: true })}${sources.join('')}`;
 }
 
 /** Returns the commands that repeat one method. */

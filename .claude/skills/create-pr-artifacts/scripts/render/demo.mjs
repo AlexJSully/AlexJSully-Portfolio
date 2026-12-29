@@ -5,8 +5,9 @@ import { allTerms, patternOf, termLine } from './glossary.mjs';
 import { plural } from './html.mjs';
 import { createCitations, escapeMarkdown, fence, fold } from './markdown.mjs';
 import { describeCheck, quote, serveCommands, setUp } from './methods.mjs';
-import { describeOrigin } from './origin.mjs';
+import { describeOrigin, explainKind } from './origin.mjs';
 import { SKILL_SOURCES } from './skill-terms.mjs';
+import { describeThirdParty, nameThirdParty, splitThirdParty } from './third-party.mjs';
 
 /**
  * Renders the demo's text. The video stands in a paragraph of its own, which is the form that
@@ -45,17 +46,28 @@ export function renderDemo(pr, { title, summary, compared, steps, notes, madeUp,
 	];
 	const terms = renderTerms(pr, [title, summary, ...steps, ...notes], cite);
 	const origin = describeOrigin(pr, 'Demo', { link: (text, url) => `[${text}](${url})`, text: escapeMarkdown });
+	const { reads, why } = explainKind('Demo', pr.chosen);
 	const notesList = list(notes.map(cite), () => '-');
+	const { used, others } = splitThirdParty(pr, '', 'Demo');
+	const software = [...used, ...others].map(
+		(each) =>
+			`[${escapeMarkdown(nameThirdParty(each))}](${each.url}), ${used.includes(each) ? 'used' : 'not used'} for this demo. ${escapeMarkdown(describeThirdParty(each))}`,
+	);
 	const sources = listSources();
 
 	return [
 		...body,
 		...terms,
 		'## How this was made, and how to repeat it',
+		`${reads}${why ? ` **Why this one:** ${cite(why)}` : ''}`,
 		origin,
 		notesList,
 		...(pr.versions ? [`With ${escapeMarkdown(pr.versions)}.`] : []),
 		escapeMarkdown(describeCheck(pr)),
+		fold(
+			`Third-party software: ${[...used, ...others].map(nameThirdParty).join('; ')}`,
+			list(software, () => '-'),
+		),
 		'### Repeat it yourself',
 		...renderRepeat(pr, made),
 		...(sources.length > 0 ? [`### ${plural(sources.length, 'source')}`, list(sources, count)] : []),

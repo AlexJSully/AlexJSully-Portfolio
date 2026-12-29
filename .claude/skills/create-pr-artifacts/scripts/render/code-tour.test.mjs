@@ -72,14 +72,13 @@ describe('renderCodeTour', () => {
 		assert.match(removed, /Code this PR removes/);
 	});
 
-	it('says how long the tour is, and opens only its first stop, with the diagram folded', () => {
+	it('says how long the tour is, and has every stop and the diagram open', () => {
 		const long = renderCodeTour(PULL, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES);
 
 		assert.match(html, /<h1>Read this change in 1 stop<\/h1>/);
 		assert.match(long, /<h1>Read this change in 3 stops<\/h1>/);
-		assert.equal(long.match(/<details class="stop" id="stop-\d" open>/g).length, 1);
-		assert.match(long, /id="stop-1" open>/);
-		assert.match(long, /<details class="flow"><summary>Diagram: Search<\/summary>/);
+		assert.equal(long.match(/<details class="stop" id="stop-\d" open>/g).length, 3);
+		assert.match(long, /<details class="part" open><summary><h2>Search<\/h2><\/summary>/);
 	});
 
 	it('leads from each stop to the next, and opens or closes all of them at once', async () => {
@@ -90,7 +89,10 @@ describe('renderCodeTour', () => {
 			const open = () => page.locator('.stop[open]').count();
 
 			await page.setContent(renderCodeTour(PULL, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES));
-			assert.equal(await open(), 1);
+			assert.equal(await open(), 3);
+			await page.getByRole('button', { name: 'Open or close all' }).click();
+			assert.equal(await open(), 0);
+			await page.locator('#stop-1 summary').click();
 			await page.locator('#stop-1').getByRole('button', { name: 'Next stop' }).click();
 			assert.equal(await page.evaluate(() => document.activeElement.parentElement.id), 'stop-2');
 			assert.equal(await open(), 2);
@@ -104,8 +106,32 @@ describe('renderCodeTour', () => {
 		}
 	});
 
+	it('keeps the coloured words of a line on that line', async () => {
+		const wanted = [];
+
+		renderCodeTour({ ...PULL, wanted }, TOUR, FILES);
+
+		const { key } = wanted.find(({ text }) => text.startsWith('if (a'));
+		const coloured = renderCodeTour({ ...PULL, syntax: { [key]: '0+2keyword' } }, TOUR, FILES);
+		const browser = await openTestBrowser();
+
+		try {
+			const page = await browser.newPage();
+			const heights = async (shown) => {
+				await page.setContent(shown);
+
+				return page.locator('[data-line]').evaluateAll((lines) => lines.map((line) => line.offsetHeight));
+			};
+
+			assert.match(coloured, /<span class="hl-ke">if<\/span>/);
+			assert.deepEqual(await heights(coloured), await heights(html));
+		} finally {
+			await browser.close();
+		}
+	});
+
 	it('takes the reader from a check to its stop', () => {
-		assert.match(html, /class="verify"[\s\S]*getElementById\(&#39;stop-1&#39;\)[\s\S]*id="stop-1"/);
+		assert.match(html, /class="verify"[\s\S]*data-go="stop-1"[\s\S]*id="stop-1"/);
 	});
 
 	it('moves the keyboard focus to the stop that its button opens', async () => {
@@ -185,14 +211,17 @@ describe('renderCodeTour', () => {
 
 	it('says what the tour leaves out', () => {
 		assert.match(html, /1 of 2 files on the tour/);
-		assert.match(html, new RegExp(`1 changed file not on the tour[\\s\\S]*blob/${PULL.baseSha}/src/old.ts`));
+		assert.match(
+			html,
+			new RegExp(`Not on the tour[\\s\\S]*1 changed file[\\s\\S]*blob/${PULL.baseSha}/src/old.ts`),
+		);
 	});
 
 	it('leaves out the parts that were not given', () => {
 		const bare = renderCodeTour(PULL, { ...TOUR, verify: [], flow: null }, [FILES[0]]);
 
-		assert.ok(!bare.includes('<h2>Verify'));
-		assert.ok(!bare.includes('<svg'));
-		assert.ok(!bare.includes('not on the tour'));
+		assert.ok(!bare.includes('What to check'));
+		assert.ok(!bare.includes('class="diagram'));
+		assert.ok(!bare.includes('Not on the tour'));
 	});
 });

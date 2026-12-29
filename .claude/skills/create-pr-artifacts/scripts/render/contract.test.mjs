@@ -63,16 +63,16 @@ describe('renderContract', () => {
 		assert.deepEqual(pageProblems(html), []);
 		assert.match(
 			html,
-			/<h1>2 edits to look for in your code, 1 result that differs<\/h1>[\s\S]*<h2>What to change<\/h2><p>1 of these 2 edits shows no error when you miss it\.<\/p>/,
+			/<h1>2 edits to look for in your code, 1 result that differs<\/h1>[\s\S]*<h2>What to change<\/h2><\/summary><div class="section-body"><p>1 of these 2 edits shows no error when you miss it\.<\/p>/,
 		);
 		assert.match(html, /git grep -nIiE/);
 		assert.deepEqual(textsOf(html, /<code class="old">(.*?)<\/code>/g), ['format', 'loadOne', 'save']);
-		assert.deepEqual(textsOf(html, /id="edit-\d"[^>]*><div class="row"><h3>(.*?)<\/h3>/g), [
+		assert.deepEqual(textsOf(html, /id="edit-\d"[^>]*><div class="row"><h4>(.*?)<\/h4>/g), [
 			'Leave out format',
 			'Call loadGuide instead of loadOne',
 			'Expect the size in bytes',
 		]);
-		assert.deepEqual(textsOf(html, /<section class="use"><h2>(.*?)<\/h2>/g), [
+		assert.deepEqual(textsOf(html, /<details class="fold use" open><summary><h3>(.*?)<\/h3>/g), [
 			'Options of print',
 			'Reading a guide',
 		]);
@@ -92,7 +92,7 @@ describe('renderContract', () => {
 	it('marks the code of a caller and the results of a call as made up, unless a file holds them', () => {
 		assert.match(
 			render([RESULT]),
-			/<div class="own"><p class="made-up"><span class="chip chip--amber">Made-up data</,
+			/<div class="own"><p class="made-up"><span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Made-up data</,
 		);
 		assert.match(render([RENAMED]), /Made-up data<\/span>/);
 		assert.doesNotMatch(
@@ -178,7 +178,6 @@ describe('renderContract', () => {
 
 		it('selects the whole command with one click', async () => {
 			await open(900, 900, ALL);
-			await page.getByText('Find which of these your code uses').click();
 			await page.locator('.search code').first().click();
 
 			assert.equal(await page.evaluate(() => String(getSelection()).trim()), 'git grep -nIiE -e "load[-_]?One"');

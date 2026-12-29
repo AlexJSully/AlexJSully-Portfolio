@@ -41,7 +41,7 @@ describe('describeResults', () => {
 
 	it('says which screen was chosen and why, when an artifact opens a page', async () => {
 		const page = { covers: ['menu'], path: '/', input: 'No data.', madeUp: null, leavesOut: 'Nothing.' };
-		const withPage = { ...DATA, performance: { note: 'x[^parser]', page } };
+		const withPage = { ...DATA, performance: { chosen: 'asked', note: 'x[^parser]', page } };
 		const asked = { ...DATA.change, screen: { show: 'phone', reason: 'The user asked for it.' } };
 		const shownFor = async (data, isMobileApp) => {
 			run.isMobileApp = isMobileApp;
@@ -66,7 +66,7 @@ describe('describeResults', () => {
 			what: 'Names the second line.',
 			after: { name: 'two', signature: 'two', file: 'a.ts', lines: [2, 2] },
 		};
-		const contract = { summary: 'One is new.[^parser]', entries: [entry] };
+		const contract = { chosen: 'asked', summary: 'One is new.[^parser]', entries: [entry] };
 		const naming = (publicChanges) => ({ ...DATA.change, publicChanges });
 
 		await assert.rejects(buildWith(run, { ...DATA, change: naming(['two']) }), /contract: is missing/);

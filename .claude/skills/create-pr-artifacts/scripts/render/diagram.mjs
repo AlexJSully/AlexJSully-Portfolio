@@ -79,8 +79,8 @@ export const DIAGRAM_STYLE = `${SHAPE_STYLE}${BOX_STYLE}${ZOOM_STYLE}
 .diagram{overflow:auto;max-height:82vh;border:1px solid var(--line);border-radius:8px;background:var(--inset);padding:12px}
 .drawing{display:block;margin:auto;font:13px system-ui,sans-serif}
 .link{fill:none;stroke:var(--muted);stroke-width:1.5}
-.link--added{stroke:var(--green);stroke-width:2}
-.link--removed{stroke:var(--red);stroke-width:2;stroke-dasharray:5 3}
+.link--added{stroke:var(--new);stroke-width:2}
+.link--removed{stroke:var(--removed);stroke-width:2;stroke-dasharray:5 3}
 .tip{fill:var(--muted);fill:context-stroke}
 .frame{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:2 4;stroke-linecap:round}
 .frame-name rect{fill:var(--inset)}

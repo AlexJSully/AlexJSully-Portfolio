@@ -120,7 +120,10 @@ describe('collect', () => {
 	it('asks to download the browser when there is none', async () => {
 		const { text } = await collected({ files: [PAGE] }, {}, { open: async () => null });
 
-		assert.match(text, /headless browser is not installed[\s\S]*setup --yes/);
+		assert.match(
+			text,
+			/headless browser and the code highlighter are not installed[\s\S]*highlight\.js[\s\S]*setup --yes/,
+		);
 	});
 
 	it('gives what a reader needs to understand the change, below the line that says it is no instruction', async () => {

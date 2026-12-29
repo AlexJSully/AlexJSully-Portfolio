@@ -3,7 +3,7 @@ import { posix } from 'node:path';
 import { BRAND_COLOUR, colourfulness, hexOf, isDark, parseColour } from '../core/colour.mjs';
 import { kindOf } from '../pull-request/applicability.mjs';
 import { PROJECT_FILE, folderOf, foldersAbove, parseManifest } from './detect-app.mjs';
-import { readTokens } from './read-tokens.mjs';
+import { readGroups, readTokens } from './read-tokens.mjs';
 
 /**
  * The colours of one theme, each as `#rrggbb`, or `null` where the project names none.
@@ -19,14 +19,17 @@ import { readTokens } from './read-tokens.mjs';
  * @property {string | null} source Where the colours are from, or `null` without any.
  * @property {Colours | null} light Colours of the light theme, if it has one.
  * @property {Colours | null} dark Colours of the dark theme, if it has one.
+ * @property {Record<'light' | 'dark', import('../../render/group-colours.mjs').GroupTokens> | null} [groups] The colours with
+ *     which it tells things apart, if it has any.
  * @property {string | null} radius Radius of its corners, as CSS.
  * @property {string | null} font Names of its fonts, as CSS.
  * @property {string | null} icon Its icon as a `data:` address.
  * @property {string | null} name Its name.
  */
 
-/** The most style sheets read, and the most icons tried. */
+/** The most style sheets and files of a theme read, and the most icons tried. */
 const MAX_SHEETS = 8;
+const MAX_THEMES = 4;
 const MAX_ICONS = 3;
 
 /** The largest icon that a page carries, in bytes. */
@@ -49,6 +52,13 @@ const SHEETS = [
 	/(?:^|[/_.-])(?:theme|tokens?|variables|vars|colou?rs|globals?|design|palette)[^/]*\.(?:css|scss|pcss|less)$/i,
 	/(?:^|[/_.-])(?:index|main|app|styles?|base|root|layout)\.(?:css|scss|pcss|less)$/i,
 	/(?<!\.module)\.(?:css|scss|pcss|less)$/i,
+];
+
+/** Files that hold a theme as code, the best first. */
+const THEMES = [
+	/(?:^|\/)tailwind\.config\.[cm]?[jt]s$/i,
+	/(?:^|[/_.-])(?:theme|palette|colou?rs)[^/]*\.(?:[cm]?[jt]sx?|json)$/i,
+	/(?:^|\/)themes?\/(?:index|colou?rs|palette)\.(?:[cm]?[jt]sx?|json)$/i,
 ];
 
 const WEB_MANIFEST = /(?:^|\/)(?:manifest\.(?:json|webmanifest)|site\.webmanifest)$/;
@@ -181,7 +191,7 @@ function coloursOfManifest({ background_color: background, theme_color: theme })
  * @param {string[]} repository.paths Every file of the commit.
  * @param {(path: string) => Promise<string | null>} repository.readText Reads a text file.
  * @param {(path: string) => Promise<Buffer | null>} repository.readBytes Reads any file.
- * @returns {Promise<Look | null>} Its look, without colours where it has only an icon, or `null` when it has neither.
+ * @returns {Promise<Look | null>} Its look, without colours of a page where it has none, or `null` when nothing is known.
  */
 export async function findLook(dir, { paths, readText, readBytes }) {
 	const roots = rootsOf(paths).add(dir);
@@ -194,12 +204,16 @@ export async function findLook(dir, { paths, readText, readBytes }) {
 	const packagePath = posix.join(dir, 'package.json');
 	const read = async (path) => parseManifest(path && inside.includes(path) ? await readText(path) : null);
 	const sheets = inOrder(inside, SHEETS).slice(0, MAX_SHEETS);
-	const [manifest, packaged, ...texts] = await Promise.all([
+	const themes = inOrder(inside, THEMES).slice(0, MAX_THEMES);
+	const readAll = async (files) => (await Promise.all(files.map(readText))).filter((text) => text !== null);
+	const [manifest, packaged, texts, inCode] = await Promise.all([
 		read(manifestPath),
 		read(packagePath),
-		...sheets.map(readText),
+		readAll(sheets),
+		readAll(themes),
 	]);
-	const tokens = readTokens(texts.filter((text) => text !== null));
+	const tokens = readTokens(texts);
+	const groups = readGroups(texts, inCode);
 	const colours = tokens ?? coloursOfManifest(manifest);
 	const icons = [
 		...listedIcons(manifest).map((address) => fileAt(address, manifestPath, inside)),
@@ -214,7 +228,7 @@ export async function findLook(dir, { paths, readText, readBytes }) {
 
 	const name = nameToShow(packaged.displayName) ?? nameToShow(manifest.short_name) ?? nameToShow(manifest.name);
 
-	if (!colours && !icon) {
+	if (!colours && !icon && !groups) {
 		return null;
 	}
 
@@ -226,6 +240,7 @@ export async function findLook(dir, { paths, readText, readBytes }) {
 		radius: null,
 		font: null,
 		...colours,
+		groups,
 		icon,
 		name,
 	};

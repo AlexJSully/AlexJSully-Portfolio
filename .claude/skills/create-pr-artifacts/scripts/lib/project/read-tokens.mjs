@@ -1,5 +1,6 @@
 // Reads the colours, the corner radius and the font of a design system from the custom properties of its style sheets.
 import { BRAND_COLOUR, LEAST_PAIR, colourfulness, contrast, hexOf, isDark, parseColour } from '../core/colour.mjs';
+import { readThemeFiles, sortGroupTokens } from './read-group-tokens.mjs';
 
 /** The names that design systems give each role, the most telling first, without the prefixes and endings of {@link plainName}. */
 const ROLES = {
@@ -269,4 +270,28 @@ export function readTokens(sheets) {
 	const first = (role) => candidatesFor(role, properties.default, 'light')[0]?.value ?? null;
 
 	return { ...themes, radius: first('radius'), font: first('font') };
+}
+
+/**
+ * Reads the colours with which one project tells things apart, from its style sheets and from the files of its theme.
+ *
+ * @param {string[]} sheets Text of the style sheets.
+ * @param {string[]} [themes] Text of the files that hold a theme as code.
+ * @returns {Record<'light' | 'dark', import('../../render/group-colours.mjs').GroupTokens> | null} The colours of each
+ *     theme, or `null` when there are none.
+ */
+export function readGroups(sheets, themes = []) {
+	const { disputed, ...found } = propertiesOf(sheets);
+	const inCode = readThemeFiles(themes);
+	const [light, dark] = ['light', 'dark'].map((scheme) => {
+		const properties = { ...found.default, ...found[scheme] };
+		const agreed = Object.keys(properties).filter((name) => !disputed.has(name));
+
+		return sortGroupTokens([
+			...agreed.map((name) => [name, resolveValue(properties[name], properties, scheme)]),
+			...inCode,
+		]);
+	});
+
+	return light && dark ? { light, dark } : null;
 }

@@ -1,7 +1,9 @@
 // Draws the calls of one commit in the order in which they were made, each as a bar on numbered steps that both commits
 // share. The steps show which calls were open together, and no time.
 import { placeCalls } from '../../lib/runs/place-calls.mjs';
-import { escapeHtml, inlineCode, plural } from '../html.mjs';
+import { renderChip } from '../chip.mjs';
+import { escapeHtml, plural } from '../html.mjs';
+import { renderFold } from '../section.mjs';
 import { shapeOf } from './address.mjs';
 import { nameBehaviour, renderBehaviour } from './behaviour.mjs';
 import { sayEnd } from './say-calls.mjs';
@@ -27,21 +29,21 @@ export const WATERFALL_STYLE = `
 .call .what small{display:block;color:var(--muted);font-size:12px}
 .call .did{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin-top:3px;font-size:12px}
 .call .end{font-weight:600;font-variant-numeric:tabular-nums}
-.call .end.bad{color:var(--red)}.call .end.worse{color:var(--amber)}
-.before-side{--mark:var(--red);--mark-bg:var(--red-bg)}
-.after-side{--mark:var(--green);--mark-bg:var(--green-bg)}
-.call--moved{--mark:var(--amber)}
+.call .end:is(.bad,.worse){color:var(--worse)}
+.before-side{--mark:var(--removed);--mark-bg:var(--removed-bg)}
+.after-side{--mark:var(--new);--mark-bg:var(--new-bg)}
+.call--moved{--mark:var(--changed)}
 .steps{position:relative;height:18px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px var(--step))}
 .steps i{position:absolute;top:3px;height:12px;border-radius:3px;background:var(--bar);left:calc(var(--x) + 1px);width:max(var(--w) - 2px,3px)}
-.steps i.good{--bar:var(--accent)}.steps i.worse{--bar:var(--amber)}
-.steps i.bad{--bar:var(--red);background:repeating-linear-gradient(135deg,var(--red) 0 4px,color-mix(in srgb,var(--red) 45%,var(--card)) 4px 7px)}
+.steps i.good{--bar:var(--better)}.steps i.worse{--bar:var(--worse)}
+.steps i::after{content:"";position:absolute;inset:-6px 0}
+.steps i.bad{background:repeating-linear-gradient(135deg,var(--worse) 0 4px,color-mix(in srgb,var(--worse) 45%,var(--card)) 4px 7px)}
 .steps u{position:absolute;top:8px;height:0;border-top:2px dotted var(--muted);left:var(--x);width:var(--w)}
 .scale{display:grid;grid-template-columns:18px minmax(0,34%) minmax(0,1fr) 92px;gap:0 8px;padding:3px 6px 0 4px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .scale div{grid-column:3;position:relative;height:16px}
 .scale .unit{grid-column:2;text-align:right}
 .scale div span{position:absolute;left:var(--x);transform:translateX(-50%);white-space:nowrap}
 .none{padding:10px 6px;border-bottom:1px solid var(--line);color:var(--muted)}
-.fall details{margin-top:4px}
 @media (max-width:600px){.call{grid-template-columns:18px minmax(0,1fr) auto}.call .steps{grid-column:2/-1;grid-row:2;margin-top:4px}.scale{grid-template-columns:18px minmax(0,1fr)}.scale div{grid-column:2}}
 @media (forced-colors:active){.steps i,.steps u{forced-color-adjust:none}}
 `;
@@ -111,7 +113,7 @@ function renderRow(row, side, places, { steps, names }) {
 		const pause = pausedFrom === null ? '' : `<u ${at(pausedFrom, from)}></u>`;
 		const title = `${saySteps(from, to)}: ${sayEnd(call).long}`;
 
-		return `${pause}<i class="${sayEnd(call).tone}" ${at(from, to)} title="${escapeHtml(title)}"></i>`;
+		return `${pause}<i class="${sayEnd(call).tone}" ${at(from, to)} data-tip="${escapeHtml(title)}"></i>`;
 	});
 	const about = `${names ? `<small>${escapeHtml(calls[0].service)}</small>` : ''}${renderBehaviour(calls)}`;
 	const lastStep = Math.max(...calls.map((call) => placeOf(call).to));
@@ -137,14 +139,14 @@ export function renderWaterfall(side, { calls, marks, figures }, scale) {
 	const numbers = Array.from({ length: Math.ceil(steps / apart) }, (_, index) => index * apart + 1);
 	const more =
 		rows.length > MOST_ROWS
-			? `<details><summary>${inlineCode(`Show ${plural(rows.length - MOST_ROWS, 'more row')}`)}</summary><ol>${rows.slice(MOST_ROWS).join('')}</ol></details>`
+			? renderFold(plural(rows.length - MOST_ROWS, 'more row'), `<ol>${rows.slice(MOST_ROWS).join('')}</ol>`)
 			: '';
 	const list =
 		rows.length > 0
 			? `<ol>${rows.slice(0, MOST_ROWS).join('')}</ol>${more}`
 			: '<p class="none">No call at all.</p>';
 	const axis = numbers.map((number) => `<span style="--x:${share(number - 0.5, steps)}">${number}</span>`).join('');
-	const heading = `${side === 'base' ? 'Before' : 'After'}<span class="chip">${plural(figures.calls, 'call')}</span>`;
+	const heading = `${side === 'base' ? 'Before' : 'After'}${renderChip('fact', plural(figures.calls, 'call'))}`;
 
 	return `<div class="fall ${side === 'base' ? 'before' : 'after'}-side" style="--step:${share(apart, steps)}"><h3>${heading}</h3>${list}<div class="scale" aria-hidden="true"><span class="unit">Step</span><div>${axis}</div></div></div>`;
 }

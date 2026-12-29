@@ -1,4 +1,5 @@
 // Decides which look each artifact takes: that of the application on screen, or that of the project that changes.
+import { standardGroups } from '../../render/look.mjs';
 import { combineLooks, readPageLook } from '../browser/read-look.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { servesPage } from '../project/workspace.mjs';
@@ -86,8 +87,13 @@ export function describeLooks(looks) {
 	const found = Object.entries(looks).filter(([, look]) => look);
 	const parts = Map.groupBy(found, ([, look]) => nameLook(look));
 
+	const said = [...parts].map(
+		([look, entries]) =>
+			`${look} for ${entries.map(([name]) => name).join(', ')}.${nameStandardGroups(entries[0][1])}`,
+	);
+
 	return parts.size > 0
-		? `Look: ${[...parts].map(([look, entries]) => `${look} for ${entries.map(([name]) => name).join(', ')}`).join('; ')}. If a design is wrong, add "look":{"skip":"the reason"} to the data.`
+		? `Look: ${said.join(' ')} If a design is wrong, add "look":{"skip":"the reason"} to the data.`
 		: null;
 }
 
@@ -97,6 +103,19 @@ export function describeLooks(looks) {
  * @param {import('../project/find-look.mjs').Look} look The look.
  * @returns {string} The words.
  */
-export function nameLook({ name, dir, source }) {
-	return `that of ${name ?? (dir ? `\`${dir}\`` : 'the project')} (${source ? `colours from ${source}` : 'only its icon'})`;
+export function nameLook({ name, dir, source, groups }) {
+	const from = source
+		? `colours from ${source}`
+		: groups
+			? 'only its icon and the colours of its tags'
+			: 'only its icon';
+
+	return `that of ${name ?? (dir ? `\`${dir}\`` : 'the project')} (${from})`;
+}
+
+/** Says which groups of tags have a standard colour, because the project has none for them that stays apart. */
+function nameStandardGroups(look) {
+	const standard = standardGroups(look);
+
+	return standard.length > 0 ? ` Its tags for ${standard.join(', ')} have standard colours.` : '';
 }

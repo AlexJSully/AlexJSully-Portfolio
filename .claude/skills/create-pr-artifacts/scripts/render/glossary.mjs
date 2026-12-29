@@ -67,7 +67,7 @@ const UNMARKED = new Set([
 ]);
 
 /** Classes of the parts of a page that are labels, and not sentences. */
-const LABEL = /\bclass="[^"]*\b(?:chip|kicker|sr|role|at)\b/;
+const LABEL = /\bclass="[^"]*\b(?:about-kind|chip|kicker|sr|role|at)\b/;
 
 /** Tags without an end. */
 const VOID = new Set(['area', 'br', 'col', 'hr', 'img', 'input', 'meta', 'source', 'wbr']);
@@ -268,7 +268,7 @@ export function openGlossary(event) {
 
 /** The button that opens the glossary. */
 export const GLOSSARY_BUTTON =
-	'<button type="button" class="chip chip--blue glossary-open" data-term aria-haspopup="dialog">Glossary</button>';
+	'<button type="button" class="press glossary-open" data-term aria-haspopup="dialog"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.500C6.500 2.500 4.500 2.200 1.500 2.500v10c3-.300 5 0 6.500 1 1.500-1 3.500-1.300 6.500-1v-10c-3-.300-5 0-6.500 1Zm0 0v10"/></svg>Glossary</button>';
 
 /** Renders the list of the terms, with its search. */
 function renderList(terms) {

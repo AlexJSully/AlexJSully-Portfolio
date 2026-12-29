@@ -34,7 +34,7 @@ describe('describeSilence', () => {
 });
 
 describe('renderNotice', () => {
-	it('says it with a sign and words, and in red only when nothing else tells a caller', () => {
+	it('says it with a sign and words, and in the colour of what gets worse only when something stops working', () => {
 		const written = ['silent', 'run', 'build', 'result'].map(renderNotice);
 
 		assert.deepEqual(
@@ -47,8 +47,8 @@ describe('renderNotice', () => {
 			],
 		);
 		assert.deepEqual(
-			written.map((html) => html.includes('chip--red')),
-			[true, false, false, false],
+			written.map((html) => /chip--(\w+)/.exec(html)[1]),
+			['worse', 'worse', 'worse', 'changed'],
 		);
 	});
 });

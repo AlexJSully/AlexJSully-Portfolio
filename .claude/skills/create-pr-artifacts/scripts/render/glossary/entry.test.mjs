@@ -28,7 +28,7 @@ describe('renderEntry', () => {
 		assert.deepEqual(headingsOf(html), [
 			'In simple words',
 			'Technical definition',
-			'ExampleMade-up data',
+			'Example✎Made-up data',
 			'Read more',
 		]);
 		assert.match(html, /<h3 id="[^"]+">Idempotent &lt;call&gt;<\/h3><p class="muted">Also: idempotency<\/p>/);
@@ -46,7 +46,10 @@ describe('renderEntry', () => {
 	});
 
 	it('lists no source without an address, and no empty list', () => {
-		assert.deepEqual(headingsOf(render({ technical: 'It changes nothing.[^none]' })).at(-1), 'ExampleMade-up data');
+		assert.deepEqual(
+			headingsOf(render({ technical: 'It changes nothing.[^none]' })).at(-1),
+			'Example✎Made-up data',
+		);
 	});
 
 	it('marks an example as made up only when it is, and draws nothing without a drawing', () => {

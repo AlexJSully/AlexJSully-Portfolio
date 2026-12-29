@@ -20,6 +20,7 @@ import {
 	checkPlugins,
 	readJsonObject,
 } from './plugin-manifests.mjs';
+import { LIST, checkThirdParty } from './third-party.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
 const PROMPT_DIR = join(REPO_ROOT, '.github', 'prompts');
@@ -222,7 +223,7 @@ function readState(name) {
 	return PUBLISHED.includes(name) ? 'published' : 'installable';
 }
 
-/** Checks one skill directory against the specification, its byte budget, the packages it bundles, the licence and invocability policies, and, unless it is internal, isolation, the tools it pre-approves, its frontmatter globs, and text that reads as a shell `eval`. */
+/** Checks one skill directory against the specification, its byte budget, the packages it bundles, the scans of what others made, the licence and invocability policies, and, unless it is internal, isolation, the tools it pre-approves, its frontmatter globs, and text that reads as a shell `eval`. */
 function checkSkill(name) {
 	const skillPath = join(SKILL_DIR, name, 'SKILL.md');
 	const label = `.claude/skills/${name}/SKILL.md`;
@@ -249,6 +250,7 @@ function checkSkill(name) {
 	checkContents(name);
 	checkPaths(name);
 	checkDependencies(name, parts.body, label);
+	checkThirdParty(join(SKILL_DIR, name)).forEach((problem) => fail(`.claude/skills/${name}/${LIST}`, problem));
 	checkLicence(name, parts.frontmatter, label);
 	checkInvocable(name, parts.frontmatter);
 	checkIsolation(name, parts.frontmatter);

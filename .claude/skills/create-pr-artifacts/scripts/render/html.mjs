@@ -1,5 +1,6 @@
 // Writes text, counts, addresses and handlers into HTML.
 import { MARKER } from '../lib/core/markers.mjs';
+import { renderChip } from './chip.mjs';
 
 /** Least height of a control on a touch screen in pixels. */
 export const LEAST_TOUCH = 44;
@@ -33,7 +34,7 @@ export function inlineCode(text) {
 }
 
 /** The mark of made-up data, which stands beside every place that shows some. */
-export const MADE_UP = '<span class="chip chip--amber">Made-up data</span>';
+export const MADE_UP = renderChip('made', 'Made-up data');
 
 /**
  * Returns the attributes of an area that can scroll, with which the keyboard reaches it in every browser.

@@ -40,7 +40,7 @@ export const COMMAND_RULE = `A command has up to ${MAX_COMMAND} characters, and 
 /**
  * What stands beside a statement on the page, or what it describes, which can prove it.
  *
- * @typedef {{ file: string, side: 'base' | 'head', lines: [number, number] } | { patch: string } | { form: unknown } | { known: string }} Beside
+ * @typedef {{ file: string, side: 'base' | 'head', lines: [number, number] } | { patch: string } | { form: unknown, name?: string } | { known: string }} Beside
  */
 
 /**

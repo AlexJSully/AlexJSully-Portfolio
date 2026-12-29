@@ -2,6 +2,7 @@
 import { code } from '../core/code-span.mjs';
 import { BRAND_COLOUR, LEAST_PAIR, colourfulness, contrast, hexOf, isDark } from '../core/colour.mjs';
 import { iconAddress, nameToShow } from '../project/find-look.mjs';
+import { sortGroupTokens } from '../project/read-group-tokens.mjs';
 import { openPage } from './browser.mjs';
 import { VIEWPORTS, visit } from './capture.mjs';
 
@@ -127,6 +128,11 @@ function readStyles() {
 		radius: most('radius')[0] ?? null,
 		font: font === defaults.font ? null : font,
 		icons: [...document.querySelectorAll('link[rel~=icon]')].map(({ href }) => href),
+		// A style sheet of another site cannot be read, but what it sets for the page can.
+		properties: [...document.documentElement.computedStyleMap()]
+			.filter(([name]) => name.startsWith('--'))
+			.slice(0, 3000)
+			.map(([name, values]) => [name, values.join('').trim()]),
 		names: [text('meta[name=application-name]'), text('meta[property="og:site_name"]')],
 	};
 }
@@ -211,6 +217,7 @@ async function loadIcon(page, icons, report) {
  */
 export async function readPageLook(browser, url, report) {
 	const themes = { light: null, dark: null };
+	const groups = {};
 	let first = null;
 
 	for (const colorScheme of ['light', 'dark']) {
@@ -228,6 +235,7 @@ export async function readPageLook(browser, url, report) {
 			}
 
 			themes[isDark(styles.page) ? 'dark' : 'light'] ??= coloursOf(styles);
+			groups[colorScheme] = sortGroupTokens(styles.properties);
 			first ??= {
 				radius: styles.radius,
 				font: styles.font,
@@ -239,7 +247,9 @@ export async function readPageLook(browser, url, report) {
 		}
 	}
 
-	return themes.light || themes.dark ? { ...themes, ...first } : null;
+	return themes.light || themes.dark
+		? { ...themes, ...first, groups: groups.light && groups.dark ? groups : null }
+		: null;
 }
 
 /** Returns whether two `#rrggbb` colours look the same. */
@@ -247,6 +257,21 @@ function isSame(one, other) {
 	const channels = (hex) => hex.match(/[\da-f]{2}/g).map((pair) => Number.parseInt(pair, 16));
 
 	return channels(one).every((channel, index) => Math.abs(channel - channels(other)[index]) <= SAME_COLOUR);
+}
+
+/** Puts the colours that a running page has before those that its files name, for each theme. */
+function joinGroups(shown, written) {
+	if (!shown || !written) {
+		return shown ?? written ?? null;
+	}
+
+	const join = ({ named, palette, syntax }, other) => ({
+		named: { ...other.named, ...named },
+		palette: [...new Set([...palette, ...other.palette])],
+		syntax: { ...other.syntax, ...syntax },
+	});
+
+	return { light: join(shown.light, written.light), dark: join(shown.dark, written.dark) };
 }
 
 /**
@@ -273,6 +298,7 @@ export function combineLooks(page, files, dir) {
 		source: confirmed ? files.source : 'its running page',
 		light: best.light ?? other.light ?? null,
 		dark: best.dark ?? other.dark ?? null,
+		groups: joinGroups(page.groups, files?.groups),
 		radius: best.radius ?? other.radius ?? null,
 		// The page names the font that is in use, where a file can hold a reference to it.
 		font: page.font ?? files?.font ?? null,

@@ -209,7 +209,7 @@ function approvals(run) {
 
 	if (!run.browserReady && !run.browserProblem) {
 		needs.push(
-			'The headless browser is not installed. Ask the user whether to download it (playwright-core and Chromium headless shell, into the user cache, once). If yes: setup --yes',
+			'The headless browser and the code highlighter are not installed. Ask the user whether to download them (playwright-core with the Chromium headless shell, and highlight.js, into the user cache, once for each version). If yes: setup --yes',
 		);
 	}
 

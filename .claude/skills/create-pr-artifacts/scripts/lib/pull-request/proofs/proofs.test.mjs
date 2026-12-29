@@ -184,6 +184,7 @@ describe('prove', () => {
 			url: `https://github.com/octo/app/blob/${'b'.repeat(40)}/a.ts#L2-L2`,
 			quote: 'return two(menu);',
 			about: 'After the change.',
+			place: { path: 'a.ts', side: 'head', line: 2 },
 		});
 		assert.deepEqual(sources.report, {
 			kind: 'author',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { renderChip } from '../chip.mjs';
 import {
 	FORMATS,
 	formatBytes,
@@ -72,7 +73,10 @@ describe('the name of a figure', () => {
 		const opens = { name: 'First `house`', unit: 'simulated ms' };
 
 		assert.equal(sayName(opens), 'First `house` (simulated time)');
-		assert.match(renderName(opens), /house<\/code> <span class="chip chip--amber">Simulated time<\/span>$/);
+		assert.match(
+			renderName(opens),
+			/house<\/code> <span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Simulated time<\/span>$/,
+		);
 		assert.equal(FORMATS['simulated ms'](5020), '5.02 s');
 		assert.deepEqual(
 			[sayName({ ...opens, unit: 'ms' }), renderName({ name: 'A', unit: 'ms' })],
@@ -89,17 +93,17 @@ describe('isClear', () => {
 });
 
 describe('toneOf and toneOfRuns', () => {
-	it('calls less better, growth of up to 10% worse, and more than that bad', () => {
+	it('calls less better, and any growth worse', () => {
 		assert.equal(toneOf(100, 90), 'better');
 		assert.equal(toneOf(100, 110), 'worse');
-		assert.equal(toneOf(100, 111), 'bad');
-		assert.equal(toneOf(0, 5), 'bad');
+		assert.equal(toneOf(100, 111), 'worse');
+		assert.equal(toneOf(0, 5), 'worse');
 	});
 
 	it('follows the direction of the figure, and never judges a neutral one', () => {
 		assert.equal(toneOf(9, 12, 'more'), 'better');
 		assert.equal(toneOf(100, 95, 'more'), 'worse');
-		assert.equal(toneOf(9, 3, 'more'), 'bad');
+		assert.equal(toneOf(9, 3, 'more'), 'worse');
 		assert.equal(toneOf(9, 90, 'neither'), 'same');
 		assert.equal(toneOfRuns({ ...series([1, 1], [9, 9]), better: 'more' }), 'better');
 	});
@@ -116,28 +120,28 @@ describe('renderBadge and renderRunsBadge', () => {
 	const words = ['smaller', 'larger'];
 
 	it('says the change in words beside its colour', () => {
-		assert.equal(renderBadge(100, 65, words), '<span class="chip chip--green">▼ 35% smaller</span>');
-		assert.equal(renderBadge(1000, 1034, words), '<span class="chip chip--amber">▲ 3.4% larger</span>');
-		assert.equal(renderBadge(100, 200, words), '<span class="chip chip--red">▲ 100% larger</span>');
-		assert.equal(renderBadge(2000, 1, words), '<span class="chip chip--green">▼ more than 99% smaller</span>');
-		assert.equal(renderBadge(2000, 0, words), '<span class="chip chip--green">▼ 100% smaller</span>');
-		assert.equal(renderBadge(0, 5, words), '<span class="chip chip--red">▲ up from 0</span>');
+		assert.equal(renderBadge(100, 65, words), renderChip('better', '35% smaller', '▼'));
+		assert.equal(renderBadge(1000, 1034, words), renderChip('worse', '3.4% larger', '▲'));
+		assert.equal(renderBadge(100, 200, words), renderChip('worse', '100% larger', '▲'));
+		assert.equal(renderBadge(2000, 1, words), renderChip('better', 'more than 99% smaller', '▼'));
+		assert.equal(renderBadge(2000, 0, words), renderChip('better', '100% smaller', '▼'));
+		assert.equal(renderBadge(0, 5, words), renderChip('worse', 'up from 0', '▲'));
 	});
 
 	it('says how much a neutral figure changed without a colour', () => {
 		assert.equal(
 			renderRunsBadge({ ...series([10, 10], [20, 20]), better: 'neither' }),
-			'<span class="chip">▲ 100% more</span>',
+			renderChip('fact', '100% more', '▲'),
 		);
 	});
 
 	it('says that a count stayed the same, rather than that it is unclear', () => {
-		assert.equal(renderRunsBadge(series([3, 3], [3, 3])), '<span class="chip">no change</span>');
+		assert.equal(renderRunsBadge(series([3, 3], [3, 3])), renderChip('fact', 'no change'));
 	});
 
 	it('stays grey without a change to report', () => {
-		assert.equal(renderBadge(5, 5, words), '<span class="chip">no change</span>');
-		assert.equal(renderBadge(100_000, 100_010, words), '<span class="chip">under 0.1% change</span>');
-		assert.equal(renderRunsBadge(series([1, 3], [2, 4])), '<span class="chip">no clear difference</span>');
+		assert.equal(renderBadge(5, 5, words), renderChip('fact', 'no change'));
+		assert.equal(renderBadge(100_000, 100_010, words), renderChip('fact', 'under 0.1% change'));
+		assert.equal(renderRunsBadge(series([1, 3], [2, 4])), renderChip('fact', 'no clear difference'));
 	});
 });

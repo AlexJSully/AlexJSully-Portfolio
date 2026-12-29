@@ -33,7 +33,10 @@ describe('renderServices', () => {
 		const late = { ...SERVICE, answers: [{ call: 'GET /slow', afterMs: 2000 }] };
 		const html = renderServices([late], []);
 
-		assert.match(html, /<h2>Who answered the calls <span class="chip chip--amber">Made-up data<\/span><\/h2>/);
+		assert.match(
+			html,
+			/<h2>Who answered the calls <span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Made-up data<\/span><\/h2>/,
+		);
 		assert.match(html, /GET \/slow&quot;} \/\/ answers late/);
 		assert.doesNotMatch(html, /2000/);
 	});
@@ -77,7 +80,7 @@ describe('renderAdded', () => {
 	it('escapes the files, and is empty without any', () => {
 		assert.match(
 			renderAdded([{ path: 'demo/a.mjs', text: 'a < b' }]),
-			/Show the file added to both commits to record this.*a &lt; b/,
+			/The file added to both commits to record this.*a &lt; b/,
 		);
 		assert.equal(renderAdded([]), '');
 	});

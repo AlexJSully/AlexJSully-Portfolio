@@ -105,6 +105,43 @@ describe('a link that leaves the repository, in a browser', () => {
 
 	after(() => browser.close());
 
+	it('keeps the icon beside the first words of a link that starts a new line', async () => {
+		const narrow = await browser.newPage({ viewport: { width: 300, height: 400 } });
+		const long = renderLink(PULL, 'https://github.com/octo/app/pull/7', 'averylongnamewithnobreak');
+
+		await narrow.setContent(
+			`<style>${LINK_STYLE}a{overflow-wrap:anywhere}</style><p style="width:280px;font:14px monospace">Code tour of ${long}</p>`,
+		);
+
+		const [icon, words] = await narrow.locator('.link').evaluate((link) => {
+			const range = document.createRange();
+
+			range.selectNodeContents(link);
+
+			return [link.getClientRects()[0], [...range.getClientRects()].find(({ width }) => width > 1)].map((box) =>
+				Math.round(box.top),
+			);
+		});
+
+		assert.ok(Math.abs(icon - words) < 4, `the icon is at ${icon}, and the words are at ${words}`);
+	});
+
+	it('sets the icon at the height of the words in a row too', async () => {
+		const row = await browser.newPage({ viewport: { width: 300, height: 400 } });
+
+		await row.setContent(
+			`<style>${LINK_STYLE}.row{display:flex}</style><div class="row" style="font:14px/2 monospace">${renderLink(PULL, 'https://github.com/octo/app/pull/7', 'Own')}</div>`,
+		);
+
+		const [height, top] = await row.locator('.link').evaluate((link) => {
+			const { top: place } = getComputedStyle(link, '::before');
+
+			return [link.offsetHeight, Number.parseFloat(place)];
+		});
+
+		assert.equal(top, (height - 14) / 2);
+	});
+
 	for (const button of ['left', 'middle']) {
 		it(`shows its whole address first on a ${button} click, and opens nothing when the reader stays`, async () => {
 			await page.getByRole('link', { name: 'Docs' }).click({ button });

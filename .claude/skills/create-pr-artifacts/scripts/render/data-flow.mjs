@@ -4,6 +4,7 @@ import { labelOf, shownFace } from './diagram.mjs';
 import { renderSample } from './diagram/sample.mjs';
 import { renderJump, renderVersions } from './focus.mjs';
 import { escapeHtml, inlineCode, renderMadeUp, scrollable } from './html.mjs';
+import { renderSection } from './section.mjs';
 
 /** The sign, the word and the colour of each way in which a field changes. */
 const STATUS = {
@@ -20,7 +21,7 @@ export const DATA_STYLE = `
 .about .fields :is(th,td){padding:5px 6px}
 .fields caption{padding:0 0 4px;text-align:left;font-weight:600}
 .fields th[scope=row]{font-weight:600;white-space:nowrap}
-.fields .altered{color:var(--accent)}
+.fields .altered{color:var(--changed)}
 .fields .is-same th,.fields .is-same td{color:var(--muted)}
 .example{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .records{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:18px;align-items:start}
@@ -180,5 +181,8 @@ export function renderDataChanges(merged, records) {
 		return '';
 	}
 
-	return `<section class="card"><h2>What changes in the data</h2>${destinations}<div class="records">${records.map(renderRecord).join('')}</div>${noteExamples(records)}</section>`;
+	return renderSection(
+		'What changes in the data',
+		`${destinations}<div class="records">${records.map(renderRecord).join('')}</div>${noteExamples(records)}`,
+	);
 }

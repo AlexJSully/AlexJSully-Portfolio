@@ -130,7 +130,7 @@ It checks `change`, and prints the form of every artifact that could apply, how 
 
 ### 3. Fill in the forms
 
-Add every artifact to the same file in one go. `madeWith` names the AI model you are and the tool you run in, and every artifact ends with it. Never guess either. Each artifact names in `covers` the behaviours it shows, by their `id`.
+Add every artifact to the same file in one go. `madeWith` names the AI model you are and the tool you run in, and every artifact ends with it. Never guess either. Each artifact names in `covers` the behaviours it shows, by their `id`, and says in `chosen` why this kind of artifact helps to review this change. The page shows that sentence when a reader points at its type.
 
 "Could apply" is a guess from file names. Where these behaviours give an artifact nothing to show, write `{"skip": "the reason"}` in place of its form. The reason says why that is so for this change. **The size of a change is never a reason**: two lines can decide which data a program trusts.
 
@@ -201,7 +201,7 @@ Allow this command ten minutes, or run it in the background and wait for it. An 
 
 If it pauses at ten minutes of work, tell the user what is left and ask whether to go on.
 
-If it needs the headless browser, ask the user before running `setup --yes`. It installs the `playwright-core` package and downloads its headless Chromium into their cache once.
+If it needs the headless browser or the code highlighter, ask the user before running `setup --yes`. It installs the `playwright-core` and `highlight.js` packages into their cache and downloads the headless Chromium that belongs to the first. Each version was scanned before it shipped, so never scan them again. Without `highlight.js`, code has no colours and nothing else changes.
 
 A finished `build` makes drafts, and ends with exit code 9.
 
@@ -228,7 +228,7 @@ An artifact of which every statement was approved is finished. It says at its en
 
 ### 6. Review, show, and wait
 
-The pages take the colours, font, and icon of the project they show, and the standard look where it has none. `build` says whose, and how to turn a wrong one off.
+The pages take the colours, font, and icon of the project they show, and the standard look where it has none. That holds for the colour of each group of labels too. `build` says whose they are, which groups use a standard colour, and how to turn a wrong look off.
 
 Answer the questions that `build` prints, and change the data only where the answer is that something is missing. `build` says which artifact shows each behaviour. Add one that nothing shows to the artifact that suits it, or tell the user why none can. When it says that a measurement of a behaviour has no clear difference, check that its input is in the `situation`. If it is, that is the result.
 

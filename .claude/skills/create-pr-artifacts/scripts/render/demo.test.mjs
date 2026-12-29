@@ -27,7 +27,7 @@ describe('renderDemo', () => {
 
 		assert.match(
 			text,
-			/## How this was made, and how to repeat it\n\nMade with AI by .* using Model\\_1 \\<x\\>\./,
+			/## How this was made, and how to repeat it\n\nShows [^\n]*\n\nMade with AI by .* using Model\\_1 \\<x\\>\./,
 		);
 		assert.match(text, /\n\n- Silent\.\n\nWith headless Chromium 150, Node\.js 26\.\n\n/);
 		assert.match(

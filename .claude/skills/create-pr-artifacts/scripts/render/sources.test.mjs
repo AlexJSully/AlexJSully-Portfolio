@@ -17,7 +17,10 @@ describe('numberSources', () => {
 			['1 Description of #7', '2 src/retry.ts, line 12', '1 Description of #7'],
 		);
 		assert.equal(list.match(/<li\b/g).length, 2);
-		assert.match(list, /^<h3 id="sources">2 sources<\/h3>.*id="source-1".*id="source-2"/);
+		assert.match(
+			list,
+			/^<details class="fold" id="sources"><summary>2 sources<\/summary>.*id="source-1".*id="source-2"/,
+		);
 	});
 
 	it('leads a number to the lines, to what was recorded, or to the list, and marks one that is external', () => {
@@ -80,7 +83,7 @@ describe('a source in a browser', () => {
 			),
 		);
 	};
-	const cite = (place) => page.locator('.lede').getByRole('link', { name: new RegExp(`^Source ${place}:`) });
+	const cite = (place) => page.locator('header').getByRole('link', { name: new RegExp(`^Source ${place}:`) });
 	const box = () => page.locator('#preview');
 	const newTab = async (act) => {
 		const opened = page.context().waitForEvent('page');

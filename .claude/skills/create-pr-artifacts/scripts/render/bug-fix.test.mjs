@@ -58,6 +58,16 @@ describe('renderBugFix', () => {
 		);
 	});
 
+	it('gives every block of code a name of its own', () => {
+		const html = page({ fix: place('b.js', 'y();', 'head'), guard: place('a.test.js', 'it();', 'head') });
+		const names = [...html.matchAll(/<pre class="lines"[^>]*aria-label="([^"]*, lines? [^"]*)"/g)].map(
+			([, name]) => name,
+		);
+
+		assert.equal(names.length, 3);
+		assert.equal(new Set(names).size, 3, names.join());
+	});
+
 	it('names the test that guards it, or says that none does', () => {
 		assert.match(page(), /No test in this pull request fails if the fault comes back/);
 		assert.match(page({ guard: place('a.test.js', 'it();', 'head') }), /About a\.test\.js\./);

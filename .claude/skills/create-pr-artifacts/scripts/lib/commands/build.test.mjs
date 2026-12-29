@@ -64,6 +64,33 @@ describe('build', () => {
 		assert.deepEqual(loadRun(run.dir).results, JSON.parse(JSON.stringify(results)));
 	});
 
+	it('colours the code of a page, and draws it again once the highlighter is installed', async () => {
+		const lines = [];
+		const plain = await buildWith(run, DATA, {}, {}, (line) => lines.push(line));
+
+		assert.ok(plain['code-tour'].isPlain);
+		assert.equal(lines.filter((line) => /^Code has no colours, because highlight\.js is not/.test(line)).length, 1);
+
+		const coloured = await buildWith(run, DATA, {}, { canColour: () => true });
+		const html = readFileSync(coloured['code-tour'].file, 'utf8');
+
+		assert.match(html, /data-line="2"><span class="hl-ke">const<\/span> parsed = <span class="hl-ti">two</);
+		assert.match(html, /<blockquote class="code" translate="no"><span class="hl-ke">const<\/span> parsed/);
+		assert.match(
+			html,
+			/<p>Used for this page: <a href="#[^"]+">highlight\.js [\d.]+<\/a>; <a href="#[^"]+">Octicons/,
+		);
+		assert.equal(coloured['code-tour'].isRedrawn, true);
+		assert.equal((await buildWith(run, DATA, {}, { canColour: () => true }))['code-tour'].reused, true);
+	});
+
+	it('refuses an artifact without the reason why it was made, or with a long one', async () => {
+		const withReason = (chosen) => ({ ...DATA, architecture: { ...DATA.architecture, chosen } });
+
+		await assert.rejects(buildWith(run, withReason(undefined)), /architecture\.chosen/);
+		await assert.rejects(buildWith(run, withReason(`${'x'.repeat(160)}.`)), /architecture\.chosen[^\n]*160/);
+	});
+
 	it('gives the pages the look of the project, and makes them again when it is turned off', async () => {
 		const light = { page: '#ffffff', fg: '#111111', accent: '#aa2200' };
 
@@ -119,11 +146,13 @@ describe('build', () => {
 				sources,
 				change: { ...change, calls: ['Rates'], data: ['orders'], fixes: 'No rate was found.' },
 				network: {
+					chosen: 'asked',
 					summary: 'x[^run]',
 					services: [SERVICE],
 					cases: [{ covers: ['menu'], title: 'It fails', command }],
 				},
 				'bug-fix': {
+					chosen: 'asked',
 					title: 'No rate',
 					reported: 'x[^parser]',
 					cause: { text: 'x', ...place },
@@ -133,6 +162,7 @@ describe('build', () => {
 					cases: [{ covers: ['menu'], title: 'It fails', command, expect: { has: 'rate found', exit: 0 } }],
 				},
 				architecture: {
+					chosen: 'asked',
 					...DATA.architecture,
 					covers: ['close'],
 					data: {
@@ -197,11 +227,13 @@ describe('build', () => {
 				sources: DATA.sources,
 				change: { ...DATA.change, calls: ['Rates'], fixes: 'No rate was found.' },
 				network: {
+					chosen: 'asked',
 					summary: 'x[^run]',
 					services: [SERVICE],
 					cases: [{ ...situation, command: 'node a.cjs /rates' }],
 				},
 				'bug-fix': {
+					chosen: 'asked',
 					title: 'No rate',
 					reported: 'x[^parser]',
 					cause: { text: 'x', ...place },
@@ -292,7 +324,7 @@ describe('build', () => {
 					madeWith,
 					change,
 					sources,
-					performance: { note, timing: [{ ...performance.timing[0], command }] },
+					performance: { chosen: 'asked', note, timing: [{ ...performance.timing[0], command }] },
 				},
 				{},
 				RUNNING,

@@ -1,14 +1,15 @@
 // Draws the map of a contract: what callers have in their code, what goes there instead, and how they notice a use that
 // they miss. Each row leads to its edit.
 import { searchFor } from '../lib/pull-request/find-callers.mjs';
+import { renderChip } from './chip.mjs';
 import { LEAST_TOUCH, escapeHtml, inlineCode, plural } from './html.mjs';
 
 /** How a caller who changes nothing notices it, the one that is easiest to miss first. */
 export const NOTICES = {
-	silent: { title: 'Stops working, no error', sign: '!', tone: ' chip--red' },
-	run: { title: 'Fails when it runs', sign: '×', tone: '' },
-	build: { title: 'Build fails', sign: '×', tone: '' },
-	result: { title: 'Same code, other result', sign: '≠', tone: '' },
+	silent: { title: 'Stops working, no error', sign: '!', group: 'worse' },
+	run: { title: 'Fails when it runs', sign: '×', group: 'worse' },
+	build: { title: 'Build fails', sign: '×', group: 'worse' },
+	result: { title: 'Same code, other result', sign: '≠', group: 'changed' },
 };
 
 /** Style of the map. Its rows share the columns of the whole map, so that the names stand under each other. */
@@ -22,17 +23,17 @@ export const MAP_STYLE = `
 .map-use ul{padding:0;list-style:none}
 .map-use button{align-items:center;padding:4px 12px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .map-use button:hover{background:var(--accent-bg)}
+.map-use button:active{background:var(--line)}
 .map-use button:focus-visible{outline-offset:-2px}
 .map .old,.map .new{justify-self:start;padding:1px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
 .map .old{border-style:dashed;border-color:var(--muted)}
-.map .new{border-color:var(--green);background:var(--green-bg)}
+.map .new{border-color:var(--new);background:var(--new-bg)}
 .map .none{color:var(--muted)}
 .wire{position:relative;height:2px;margin:0 8px;background:var(--muted)}
 .wire::after{position:absolute;right:-1px;top:50%;width:7px;height:7px;border:solid var(--muted);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg);content:''}
 .wire--none::after,.wire--result::after{right:50%;width:auto;height:auto;padding:0 4px;border:0;background:var(--inset);color:var(--muted);font:700 15px/1 system-ui,sans-serif;transform:translate(50%,-50%);content:'×'}
 .wire--result::after{content:'≠'}
 .map .chip{justify-self:start;margin-left:14px}
-.sign{font-weight:800}
 .search{margin-top:14px;font-size:13px}
 .search p{margin:4px 0}
 .search code{display:block;user-select:all;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--inset);cursor:pointer}
@@ -48,16 +49,10 @@ export const MAP_STYLE = `
  * @returns {string} HTML.
  */
 export function renderNotice(notice) {
-	const { title, sign, tone } = NOTICES[notice];
+	const { title, sign, group } = NOTICES[notice];
 
-	return `<span class="chip${tone}"><span class="sign" aria-hidden="true">${sign}</span>${title}</span>`;
+	return renderChip(group, title, sign);
 }
-
-/** Goes to an edit, whose place holds whether the page shows edits or definitions. */
-const goTo = (number) =>
-	escapeHtml(
-		`var e=document.getElementById('edit-${number}');e.scrollIntoView({block:'start'});e.focus({preventScroll:true})`,
-	);
 
 /** Renders what goes in the place of the old code, with the wire that leads there. */
 function renderTarget({ notice, use }) {
@@ -83,7 +78,7 @@ export function renderMap(uses) {
 		const rows = entries.map((entry) => {
 			number += 1;
 
-			return `<li><button type="button" onclick="${goTo(number)}"><code class="old">${escapeHtml(entry.find)}</code>${renderTarget(entry)}<span class="sr">. </span>${renderNotice(entry.notice)}</button></li>`;
+			return `<li><button type="button" data-go="edit-${number}"><code class="old">${escapeHtml(entry.find)}</code>${renderTarget(entry)}<span class="sr">. </span>${renderNotice(entry.notice)}</button></li>`;
 		});
 
 		return `<section class="map-use"><h3>${inlineCode(where)}</h3><ul>${rows.join('')}</ul></section>`;
@@ -103,7 +98,7 @@ export function renderSearch(entries) {
 	const names = common.map((name) => `<code class="common" translate="no">${escapeHtml(name)}</code>`).join(', ');
 
 	return command
-		? `<details class="search"><summary>Find which of these your code uses, with one command</summary><p>Click the command to select it, and run it in your repository:</p><code translate="no">${escapeHtml(command)}</code>${common.length > 0 ? `<p>Then look by hand for ${names}, which this command leaves out.</p>` : ''}</details>`
+		? `<details class="search" open><summary>Find which of these your code uses, with one command</summary><p>Click the command to select it, and run it in your repository:</p><code translate="no">${escapeHtml(command)}</code>${common.length > 0 ? `<p>Then look by hand for ${names}, which this command leaves out.</p>` : ''}</details>`
 		: `<div class="search"><p>Look in your code by hand for ${names}.</p></div>`;
 }
 

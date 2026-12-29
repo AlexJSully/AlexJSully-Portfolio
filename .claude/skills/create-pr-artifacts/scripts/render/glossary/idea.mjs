@@ -32,7 +32,8 @@ export const IDEA_STYLE = `
 .idea-steps li{display:flex;align-items:start;counter-increment:step}
 .idea-steps button{flex:1;display:flex;gap:10px;padding:6px 10px;border:1px solid transparent;border-radius:6px;background:none;color:var(--fg);font:inherit;text-align:start;cursor:pointer}
 .idea-steps button::before{content:counter(step);flex:none;width:2ch;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
-.idea-steps button:hover{border-color:var(--line)}
+.idea-steps button:hover{border-color:var(--accent)}
+.idea-steps button:active{background:var(--line)}
 .idea-steps [aria-pressed=true]{border-color:var(--accent);background:var(--accent-bg)}
 @container (min-width:640px){.idea-parts{grid-template-columns:minmax(0,1fr) 256px}}
 @keyframes follow{to{stroke-dashoffset:-24}}

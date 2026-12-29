@@ -137,6 +137,7 @@ async function locateCode({ file, side = 'head', quote }, { pull, commits }) {
 			url: fileUrl(pull.repo, pull[`${side}Sha`], file, [first, last]),
 			quote: rows.some((row) => row.length > MAX_LINE) ? redact(quoted.join('\n')).text : dedent(rows),
 			about: `${about.charAt(0).toUpperCase()}${about.slice(1)}.`,
+			place: { path: file, side, line: first },
 		},
 		evidence: { name: `${name}, ${about}`, text: numberedLines(content, [first, last]) },
 		holds: content,

@@ -1,11 +1,14 @@
 // Renders the code tour: what to verify, how the change flows, and ordered stops that show the code.
 import { quoteNames } from '../lib/pull-request/code-names.mjs';
+import { renderChip } from './chip.mjs';
+import { dedent, holdCode } from './code.mjs';
 import { DIAGRAM_STYLE, renderDiagram } from './diagram.mjs';
 import { renderShapes } from './diagram/shapes.mjs';
 import { escapeHtml, fileUrl, inlineCode, plural } from './html.mjs';
 import { renderLink } from './link.mjs';
 import { readBoth } from './methods.mjs';
 import { renderPage } from './page.mjs';
+import { renderFold, renderSection } from './section.mjs';
 import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from './viewer.mjs';
 
 /**
@@ -24,37 +27,30 @@ const STYLE = `
 .verify{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;padding:0;list-style:none}
 .verify li{border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:6px;align-content:start}
 .go{font:inherit;font-size:12px;font-weight:600;color:var(--accent);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 9px;cursor:pointer}
-.go:hover{border-color:var(--accent)}
+.go:hover{border-color:var(--accent);background:var(--accent-bg)}
+.go:active{background:var(--line)}
 .stops{display:grid;gap:10px}
-.stops-head{justify-content:space-between;margin-bottom:10px}
-.stops-head h2{margin:0}
 .stop-end{justify-content:space-between}
-.flow>summary~*{margin-top:12px}
 .stop{border:1px solid var(--line);border-radius:10px;overflow:hidden;scroll-margin-top:${BAR_HEIGHT + 10}px}
-.stop>summary{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--inset);list-style:none}
-.stop>summary::-webkit-details-marker{display:none}
-.stop>summary::before{content:"\\203a";font-size:18px;line-height:1;color:var(--muted)}
-.stop[open]>summary::before{transform:rotate(90deg)}
+.stop>summary{width:auto;gap:10px;padding:10px 14px;border-radius:0;background:var(--inset)}
+.stop>summary::before{color:var(--muted)}
 .stop>summary h3{flex:1}
 .stop .step{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
-.stop:has(input:checked) .step::after{content:" \\2713";color:var(--green)}
+.stop:has(input:checked) .step::after{content:" \\2713";color:var(--better)}
 .stop-body{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
 .code{margin:0;overflow-x:auto;border:1px solid var(--line);border-radius:6px;font-size:12.5px;line-height:1.55;padding:6px 0}
 .code code{display:block;width:max-content;min-width:100%;font-size:1em;overflow-wrap:normal}
-.code span{display:block;padding:0 12px 0 0;border-left:3px solid transparent}
-.code span::before{content:attr(data-line);display:inline-block;width:5ch;margin-right:10px;padding-right:4px;text-align:right;color:var(--muted);user-select:none}
-.code .changed{background:var(--green-bg);border-left-color:var(--green)}
-.code--base .changed{background:var(--red-bg);border-left-color:var(--red)}
+.code code>span{display:block;padding:0 12px 0 0;border-left:3px solid transparent}
+.code code>span::before{content:attr(data-line);display:inline-block;width:5ch;margin-right:10px;padding-right:4px;text-align:right;color:var(--muted);user-select:none}
+.code .changed{background:var(--new-bg);border-left-color:var(--new)}
+.code--base .changed{background:var(--removed-bg);border-left-color:var(--removed)}
 .done{display:inline-flex;gap:6px;align-items:center;justify-self:start;font-size:13px;cursor:pointer}
 .others{columns:2 320px;padding-left:20px;margin-top:8px;font-size:13px}
-@media print{.stop::details-content{content-visibility:visible}}
 `;
 
-/** Opens a stop, brings it into view, and moves the keyboard focus there. A link to a fragment may lead out of GitHub's frame, so this is a button. */
+/** Renders a button that opens a stop, brings it into view, and moves the keyboard focus there. */
 function goButton(number, text = `Stop ${number}`) {
-	const handler = `var d=document.getElementById('stop-${number}');d.open=true;d.scrollIntoView({block:'start'});d.querySelector('summary').focus({preventScroll:true})`;
-
-	return `<button type="button" class="go" aria-label="${number === text ? `Go to stop ${number}` : text}" onclick="${escapeHtml(handler)}">${text}</button>`;
+	return `<button type="button" class="go" aria-label="${number === text ? `Go to stop ${number}` : text}" data-go="stop-${number}">${text}</button>`;
 }
 
 /** Opens every stop, or closes all of them when none is closed. */
@@ -71,25 +67,21 @@ function progressStyle(count) {
 	return `${flags.join('\n')}\n.progress::before{counter-reset:done calc(${sum});content:counter(done) " of ${count} reviewed"}`;
 }
 
-/** Turns leading tabs into spaces, because a tab's width depends on the line number before it. */
-function indent(text) {
-	return text.replace(/^\t+/, (tabs) => ' '.repeat(4 * tabs.length));
-}
-
-/** Renders one stop. The first one is open. */
+/** Renders one stop. */
 function renderStop(pr, stop, index, count) {
 	const number = index + 1;
 	const sha = stop.side === 'base' ? pr.baseSha : pr.headSha;
 	const url = fileUrl(pr.repo, sha, stop.file, stop.lines);
+	const lines = dedent(stop.excerpt.rows.map(({ text }) => text));
 	const code = stop.excerpt.rows.map(
-		({ number: line, text, changed }) =>
-			`<span${changed ? ' class="changed"' : ''} data-line="${line}">${escapeHtml(indent(text)) || ' '}</span>`,
+		({ number: line, changed }, row) =>
+			`<span${changed ? ' class="changed"' : ''} data-line="${line}">${holdCode({ path: stop.file, side: stop.side, line }, escapeHtml(lines[row])) || ' '}</span>`,
 	);
 	const where = `${stop.file}:${stop.lines[0]}-${stop.lines[1]}`;
 	const hidden = stop.excerpt.hidden;
 	const shown = stop.excerpt.rows.map(({ text }) => text).join('\n');
 
-	return `<details class="stop" id="stop-${number}"${index === 0 ? ' open' : ''}><summary><span class="step">${number}</span><h3>${inlineCode(quoteNames(stop.title, shown))}</h3></summary><div class="stop-body"><p>${inlineCode(quoteNames(stop.note, shown))}</p><p>${renderLink(pr, url, `<code translate="no">${escapeHtml(where)}</code>`)}${stop.side === 'base' ? ' <span class="chip chip--red">Code this PR removes</span>' : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code translate="no">${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted">${renderLink(pr, url, `${plural(hidden, 'more line')} on GitHub`)}</p>` : ''}<div class="row stop-end"><label class="done"><input type="checkbox" id="done-${number}">Reviewed</label>${number < count ? goButton(number + 1, 'Next stop') : ''}</div></div></details>`;
+	return `<details class="stop" id="stop-${number}" open><summary><span class="step">${number}</span><h3>${inlineCode(quoteNames(stop.title, shown))}</h3></summary><div class="stop-body"><p>${inlineCode(quoteNames(stop.note, shown))}</p><p>${renderLink(pr, url, `<code translate="no">${escapeHtml(where)}</code>`)}${stop.side === 'base' ? ` ${renderChip('removed', 'Code this PR removes')}` : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code translate="no">${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted">${renderLink(pr, url, `${plural(hidden, 'more line')} on GitHub`)}</p>` : ''}<div class="row stop-end"><label class="done"><input type="checkbox" id="done-${number}">Reviewed</label>${number < count ? goButton(number + 1, 'Next stop') : ''}</div></div></details>`;
 }
 
 /**
@@ -118,18 +110,25 @@ export function renderCodeTour(pr, { summary, verify, flow, stops }, reviewable)
 		return `<li>${renderLink(pr, url, `<code translate="no">${escapeHtml(path)}</code>`)} <span class="added">+${additions}</span> <span class="removed">−${deletions}</span></li>`;
 	});
 	const sections = [
-		checks.length > 0
-			? `<section class="card"><h2>What to check</h2><ul class="verify">${checks.join('')}</ul></section>`
-			: '',
+		checks.length > 0 ? renderSection('What to check', `<ul class="verify">${checks.join('')}</ul>`) : '',
 		flow
-			? `<section class="card"><details class="flow"><summary>Diagram: ${inlineCode(flow.title)}</summary>${renderDiagram(flow, { id: 'flow', title: flow.title })}${renderShapes(flow.nodes)}</details></section>`
+			? renderSection(
+					inlineCode(flow.title),
+					`${renderDiagram(flow, { id: 'flow', title: flow.title })}${renderShapes(flow.nodes)}`,
+				)
 			: '',
-		`<section class="card"><div class="row stops-head"><h2>Stops</h2><button type="button" class="go" onclick="${OPEN_ALL}">Open or close all</button></div>${renderViewer(
-			`${stops.map((_, index) => goButton(index + 1, index + 1)).join('')}<span class="chip progress end"></span>`,
-			`<div class="stops">${stops.map((stop, index) => renderStop(pr, stop, index, stops.length)).join('')}</div>`,
-		)}</section>`,
+		renderSection(
+			'Stops',
+			renderViewer(
+				`${stops.map((_, index) => goButton(index + 1, index + 1)).join('')}<span class="end">${renderChip('fact', '<span class="progress"></span>')}</span><button type="button" class="go" onclick="${OPEN_ALL}">Open or close all stops</button>`,
+				`<div class="stops">${stops.map((stop, index) => renderStop(pr, stop, index, stops.length)).join('')}</div>`,
+			),
+		),
 		rest.length > 0
-			? `<section class="card"><details><summary>${plural(rest.length, 'changed file')} not on the tour</summary><ul class="others">${rest.join('')}</ul></details></section>`
+			? renderSection(
+					'Not on the tour',
+					renderFold(plural(rest.length, 'changed file'), `<ul class="others">${rest.join('')}</ul>`),
+				)
 			: '',
 	];
 
@@ -137,7 +136,7 @@ export function renderCodeTour(pr, { summary, verify, flow, stops }, reviewable)
 		kind: 'Code tour',
 		heading: `Read this change in ${plural(stops.length, 'stop')}`,
 		summary,
-		chips: [`<span class="chip">${covered} of ${plural(reviewable.length, 'file')} on the tour</span>`],
+		chips: [renderChip('fact', `${covered} of ${plural(reviewable.length, 'file')} on the tour`)],
 		style: DIAGRAM_STYLE + VIEWER_STYLE + STYLE + progressStyle(stops.length),
 		body: sections.join('\n'),
 		making: readBoth(pr, 'Nothing was run. Scripts copied the code at each stop from its commit at GitHub.'),

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
@@ -35,9 +37,9 @@ describe('renderPage', () => {
 	it('gives more under the summary only where there is some', () => {
 		assert.match(
 			render({ detail: 'It `could`.' }),
-			/<p class="lede muted">It <code translate="no">could<\/code>\.<\/p>/,
+			/<p class="muted">It <code translate="no">could<\/code>\.<\/p>/,
 		);
-		assert.ok(!html.includes('lede muted'));
+		assert.doesNotMatch(html, /<h1>.*<\/h1>\n<p>.*<\/p>\n<p class="muted">/);
 	});
 
 	it('names the commits and the limits', () => {
@@ -52,7 +54,10 @@ describe('renderPage', () => {
 	});
 
 	it('says that it is a draft until somebody checked it', () => {
-		assert.match(html, /<span class="chip chip--red">Draft, not checked yet<\/span>/);
+		assert.match(
+			html,
+			/<span class="chip chip--attention"><span class="sign" aria-hidden="true">⚠<\/span>Draft, not checked yet<\/span>/,
+		);
 		assert.doesNotMatch(render({}, { audit: AUDIT }), /Draft/);
 	});
 
@@ -61,7 +66,7 @@ describe('renderPage', () => {
 
 		assert.match(
 			madeUp,
-			/<header[\s\S]*<a class="chip chip--amber" href="#how">Holds made-up data<\/a>[\s\S]*<\/header>/,
+			/<header[\s\S]*<span class="chip chip--made">.*Holds made-up data<\/span><a [^>]*href="#how"[^>]*>What is made up<\/a>[\s\S]*<\/header>/,
 		);
 		assert.doesNotMatch(html, /Holds made-up data/);
 	});
@@ -70,7 +75,10 @@ describe('renderPage', () => {
 		const cited = render({ summary: 'It retries[^retry].' }, { sources: SOURCES });
 
 		assert.match(cited, /It retries<sup class="cite">/);
-		assert.match(mainOf(cited), /<ol class="sources">.*const LIMIT = 3;.*<\/ol><\/section>\s*$/);
+		assert.match(
+			mainOf(cited),
+			/<ol class="sources">.*const LIMIT = 3;.*<\/ol><\/details><\/div><\/details><\/section>\s*$/,
+		);
 		assert.match(cited, /<div id="preview"/);
 	});
 
@@ -111,11 +119,23 @@ describe('renderPage', () => {
 		assert.match(own, /\.own\{color:red\}\n:root\{color-scheme:dark;--page:#101418;/);
 		assert.match(
 			own,
-			/<p class="kicker"><img class="brand" src="data:image\/png;base64,iVBO" alt="">The &lt;Shop&gt; · Demo/,
+			/<div class="kicker"><img class="brand" src="data:image\/png;base64,iVBO" alt="">The &lt;Shop&gt; · <button type="button" class="kind"[^>]*>Demo</,
 		);
 		assert.deepEqual(pageProblems(own), []);
 		assert.equal(render({}, { look: null }), render());
 		assert.doesNotMatch(render(), /brand|on-accent/);
+	});
+
+	it('limits no text by its number of characters, and balances no lines, on a page of any kind', () => {
+		const files = readdirSync(import.meta.dirname, { recursive: true }).filter(
+			(file) => file.endsWith('.mjs') && !file.endsWith('.test.mjs'),
+		);
+
+		for (const file of files) {
+			const text = readFileSync(join(import.meta.dirname, file), 'utf8');
+
+			assert.doesNotMatch(text, /max-width:[^;}]*\dch|text-wrap:(?:balance|pretty)/, file);
+		}
 	});
 
 	it('draws no text under 12 px but the numbers of sources, small text and code included', async (t) => {

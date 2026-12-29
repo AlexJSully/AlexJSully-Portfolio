@@ -2,8 +2,8 @@
 import { MARKER } from '../core/markers.mjs';
 import { sumOf } from './record.mjs';
 
-/** Whether a statement is repeated by what was recorded. The video of a demo and the notes about it hold all but one. */
-const isRecorded = (name, path) => name === 'demo' && path !== 'demo.summary';
+/** Whether a statement is repeated by what was recorded. The video of a demo and the notes about it hold all but two. */
+const isRecorded = (name, path) => name === 'demo' && !['demo.summary', 'demo.chosen'].includes(path);
 
 /** Returns a copy of a value without the texts at some paths, each of which starts with `root`. */
 function without(value, root, paths) {
@@ -52,7 +52,8 @@ export function namedSources(texts, sources) {
 export function keysOf(name, run, form, statements) {
 	const { app, madeWith, headSha, look, site, screen, scene, sources, terms } = run;
 	const sum = (...parts) => sumOf(JSON.stringify(parts));
-	const free = statements.filter((path) => !isRecorded(name, path));
+	// That a user asked for an artifact is no statement, and nothing that is recorded depends on it.
+	const free = [...statements, `${name}.chosen`].filter((path) => !isRecorded(name, path));
 	const startingWith = (start) => free.filter((path) => path.startsWith(`${start}.`));
 
 	return {
