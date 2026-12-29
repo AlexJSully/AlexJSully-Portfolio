@@ -1,5 +1,6 @@
-// Draws the calls of one commit in the order in which they were made, each as a bar on a scale of time that both commits
-// share.
+// Draws the calls of one commit in the order in which they were made, each as a bar on numbered steps that both commits
+// share. The steps show which calls were open together, and no time.
+import { placeCalls } from '../../lib/runs/place-calls.mjs';
 import { escapeHtml, inlineCode, plural } from '../page.mjs';
 import { formatMs } from '../performance/figures.mjs';
 import { shapeOf } from './address.mjs';
@@ -11,9 +12,8 @@ const MOST_ROWS = 12;
 /** The fewest calls of one kind, one after another, that share a row. */
 const LEAST_GROUP = 4;
 
-/** The narrowest bar, as a share of the scale in percent, and how many steps the scale has at most. */
-const LEAST_WIDTH = 0.7;
-const MOST_STEPS = 5;
+/** The most steps that are numbered. */
+const MOST_NUMBERS = 8;
 
 /** Style of the calls. */
 export const WATERFALL_STYLE = `
@@ -30,19 +30,19 @@ export const WATERFALL_STYLE = `
 .before-side{--mark:var(--red);--mark-bg:var(--red-bg)}
 .after-side{--mark:var(--green);--mark-bg:var(--green-bg)}
 .call--moved{--mark:var(--amber)}
-.time{position:relative;height:18px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px var(--step))}
-.time i{position:absolute;top:3px;height:12px;border-radius:3px;background:var(--bar);left:var(--x);width:max(var(--w),3px)}
-.time i.good{--bar:var(--accent)}.time i.worse{--bar:var(--amber)}
-.time i.bad{--bar:var(--red);background:repeating-linear-gradient(135deg,var(--red) 0 4px,color-mix(in srgb,var(--red) 45%,var(--card)) 4px 7px)}
-.time u{position:absolute;top:8px;height:0;border-top:2px dotted var(--muted);left:var(--x);width:var(--w)}
+.steps{position:relative;height:18px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px var(--step))}
+.steps i{position:absolute;top:3px;height:12px;border-radius:3px;background:var(--bar);left:calc(var(--x) + 1px);width:max(var(--w) - 2px,3px)}
+.steps i.good{--bar:var(--accent)}.steps i.worse{--bar:var(--amber)}
+.steps i.bad{--bar:var(--red);background:repeating-linear-gradient(135deg,var(--red) 0 4px,color-mix(in srgb,var(--red) 45%,var(--card)) 4px 7px)}
+.steps u{position:absolute;top:8px;height:0;border-top:2px dotted var(--muted);left:var(--x);width:var(--w)}
 .scale{display:grid;grid-template-columns:18px minmax(0,34%) minmax(0,1fr) 92px;gap:0 8px;padding:3px 6px 0 4px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .scale div{grid-column:3;position:relative;height:16px}
-.scale span{position:absolute;left:var(--x);transform:translateX(-50%);white-space:nowrap}
-.scale span:first-child{transform:none}
+.scale .unit{grid-column:2;text-align:right}
+.scale div span{position:absolute;left:var(--x);transform:translateX(-50%);white-space:nowrap}
 .none{padding:10px 6px;border-bottom:1px solid var(--line);color:var(--muted)}
 .fall details{margin-top:4px}
-@media (max-width:600px){.scale span:last-child{transform:translateX(-100%)}.scale span:nth-last-child(2):not(:first-child){visibility:hidden}.call{grid-template-columns:18px minmax(0,1fr) auto}.call .time{grid-column:2/-1;grid-row:2;margin-top:4px}.scale{grid-template-columns:18px minmax(0,1fr)}.scale div{grid-column:2}}
-@media (forced-colors:active){.time i,.time u{forced-color-adjust:none}}
+@media (max-width:600px){.call{grid-template-columns:18px minmax(0,1fr) auto}.call .steps{grid-column:2/-1;grid-row:2;margin-top:4px}.scale{grid-template-columns:18px minmax(0,1fr)}.scale div{grid-column:2}}
+@media (forced-colors:active){.steps i,.steps u{forced-color-adjust:none}}
 `;
 
 /** Signs of the calls that only one commit makes, or makes elsewhere, with what a screen reader says. */
@@ -89,30 +89,19 @@ export function groupCalls(calls, marks, nameOf) {
 	);
 }
 
-/**
- * Chooses the steps of a scale of time.
- *
- * @param {number} longest The longest time in milliseconds.
- * @returns {{ end: number, step: number }} Where the scale ends, and how far its lines are apart.
- */
-export function chooseScale(longest) {
-	const least = Math.max(longest, 1) / MOST_STEPS;
-	const power = 10 ** Math.floor(Math.log10(least));
-	const step = [1, 2, 5, 10].map((factor) => factor * power).find((size) => size >= least);
+const share = (value, steps) => `${((value / steps) * 100).toFixed(2)}%`;
 
-	return { end: step * Math.ceil(Math.max(longest, 1) / step), step };
-}
-
-const share = (value, end) => `${((value / end) * 100).toFixed(2)}%`;
+/** Says on which steps something is, from the lines between steps where it starts and ends. */
+const saySteps = (from, to) => (to - from === 1 ? `step ${to}` : `steps ${from + 1} to ${to}`);
 
 /** Says what a row is beside its address: its service, its attempt, and whether it repeats a call that had not failed. */
 function describeRow({ calls }, names) {
 	const [call] = calls;
-	const wait = call.waitedMs >= 1 ? `, ${formatMs(call.waitedMs)} later` : '';
+	const pause = call.waitedMs > 0 ? `, after a pause of ${formatMs(call.waitedMs)}` : '';
 
 	return [
 		names ? escapeHtml(call.service) : '',
-		call.retry > 0 ? `attempt ${call.retry + 1}${wait}` : '',
+		call.retry > 0 ? `attempt ${call.retry + 1}${pause}` : '',
 		calls.every(({ isAgain }) => isAgain) ? 'asked again without a failure' : '',
 	]
 		.filter(Boolean)
@@ -120,25 +109,25 @@ function describeRow({ calls }, names) {
 }
 
 /** Draws one row. */
-function renderRow(row, side, { end, names }) {
+function renderRow(row, side, places, { steps, names }) {
 	const { calls, change, path } = row;
 	const [sign, said] = MARKS[side][change] ?? ['', ''];
 	const { text, tone } = sayEnd(calls[0]);
 	const count = calls.length > 1 ? `${calls.length} × ` : '';
+	const placeOf = ({ number }) => places[number - 1];
+	const at = (from, to) => `style="--x:${share(from, steps)};--w:${share(to - from, steps)}"`;
 	const bars = calls.map((call) => {
-		const wait =
-			call.waitedMs >= 1
-				? `<u style="--x:${share(call.start - call.waitedMs, end)};--w:${share(call.waitedMs, end)}"></u>`
-				: '';
-		const width = Math.max(((call.end - call.start) / end) * 100, LEAST_WIDTH).toFixed(2);
-		const title = `${formatMs(call.start)} to ${formatMs(call.end)}: ${sayEnd(call).long}`;
+		const { from, to, pausedFrom } = placeOf(call);
+		const pause = pausedFrom === null ? '' : `<u ${at(pausedFrom, from)}></u>`;
+		const title = `${saySteps(from, to)}: ${sayEnd(call).long}`;
 
-		return `${wait}<i class="${sayEnd(call).tone}" style="--x:${share(call.start, end)};--w:${width}%" title="${escapeHtml(title)}"></i>`;
+		return `${pause}<i class="${sayEnd(call).tone}" ${at(from, to)} title="${escapeHtml(title)}"></i>`;
 	});
 	const about = describeRow(row, names);
-	const times = `<span class="sr"> from ${formatMs(calls[0].start)} to ${formatMs(calls.at(-1).end)}, </span>`;
+	const lastStep = Math.max(...calls.map((call) => placeOf(call).to));
+	const order = `<span class="sr"> on ${saySteps(placeOf(calls[0]).from, lastStep)}, </span>`;
 
-	return `<li class="call call--${change}"><span class="sign" aria-hidden="true">${sign}</span><span class="what"><span class="sr">${said}</span>${count}<code translate="no">${escapeHtml(`${calls[0].method} ${path}`)}</code>${about ? `<small>${about}</small>` : ''}</span><span class="time" aria-hidden="true">${bars.join('')}</span>${times}<span class="end ${tone}">${text}</span></li>`;
+	return `<li class="call call--${change}"><span class="sign" aria-hidden="true">${sign}</span><span class="what"><span class="sr">${said}</span>${count}<code translate="no">${escapeHtml(`${calls[0].method} ${path}`)}</code>${about ? `<small>${about}</small>` : ''}</span><span class="steps" aria-hidden="true">${bars.join('')}</span>${order}<span class="end ${tone}">${text}</span></li>`;
 }
 
 /**
@@ -146,14 +135,16 @@ function renderRow(row, side, { end, names }) {
  *
  * @param {'base' | 'head'} side The commit.
  * @param {import('../../lib/runs/compare-runs.mjs').Side} commit Its calls.
- * @param {{ end: number, step: number, names: boolean, nameOf: Parameters<typeof groupCalls>[2] }} scale The scale of time
- *     that both commits share, whether each call names its service, and how its address is written.
+ * @param {{ steps: number, names: boolean, nameOf: Parameters<typeof groupCalls>[2] }} scale How many steps both commits share,
+ *     whether each call names its service, and how its address is written.
  * @returns {string} HTML.
  */
 export function renderWaterfall(side, { calls, marks, figures }, scale) {
-	const { end, step } = scale;
-	const rows = groupCalls(calls, marks, scale.nameOf).map((row) => renderRow(row, side, scale));
-	const ticks = Array.from({ length: Math.round(end / step) + 1 }, (_, index) => index * step);
+	const { steps } = scale;
+	const { places } = placeCalls(calls);
+	const rows = groupCalls(calls, marks, scale.nameOf).map((row) => renderRow(row, side, places, scale));
+	const apart = Math.ceil(steps / MOST_NUMBERS);
+	const numbers = Array.from({ length: Math.ceil(steps / apart) }, (_, index) => index * apart + 1);
 	const more =
 		rows.length > MOST_ROWS
 			? `<details><summary>${inlineCode(`Show ${plural(rows.length - MOST_ROWS, 'more row')}`)}</summary><ol>${rows.slice(MOST_ROWS).join('')}</ol></details>`
@@ -162,8 +153,8 @@ export function renderWaterfall(side, { calls, marks, figures }, scale) {
 		rows.length > 0
 			? `<ol>${rows.slice(0, MOST_ROWS).join('')}</ol>${more}`
 			: '<p class="none">No call at all.</p>';
-	const axis = ticks.map((tick) => `<span style="--x:${share(tick, end)}">${formatMs(tick)}</span>`).join('');
+	const axis = numbers.map((number) => `<span style="--x:${share(number - 0.5, steps)}">${number}</span>`).join('');
 	const heading = `${side === 'base' ? 'Before' : 'After'}<span class="chip">${plural(figures.calls, 'call')}</span>`;
 
-	return `<div class="fall ${side === 'base' ? 'before' : 'after'}-side" style="--step:${share(step, end)}"><h3>${heading}</h3>${list}<div class="scale" aria-hidden="true"><div>${axis}</div></div></div>`;
+	return `<div class="fall ${side === 'base' ? 'before' : 'after'}-side" style="--step:${share(apart, steps)}"><h3>${heading}</h3>${list}<div class="scale" aria-hidden="true"><span class="unit">Step</span><div>${axis}</div></div></div>`;
 }

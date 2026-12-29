@@ -40,7 +40,7 @@ function checkGroups(check, graph, path) {
 		const at = `${path}.groups[${index}]`;
 
 		check.keys(group, at, ['id', 'label']);
-		check.text(group.label, `${at}.label`, MAX_GROUP_LABEL);
+		check.prose(group.label, `${at}.label`, MAX_GROUP_LABEL);
 
 		if (check.text(group.id, `${at}.id`, 40) && ids.indexOf(group.id) !== index) {
 			check.add(`${at}.id`, `"${group.id}" is used twice`);
@@ -70,10 +70,10 @@ export function checkGraph(check, graph, path, { node: nodeFields = [], edge: ed
 		const at = `${path}.nodes[${index}]`;
 
 		check.keys(node, at, ['id', 'label', 'detail', 'shape', 'kind', 'group', ...nodeFields]);
-		check.text(node.label, `${at}.label`, 48);
+		check.prose(node.label, `${at}.label`, 48);
 
 		if (node.detail) {
-			check.text(node.detail, `${at}.detail`, 90);
+			check.prose(node.detail, `${at}.detail`, 90);
 		}
 
 		if (check.text(node.id, `${at}.id`, 40) && ids.has(node.id)) {
@@ -107,7 +107,7 @@ export function checkGraph(check, graph, path, { node: nodeFields = [], edge: ed
 		}
 
 		if (edge.label) {
-			check.text(edge.label, `${at}.label`, 32);
+			check.prose(edge.label, `${at}.label`, 32);
 		}
 	});
 }

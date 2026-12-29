@@ -57,6 +57,19 @@ export function fileUrl(repo, sha, path, lines) {
 	return `https://github.com/${repo}/blob/${sha}/${encoded}${lines ? `#L${lines[0]}-L${lines[1]}` : ''}`;
 }
 
+/** The mark of made-up data, which stands beside every place that shows some. */
+export const MADE_UP = '<span class="chip chip--amber">Made-up data</span>';
+
+/**
+ * Marks what is made up right where it is shown, so that nobody takes it for something that was measured.
+ *
+ * @param {string} about What is made up, with code in backticks.
+ * @returns {string} HTML.
+ */
+export function renderMadeUp(about) {
+	return `<p class="made-up">${MADE_UP} <span>${inlineCode(about)}</span></p>`;
+}
+
 const STYLE = `
 :root{color-scheme:light dark;accent-color:var(--accent);
 	--page:light-dark(#f6f8fa,#010409);--card:light-dark(#fff,#0d1117);--inset:light-dark(#f6f8fa,#151b23);
@@ -70,8 +83,9 @@ body{margin:0;padding:14px;background:var(--page);color:var(--fg);font:14px/1.5 
 a{color:var(--accent);text-underline-offset:.15em}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 h1,h2,h3,p,ul,ol,figure{margin:0}
-code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em}
+code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:max(12px,.9em)}
 code{overflow-wrap:anywhere}
+small{font-size:12px}
 main{max-width:1080px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;min-width:0}
 .kicker{color:var(--muted);font-size:12px;font-weight:600}
@@ -87,11 +101,14 @@ h3{font-size:14px}
 .chip--amber{color:var(--amber);background:var(--amber-bg)}
 .chip--red{color:var(--red);background:var(--red-bg)}
 .chip--blue{color:var(--accent);background:var(--accent-bg)}
+.made-up{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:0 0 12px}
+.made-up>span:last-child{flex:1 1 260px;min-width:0}
 .added{color:var(--green)}.removed{color:var(--red)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .tabs{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
 .tabs label{padding:4px 12px;border:1px solid transparent;border-radius:6px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
 summary{cursor:pointer}
+summary,.done,.pins-toggle{min-height:24px}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -101,7 +118,7 @@ tbody tr:last-child>*{border-bottom:0}
 .notes{padding-left:20px;display:grid;gap:4px}
 footer{display:grid;gap:6px;font-size:12px;padding:0 2px;overflow-wrap:anywhere}
 @media (max-width:600px){body{padding:8px}.card{padding:13px 14px}}
-@media (pointer:coarse){.tabs,.choices{padding:0}.tabs label,.choices label{display:inline-flex;align-items:center}:is(.tabs,.choices) label,:is(.tools,.bar) button,.move,.show-size{min-height:${LEAST_TOUCH}px}}
+@media (pointer:coarse){.tabs,.choices{padding:0}.tabs label,.choices label{display:inline-flex;align-items:center}:is(.tabs,.choices) label,:is(.tools,.bar,.pin-list) button,.move,.show-size,.go,.done,.pins-toggle,summary{min-height:${LEAST_TOUCH}px}summary{align-content:center}}
 @media (prefers-contrast:more){:root{--line:light-dark(#59636e,#9198a1)}}
 `;
 

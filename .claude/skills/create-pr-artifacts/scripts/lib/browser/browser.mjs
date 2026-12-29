@@ -224,7 +224,24 @@ export async function openPage(
 		phones.add(context);
 	}
 
-	await context.addInitScript(seedRandom);
+	try {
+		await context.addInitScript(seedRandom);
+		await blockOutside(context, log);
+
+		const page = await context.newPage();
+
+		watch(page, log);
+
+		return { page, log, close: () => context.close() };
+	} catch (error) {
+		await context.close();
+
+		throw error;
+	}
+}
+
+/** Keeps the pages of a context from reaching anything outside this computer, and records in `log` what they tried. */
+async function blockOutside(context, log) {
 	await context.route(
 		(url) => !isLocal(url.href),
 		(route) => {
@@ -241,12 +258,6 @@ export async function openPage(
 			return socket.close();
 		},
 	);
-
-	const page = await context.newPage();
-
-	watch(page, log);
-
-	return { page, log, close: () => context.close() };
 }
 
 /** Records a page's console problems and finished requests in `log`, without private values. */

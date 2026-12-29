@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SHOWS, STATE, demoOf, problemsOf } from '../../../test-support/forms.mjs';
+import { INPUT, SHOWS, STATE, demoOf, problemsOf } from '../../../test-support/forms.mjs';
 
 const CARD = { kind: 'text', text: '/menu' };
 const PAGE = { kind: 'ui', path: '/', steps: STATE.steps, shows: SHOWS };
@@ -59,22 +59,35 @@ describe('checkOnCamera', () => {
 			));
 	}
 
-	for (const [command, files] of [
-		['npm run start', ['demo/ncbi.cjs']],
-		['mytool demo/in.json', ['demo/in.json']],
-		['node cli.js demo/sample.js', ['demo/sample.js']],
-		['INPUT=demo/in.json mytool', ['demo/in.json']],
-		['npm run demo', ['demo/a.mjs']],
-		['node . demo/a.js', ['demo/a.js']],
-		['cat demo/in.json | mytool', ['demo/in.json']],
-		['cat demo/a.js | node cli.js', ['demo/a.js']],
-		['mytool --lang node demo/in.js', ['demo/in.js']],
-		['npm run report -- demo/workspace', ['demo/workspace/package.json']],
-		['cd demo && npx mytool', ['demo/package.json']],
-		['npm --prefix demo install', ['demo/package.json']],
+	for (const [command, file] of [
+		['npm run start', 'demo/ncbi.cjs'],
+		['npm run demo', 'demo/a.mjs'],
+		['cd demo && npx mytool', 'demo/package.json'],
+		['npm --prefix demo install', 'demo/package.json'],
 	]) {
-		it(`takes \`${command}\`, which only gets made-up input`, async () => {
-			assert.deepEqual(await problemsWith([cli(command)], files), []);
+		it(`takes \`${command}\`, which names no file of the agent`, async () => {
+			assert.deepEqual(await problemsWith([cli(command)], [file]), []);
+		});
+	}
+
+	for (const [command, file] of [
+		['mytool demo/in.json', 'demo/in.json'],
+		['node cli.js demo/sample.js', 'demo/sample.js'],
+		['INPUT=demo/in.json mytool', 'demo/in.json'],
+		['node . demo/a.js', 'demo/a.js'],
+		['cat demo/in.json | mytool', 'demo/in.json'],
+		['cat demo/a.js | node cli.js', 'demo/a.js'],
+		['mytool --lang node demo/in.js', 'demo/in.js'],
+		['npm run report -- demo/workspace', 'demo/workspace/package.json'],
+	]) {
+		it(`takes \`${command}\`, which only gets made-up input, once a viewer has seen that`, async () => {
+			const folder = file.slice(0, file.lastIndexOf('/'));
+
+			assert.deepEqual(await problemsWith([{ ...INPUT, path: folder }, cli(command)], [file]), []);
+			await assertOnly(
+				problemsWith([cli(command)], [file]),
+				/^demo\.scenes\[0\]\.command: reads demo\/\S+, which was made off camera/,
+			);
 		});
 	}
 

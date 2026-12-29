@@ -39,8 +39,7 @@ export function explainWalk(walk, { nodes, edges }, renderMore = () => '') {
 
 		return {
 			type: 'step',
-			name: String(index + 1),
-			title: `Step ${index + 1} of ${walk.length}: ${title}`,
+			name: `${index + 1}. ${title}`,
 			nodes: ends,
 			edges: lit,
 			follows: dataStep ? dataStep - 1 : undefined,

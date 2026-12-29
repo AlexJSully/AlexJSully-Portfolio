@@ -7,8 +7,8 @@ import { KIND_NAMES } from './diagram/box.mjs';
 import { SAMPLE_STYLE } from './diagram/sample.mjs';
 import { renderShapes } from './diagram/shapes.mjs';
 import { EXPLORE_STYLE, explainParts, renderChanges } from './explore.mjs';
-import { FOCUS_STYLE, focusStyle, pickOnClick, renderFocus } from './focus.mjs';
-import { escapeHtml, inlineCode, renderPage } from './page.mjs';
+import { FOCUS_STYLE, besideStyle, focusStyle, pickOnClick, renderFocus, renderMoves } from './focus.mjs';
+import { escapeHtml, inlineCode, renderMadeUp, renderPage } from './page.mjs';
 import { ENDS_STYLE, renderStartToEnd } from './start-to-end.mjs';
 import { renderViewer } from './viewer.mjs';
 import { explainWalk } from './walk.mjs';
@@ -102,12 +102,13 @@ function compareGraphs(pr, { view, label, before, after, walk, explain, follower
 		scrolls: true,
 	});
 	const shapes = renderShapes([...marked.before.nodes, ...marked.after.nodes]);
+	const splitWidth = pictures.width * 2 + SPLIT_SPACE;
 
 	return {
 		...marked,
 		merged: pictures,
-		style: focusStyle(view, picks) + stackStyle(pictures.leastWidth * 2 + SPLIT_SPACE, `:has([name=${view}])`),
-		html: `${renderViewer(renderModes(view, 'split'), renderFocus(view, picks, comparison, { follower, start: renderChanges(view, pictures, walk.length) }))}${shapes}`,
+		style: focusStyle(view, picks) + stackStyle(splitWidth, `:has([name=${view}])`) + besideStyle(view, splitWidth),
+		html: `${renderViewer(renderModes(view, 'split') + renderMoves(), renderFocus(view, picks, comparison, { follower, start: renderChanges(view, pictures, walk.length) }))}${shapes}`,
 	};
 }
 
@@ -193,7 +194,7 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, te
 	const parts = compareParts(pr, { title, before, after, walk }, data, flow);
 	const shown = [parts, ...(flow ? [flow] : [])];
 	const flowCards = flow
-		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p><p class="muted">The data in the boxes is made up. A line with − is gone or moved, and one with + is new or moved.</p>${renderStartToEnd(flow.merged.nodes, data.ends)}${flow.html}${renderSidesAsText(flow)}</section>${recorded?.html ?? ''}${renderDataChanges(flow.merged, data.records ?? [])}${recorded?.added ?? ''}`
+		? `<section class="card"><h2>How the data flows</h2><p class="lede">${inlineCode(data.summary)}</p>${renderMadeUp('The data in the boxes shows what the change does to it, and is not from a real run.')}<p class="muted">A line with − is gone or moved, and one with + is new or moved.</p>${renderStartToEnd(flow.merged.nodes, data.ends)}${flow.html}${renderSidesAsText(flow)}</section>${recorded?.html ?? ''}${renderDataChanges(flow.merged, data.records ?? [])}${recorded?.added ?? ''}`
 		: '';
 
 	return renderPage(pr, {

@@ -57,6 +57,27 @@ describe('renderVisualDiff', () => {
 		assert.ok(html.includes('src/a.css') && !html.includes('src/a.ts'));
 	});
 
+	it('names the state in its heading, and says how many there are when there are more', () => {
+		const one = renderVisualDiff(PR, [state([view('desktop')])]);
+		const two = renderVisualDiff(PR, [state([view('desktop')]), state([view('desktop')], { title: 'Menu' })]);
+
+		assert.match(one, /<h1>Contact form<\/h1>/);
+		assert.doesNotMatch(one, /<h2[^>]*>Contact form/);
+		assert.match(two, /<h1>2 states of the interface, before and after<\/h1>/);
+	});
+
+	it('counts the changes of a state as its sizes do', () => {
+		const none = { regions: [], names: [] };
+		const countOf = (...views) =>
+			/<\/label>.*Menu<span class="muted">([^<]*)</.exec(
+				renderVisualDiff(PR, [state(views), state(views, { title: 'Menu' })]),
+			)[1];
+
+		assert.equal(countOf(view('desktop'), view('mobile')), '1 change');
+		assert.equal(countOf(view('desktop', {}, none), view('mobile')), '1 change on Phone');
+		assert.equal(countOf(view('desktop', {}, none), view('mobile', {}, none)), 'no change');
+	});
+
 	it('puts several states on one page with a choice between them, and embeds each picture once', () => {
 		const html = renderVisualDiff(PR, [
 			state([view('desktop')]),
@@ -144,13 +165,14 @@ describe('renderVisualDiff', () => {
 		);
 	});
 
-	it('colours a console error that is new or gone, but not one that both commits have', () => {
+	it('names a console error that is new or gone at the top, and one that both commits have under the pictures', () => {
 		const log = { console: [{ level: 'error', text: 'boom', location: '' }], requests: [], blocked: [] };
 		const same = view('desktop', { log });
 
 		same.sides.base = same.sides.head;
 		assert.match(renderVisualDiff(PR, [state([view('desktop', { log })])]), /chip--red">1 console error, 0 before/);
-		assert.match(renderVisualDiff(PR, [state([same])]), /class="chip">1 console error</);
+		assert.doesNotMatch(renderVisualDiff(PR, [state([same])]), /class="chip[^>]*>1 console error/);
+		assert.match(renderVisualDiff(PR, [state([same])]), /<\/div><\/div>.*Console and network: 1 console error/s);
 
 		const fixed = view('desktop');
 
@@ -224,7 +246,7 @@ describe('the pins of a page', () => {
 
 		await size('desktop').click();
 		assert.equal(await toggle().isVisible(), false);
-		await page.getByRole('button', { name: 'Show Phone, where 1 region changed' }).click();
+		await page.getByRole('button', { name: 'Show Phone, with 1 change' }).click();
 		assert.equal(await pins(), 1);
 	});
 
@@ -239,6 +261,17 @@ describe('the pins of a page', () => {
 		assert.equal(await shownAt(both, 'mobile'), 'mobile');
 		assert.equal(await shownAt(both, 'desktop'), 'desktop');
 		assert.equal(await shownAt([view('desktop'), view('mobile', {}, unchanged)], 'mobile'), 'desktop');
+	});
+
+	it('fits all of its controls on the screen of a phone', async () => {
+		const narrow = await browser.newPage({ viewport: { width: 390, height: 844 } });
+
+		await narrow.setContent(renderVisualDiff(PR, [state([view('desktop'), view('mobile')])]));
+
+		const spare = await narrow.locator('.tools').evaluate((bar) => bar.clientWidth - bar.scrollWidth);
+
+		await narrow.close();
+		assert.equal(spare, 0);
 	});
 
 	it('shows a phone alone, without a choice of sizes', async () => {

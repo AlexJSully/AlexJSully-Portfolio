@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { describeCalls, listFigures, sayEnd } from './say-calls.mjs';
 
-const NONE = { calls: 1, retries: 0, again: 0, failed: 0, atOnce: 1, waitedMs: 0, spanMs: 10 };
+const NONE = { calls: 1, retries: 0, again: 0, failed: 0, atOnce: 1, waitedMs: 0 };
 const compared = (base, head, differences, changes = ['same']) => ({
 	base: { figures: { ...NONE, ...base }, calls: [{}] },
 	head: {
@@ -24,8 +24,16 @@ describe('describeCalls', () => {
 					'calls',
 				]),
 			),
-			'3 calls instead of 1; 2 new attempts after a failure, and none before; 300 ms of waiting between attempts',
+			'3 calls instead of 1; 2 new attempts after a failure, and none before; a pause of 300 ms before new attempts',
 		));
+
+	it('says when the pause before new attempts is another, or gone', () => {
+		const paused = (before, after) =>
+			describeCalls(compared({ waitedMs: before }, { waitedMs: after }, ['waitedMs']));
+
+		assert.equal(paused(100, 200), 'a pause of 200 ms before new attempts, was 100 ms');
+		assert.equal(paused(100, 0), 'no pause before new attempts, was 100 ms');
+	});
 
 	it('says when nothing is called any more, or nothing was', () => {
 		assert.equal(describeCalls(compared({ calls: 2 }, { calls: 0 }, ['calls'])), 'no call at all instead of 2');
@@ -55,7 +63,16 @@ describe('listFigures', () => {
 		const differing = listFigures(compared({}, { waitedMs: 1500 }, ['waitedMs'])).filter(({ differs }) => differs);
 
 		assert.deepEqual(differing, [
-			{ name: 'Waiting between attempts', before: '0 ms', after: '1.50 s', differs: true },
+			{ name: 'Pause before new attempts', before: 'none', after: '1.50 s', differs: true },
 		]);
+	});
+
+	it('names no time but the pause that the code itself makes', () => {
+		const figures = listFigures(compared({}, { waitedMs: 1500 }, []));
+
+		assert.deepEqual(
+			figures.filter(({ after }) => /\d m?s$/.test(after)).map(({ name }) => name),
+			['Pause before new attempts'],
+		);
 	});
 });

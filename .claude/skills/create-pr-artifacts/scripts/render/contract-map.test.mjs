@@ -22,9 +22,13 @@ describe('describeSilence', () => {
 	it('says how many edits a caller has to find without help', () => {
 		const said = (...notices) => describeSilence(notices.map((notice) => entry(notice)));
 
-		assert.equal(said('silent', 'silent', 'build', 'result'), 'Nothing warns you about 2 of these edits.');
-		assert.equal(said('silent', 'result'), 'Nothing warns you about this edit.');
-		assert.equal(said('silent', 'silent'), 'Nothing warns you about any of these edits.');
+		assert.equal(
+			said('silent', 'silent', 'build', 'result'),
+			'2 of these 3 edits show no error when you miss them.',
+		);
+		assert.equal(said('silent', 'run'), '1 of these 2 edits shows no error when you miss it.');
+		assert.equal(said('silent', 'result'), 'No error tells you when you miss it.');
+		assert.equal(said('silent', 'silent'), 'No error tells you when you miss any of them.');
 		assert.equal(said('build', 'result'), '');
 	});
 });
@@ -36,7 +40,7 @@ describe('renderNotice', () => {
 		assert.deepEqual(
 			written.map((html) => /<span class="sign"[^>]*>(.)<\/span>([^<]+)</.exec(html).slice(1)),
 			[
-				['!', 'Nothing warns you'],
+				['!', 'Stops working, no error'],
 				['×', 'Fails when it runs'],
 				['×', 'Build fails'],
 				['≠', 'Same code, other result'],

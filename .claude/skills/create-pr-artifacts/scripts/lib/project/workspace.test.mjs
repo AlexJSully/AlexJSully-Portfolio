@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
+import { UNWATCHED } from '../core/memory.mjs';
 import { run } from '../core/processes.mjs';
 import {
 	ensurePrepared,
@@ -283,16 +284,73 @@ describe('ensurePrepared', () => {
 		assert.equal(readFileSync(join(state.dir, 'builds'), 'utf8'), 'xx');
 	});
 
+	it('unpacks only the commit again whose files a killed process had changed', async () => {
+		const { state, download } = await setUp('killed', { 'app/a.txt': 'old' }, {});
+		const pathOf = (side, name) => join(state.dir, side, 'app', name);
+
+		await ensurePrepared(state, download);
+		writeFileSync(pathOf('base', 'left.txt'), '');
+
+		const before = readdirSync(state.dir).sort();
+		const script = `
+			import { writeFileSync } from 'node:fs';
+			import { withFiles } from ${JSON.stringify(import.meta.resolve('./workspace.mjs'))};
+			await withFiles(${JSON.stringify(state)}, ['head'], [{ path: 'given.txt', text: 'x' }], (removeLater) =>
+				removeLater(async () => {
+					writeFileSync(${JSON.stringify(pathOf('head', 'a.txt'))}, 'changed');
+					process.kill(process.pid, 'SIGKILL');
+				}, 'head'));`;
+
+		await run('node', ['--input-type=module', '-e', script]);
+		assert.equal(readFileSync(pathOf('head', 'a.txt'), 'utf8'), 'changed', 'the killed process put nothing back');
+		assert.ok(existsSync(pathOf('head', 'given.txt')));
+
+		await ensurePrepared(state, download);
+
+		assert.equal(readFileSync(pathOf('head', 'a.txt'), 'utf8'), 'old');
+		assert.ok(!existsSync(pathOf('head', 'given.txt')));
+		assert.ok(existsSync(pathOf('base', 'left.txt')), 'the other commit is not unpacked again');
+		assert.deepEqual(readdirSync(state.dir).sort(), before);
+	});
+
+	it('leaves a commit alone while a running process uses its files', async () => {
+		const { state, download } = await setUp('in-use', { 'app/a.txt': '' }, {});
+
+		await ensurePrepared(state, download);
+		await withFiles(state, ['head'], [{ path: 'given.txt', text: 'x' }], async () => {
+			await ensurePrepared(state, download);
+			assert.ok(existsSync(join(state.dir, 'head/app/given.txt')));
+		});
+	});
+
 	it('takes over from a process that died while preparing', async () => {
 		const { state, download, downloads } = await setUp('died', { 'app/a.txt': '' }, {});
 		const { stdout } = await run('node', ['-p', 'process.pid']);
 
-		writeFileSync(join(state.dir, 'head.lock.0'), stdout.trim());
+		writeFileSync(join(state.dir, 'head.lock.0'), JSON.stringify({ pid: Number(stdout), startedAt: Date.now() }));
 
 		const statuses = await Promise.all([ensurePrepared(state, download), ensurePrepared(state, download)]);
 
 		assert.equal(statuses[0].head.state, 'ready');
 		assert.deepEqual(downloads.sort(), ['b', 'h']);
+	});
+
+	it('prepares one commit after the other unless there is plenty of memory', async () => {
+		const build = `node -e "const fs = require('fs'); fs.appendFileSync('../../order', 'in '); setTimeout(() => fs.appendFileSync('../../order', 'out '), 150)"`;
+		const { state, download } = await setUp('one-by-one', { 'app/a.txt': '' }, { build });
+		const statuses = await ensurePrepared(state, download, { ...UNWATCHED, hasPlenty: () => false });
+
+		assert.deepEqual([statuses.base.state, statuses.head.state], ['ready', 'ready']);
+		assert.equal(readFileSync(join(state.dir, 'order'), 'utf8'), 'in out in out ');
+	});
+
+	it('keeps no failure of a commit that was stopped because memory ran low', async () => {
+		const { state, download } = await setUp('low', { 'app/a.txt': '' }, { build: 'node missing.js' });
+		const memory = { ...UNWATCHED, hasPlenty: () => false, reason: () => 'it was stopped' };
+
+		await assert.rejects(ensurePrepared(state, download, memory), { message: 'it was stopped', exitCode: 8 });
+		assert.equal(readSide(state.dir, 'base'), null);
+		assert.equal(readSide(state.dir, 'head'), null);
 	});
 
 	it('adds files before the build, in their folder', async () => {

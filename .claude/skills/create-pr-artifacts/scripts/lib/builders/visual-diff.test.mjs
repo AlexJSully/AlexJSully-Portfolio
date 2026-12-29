@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { serve } from '../../test-support/browser.mjs';
+import { countPages, serve } from '../../test-support/browser.mjs';
 import { OPEN, startExample } from '../../test-support/example-site.mjs';
 import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { pageProblems } from '../core/guard.mjs';
@@ -48,6 +48,35 @@ describe('buildVisualDiff', () => {
 		assert.equal(review.length, 1);
 		assert.deepEqual(covers, ['menu']);
 		assert.match(summary, /^shows "Open menu"; left out "Lost": head could not do/);
+	});
+
+	it('opens at most three pages at once, one of them its own', async () => {
+		const pages = countPages(live.browser);
+
+		try {
+			await buildVisualDiff(live, { states: [STATE] });
+
+			assert.equal(pages.most(), 3);
+			assert.equal(pages.open(), 0);
+		} finally {
+			pages.stop();
+		}
+	});
+
+	it('leaves no page open when one of its captures fails', async () => {
+		const pages = countPages(live.browser);
+		// Nothing can answer on this port, so head fails while base is still loading.
+		const halfGone = {
+			...live,
+			urlOf: async (side) => (side === 'head' ? 'http://localhost:9' : live.urlOf(side)),
+		};
+
+		try {
+			await assert.rejects(buildVisualDiff(halfGone, { states: [STATE] }), /did not load/);
+			assert.equal(pages.open(), 0);
+		} finally {
+			pages.stop();
+		}
 	});
 
 	it('shows a page that only head has, and says how base answered', async () => {

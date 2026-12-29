@@ -7,6 +7,7 @@ import { collect, startPreparing } from './lib/commands/collect.mjs';
 import { forms } from './lib/commands/forms.mjs';
 import { publish } from './lib/commands/publish.mjs';
 import { CliError, EXIT, describeError } from './lib/core/cli-error.mjs';
+import { doAlone } from './lib/core/heavy-work.mjs';
 import { cacheDir, loadRun, resumeClock, saveRun, stopClock } from './lib/core/run-state.mjs';
 import { completeApp } from './lib/project/detect-app.mjs';
 import { ensurePrepared } from './lib/project/workspace.mjs';
@@ -44,6 +45,8 @@ Exit codes
   4  data.json has mistakes, all of them listed
   5  the user has to agree first
   6  the pull request has a new commit, so start again with collect
+  7  another build is running, so wait until it ends
+  8  too little memory is free, so ask the user to close other programs
 
 The browser library is in ${cacheDir()}.
 The browser itself is in the folder that every Playwright on this computer shares. Set
@@ -85,9 +88,19 @@ const COMMANDS = {
 
 	build: ({ run: folder, continue: proceed }) =>
 		withRun(folder, async (run) => {
-			const results = await build(run, { proceed }, report);
+			const { result: results, memory } = await doAlone(
+				'build',
+				run,
+				(watch) => build(run, { proceed }, report, { memory: watch }),
+				report,
+			);
+			const has = (wanted) => Object.values(results).some(({ status }) => status === wanted);
 
-			if (Object.values(results).some(({ status }) => status === 'failed')) {
+			run.memory = memory;
+
+			if (has('stopped')) {
+				process.exitCode = EXIT.lowMemory;
+			} else if (has('failed')) {
 				process.exitCode = EXIT.failed;
 			}
 
@@ -125,7 +138,7 @@ const COMMANDS = {
 		if (trust && !run.trusted) {
 			run.trusted = true;
 			saveRun(run);
-			startPreparing(run);
+			await startPreparing(run);
 
 			return 'Preparing both commits in the background. Go on with data.json.';
 		}
@@ -137,7 +150,12 @@ const COMMANDS = {
 			);
 		}
 
-		const sides = await ensurePrepared({ ...run, app: completeApp(run.app) });
+		const { result: sides } = await doAlone(
+			'prepare',
+			run,
+			(memory) => ensurePrepared({ ...run, app: completeApp(run.app) }, undefined, memory),
+			report,
+		);
 
 		return Object.entries(sides)
 			.map(

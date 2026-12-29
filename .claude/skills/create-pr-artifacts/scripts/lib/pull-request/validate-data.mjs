@@ -4,6 +4,7 @@ import { architecture } from './forms/architecture.mjs';
 import { bugFix } from './forms/bug-fix.mjs';
 import { COVERS_RULE, behaviourIds, change } from './forms/change.mjs';
 import { Checker, checkCommand, checkEnv, isInside, listOf } from './forms/checker.mjs';
+import { numbersInCode } from './forms/claims.mjs';
 import { codeTour } from './forms/code-tour.mjs';
 import { contract } from './forms/contract.mjs';
 import { demo } from './forms/demo.mjs';
@@ -44,6 +45,7 @@ const filesIn = (data) =>
 const SHARED_RULES = [
 	COVERS_RULE,
 	'`madeWith` is printed at the end of every artifact, so that readers know what wrote it. `model` is the name and version of the AI model you are, and `tool` is the agent or editor you run in. Take both only from your instructions or your host, never from a guess or from these rules, and write "unknown" for a model that nothing names. `effort` is your thinking or reasoning effort. Leave out `tool` or `effort` when you do not know it. In Claude Code the script reads the effort itself, and that value replaces yours.',
+	'No text states a measured value, because only a script puts a figure on a page. Never write a comparison such as "3 times faster" or "40% less". Name an amount, such as "150 ms" or "5 MB", only when the changed code sets it.',
 	'Unless a rule below says otherwise, a title has up to 90 characters, and a summary, detail or note up to 400.',
 ];
 
@@ -198,7 +200,7 @@ export function validateChange(data, context) {
  * @returns {Promise<string[]>} Every problem, each starting with the path of the value; empty when the data is usable.
  */
 export async function validateData(data, context) {
-	const check = new Checker();
+	const check = new Checker(numbersInCode(context.files));
 
 	if (!data || typeof data !== 'object' || Array.isArray(data)) {
 		return ['the file must hold one JSON object'];

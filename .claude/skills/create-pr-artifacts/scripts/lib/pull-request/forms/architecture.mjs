@@ -39,7 +39,7 @@ async function checkParts(check, data, path, context) {
 
 	const checkPart = async ({ side, node, at }) => {
 		if (node.why) {
-			check.text(node.why, `${at}.why`, MAX_WHY);
+			check.prose(node.why, `${at}.why`, MAX_WHY);
 		} else if (
 			node.kind !== 'context' &&
 			!parts.some((other) => other.node.id === node.id && typeof other.node.why === 'string' && other.node.why)
@@ -116,8 +116,8 @@ function checkWalk(check, data, path, fields = []) {
 		const at = `${path}.walk[${index}]`;
 
 		check.keys(step, at, ['title', 'from', 'to', ...SIDES, ...fields]);
-		check.text(step.title, `${at}.title`, MAX_STEP_TITLE);
-		SIDES.forEach((side) => check.text(step[side], `${at}.${side}`, MAX_STEP_TEXT));
+		check.prose(step.title, `${at}.title`, MAX_STEP_TITLE);
+		SIDES.forEach((side) => check.prose(step[side], `${at}.${side}`, MAX_STEP_TEXT));
 
 		if (!isJoined(data, step.from, step.to)) {
 			check.add(at, `no arrow of \`before\` or \`after\` joins "${step.from}" and "${step.to}"`);
@@ -240,7 +240,7 @@ function checkData(check, data, path) {
 	const known = check.problems.length;
 
 	check.keys(data, path, ['summary', ...SIDES, 'records', 'walk', 'ends', 'recorded']);
-	check.text(data.summary, `${path}.summary`, 400);
+	check.prose(data.summary, `${path}.summary`, 400);
 
 	const { records: listed = [] } = data;
 	const records = check.list(listed, `${path}.records`, 0, MAX_RECORDS);
@@ -360,14 +360,14 @@ export const architecture = {
 	async check(check, data, path, context) {
 		checkCovers(check, data.covers, `${path}.covers`, context);
 		check.keys(data, path, ['covers', 'title', 'summary', ...SIDES, 'walk', 'terms', 'data']);
-		check.text(data.title, `${path}.title`, 100);
-		check.text(data.summary, `${path}.summary`, 500);
+		check.prose(data.title, `${path}.title`, 100);
+		check.prose(data.summary, `${path}.summary`, 500);
 
 		for (const side of SIDES) {
 			checkGraph(check, data[side], `${path}.${side}`, { node: ['why', 'files'] });
 			check
 				.list(data[side]?.points, `${path}.${side}.points`, 0, MAX_POINTS)
-				.forEach((point, index) => check.text(point, `${path}.${side}.points[${index}]`, 200));
+				.forEach((point, index) => check.prose(point, `${path}.${side}.points[${index}]`, 200));
 		}
 
 		const { terms = [] } = data;
@@ -390,7 +390,7 @@ export const architecture = {
 
 			check.keys(item, at, ['term', 'meaning']);
 			check.text(item.term, `${at}.term`, MAX_NAME);
-			check.text(item.meaning, `${at}.meaning`, 200);
+			check.prose(item.meaning, `${at}.meaning`, 200);
 		});
 
 		if (isSkipped) {

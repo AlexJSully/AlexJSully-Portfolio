@@ -3,7 +3,7 @@ import { compareRecord } from '../lib/pull-request/record-changes.mjs';
 import { labelOf, shownFace } from './diagram.mjs';
 import { renderSample } from './diagram/sample.mjs';
 import { renderJump, renderVersions } from './focus.mjs';
-import { escapeHtml, inlineCode } from './page.mjs';
+import { escapeHtml, inlineCode, renderMadeUp } from './page.mjs';
 
 /** The sign, the word and the colour of each way in which a field changes. */
 const STATUS = {
@@ -66,7 +66,7 @@ function renderRecord(record) {
 function noteExamples(records) {
 	const fields = records.flatMap(({ before, after }) => [...(before?.fields ?? []), ...(after?.fields ?? [])]);
 
-	return fields.some(({ example }) => example) ? '<p class="muted">The examples are made up.</p>' : '';
+	return fields.some(({ example }) => example) ? renderMadeUp('The examples show the form of each field.') : '';
 }
 
 /**

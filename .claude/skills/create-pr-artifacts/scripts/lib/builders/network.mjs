@@ -5,9 +5,6 @@ import { CliError } from '../core/cli-error.mjs';
 import { compareRuns } from '../runs/compare-runs.mjs';
 import { runCase } from '../runs/run-case.mjs';
 
-/** What differs without any call that does. */
-const NOT_OF_CALLS = ['outcome', 'bytesReceived', 'spanMs'];
-
 /**
  * Plays each situation on both commits, and draws the calls. A situation in which both make the same calls is left out,
  * unless it is there to show just that.
@@ -24,7 +21,7 @@ export async function buildNetwork(live, { summary, files = [], services = [], c
 
 	for (const item of cases) {
 		const compared = compareRuns(await runCase(live, item, services));
-		const isTelling = compared.differences.some((name) => !NOT_OF_CALLS.includes(name));
+		const isTelling = compared.differences.some((name) => name !== 'outcome');
 
 		if (compared.base.calls.length + compared.head.calls.length === 0) {
 			throw new CliError(

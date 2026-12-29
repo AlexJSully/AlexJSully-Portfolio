@@ -148,6 +148,19 @@ describe('measureCommand', () => {
 		assert.ok(series.every(({ name }) => name !== 'Printed text'));
 	});
 
+	it('refuses a printed time that is longer than the command ran', async () => {
+		const print = "console.log('measure One call: ' + process.env.HOLD + ' ms')";
+
+		await assert.rejects(
+			measureCommand(
+				{ name: 'x', command: `node -e "${print}"` },
+				{ base: side(9_000_000), head: side(1) },
+				() => false,
+			),
+			/printed 9000000 ms for `measure One call`, but ran for only \d+ ms, .* on the base commit/,
+		);
+	});
+
 	it('refuses a figure that only one commit prints', async () => {
 		const print = "process.env.HOLD === '1' && console.log('measure One call: 3 ms')";
 

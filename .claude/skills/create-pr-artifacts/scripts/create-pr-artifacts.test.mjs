@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { after, describe, it } from 'node:test';
+import { lock } from './lib/core/lock.mjs';
 import { run as runProcess } from './lib/core/processes.mjs';
 import { createRun, loadRun } from './lib/core/run-state.mjs';
 import { CHANGE } from './test-support/forms.mjs';
@@ -14,6 +15,14 @@ const DATA = {
 
 const CLI = resolve(import.meta.dirname, 'create-pr-artifacts.mjs');
 const cli = (...args) => runProcess(process.execPath, [CLI, ...args]);
+
+/** Runs a command with a cache folder of its own, so that no real build of this computer is in its way. */
+async function cliApart(cache, args, env = {}) {
+	return runProcess(process.execPath, [CLI, ...args], {
+		env: { ...process.env, CREATE_PR_ARTIFACTS_CACHE: cache, ...env },
+		timeoutMs: 30_000,
+	});
+}
 
 const saved = createRun({
 	repo: 'o/r',
@@ -50,7 +59,14 @@ async function collectWith(cases) {
 	}
 }
 
-after(() => rmSync(saved.dir, { recursive: true, force: true }));
+/** The cache folder of the commands whose exit codes are checked. */
+const apart = mkdtempSync(join(tmpdir(), 'cache-'));
+
+after(() => {
+	for (const dir of [saved.dir, apart]) {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
 
 describe('create-pr-artifacts', () => {
 	it('explains itself, with every exit code', async () => {
@@ -76,7 +92,7 @@ describe('create-pr-artifacts', () => {
 			.slice(1)
 			.filter((arg) => arg.startsWith('--'))
 			.join(' ')}`, async () => {
-			const { status, stdout, stderr } = await cli(...args);
+			const { status, stdout, stderr } = await cliApart(apart, args);
 
 			assert.equal(status, exitCode);
 			assert.equal(stdout, '');
@@ -89,7 +105,9 @@ describe('create-pr-artifacts', () => {
 		const { dir } = createRun({ ...loadRun(saved.dir) });
 		// Without `gh` on the path, neither process can download a commit.
 		const prepare = (...rest) =>
-			runProcess(process.execPath, [CLI, 'prepare', '--run', dir, ...rest], { env: { PATH: '' } });
+			runProcess(process.execPath, [CLI, 'prepare', '--run', dir, ...rest], {
+				env: { PATH: '', CREATE_PR_ARTIFACTS_CACHE: apart },
+			});
 
 		try {
 			const agreed = await prepare('--trust-code');
@@ -159,10 +177,70 @@ describe('create-pr-artifacts', () => {
 	it('builds from a run folder and saves the results', async () => {
 		writeFileSync(join(saved.dir, 'data.json'), JSON.stringify({ ...DATA, demo: { skip: 'Nothing moves.' } }));
 
-		const { status, stdout } = await cli('build', '--run', saved.dir);
+		const cache = mkdtempSync(join(tmpdir(), 'cache-'));
 
-		assert.equal(status, 0);
-		assert.match(stdout, /Skipped, as the data says:\n- demo: Nothing moves\./);
-		assert.equal(loadRun(saved.dir).results.demo.status, 'skipped');
+		try {
+			const { status, stdout } = await cliApart(cache, ['build', '--run', saved.dir]);
+
+			assert.equal(status, 0);
+			assert.match(stdout, /Skipped, as the data says:\n- demo: Nothing moves\./);
+			assert.match(stdout, /Memory: .*GB is free now\./);
+			assert.equal(loadRun(saved.dir).results.demo.status, 'skipped');
+		} finally {
+			rmSync(cache, { recursive: true, force: true });
+		}
+	});
+
+	it('refuses a second build, names the first, and still runs inside that one', async () => {
+		writeFileSync(join(saved.dir, 'data.json'), JSON.stringify({ ...DATA, demo: { skip: 'Nothing moves.' } }));
+
+		const cache = mkdtempSync(join(tmpdir(), 'cache-'));
+		const build = ['build', '--run', saved.dir];
+
+		mkdirSync(join(cache, 'running'));
+
+		const release = await lock(join(cache, 'running', 'heavy.lock'), {
+			about: { name: 'build', about: 'o/other#3', dir: '/runs/other' },
+		});
+
+		try {
+			const refused = await cliApart(cache, build);
+
+			assert.equal(refused.status, 7);
+			assert.match(
+				refused.stderr,
+				/Another build is running, of o\/other#3 \(process \d+, run folder \/runs\/other\)/,
+			);
+
+			const inside = await cliApart(cache, build, { CREATE_PR_ARTIFACTS_WITHIN: String(process.pid) });
+
+			assert.equal(inside.status, 0, inside.stderr);
+		} finally {
+			release();
+			rmSync(cache, { recursive: true, force: true });
+		}
+	});
+
+	it('waits for commits that are being prepared', async () => {
+		writeFileSync(join(saved.dir, 'data.json'), JSON.stringify({ ...DATA, demo: { skip: 'Nothing moves.' } }));
+
+		const cache = mkdtempSync(join(tmpdir(), 'cache-'));
+
+		mkdirSync(join(cache, 'running'));
+
+		const release = await lock(join(cache, 'running', 'heavy.lock'), {
+			about: { name: 'prepare', about: 'o/r#7', dir: saved.dir },
+		});
+		const timer = setTimeout(release, 1500);
+
+		try {
+			const { status, stderr } = await cliApart(cache, ['build', '--run', saved.dir]);
+
+			assert.equal(status, 0, stderr);
+			assert.match(stderr, /Waiting until the prepare of o\/r#7 \(process \d+\) ends/);
+		} finally {
+			clearTimeout(timer);
+			rmSync(cache, { recursive: true, force: true });
+		}
 	});
 });

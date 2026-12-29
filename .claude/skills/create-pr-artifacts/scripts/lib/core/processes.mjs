@@ -9,8 +9,34 @@ const IS_WINDOWS = process.platform === 'win32';
 /** How long a stopped process may take to exit before it is killed outright. */
 const STOP_GRACE_MS = 3000;
 
+/** The most characters kept of what a long-running program prints. */
+const MOST_OUTPUT = 2_000_000;
+
 /** Children that have not been seen to stop, together with everything they started. */
 const live = new Set();
+
+/** What is told about the children each time that one starts or stops. */
+const listeners = new Set();
+
+/** Tells every listener which children there are, each with when it started. */
+function tellListeners() {
+	const children = [...live].filter(({ pid }) => pid).map(({ pid, startedAt }) => ({ pid, startedAt }));
+
+	listeners.forEach((listen) => listen(children));
+}
+
+/**
+ * Tells a listener which children there are, now and each time that one starts or stops.
+ *
+ * @param {(children: import('./process-table.mjs').Identity[]) => void} listen The listener.
+ * @returns {() => void} How to stop telling it.
+ */
+export function onChildren(listen) {
+	listeners.add(listen);
+	tellListeners();
+
+	return () => listeners.delete(listen);
+}
 
 /** Starts a child, and makes sure that it does not outlive this process. */
 function launch(command, args, options) {
@@ -24,13 +50,15 @@ function launch(command, args, options) {
 
 	const child = spawn(command, args, { ...options, detached: !IS_WINDOWS, windowsHide: true });
 
+	child.startedAt = Date.now();
 	live.add(child);
+	tellListeners();
 
 	return child;
 }
 
-/** Kills everything that is still running, without waiting. */
-function killAll() {
+/** Kills everything that this process started and that is still running, without waiting. */
+export function killAll() {
 	for (const child of live) {
 		if (child.pid) {
 			killTree(child);
@@ -136,7 +164,7 @@ export async function run(command, args = [], options = {}) {
  * A long-running program.
  *
  * @typedef {object} RunningProcess
- * @property {() => string} output Everything it has printed so far, stdout and stderr together.
+ * @property {() => string} output The last of what it has printed so far, stdout and stderr together.
  * @property {() => boolean} exited Whether it has stopped.
  * @property {() => Promise<void>} stop Stops it and everything it started.
  */
@@ -155,7 +183,7 @@ export function start(commandLine, { cwd, env }) {
 	for (const stream of [child.stdout, child.stderr]) {
 		stream.setEncoding('utf8');
 		stream.on('data', (text) => {
-			output += text;
+			output = (output + text).slice(-MOST_OUTPUT);
 		});
 	}
 
@@ -179,19 +207,31 @@ export function start(commandLine, { cwd, env }) {
 async function stopTree(child) {
 	const isRunning = () => child.exitCode === null && child.signalCode === null;
 
-	if (child.pid && IS_WINDOWS && isRunning()) {
-		killTree(child);
-	} else if (child.pid && !IS_WINDOWS && signalGroup(child.pid, 'SIGTERM')) {
-		const deadline = Date.now() + STOP_GRACE_MS;
-
-		while (signalGroup(child.pid, 0) && Date.now() < deadline) {
-			await sleep(20);
-		}
-
-		signalGroup(child.pid, 'SIGKILL');
+	if (child.pid && (!IS_WINDOWS || isRunning())) {
+		await stopLeader(child.pid);
 	}
 
 	live.delete(child);
+	tellListeners();
+}
+
+/**
+ * Stops a process that leads its own group, and every process it started, waiting for them to exit.
+ *
+ * @param {number} pid The process.
+ */
+export async function stopLeader(pid) {
+	if (IS_WINDOWS) {
+		killTree({ pid });
+	} else if (signalGroup(pid, 'SIGTERM')) {
+		const deadline = Date.now() + STOP_GRACE_MS;
+
+		while (signalGroup(pid, 0) && Date.now() < deadline) {
+			await sleep(20);
+		}
+
+		signalGroup(pid, 'SIGKILL');
+	}
 }
 
 /**

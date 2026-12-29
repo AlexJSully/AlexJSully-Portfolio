@@ -76,6 +76,38 @@ describe('renderCodeTour', () => {
 		assert.match(removed, /Code this PR removes/);
 	});
 
+	it('says how long the tour is, and opens only its first stop, with the diagram folded', () => {
+		const long = renderCodeTour(PR, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES);
+
+		assert.match(html, /<h1>Read this change in 1 stop<\/h1>/);
+		assert.match(long, /<h1>Read this change in 3 stops<\/h1>/);
+		assert.equal(long.match(/<details class="stop" id="stop-\d" open>/g).length, 1);
+		assert.match(long, /id="stop-1" open>/);
+		assert.match(long, /<details class="flow"><summary>Diagram: Search<\/summary>/);
+	});
+
+	it('leads from each stop to the next, and opens or closes all of them at once', async () => {
+		const browser = await openTestBrowser();
+
+		try {
+			const page = await browser.newPage();
+			const open = () => page.locator('.stop[open]').count();
+
+			await page.setContent(renderCodeTour(PR, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES));
+			assert.equal(await open(), 1);
+			await page.locator('#stop-1').getByRole('button', { name: 'Next stop' }).click();
+			assert.equal(await page.evaluate(() => document.activeElement.parentElement.id), 'stop-2');
+			assert.equal(await open(), 2);
+			await page.getByRole('button', { name: 'Open or close all' }).click();
+			assert.equal(await open(), 3);
+			assert.equal(await page.locator('#stop-3').getByRole('button', { name: 'Next stop' }).count(), 0);
+			await page.getByRole('button', { name: 'Open or close all' }).click();
+			assert.equal(await open(), 0);
+		} finally {
+			await browser.close();
+		}
+	});
+
 	it('takes the reader from a check to its stop', () => {
 		assert.match(html, /class="verify"[\s\S]*getElementById\(&#39;stop-1&#39;\)[\s\S]*id="stop-1"/);
 	});
@@ -136,7 +168,10 @@ describe('renderCodeTour', () => {
 			await page.locator('#stop-3').evaluate((stop) => stop.scrollIntoView());
 
 			for (const number of [4, 2]) {
-				await page.getByRole('button', { name: `Go to stop ${number}` }).click();
+				await page
+					.locator('.tools')
+					.getByRole('button', { name: `Go to stop ${number}` })
+					.click();
 
 				const [bar, stop] = await Promise.all(
 					['.tools', `#stop-${number}`].map((selector) => page.locator(selector).boundingBox()),

@@ -151,6 +151,24 @@ describe('the headless browser', () => {
 		);
 	});
 
+	it('leaves nothing open when a page cannot open', async () => {
+		const { newContext } = browser;
+
+		browser.newContext = async (options) =>
+			Object.assign(await newContext.call(browser, options), {
+				newPage: async () => {
+					throw new Error('no room for another page');
+				},
+			});
+
+		try {
+			await assert.rejects(openPage(browser, { viewport: VIEWPORT }), /no room/);
+			assert.equal(browser.contexts().length, 0);
+		} finally {
+			browser.newContext = newContext;
+		}
+	});
+
 	it('gives each page a context of its own', async () => {
 		const first = await openPage(browser, { viewport: VIEWPORT });
 

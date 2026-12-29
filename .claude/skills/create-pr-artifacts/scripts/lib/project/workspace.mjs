@@ -1,12 +1,11 @@
 // Downloads the base and head commits into the run's folder, installs and builds them there, and serves them on
 // localhost. That code runs as the user and is not sandboxed: it can read their files and what their programs hold.
-import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import {
 	constants,
 	copyFileSync,
 	createReadStream,
 	existsSync,
-	linkSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -22,7 +21,10 @@ import {
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, posix, relative, sep } from 'node:path';
-import { CliError } from '../core/cli-error.mjs';
+import { CliError, EXIT } from '../core/cli-error.mjs';
+import { lock } from '../core/lock.mjs';
+import { UNWATCHED } from '../core/memory.mjs';
+import { SELF, isAlive } from '../core/process-table.mjs';
 import { run, start } from '../core/processes.mjs';
 import { cacheDir } from '../core/run-state.mjs';
 import { downloadArchive } from '../pull-request/github.mjs';
@@ -387,6 +389,20 @@ function remove(path) {
 	}
 }
 
+/** Marks a commit's files as changed by this process, with a new folder that also holds copies of them. */
+const markChanged = (runDir, side) => mkdtempSync(join(runDir, `${side}.changed-${SELF.pid}-${SELF.startedAt}-`));
+
+/** Returns the marks of processes that were killed before they could put a commit's files back. */
+function abandonedMarks(runDir, side) {
+	return readdirSync(runDir)
+		.filter((name) => {
+			const [, marked, pid, startedAt] = /^(\w+)\.changed-(\d+)-(\d+)-/.exec(name) ?? [];
+
+			return marked === side && !isAlive({ pid: Number(pid), startedAt: Number(startedAt) });
+		})
+		.map((name) => join(runDir, name));
+}
+
 /**
  * Does some work with the data's files in the application's folder, then leaves each commit as it was, so that the same
  * work can be done again. What a running server writes stays, because the server goes on using it.
@@ -405,6 +421,14 @@ export async function withFiles(state, sides, added, work) {
 	const made = [];
 	const changed = new Set();
 	const kept = new Map();
+	const marks = new Map();
+	const mark = (side) => {
+		if (!marks.has(side)) {
+			marks.set(side, markChanged(state.dir, side));
+		}
+
+		return marks.get(side);
+	};
 	const track = async (act, side) => {
 		const root = sideDir(state.dir, side);
 		const before = scan(root);
@@ -422,7 +446,7 @@ export async function withFiles(state, sides, added, work) {
 	};
 	const keep = (side) => {
 		const root = sideDir(state.dir, side);
-		const copy = mkdtempSync(join(state.dir, 'kept-'));
+		const copy = mark(side);
 		const files = scan(root);
 
 		kept.set(side, { root, copy, files });
@@ -456,6 +480,7 @@ export async function withFiles(state, sides, added, work) {
 	try {
 		if (added.length > 0) {
 			for (const side of sides) {
+				mark(side);
 				await track(async () => addFiles(appDir(state, side), added, side), side);
 			}
 		}
@@ -463,7 +488,7 @@ export async function withFiles(state, sides, added, work) {
 		return await work(removeLater, reset);
 	} finally {
 		[...kept.keys()].forEach(reset);
-		[...made, ...[...kept.values()].map(({ copy }) => copy)].forEach(remove);
+		[...made, ...marks.values()].forEach(remove);
 	}
 }
 
@@ -545,108 +570,64 @@ function lastLines(text, count) {
 }
 
 /**
- * Waits until both commits are ready, preparing any that was not started or was prepared with other commands. A
- * failure is returned to one process, and the next one tries again, since the cause can be gone.
+ * Waits until both commits are ready, preparing any that was not started, was prepared with other commands, or has files
+ * that a killed process changed. A failure is returned to one process, and the next one tries again, since the cause can
+ * be gone. The commits are prepared together only where there is plenty of memory, since a build tool can start a worker
+ * for every core.
  *
  * @param {Record<string, any>} state The run.
  * @param {typeof downloadArchive} [download] Fetches a commit's archive.
+ * @param {import('../core/memory.mjs').MemoryWatch} [memory] Says how much memory there is.
  * @returns {Promise<Record<string, SideStatus>>} The status of each commit.
+ * @throws {CliError} When memory runs low.
  */
-export async function ensurePrepared(state, download = downloadArchive) {
+export async function ensurePrepared(state, download = downloadArchive, memory = UNWATCHED) {
 	const wanted = fingerprint(state);
 	const isUsable = (status) =>
 		status?.app === wanted &&
 		(status.state === 'ready' || (status.state === 'failed' && (status.reportedBy ?? process.pid) === process.pid));
-	const statuses = await Promise.all(
-		SIDES.map(async (side) => {
-			const release = await lock(join(state.dir, `${side}.lock`));
+	const ensureSide = async (side) => {
+		const release = await lock(join(state.dir, `${side}.lock`));
 
-			try {
-				// Whoever held the lock before can have prepared this commit.
-				const status = readSide(state.dir, side);
-				const result = isUsable(status) ? status : await prepareSide(state, side, download);
+		try {
+			// Whoever held the lock before can have prepared this commit.
+			const status = readSide(state.dir, side);
+			const abandoned = abandonedMarks(state.dir, side);
 
-				if (result.state === 'failed' && !result.reportedBy) {
-					writeSide(state.dir, side, { ...result, reportedBy: process.pid });
-				}
-
-				return result;
-			} finally {
-				release();
-			}
-		}),
-	);
-
-	return Object.fromEntries(SIDES.map((side, index) => [side, statuses[index]]));
-}
-
-/**
- * Waits for a lock that one caller at a time holds, among all processes, and returns how to give it up. The holder's
- * process id is in a numbered file.
- */
-async function lock(path) {
-	const folder = dirname(path);
-	const own = `${path}-${process.pid}-${randomUUID()}`;
-
-	writeFileSync(own, String(process.pid));
-
-	try {
-		for (;;) {
-			const numbers = readdirSync(folder)
-				.filter((name) => name.startsWith(`${basename(path)}.`))
-				.map((name) => Number(name.slice(basename(path).length + 1)));
-			const last = Math.max(-1, ...numbers);
-			const next = `${path}.${last + 1}`;
-
-			// A dead holder's file stays, and only one caller can create the next number.
-			if ((last === -1 || !isHeld(`${path}.${last}`)) && createLink(own, next)) {
-				return () => rmSync(next);
+			if (isUsable(status) && abandoned.length === 0) {
+				return status;
 			}
 
-			await new Promise((done) => setTimeout(done, 250));
+			memory.require();
+
+			const result = await prepareSide(state, side, download);
+
+			abandoned.forEach(remove);
+
+			if (memory.reason()) {
+				// The commit is not at fault, so nothing is kept of a failure.
+				rmSync(statusFile(state.dir, side));
+
+				throw new CliError(memory.reason(), EXIT.lowMemory);
+			}
+
+			if (result.state === 'failed' && !result.reportedBy) {
+				writeSide(state.dir, side, { ...result, reportedBy: process.pid });
+			}
+
+			return result;
+		} finally {
+			release();
 		}
-	} finally {
-		rmSync(own);
+	};
+
+	if (memory.hasPlenty()) {
+		const [base, head] = await Promise.all(SIDES.map(ensureSide));
+
+		return { base, head };
 	}
-}
 
-/** Returns whether the process that a lock file names is alive. A file that is gone counts as held, to look again. */
-function isHeld(file) {
-	try {
-		return isRunning(Number(readFileSync(file, 'utf8')));
-	} catch (error) {
-		if (error.code === 'ENOENT') {
-			return true;
-		}
-
-		throw error;
-	}
-}
-
-/** Gives a file a second name, which makes it appear there whole, or returns false when the name is taken. */
-function createLink(file, name) {
-	try {
-		linkSync(file, name);
-
-		return true;
-	} catch (error) {
-		if (error.code === 'EEXIST') {
-			return false;
-		}
-
-		throw error;
-	}
-}
-
-/** Returns whether a process is still alive. */
-function isRunning(pid) {
-	try {
-		process.kill(pid, 0);
-
-		return true;
-	} catch (error) {
-		return error.code === 'EPERM';
-	}
+	return { base: await ensureSide('base'), head: await ensureSide('head') };
 }
 
 /**

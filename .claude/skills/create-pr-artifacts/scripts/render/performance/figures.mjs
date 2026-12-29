@@ -1,5 +1,6 @@
 // Formats measured figures and says whether a change is better or worse.
 import { median } from '../../lib/measure/series.mjs';
+import { inlineCode } from '../page.mjs';
 
 /** The largest share of a change for the worse, in percent, that counts as slightly worse. */
 const SLIGHT_CHANGE = 10;
@@ -52,7 +53,22 @@ const formatFps = (rate) => `${formatCount(rate)} fps`;
 const formatScore = (score) => score.toLocaleString('en-CA', { maximumFractionDigits: 3 });
 
 /** The format of each unit a series can have. */
-export const FORMATS = { ms: formatMs, bytes: formatBytes, count: formatCount, fps: formatFps, score: formatScore };
+export const FORMATS = {
+	ms: formatMs,
+	'simulated ms': formatMs,
+	bytes: formatBytes,
+	count: formatCount,
+	fps: formatFps,
+	score: formatScore,
+};
+
+/** Returns the name of a figure as text, which says so when its time passes only inside a simulation. */
+export const sayName = ({ name, unit }) => (unit === 'simulated ms' ? `${name} (simulated time)` : name);
+
+/** Renders the name of a figure, with a mark on time that passes only inside a simulation. */
+export function renderName({ name, unit }) {
+	return `${inlineCode(name)}${unit === 'simulated ms' ? ' <span class="chip chip--amber">Simulated time</span>' : ''}`;
+}
 
 /** Describes the lowest and highest of several values, or the one value they all show. */
 export function formatRange(values, format) {
@@ -157,6 +173,20 @@ function describeShare(before, after, words) {
 	return shareOf(before, after) < SMALLEST_SHARE
 		? 'less than 0.1% change'
 		: `${after < before ? '▼' : '▲'} ${sayShare(before, after, words)}`;
+}
+
+/**
+ * Says what the runs of one commit come to: their median where the runs support a difference, and their range where they do
+ * not, because the middle of such runs would read as a difference.
+ *
+ * @param {import('../../lib/measure/series.mjs').Series} series The runs of both commits.
+ * @param {'base' | 'head'} side The commit.
+ * @returns {string} The figure with its unit.
+ */
+export function sayRuns(series, side) {
+	const format = FORMATS[series.unit];
+
+	return isClear(series) || isUnchanged(series) ? format(median(series[side])) : formatRange(series[side], format);
 }
 
 /** Renders a change as a coloured chip, in words and with an arrow so that the colour is never alone. */

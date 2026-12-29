@@ -98,7 +98,65 @@ describe('renderPerformance', () => {
 	it('opens with what was found, then says why it could change', () => {
 		assert.match(
 			html,
-			/<p class="lede">Start: Time is 50% lower\. No clear difference: JavaScript memory \(The page <code translate="no">\/<\/code>\)\.[^<]*<\/p>\n<p class="lede muted">Adds a parser\.</,
+			/<p class="lede">4 figures: 1 better, 2 worse, 1 with no clear difference\.<\/p>\n<p class="lede muted">Adds a parser\.</,
+		);
+	});
+
+	it('sums up each measurement in a card, now and before, ahead of every chart', () => {
+		const [summary] = html.slice(html.indexOf('<div class="summary">')).split('Every run of');
+
+		assert.match(
+			summary,
+			/<h2>Start<\/h2>.*<p class="muted">Time<\/p><div class="row"><strong>55 ms<\/strong><span class="muted">was 110 ms<\/span><span class="chip chip--green">▼ 50% less</,
+		);
+		assert.match(
+			summary,
+			/<h2>The page .*JavaScript memory<\/p><div class="row"><strong>5\.1 kB to 5\.3 kB<\/strong><span class="muted">was 5\.0 kB to 5\.2 kB<\/span><span class="chip">no clear difference</,
+		);
+		assert.match(summary, /<h2>Size, compressed<\/h2>/);
+		assert.doesNotMatch(summary, /class="track"/);
+	});
+
+	it('gives a card with many figures the whole width, so that a short card beside it is not stretched', () => {
+		const figures = (count) =>
+			Array.from({ length: count }, (_, index) => ({ ...MEASUREMENT.timings[0], name: `Figure ${index}` }));
+		const draw = (count) => renderPerformance(PR, 'x', { ...MEASUREMENT, timings: figures(count) });
+
+		assert.match(draw(4), /<section class="card stat stat--wide"><h2>Start</);
+		assert.match(draw(3), /<section class="card stat"><h2>Start</);
+	});
+
+	it('says on each card who took its figures, and marks time that passes only in a simulation', () => {
+		const opens = {
+			...MEASUREMENT.timings[0],
+			group: 'A day',
+			name: 'First house opens',
+			unit: 'simulated ms',
+			isOwn: true,
+		};
+		const whole = { ...MEASUREMENT.timings[0], group: 'A day', name: 'Whole run', around: true };
+		const draw = (more) => renderPerformance(PR, 'x', { ...MEASUREMENT, timings: [opens, whole], ...more });
+		const methods = [
+			{ kind: 'command', name: 'A day', target: 'node bench/day.mjs', calls: 'x', input: 'x', perRun: 'x' },
+		].map((method) => ({ ...method, leavesOut: 'x', inputFiles: [], output: null, runs: { base: 3, head: 3 } }));
+		const [card] = draw({ methods }).split('Every run of');
+		const added = [{ path: 'bench/day.mjs', text: 'x' }];
+
+		assert.match(html, /Measured from outside, while the code ran\./);
+		assert.match(card, /First house opens <span class="chip chip--amber">Simulated time<\/span>/);
+		assert.match(card, /Printed by the project's own command\./);
+		assert.doesNotMatch(card, /Whole run/);
+		assert.match(
+			draw({ methods, added }),
+			/Printed by a benchmark written for this comparison, whose source is below/,
+		);
+		assert.match(
+			describeMeasurement({ ...MEASUREMENT, timings: [opens] }),
+			/First house opens \(simulated time\) 110/,
+		);
+		assert.match(
+			draw({ timings: [opens, { ...opens, name: 'Size of `a.csv`', isOwn: undefined }] }),
+			/First house opens: printed by .*\. Size of <code translate="no">a\.csv<\/code>: measured from outside\./,
 		);
 	});
 
@@ -140,6 +198,7 @@ describe('renderPerformance', () => {
 		const places = [
 			'<h2>Start',
 			'<h2>Size',
+			'<h2>Every run of Start',
 			'<h2>Built files by kind',
 			'<h2>How it was measured',
 			'<h2>Repeat it yourself',

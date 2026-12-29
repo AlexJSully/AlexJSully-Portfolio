@@ -5,10 +5,10 @@ import { LINE, drawShape, round, sizeOfShape, textAreaOf } from './shapes.mjs';
 
 /** Width of the text in a box, and in one that holds a sample, whose lines are longer, in pixels. */
 const TEXT_WIDTH = 156;
-const SAMPLE_WIDTH = 250;
+const SAMPLE_WIDTH = 280;
 
 /** About how wide a character of each style is, in pixels. */
-const CHAR_WIDTH = { end: 7, name: 7.4, what: 6, mark: 6, data: 6.4 };
+const CHAR_WIDTH = { end: 7.6, name: 7.4, what: 6.3, mark: 6.9, data: 7.3 };
 
 /** What each kind is called in the legend. `context` boxes carry no mark. */
 export const KIND_NAMES = {
@@ -28,10 +28,10 @@ export const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
 export const BOX_STYLE = `
 .box text{fill:var(--fg)}
 .box .name{font-weight:650}
-.box .end{fill:var(--accent);font-size:11px;font-weight:700}
-.box .what{fill:var(--muted);font-size:11.5px}
-.box .mark{font-size:10.5px;font-weight:700}
-.box .data{font:10.5px ui-monospace,SFMono-Regular,Consolas,monospace}
+.box .end{fill:var(--accent);font-size:12px;font-weight:700}
+.box .what{fill:var(--muted);font-size:12px}
+.box .mark{font-size:12px;font-weight:700}
+.box .data{font:12px ui-monospace,SFMono-Regular,Consolas,monospace}
 .box .data--added{fill:var(--green);font-weight:700}
 .box .data--removed{fill:var(--red);font-weight:700}
 .box .paper{fill:var(--inset);stroke:none}

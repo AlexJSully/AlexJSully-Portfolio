@@ -6,6 +6,7 @@ import { APP, startExample, writes } from '../../test-support/example-site.mjs';
 import { FAKE_CREDENTIALS, FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { withFiles } from '../project/workspace.mjs';
+import { stopSites } from './live.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
 
 let live;
@@ -70,6 +71,26 @@ describe('prepareScenes', () => {
 		);
 	});
 
+	it('refuses a command that reads what was made off camera, unless a scene before it shows that', async () => {
+		const files = [{ path: 'demo/seed/a.json', text: '{}' }];
+		const offCamera = [`node -e "require('fs').cpSync('demo/seed', 'demo/run', { recursive: true })"`];
+		const command = { kind: 'cli', title: 'Build', command: 'node -p 1 demo/run' };
+		const shown = { kind: 'input', title: 'Run', path: 'demo/run', open: [{ file: 'a.json', look: '{}' }] };
+		const refused =
+			/^CliError: scene 1 \("Build"\) reads `demo\/run`, which a command in `prepare` made off camera, .* `input` scene/;
+
+		await assert.rejects(prepare([command], { files, offCamera }), refused);
+		assert.equal((await prepare([shown, command], { files, offCamera })).length, 2);
+	});
+
+	it('takes a command that reads the project, or runs what `prepare` built', async () => {
+		const offCamera = [writes('built.cjs', 'console.log(1)')];
+		const read = { kind: 'cli', title: 'Read', command: 'node -p 1 index.html' };
+		const run = { kind: 'cli', title: 'Run', command: 'node built.cjs' };
+
+		assert.equal((await prepare([read, run], { offCamera })).length, 2);
+	});
+
 	it('stops at the first command that cannot get the demo ready, and repeats what it printed', () =>
 		assert.rejects(
 			prepare([], { offCamera: [`node -e "console.log('no database'); process.exit(2)"`, 'node -v'] }),
@@ -84,6 +105,24 @@ describe('prepareScenes', () => {
 			({ message, isPreparation }) =>
 				isPreparation && /on the base commit\. `node .*` exited with code 2\. .* in `files`$/.test(message),
 		));
+
+	it('marks a web page that a command made, which is filmed at reading size', async () => {
+		const sites = [];
+
+		try {
+			const [, page] = await prepare(
+				[
+					{ kind: 'cli', title: 'Make', command: writes('a.html', '<p>1</p>') },
+					{ kind: 'file', title: 'Read', file: 'a.html' },
+				],
+				{ sites },
+			);
+
+			assert.deepEqual([page.kind, page.isResult], ['page', true]);
+		} finally {
+			await stopSites(sites);
+		}
+	});
 
 	it('gives a scene what is different in it, and says when its page may use service workers', async () => {
 		const shows = { change: 'It is green.', files: ['index.html'] };

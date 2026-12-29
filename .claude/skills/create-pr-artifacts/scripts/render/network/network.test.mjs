@@ -28,6 +28,44 @@ describe('renderNetwork', () => {
 		assert.match(html, /played by a stand-in on this computer, with made-up answers\./);
 	});
 
+	it('shows nothing that depends on how long a made-up answer takes', () => {
+		const chain = (ms, count) =>
+			run(Array.from({ length: count }, (_, at) => madeCall(`/${at}`, at * ms, { end: (at + 1) * ms })));
+		const draw = (ms) => page([situation([chain(ms, 3)], [chain(ms, 1)])]);
+
+		assert.equal(draw(10), draw(90));
+		assert.doesNotMatch(draw(90), />[^<]*\d\s?(?:ms|s|seconds)\b/);
+		assert.match(draw(90), /Lengths show order, not time\./);
+	});
+
+	it('says that a slower service can have more calls open at once, where a stand-in answered', () => {
+		const pair = [madeCall('/a', 0), madeCall('/b', 5)];
+		const draw = (services) => page([situation([run(once)], [run(pair)])], services);
+
+		assert.match(
+			draw([SERVICE]),
+			/A real service can answer more slowly, and then more calls can be open at the same time\./,
+		);
+		assert.doesNotMatch(draw([]), /A real service/);
+	});
+
+	it('shows how long the code itself paused, and says so', () => {
+		const failed = madeCall('/a', 0, { status: 503 });
+		const html = page([situation([run([failed])], [run([failed, madeCall('/a', 160)])])]);
+
+		assert.match(html, /<small>Pause before new attempts<\/small>.*<s>none<\/s> → .*150 ms<\/span>/);
+		assert.match(html, /how long the project&#39;s own code waited|how long the project's own code waited/);
+		assert.doesNotMatch(page([situation([run(once)], [run([])])]), /own code waited/);
+	});
+
+	it('says who answered before it shows any call, and marks what comes out as made up', () => {
+		const html = page([situation([run(once)], [run([], { text: 'bad' })])]);
+
+		assert.ok(html.indexOf('Who answered the calls') < html.indexOf('<h2>It fails'));
+		assert.match(html, /<h3>What comes out<\/h3><p class="made-up"><span class="chip chip--amber">Made-up data</);
+		assert.doesNotMatch(page([situation([run(once)], [run([])])], []), /Made-up data/);
+	});
+
 	it('writes addresses short where they are alike, and lists them in full', () => {
 		const calls = [madeCall('/s?db=a&page=1', 0), madeCall('/s?db=a&page=2', 20)];
 		const html = page([situation([run([calls[0]])], [run(calls)])]);
@@ -45,6 +83,14 @@ describe('renderNetwork', () => {
 		assert.match(html, /What is sent differs/);
 		assert.match(html, /<h3>What comes out<\/h3>/);
 		assert.match(html, /It did not end in 30 seconds/);
+	});
+
+	it('says that a mark at the end of what is sent can come from the cut, only where one is cut', () => {
+		const draw = (sent) => page([situation([run(once)], [run([madeCall('/a', 0, { sent })])])]);
+		const note = /A mark on the last line can come from that\./;
+
+		assert.match(draw('x'.repeat(600)), note);
+		assert.doesNotMatch(draw('day 2'), note);
 	});
 
 	it('says so when what is sent differs only in a part that is not shown', () => {

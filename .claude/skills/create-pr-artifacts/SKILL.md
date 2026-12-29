@@ -20,6 +20,8 @@ Each category is its own artifact. **Never combine two categories into one.**
 ## Rules
 
 - **Never fake a result.** Do not mock up, draw, estimate, or edit a screenshot, number, or video. Report what was skipped or could not be verified.
+- **Every figure is real.** Readers take a number on a page for a fact, and one false number costs the project their trust. Only a script puts one there, from what the project's own code did. A number is just as false when you type it into a benchmark, or bring it about with a delay that you chose. Leave a figure out when it cannot be measured.
+- **Made-up data only shows what happens to data**: a record that goes through the code, or the answer of a service that must not be called. The pages mark it. Never present it as a measurement.
 - **Never publish before the user says yes** to the files of this run.
 - Never edit, commit to, or push the pull request's repository, and never comment on the pull request.
 - Never deploy, delete real files, or call a production service. Use fake data only.
@@ -37,6 +39,16 @@ The aim is three to five minutes and about twelve tool calls, or twenty for a pu
 - Never run the repository's linters or test suites.
 - Describe at most three visual states, and look at each review picture once.
 
+## Memory
+
+Building opens browsers and runs both commits of a project, which can use up the memory of the computer and freeze it. The scripts open few pages at a time, let one build run on the computer at a time, and stop themselves before memory runs out. They cannot see what you start beside them, so:
+
+- **Run one command of this skill at a time.** Never build two pull requests at once, and never from subagents or from a second session.
+- **Never start a command again while it runs.** One that prints nothing for a while is still working. When your tool stops waiting for it, look at that same command until it ends.
+- While `build` runs, start no other browser, server, install, or test suite.
+- After exit code 8, do not build again. Tell the user how much memory was free, as the message says, and wait until they have closed something and say so. Leaving out the heaviest artifacts, which are the visual diff, the demo, and the performance `page`, also helps.
+- `build` ends with the memory that it used, which belongs in what you show the user.
+
 ## Commands
 
 Run every command as below, from the folder the user is working in. Where `${CLAUDE_SKILL_DIR}` is not already a path, it stands for the folder that holds this file.
@@ -47,15 +59,17 @@ node "${CLAUDE_SKILL_DIR}/scripts/create-pr-artifacts.mjs" <command>
 
 `--help` lists every option. The exit code says what to do next:
 
-| Code | Meaning                              | What to do                                    |
-| ---- | ------------------------------------ | --------------------------------------------- |
-| 0    | Done                                 | Read what it could not make, then go on       |
-| 1    | Something failed                     | Report the message                            |
-| 2    | Wrong command, option, or run folder | Correct the command                           |
-| 3    | A tool is missing                    | Give the user the printed command, and stop   |
-| 4    | The data file has mistakes           | Fix all of them in one edit, and run it again |
-| 5    | The user has to agree first          | Ask the printed question, and wait            |
-| 6    | The pull request has a new commit    | Start again with `collect`                    |
+| Code | Meaning                              | What to do                                        |
+| ---- | ------------------------------------ | ------------------------------------------------- |
+| 0    | Done                                 | Read what it could not make, then go on           |
+| 1    | Something failed                     | Report the message                                |
+| 2    | Wrong command, option, or run folder | Correct the command                               |
+| 3    | A tool is missing                    | Give the user the printed command, and stop       |
+| 4    | The data file has mistakes           | Fix all of them in one edit, and run it again     |
+| 5    | The user has to agree first          | Ask the printed question, and wait                |
+| 6    | The pull request has a new commit    | Start again with `collect`                        |
+| 7    | Another build is running             | Wait until it ends, then run it again             |
+| 8    | Memory was running out               | Tell the user, and do not build again by yourself |
 
 ## Steps
 
@@ -141,18 +155,21 @@ Write for a reviewer who has not seen the change: short sentences, plain words, 
     These rules hold for every measurement:
     - The input is one that the change treats differently. Records that both commits handle alike measure nothing, however many there are. Where a reader needs to see that ordinary input costs the same as before, measure that as well, with the reason in `control`.
     - Prefer a benchmark or command the project has. For a function, write a one-line command, or a benchmark in `files`, that calls it many times. It has to run on both commits, waits until the work has ended even where the code returns earlier, and prints its own `measure` lines, so that the page does not only show the time of the whole program.
+    - What a benchmark prints is what the project's code did. Count the calls to a service, and never time them, because a stand-in answers at once and a delay in it would be your number. Print time that passes only inside a game or a simulation as `simulated ms`.
     - Say how each one is measured in `calls`, `input`, `perRun`, and `leavesOut`, exactly enough that a reader who knows the project can judge whether it is fair: which methods, on which data, how many times.
     - Among such inputs, prefer real data from the project, such as a fixture or an example of ordinary size, over an empty or tiny made-up input, and list it in `inputFiles`. When the effect depends on the size of the input, measure a small and a large one.
     - Skip the artifact when the change can affect none of these. That holds for a refreshed lockfile and for development tools, unless it updates a package that the application ships.
 
 - **`network`** and **`bug-fix`** play a `situation` on both commits several times and record what happens. You bring the situation about, and scripts write down the result.
-    - **`network`** shows every call that both commits make, on one scale of time: how many, in which order, at the same time or not, what follows a failure, and what is sent. Pick the situation in which that differs, such as a service that fails twice or a list of several items.
+    - **`network`** shows every call that both commits make, by their order: how many, which are open together, what follows a failure, and what is sent. It shows no time that a call took, because a stand-in answers. How fast the project's own server answers belongs on the `performance` page. Pick the situation in which that differs, such as a service that fails twice or a list of several items.
     - **`bug-fix`** shows what went wrong beside what happens now. Play what the person did who met the fault. `build` refuses it unless the base commit really fails and the head commit does not.
     - **Services are never called**, including for `recorded`. A local stand-in answers for a cloud or another company's service, in the form that its code or documentation gives. Never invent how a service behaves to make a difference appear.
     - Where two of these, or one of them and the `performance` page, would tell a reviewer the same, keep the one that answers their question and skip the other with that reason.
 
 - **`demo`**: one video of the change being used. It answers in this order: how do I use it, what does it do, and what do I get?
-    - **It shows the `situation` before the result.** A viewer cannot judge an answer without seeing what was asked. For a change in how something is read, checked, or converted, begin with an `input` scene: open the folder, archive, or bucket's local folder, and point at the line that matters. Then use that same input.
+    - **It shows the `situation` before the result.** A viewer cannot judge an answer without seeing what was asked, so no command comes before what it reads. Begin with an `input` scene: open the folder, archive, or bucket's local folder, and point at the line that matters. Then use that same input. A command that reads a folder which was made off camera looks like a random script, and `build` refuses it.
+    - **A viewer can tell which tool this is, and how a person starts it.** Name the tool in the title of its first command. When people start it through an agent, a chat, or another program, open with a `text` scene that holds the request they type. Then come the tool's own command, briefly, and its result.
+    - **The result is large enough to read.** Give each page that a command made steps on the part that changed, because the camera moves close to those. Show one or two results well, and not every page that the tool can make.
     - **Film it where the person of `usedBy` is.** Take a page of the project when one reaches the behaviour, such as a playground or a report. Otherwise take its command, and for a library a call in one line. A demo that is only a terminal is the last choice, never the default for a change that is not visual.
     - **Let the project speak.** Run its command as its user types it, not with a chain of filters that takes the output apart.
     - **The video is enough on its own.** Its `title`, `shows.change`, and `madeUp` are on screen, and say what is done, what is different, and which data is made up.
@@ -174,7 +191,7 @@ Write for a reviewer who has not seen the change: short sentences, plain words, 
 node "${CLAUDE_SKILL_DIR}/scripts/create-pr-artifacts.mjs" build --run "<run folder>"
 ```
 
-Allow this command ten minutes, or run it in the background. An artifact whose form did not change is kept, so running it again after a fix builds only what is left or changed.
+Allow this command ten minutes, or run it in the background and wait for it. An artifact whose form did not change is kept, so running it again after a fix builds only what is left or changed.
 
 If it pauses at ten minutes of work, tell the user what is left and ask whether to go on.
 
@@ -196,7 +213,7 @@ Then show the user:
 - each artifact that was not offered, with the reason that `build` prints, and which were left out because the user ruled them out,
 - each behaviour that no artifact shows, and why,
 - every warning `collect` printed, and anything that was not verified,
-- the time worked.
+- the time worked, and the memory used.
 
 End by asking whether to publish these artifacts to the pull request, and **stop until the user answers**.
 

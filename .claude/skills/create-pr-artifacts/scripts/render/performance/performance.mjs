@@ -1,20 +1,39 @@
 // Renders what was measured on the base and head commits: sizes, speed, memory, and counts.
+import { posix } from 'node:path';
 import { median } from '../../lib/measure/series.mjs';
-import { escapeHtml, plural, renderPage } from '../page.mjs';
-import { FORMATS, TONE_STYLE, formatBytes, isClear, isUnchanged, renderBadge } from './figures.mjs';
+import { escapeHtml, inlineCode, plural, renderPage } from '../page.mjs';
+import {
+	FORMATS,
+	TONE_STYLE,
+	formatBytes,
+	isClear,
+	isUnchanged,
+	renderBadge,
+	renderName,
+	renderRunsBadge,
+	sayName,
+	sayRuns,
+} from './figures.mjs';
 import { METHOD_STYLE, renderMethods, renderRepeat } from './method.mjs';
 import { RUNS_STYLE, renderFigures, renderTable } from './runs.mjs';
 import { SIZES_STYLE, changedFiles, renderFiles, renderSizes, total } from './sizes.mjs';
 import { describeVerdict } from './verdict.mjs';
 
 const STYLE = `
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;grid-auto-flow:dense}
 .stat{display:grid;gap:12px;align-content:start}
+.stat--wide{grid-column:1/-1}
+.stat--wide .figures{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 .stat h2{margin:0}
 .stat strong{font-size:24px;line-height:1.2;letter-spacing:-.02em}
+.stat .from{align-self:end;font-size:12px}
 .legend{display:grid;gap:4px;font-size:12px;padding:0 2px}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 tbody th{font-weight:400}
 ${TONE_STYLE}${METHOD_STYLE}${RUNS_STYLE}${SIZES_STYLE}`;
+
+/** The most figures of a card that shares its row with others. */
+const MOST_IN_COLUMN = 3;
 
 /** What each colour means. */
 const LEGEND = [
@@ -44,9 +63,45 @@ function renderSizeStat(label, base, head) {
 	);
 }
 
-/** Renders one card of figures. */
-function renderCard(heading, stats) {
-	return `<section class="card stat"><h2>${heading}</h2><div class="figures">${stats.join('')}</div></section>`;
+/** Renders one card of figures, with where they come from. */
+function renderCard(heading, stats, from) {
+	const width = stats.length > MOST_IN_COLUMN ? ' stat--wide' : '';
+
+	return `<section class="card stat${width}"><h2>${heading}</h2><div class="figures">${stats.join('')}</div><p class="muted from">${from}</p></section>`;
+}
+
+/** Returns whether a command runs one of the files that were written for the comparison. */
+const runsAdded = (target, added) =>
+	added.some(({ path }) =>
+		[posix.basename(path), posix.dirname(path)].some((part) => part !== '.' && target.includes(part)),
+	);
+
+/** Says who took the figures of a card. */
+function describeSource(figures, target, added) {
+	const { own = [], outside = [] } = Object.groupBy(figures, ({ isOwn }) => (isOwn ? 'own' : 'outside'));
+	const names = (list) => new Intl.ListFormat('en-CA').format(list.map(({ name }) => inlineCode(name)));
+	const program = runsAdded(target, added)
+		? 'a benchmark written for this comparison, whose source is below'
+		: "the project's own command";
+
+	if (own.length === 0) {
+		return 'Measured from outside, while the code ran.';
+	}
+
+	return outside.length === 0
+		? `Printed by ${program}.`
+		: `${names(own)}: printed by ${program}. ${names(outside)}: measured from outside.`;
+}
+
+/** Renders the card of one measurement: each figure now and before. Empty when it has only those of the whole program. */
+function renderSummary(group, list, { methods, added }) {
+	const figures = list.filter(({ around }) => !around);
+	const target = methods.find(({ name }) => name === group)?.target ?? '';
+	const stats = figures.map((series) =>
+		renderStat(renderName(series), sayRuns(series, 'head'), sayRuns(series, 'base'), renderRunsBadge(series)),
+	);
+
+	return stats.length > 0 ? renderCard(inlineCode(group), stats, describeSource(figures, target, added)) : '';
 }
 
 /** Says how many runs are behind the figures. */
@@ -129,10 +184,10 @@ export function describeMeasurement({ built, pageLoad, pageRuns, timings }) {
 			const [before, after] = [series.base, series.head].map((values) => FORMATS[series.unit](median(values)));
 
 			if (isUnchanged(series)) {
-				return `${series.name} stays ${after}`;
+				return `${sayName(series)} stays ${after}`;
 			}
 
-			return `${series.name} ${isClear(series) ? `${before} → ${after}` : 'shows no clear difference'}`;
+			return `${sayName(series)} ${isClear(series) ? `${before} → ${after}` : 'shows no clear difference'}`;
 		});
 
 		return `${group}: ${described.join(', ')}`;
@@ -207,7 +262,7 @@ function renderSizeCard({ built, pageLoad }) {
 		);
 	}
 
-	return stats.length > 0 ? renderCard('Size, compressed', stats) : '';
+	return stats.length > 0 ? renderCard('Size, compressed', stats, 'Added up from the files of each commit.') : '';
 }
 
 /** Renders the charts of the built files, or of the first load where no built files were found. */
@@ -232,13 +287,11 @@ function renderSizeCharts({ built, pageLoad }) {
 export function renderPerformance(pr, note, measurement) {
 	const { built, pageRuns, timings, methods, added, app, served, notes } = measurement;
 	const runs = [...timings, ...pageRuns];
-	const cards = Object.entries(Object.groupBy(runs, ({ group }) => group)).map(([group, figures]) =>
-		renderFigures(group, figures),
-	);
+	const groups = Object.entries(Object.groupBy(runs, ({ group }) => group));
 	const sample = runs.length > 0 ? `<p>${describeSample(runs)}</p>` : '';
 	const body = [
-		...cards,
-		renderSizeCard(measurement),
+		`<div class="summary">${groups.map(([group, figures]) => renderSummary(group, figures, measurement)).join('')}${renderSizeCard(measurement)}</div>`,
+		...groups.map(([group, figures]) => renderFigures(group, figures)),
 		`<div class="legend muted"><div class="row">${LEGEND}</div>${sample}${renderTable(runs)}</div>`,
 		renderSizeCharts(measurement),
 		renderMethods(pr, methods, added, runs, conditionsOf(measurement)),
@@ -247,7 +300,7 @@ export function renderPerformance(pr, note, measurement) {
 
 	return renderPage(pr, {
 		kind: 'Performance',
-		heading: pr.title,
+		heading: 'What was measured, before and after',
 		summary: describeVerdict(measurement),
 		detail: note,
 		style: STYLE,

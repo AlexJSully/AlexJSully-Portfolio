@@ -17,7 +17,11 @@ AI tooling:
 - `create-pr-artifacts` now starts both sides of a demo, visual diff or page measurement from the same view and touches the same thing on both, and refuses a comparison that does not line up
 - `create-pr-artifacts` contract pages now open with a map from what callers have to what goes there instead, then show each edit as code before and after
 - `create-pr-artifacts` can now draw the network calls of both commits and show a bug beside its fix, and architecture pages can follow records through the code that reads, checks, alters or stores them
-- `create-pr-artifacts` architecture and performance pages now open with what is different, and performance pages draw every run beside its figure and frames and memory over time
+- `create-pr-artifacts` architecture pages now open with what is different, and scroll a wide diagram sideways instead of shrinking it
+- `create-pr-artifacts` performance pages now draw every run below the summary, and frames and memory over time
+- `create-pr-artifacts` now refuses figures that nothing measured, says who took each figure on a performance page, and marks made-up data wherever a page shows it
+- `create-pr-artifacts` demos now show what a command works on before they run it, and show the pages it makes at a size you can read
+- `create-pr-artifacts` now opens fewer pages at once, runs one build at a time, and stops before your computer runs out of memory
 
 ## [2.0.16] - 2026-12-25
 

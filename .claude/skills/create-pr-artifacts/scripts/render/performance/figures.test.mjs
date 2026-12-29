@@ -9,7 +9,10 @@ import {
 	formatRange,
 	isClear,
 	renderBadge,
+	renderName,
 	renderRunsBadge,
+	sayName,
+	sayRuns,
 	toneOf,
 	toneOfRuns,
 } from './figures.mjs';
@@ -51,6 +54,30 @@ describe('formatRange', () => {
 	it('gives both ends, or one value when they read the same', () => {
 		assert.equal(formatRange([90, 30, 60], formatMs), '30 ms to 90 ms');
 		assert.equal(formatRange([30.1, 30.2], formatMs), '30 ms');
+	});
+});
+
+describe('sayRuns', () => {
+	it('gives the median of runs that are clearly apart or all the same, and the range of any others', () => {
+		const apart = { ...series([10, 12, 13], [20, 21, 22]), unit: 'ms' };
+
+		assert.deepEqual([sayRuns(apart, 'base'), sayRuns(apart, 'head')], ['12 ms', '21 ms']);
+		assert.equal(sayRuns({ ...series([3, 3], [3, 3]), unit: 'count' }, 'head'), '3');
+		assert.equal(sayRuns({ ...series([10, 14], [12, 15]), unit: 'ms' }, 'base'), '10 ms to 14 ms');
+	});
+});
+
+describe('the name of a figure', () => {
+	it('says when its time passes only inside a simulation', () => {
+		const opens = { name: 'First `house`', unit: 'simulated ms' };
+
+		assert.equal(sayName(opens), 'First `house` (simulated time)');
+		assert.match(renderName(opens), /house<\/code> <span class="chip chip--amber">Simulated time<\/span>$/);
+		assert.equal(FORMATS['simulated ms'](5020), '5.02 s');
+		assert.deepEqual(
+			[sayName({ ...opens, unit: 'ms' }), renderName({ name: 'A', unit: 'ms' })],
+			['First `house`', 'A'],
+		);
 	});
 });
 

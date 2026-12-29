@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural, renderPage } from './page.mjs';
+import { openTestBrowser } from '../test-support/browser.mjs';
+import { MADE_UP, escapeHtml, fileUrl, inlineCode, plural, renderMadeUp, renderPage } from './page.mjs';
 
 const PR = {
 	repo: 'octo/app',
@@ -32,6 +33,15 @@ describe('fileUrl', () => {
 		assert.equal(
 			fileUrl('octo/app', 'abc', 'src/[id]/a b.ts', [3, 9]),
 			'https://github.com/octo/app/blob/abc/src/%5Bid%5D/a%20b.ts#L3-L9',
+		);
+	});
+});
+
+describe('renderMadeUp', () => {
+	it('puts the same mark before what is made up, and sets code as code', () => {
+		assert.equal(
+			renderMadeUp('The answers of `rates`.'),
+			`<p class="made-up">${MADE_UP} <span>The answers of <code translate="no">rates</code>.</span></p>`,
 		);
 	});
 });
@@ -100,6 +110,33 @@ describe('renderPage', () => {
 		assert.deepEqual(pageProblems(own), []);
 		assert.equal(renderPage({ ...PR, look: null }, content), renderPage(PR, content));
 		assert.doesNotMatch(renderPage(PR, content), /brand|on-accent/);
+	});
+
+	it('draws no text under 12 px, small text and code included', async (t) => {
+		const browser = await openTestBrowser();
+
+		t.after(() => browser.close());
+
+		const page = await browser.newPage();
+
+		await page.setContent(
+			renderPage(PR, {
+				kind: 'Demo',
+				heading: 'x',
+				summary: 'x',
+				style: '',
+				body: '<p>Body <small>small</small> <code>code</code></p>',
+			}),
+		);
+
+		for (const tag of ['small', 'code']) {
+			const size = await page
+				.locator(`main ${tag}`)
+				.first()
+				.evaluate((item) => Number.parseFloat(getComputedStyle(item).fontSize));
+
+			assert.ok(size >= 12, `<${tag}> is ${size} px`);
+		}
 	});
 
 	it('leaves the limits out when there are none', () => {

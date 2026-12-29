@@ -1,7 +1,7 @@
 // Renders the way of real records through the stages of the changed code: a lane for each record on both commits, then what
 // happens to each record that the two treat differently.
 import { stageIds } from '../lib/runs/read-stages.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural } from './page.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp } from './page.mjs';
 import { SITUATION_STYLE, renderAdded, renderServices } from './situation.mjs';
 
 /** What each role is called. */
@@ -51,7 +51,7 @@ const STYLE = `
 .lane.first::before,.lane--new::before{top:50%}.lane.last::before{bottom:50%}.lane--absent::before{display:none}
 .sign{position:relative;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--card);color:var(--muted);font:700 14px/1 system-ui,sans-serif}
 .sign--altered{color:var(--accent)}.sign--new{color:var(--green)}.sign--refused{color:var(--red)}.sign--left{color:var(--amber)}
-.sign sup{position:absolute;left:14px;top:-3px;font-size:11px;color:var(--fg)}
+.sign sup{position:absolute;left:14px;top:-3px;font-size:12px;color:var(--fg)}
 .sign--absent{width:9px;height:9px;border:1px solid var(--muted)}
 .lane.parts{background:var(--amber-bg)}
 .no-stage{padding:12px 0;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
@@ -73,7 +73,7 @@ const STYLE = `
 	.stage .lanes-of{border-top:0;grid-template-columns:minmax(0,1fr)}
 	.commit{display:inline}
 	.lanes:not(.numbers){min-height:30px}
-	.sign{width:14px;height:14px;font-size:11px}
+	.sign{width:14px;height:14px;font-size:12px}
 }
 @media (max-width:480px){.record thead th:first-child{width:26%}.record :is(th,td){padding:6px}}
 ${SITUATION_STYLE}`;
@@ -249,7 +249,7 @@ export function renderPipeline(run, { input, command, stages, records, services,
 			: '';
 
 	return {
-		html: `<section class="card"><h2>What happens to each record</h2><p class="lede">${escapeHtml(describeFlow(records))}. ${inlineCode(input)}</p>${renderStages(run, { stages, records, ids })}<div class="told"><p class="muted">A stage that passes a record on as it is has no row. The marked ones let it out in another way than before.</p>${show(parted)}</div>${rest}</section>`,
+		html: `<section class="card"><h2>What happens to each record</h2><p class="lede">${escapeHtml(describeFlow(records))}. ${inlineCode(input)}</p>${renderMadeUp('What each commit does with these records was recorded from a run of its code.')}${renderStages(run, { stages, records, ids })}<div class="told"><p class="muted">A stage that passes a record on as it is has no row. The marked ones let it out in another way than before.</p>${show(parted)}</div>${rest}</section>`,
 		added: renderServices(services, []) + renderAdded(files),
 		style: STYLE,
 		notes: [

@@ -13,7 +13,7 @@ describe('renderFigures', () => {
 		assert.match(html, /--x:100\.0%" title="100 ms"/);
 		assert.match(html, /--x:50\.0%" title="50 ms"/);
 		assert.match(html, /class="figure tone--bad"/);
-		assert.match(html, /<h2>Parse <code translate="no">a &lt;b&gt;<\/code><\/h2>/);
+		assert.match(html, /<h2>Every run of Parse <code translate="no">a &lt;b&gt;<\/code><\/h2>/);
 	});
 
 	it('puts the verdict and the values beside the dots, and a range where the runs support no difference', () => {

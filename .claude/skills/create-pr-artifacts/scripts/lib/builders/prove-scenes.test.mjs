@@ -108,7 +108,10 @@ describe('proveScenes', () => {
 
 		assert.match(summary, /^scene 2 \("Menu"\) first differs: /);
 		write('head', 'also here');
-		await assert.rejects(prove([input, menu]), /scene 1 \("Site"\) shows files that are not the same on the base/);
+		await assert.rejects(
+			prove([input, menu]),
+			/scene 1 \("Site"\) shows files that are not the same on the base.*Let `prepare` write no time and no full path into it$/,
+		);
 	});
 
 	it('refuses input that differs only where the scene does not show it', async () => {

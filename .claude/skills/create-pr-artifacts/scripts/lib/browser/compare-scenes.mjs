@@ -1,6 +1,7 @@
 // Finds where a scene of a demo first looks or prints different on the base and the head commit.
 import { CliError } from '../core/cli-error.mjs';
 import { withoutPort } from '../core/guard.mjs';
+import { closeAll, openAll } from '../core/open-all.mjs';
 import { describeRegions, describeStep, failedStep, followSteps, settle, takeShot, visit } from './capture.mjs';
 import { compareCaptures } from './compare-images.mjs';
 import { FILMED, openPages, showPicture } from './record-scenes.mjs';
@@ -314,10 +315,13 @@ export async function playOnce(browser, scenes, size = FILMED) {
  */
 export async function compareLooks(browser, scenes, size = FILMED) {
 	const heads = scenes.map(({ head }) => head);
-	const canvas = await browser.newPage();
-	const opened = await Promise.all(PLAYERS.map(() => openPages(browser, heads, size)));
+	const opened = await openAll([
+		() => browser.newPage(),
+		...PLAYERS.map(() => () => openPages(browser, heads, size)),
+	]);
+	const [canvas, ...played] = opened;
 	const pagesOf = ({ head }) =>
-		Object.fromEntries(PLAYERS.map((player, index) => [player, opened[index].pageOf(head)]));
+		Object.fromEntries(PLAYERS.map((player, index) => [player, played[index].pageOf(head)]));
 	const differences = [];
 
 	try {
@@ -341,7 +345,7 @@ export async function compareLooks(browser, scenes, size = FILMED) {
 			}
 		}
 	} finally {
-		await Promise.all([canvas.close(), ...opened.map(({ close }) => close())]);
+		await closeAll(opened);
 	}
 
 	return differences;

@@ -38,7 +38,7 @@ describe('a recorded situation', () => {
 	});
 
 	it('takes answers of its own for a service that is there', async () => {
-		const answers = [{ service: 'Rates', call: '* /rates', drops: true, afterMs: 20 }];
+		const answers = [{ service: 'Rates', call: '* /rates', drops: true }];
 
 		assert.equal(await problemsWith({ ...CASE, answers }), '');
 		assert.match(
@@ -67,7 +67,7 @@ describe('the services that stand-ins play', () => {
 		for (const [answer, reason] of [
 			[{ call: 'rates' }, /call: must be a method and an address/],
 			[{ call: 'GET /a', status: 99 }, /status: must be 200 to 599/],
-			[{ call: 'GET /a', afterMs: 9000 }, /afterMs: must be 0 to 5000/],
+			[{ call: 'GET /a', afterMs: 90 }, /afterMs: must be 1000 to 5000 milliseconds, for a caller that gives up/],
 			[{ call: 'GET /a', times: 0 }, /times: must be 1 or more/],
 			[{ call: 'GET /a', headers: { a: 1 } }, /headers: must hold only text/],
 			[{ call: 'GET /a', headers: { a: 'b\nc' } }, /headers: "a" cannot be sent: Invalid character/],

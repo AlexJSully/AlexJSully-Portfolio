@@ -33,7 +33,51 @@ describe('createLive', () => {
 		assert.deepEqual(events.toSorted(), ['browser closed', 'head started', 'head stopped']);
 	});
 
-	it('serves a demo with settings of its own, beside the application', async () => {
+	it('starts nothing with too little memory, and closes the browser when memory runs low', async () => {
+		const events = [];
+		const stops = [];
+		let hasRoom = false;
+		const memory = {
+			require: () => {
+				if (!hasRoom) {
+					throw new Error('too little memory');
+				}
+			},
+			onLow: (stop) => stops.push(stop),
+		};
+		const live = createLive(RUN, { ...fakeServices(events), memory });
+
+		await assert.rejects(live.get(), /too little memory/);
+		assert.deepEqual(stops, []);
+
+		hasRoom = true;
+		await live.get();
+		await Promise.all(stops.map((stop) => stop()));
+		assert.deepEqual(events, ['browser closed']);
+	});
+
+	it('stops the servers that artifacts share before a demo starts its own, and starts them again when asked', async () => {
+		const events = [];
+		const live = createLive({ ...RUN, app: { start: 'serve', env: {} } }, fakeServices(events));
+		const shared = await live.get();
+		const sites = [];
+		const own = withOwn(shared, { start: 'host' }, sites);
+
+		await Promise.all([shared.urlOf('base'), shared.urlOf('head')]);
+		assert.equal(events.filter((event) => event.endsWith('stopped')).length, 0);
+		await Promise.all([own.urlOf('base'), own.urlOf('head')]);
+		assert.deepEqual(
+			events.slice(2).map((event) => event.split(' ')[1]),
+			['stopped', 'stopped', 'started', 'started'],
+		);
+		await stopSites(sites);
+		await shared.urlOf('head');
+		assert.equal(events.at(-1), 'head started');
+		await live.stop();
+		assert.equal(events.filter((event) => event.endsWith('stopped')).length, 5);
+	});
+
+	it('serves a demo with settings of its own, and leaves those of the application as they are', async () => {
 		const events = [];
 		const seen = [];
 		const services = fakeServices(events);
@@ -60,7 +104,6 @@ describe('createLive', () => {
 		assert.equal(own.usesServiceWorkers, true);
 		assert.deepEqual([shared.run.app, shared.usesServiceWorkers], [run.app, undefined]);
 		await stopSites(sites);
-		assert.equal(events.filter((event) => event === 'head stopped').length, 1);
 		await live.stop();
 		assert.equal(events.filter((event) => event === 'head stopped').length, 2);
 	});

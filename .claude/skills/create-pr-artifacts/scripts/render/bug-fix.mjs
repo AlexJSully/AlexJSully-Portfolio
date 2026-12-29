@@ -2,10 +2,11 @@
 import { LINES_STYLE, renderBeside, renderEdit } from './marked-lines.mjs';
 import { describeCalls } from './network/say-calls.mjs';
 import { escapeHtml, fileUrl, inlineCode, plural, renderPage } from './page.mjs';
-import { SITUATION_STYLE, cutOutputs, renderAdded, renderServices, renderWay } from './situation.mjs';
+import { SITUATION_STYLE, cutOutputs, markMadeUp, renderAdded, renderServices, renderWay } from './situation.mjs';
 
 const STYLE = `
 .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px;align-items:start}
+.sides+p{margin-top:12px}
 .side{min-width:0;border:1px solid var(--line);border-top:4px solid var(--side);border-radius:8px;padding:12px}
 .side--wrong{--side:var(--red)}.side--right{--side:var(--green)}
 .side>h3{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin-bottom:8px;font-size:15px}
@@ -58,14 +59,14 @@ function renderSide(side, { title, pictures, ...item }, output) {
 }
 
 /** Renders one situation in which the fault showed. */
-function renderCase(run, item) {
+function renderCase(run, item, madeUp) {
 	const { before, after } = cutOutputs(item.base.outcome.text, item.head.outcome.text);
 	const output = renderBeside(before || '(nothing)', after || '(nothing)');
 	const calls = item.compared?.differences.some((name) => name !== 'outcome')
 		? `<p class="muted">${inlineCode(`Calls to other services: ${describeCalls(item.compared)}.`)}</p>`
 		: '';
 
-	return `<section class="card"><h2>${inlineCode(item.title)}</h2>${renderWay(item, run)}<div class="sides">${renderSide('base', item, output.before)}${renderSide('head', item, output.after)}</div>${calls}</section>`;
+	return `<section class="card"><h2>${inlineCode(item.title)}</h2>${renderWay(item, run)}${madeUp}<div class="sides">${renderSide('base', item, output.before)}${renderSide('head', item, output.after)}</div>${calls}</section>`;
 }
 
 /** Shows why it happened and what repairs it, as one edit when both are in one file. */
@@ -112,6 +113,7 @@ function renderKept(run, controls) {
 export function renderBugFix(run, { title, reported, cause, fix, guard, files, services, cases }) {
 	const shown = cases.filter(({ control }) => !control);
 	const isRare = shown.some(({ base }) => base.wrong < base.runs);
+	const madeUp = markMadeUp(services, files);
 
 	return renderPage(run, {
 		kind: 'Bug fix',
@@ -120,14 +122,14 @@ export function renderBugFix(run, { title, reported, cause, fix, guard, files, s
 		detail: `Played on both commits: ${plural(shown.length, 'situation')} that went wrong before and ${shown.length === 1 ? 'goes' : 'go'} right now.`,
 		style: STYLE,
 		body: [
-			...shown.map((item) => renderCase(run, item)),
+			renderServices(services, cases),
+			...shown.map((item) => renderCase(run, item, madeUp)),
 			renderCause(run, { cause, fix }),
 			renderGuard(run, guard),
 			renderKept(
 				run,
 				cases.filter(({ control }) => control),
 			),
-			renderServices(services, cases),
 			renderAdded(files),
 		].join('\n'),
 		notes: [

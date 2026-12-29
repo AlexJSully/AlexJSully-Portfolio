@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { CliError, EXIT } from '../core/cli-error.mjs';
+import { preparing, workFolder } from '../core/heavy-work.mjs';
 import { loadRun } from '../core/run-state.mjs';
-import { collect, numberLines } from './collect.mjs';
+import { collect, numberLines, startPreparing } from './collect.mjs';
 
 const folders = [];
 
@@ -323,4 +327,49 @@ describe('numberLines', () => {
 	it('restarts at each hunk', () => {
 		assert.equal(numberLines('@@ -1 +1 @@\n+a\n@@ -9 +10 @@\n b'), '@@ -1 +1 @@\n1+a\n@@ -9 +10 @@\n10 b');
 	});
+});
+
+describe('startPreparing', () => {
+	it(
+		'stops the background work that an earlier command started for the same pull request',
+		{ skip: process.platform === 'win32' && 'Windows has no process groups and no `ps`' },
+		async () => {
+			const before = process.env.CREATE_PR_ARTIFACTS_CACHE;
+			const cache = mkdtempSync(join(tmpdir(), 'prepare-'));
+			const run = { repo: 'o/r', number: 7, dir: join(cache, 'run') };
+
+			folders.push(cache);
+			mkdirSync(join(run.dir, 'logs'), { recursive: true });
+			process.env.CREATE_PR_ARTIFACTS_CACHE = cache;
+
+			const code = `
+				import { recordWork } from ${JSON.stringify(import.meta.resolve('../core/leftovers.mjs'))};
+				recordWork(${JSON.stringify(workFolder())}, ${JSON.stringify(preparing(run))});
+				console.log('ready');
+				setInterval(() => {}, 1000);`;
+			const earlier = spawn(process.execPath, ['--input-type=module', '-e', code], {
+				detached: true,
+				stdio: ['ignore', 'pipe', 'inherit'],
+			});
+			const ended = once(earlier, 'exit');
+
+			try {
+				await once(earlier.stdout, 'data');
+				await startPreparing(run);
+
+				const [status, signal] = await ended;
+
+				assert.ok(signal ?? status, 'the earlier process ended by itself');
+				assert.ok(existsSync(join(run.dir, 'logs', 'prepare.log')));
+			} finally {
+				earlier.kill('SIGKILL');
+
+				if (before === undefined) {
+					delete process.env.CREATE_PR_ARTIFACTS_CACHE;
+				} else {
+					process.env.CREATE_PR_ARTIFACTS_CACHE = before;
+				}
+			}
+		},
+	);
 });

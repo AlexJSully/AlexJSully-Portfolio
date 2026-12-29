@@ -8,6 +8,7 @@ import { requireSameScene, shiftOfView, thingsApart } from '../browser/same-star
 import { distance, nameThings, setupsOf } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { MAX_HTML_BYTES } from '../core/guard.mjs';
+import { closeAll, openAll } from '../core/open-all.mjs';
 import { SIDES } from '../project/workspace.mjs';
 import { sizeOf, sizesOf } from '../pull-request/screen.mjs';
 import { inScene } from './live.mjs';
@@ -53,7 +54,10 @@ function nameRegions(pinned, before, after, places) {
 	);
 }
 
-/** Captures one size of a state twice on both commits, to tell a change from what moves by itself. */
+/**
+ * Captures one size of a state twice on both commits, to tell a change from what moves by itself. The second captures
+ * are taken first and closed, because an application can need a gigabyte for each page that is open.
+ */
 async function captureView({ run, browser, urlOf }, state, size) {
 	const [baseUrl, headUrl] = await Promise.all(SIDES.map(urlOf));
 	const { scene } = run;
@@ -70,17 +74,25 @@ async function captureView({ run, browser, urlOf }, state, size) {
 		{ ...openingOf(size), colorScheme: state.colorScheme },
 	);
 
-	const captures = await Promise.all(
-		['base', 'head', 'base', 'head'].map((side) =>
-			captureState(
-				browser,
-				side === 'base' ? baseUrl : headUrl,
-				{ ...state, steps, setup: setups?.[side] },
-				size,
+	const captureBoth = () =>
+		openAll(
+			SIDES.map(
+				(side) => () =>
+					captureState(
+						browser,
+						side === 'base' ? baseUrl : headUrl,
+						{ ...state, steps, setup: setups?.[side] },
+						size,
+					),
 			),
-		),
-	);
-	const [base, head, baseAgain, headAgain] = captures;
+		);
+	const again = await captureBoth();
+
+	await closeAll(again);
+
+	const [baseAgain, headAgain] = again;
+	const captures = await captureBoth();
+	const [base, head] = captures;
 
 	try {
 		if (head.status >= 500) {
@@ -123,7 +135,7 @@ async function captureView({ run, browser, urlOf }, state, size) {
 			await canvas.close();
 		}
 	} finally {
-		await Promise.all(captures.map(({ close }) => close()));
+		await closeAll(captures);
 	}
 }
 
@@ -135,7 +147,12 @@ function withoutPage({ status, log, steps, emails }) {
 /** Captures one state at each size that the pull request is shown at, and saves a picture of it for a person to review. */
 async function captureViews(shared, state, number) {
 	const live = inScene(shared);
-	const views = await Promise.all(sizesOf(live.run.screen).map((size) => captureView(live, state, size)));
+	const views = [];
+
+	for (const size of sizesOf(live.run.screen)) {
+		views.push(await captureView(live, state, size));
+	}
+
 	const review = join(live.run.dir, 'review', `state-${number}.jpg`);
 	const sheet = await drawContactSheet(
 		live.browser,
@@ -153,20 +170,28 @@ async function captureViews(shared, state, number) {
 /** Renders the states with the best image quality that fits the page's limit. */
 async function renderToFit({ run, browser }, states) {
 	const canvas = await browser.newPage();
-	const encode = async (view, quality) => ({
-		...view,
-		base: await toWebp(canvas, view.png.base, quality),
-		head: await toWebp(canvas, view.png.head, quality),
-	});
+	const encodeState = async (state, quality) => {
+		const views = [];
+
+		for (const view of state.views) {
+			views.push({
+				...view,
+				base: await toWebp(canvas, view.png.base, quality),
+				head: await toWebp(canvas, view.png.head, quality),
+			});
+		}
+
+		return { ...state, views };
+	};
 
 	try {
 		for (const quality of QUALITIES) {
-			const encoded = await Promise.all(
-				states.map(async (state) => ({
-					...state,
-					views: await Promise.all(state.views.map((view) => encode(view, quality))),
-				})),
-			);
+			const encoded = [];
+
+			for (const state of states) {
+				encoded.push(await encodeState(state, quality));
+			}
+
 			const html = renderVisualDiff(run, encoded, sizeOf(run.screen));
 
 			if (Buffer.byteLength(html) <= MAX_HTML_BYTES) {

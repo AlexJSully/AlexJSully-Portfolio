@@ -15,9 +15,9 @@ const NO_WAIT_MS = 5;
 /**
  * A call with what those before it say about it.
  *
- * @typedef {import('./stand-in.mjs').Call & { number: number, retry: number, waitedMs: number, isAgain: boolean, isFailed: boolean }} ReadCall
- *     `retry` counts the attempts before it that failed, `waitedMs` is how long the caller waited after the last of them, and
- *     `isAgain` says that the same call was made before, and had not failed by then.
+ * @typedef {import('./stand-in.mjs').Call & { number: number, retry: number, follows: number | null, waitedMs: number, isAgain: boolean, isFailed: boolean }} ReadCall
+ *     `retry` counts the attempts before it that failed, `follows` is the place of the last of them, `waitedMs` is how long the
+ *     caller paused after that, and `isAgain` says that the same call was made before, and had not failed by then.
  */
 
 /** What makes two calls the same one. */
@@ -39,18 +39,21 @@ export function readCalls(calls) {
 		// A call that began while the last one was still open is no answer to its failure.
 		const last = latest.get(key);
 		const isAfter = last && last.end <= call.start;
+		const isRetry = Boolean(isAfter && last.isFailed);
+		const pauseMs = isRetry ? call.start - last.end : 0;
 		const read = {
 			...call,
 			start: call.start - first,
 			end: (Number.isNaN(call.end) ? call.start : call.end) - first,
 			number: index + 1,
-			retry: isAfter && last.isFailed ? last.retry + 1 : 0,
-			waitedMs: isAfter && last.isFailed ? call.start - last.end : 0,
-			isAgain: Boolean(last) && !(isAfter && last.isFailed),
+			retry: isRetry ? last.retry + 1 : 0,
+			follows: isRetry ? last.index : null,
+			waitedMs: pauseMs > NO_WAIT_MS ? pauseMs : 0,
+			isAgain: Boolean(last) && !isRetry,
 			isFailed: isFailed(call),
 		};
 
-		latest.set(key, { end: call.end, isFailed: read.isFailed, retry: read.retry });
+		latest.set(key, { index, end: call.end, isFailed: read.isFailed, retry: read.retry });
 
 		return read;
 	});
@@ -65,10 +68,11 @@ function mostAtOnce(calls) {
 }
 
 /**
- * Adds up what the calls of one run come to.
+ * Adds up what the calls of one run come to, without what depends on the answers of a stand-in: how long these take, and how
+ * large they are.
  *
  * @param {ReadCall[]} calls The calls.
- * @returns {{ calls: number, retries: number, again: number, failed: number, atOnce: number, waitedMs: number, spanMs: number, bytesSent: number, bytesReceived: number }}
+ * @returns {{ calls: number, retries: number, again: number, failed: number, atOnce: number, waitedMs: number, bytesSent: number }}
  *     The figures.
  */
 export function addUp(calls) {
@@ -80,10 +84,8 @@ export function addUp(calls) {
 		again: sum(({ isAgain }) => Number(isAgain)),
 		failed: sum((call) => Number(call.isFailed)),
 		atOnce: mostAtOnce(calls),
-		waitedMs: sum(({ waitedMs }) => (waitedMs > NO_WAIT_MS ? waitedMs : 0)),
-		spanMs: Math.max(0, ...calls.map(({ end }) => end)),
+		waitedMs: sum(({ waitedMs }) => waitedMs),
 		bytesSent: sum(({ bytesSent }) => bytesSent),
-		bytesReceived: sum(({ bytesReceived }) => bytesReceived),
 	};
 }
 

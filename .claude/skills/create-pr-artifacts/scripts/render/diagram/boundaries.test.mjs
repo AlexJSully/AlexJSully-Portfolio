@@ -65,5 +65,6 @@ describe('nameAreaOf', () => {
 		}
 
 		assert.ok(long.width > short.width * 3);
+		assert.equal(nameAreaOf({ ...frame, width: 90 }, 'x'.repeat(28)).width, 70);
 	});
 });

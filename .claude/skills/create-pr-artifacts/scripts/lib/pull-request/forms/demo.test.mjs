@@ -115,6 +115,10 @@ describe('the demo form', () => {
 
 		assert.deepEqual(await problemsOf(demoOf(MAKE, { ...PAGE, steps: once, shows: SHOWS })), []);
 		await assertProblem([MAKE, { ...PAGE, steps: [], shows: SHOWS }], /Use that with at least 1 different step,/);
+		await assertProblem(
+			[MAKE, { ...PAGE, shows: SHOWS }, { ...PAGE, file: 'b.html', steps: [], shows: SHOWS }],
+			/^demo\.scenes\[2\]\.steps: point at no part of the page/,
+		);
 		await assertProblem([MAKE, { ...PAGE, steps: once }], /Use that with at least 3 different steps/);
 		await assertProblem(
 			[MAKE, { ...PAGE, steps: [USED[0], USED[0], USED[0], { action: 'wait', value: 500 }] }],

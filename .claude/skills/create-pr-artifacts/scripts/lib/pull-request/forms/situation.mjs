@@ -24,7 +24,9 @@ const MAX_FILES = 3;
 const MAX_NAME = 60;
 
 const MAX_CODE_LINES = 20;
-const MAX_WAIT_MS = 5000;
+
+/** How late an answer may come, in milliseconds. Only a caller that gives up can tell it from one that comes at once. */
+const LATE_MS = { least: 1000, most: 5000 };
 
 /** Who can run a service. */
 const SERVICE_KINDS = ['cloud', 'third-party', 'internal', 'own'];
@@ -38,7 +40,7 @@ export const BLANK_SERVICE = {
 	kind: 'third-party',
 	env: { API_URL: '{url}/v1' },
 	hosts: [],
-	answers: [{ call: 'GET /v1/items*', status: 200, body: {}, afterMs: 50 }],
+	answers: [{ call: 'GET /v1/items*', status: 200, body: {} }],
 };
 export const BLANK_FILE = { path: 'demo/run.mjs', text: '' };
 
@@ -50,7 +52,7 @@ export const PLAY_RULES = [
 ];
 export const SERVICE_RULES = [
 	`\`services\` are what the project calls over HTTP and does not hold: a cloud store, an API of another company (\`third-party\`), or another service of the same people (\`internal\`). A local stand-in plays each. \`env\` holds the variables from which the project, or its cloud library, takes the address, such as \`AWS_ENDPOINT_URL\`, with \`{url}\` for that of the stand-in, and fake values for a key. When the address is a parameter, a program in \`files\` passes it on. When it is fixed in the code, that program first leads the project's HTTP client to the stand-in, such as by an interceptor. For what a page itself calls, give \`hosts\` in place of \`env\`, or the kind \`own\` for the project's own server, where a call without an answer reaches the real code.`,
-	`\`answers\` say what a service sends, with made-up values. \`call\` is a method, or \`*\`, and an address in which \`*\` stands for anything. The first that fits is taken, at most \`times\` times: \`{"call":"GET /v1/items*","status":503,"times":2}\` fails twice. \`afterMs\` is how long it takes, up to ${MAX_WAIT_MS}, and \`"drops":true\` closes the connection. A situation can put its own \`answers\`, each with its \`service\`, before these.`,
+	`\`answers\` say what a service sends, with made-up values. \`call\` is a method, or \`*\`, and an address in which \`*\` stands for anything. The first that fits is taken, at most \`times\` times: \`{"call":"GET /v1/items*","status":503,"times":2}\` fails twice. \`"drops":true\` closes the connection. Every answer takes the same short time, and no page shows how long a call takes, because that would be made up as well. \`afterMs\`, from ${LATE_MS.least} to ${LATE_MS.most}, is only for a caller that gives up on a slow answer. A situation can put its own \`answers\`, each with its \`service\`, before these.`,
 ];
 
 /** Says why a header cannot be sent, or returns `null` when it can. */
@@ -90,8 +92,11 @@ function checkAnswers(check, answers, path, services) {
 			check.add(`${at}.status`, 'must be 200 to 599');
 		}
 
-		if (afterMs !== undefined && !isWhole(afterMs, 0, MAX_WAIT_MS)) {
-			check.add(`${at}.afterMs`, `must be 0 to ${MAX_WAIT_MS} milliseconds`);
+		if (afterMs !== undefined && !isWhole(afterMs, LATE_MS.least, LATE_MS.most)) {
+			check.add(
+				`${at}.afterMs`,
+				`must be ${LATE_MS.least} to ${LATE_MS.most} milliseconds, for a caller that gives up; else leave it out`,
+			);
 		}
 
 		if (times !== undefined && !isWhole(times, 1, 1000)) {
@@ -170,7 +175,7 @@ export function checkSituation(check, item, path, context, { services, fields = 
 	const ways = WAYS.filter((way) => item[way] !== undefined);
 
 	check.keys(item, path, ['covers', 'control', 'title', ...WAYS, 'answers', ...fields]);
-	check.text(item.title, `${path}.title`, 90);
+	check.prose(item.title, `${path}.title`, 90);
 	checkScope(check, item, path, context, 'a situation');
 
 	if (ways.length !== 1) {
@@ -253,7 +258,7 @@ export const checkFiles = (check, files, path) => checkAddedFiles(check, files, 
  */
 export async function checkExplained(check, place, side, path, context, most) {
 	check.keys(place, path, ['text', 'file', 'lines']);
-	check.text(place?.text, `${path}.text`, most);
+	check.prose(place?.text, `${path}.text`, most);
 	await checkPlace(
 		check,
 		{ ...place, side },

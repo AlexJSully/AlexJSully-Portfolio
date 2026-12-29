@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readCalls } from '../../lib/runs/read-calls.mjs';
 import { madeCall } from '../../test-support/calls.mjs';
-import { chooseScale, groupCalls, renderWaterfall } from './waterfall.mjs';
+import { groupCalls, renderWaterfall } from './waterfall.mjs';
 
 const nameOf = ({ path }) => path;
 const only = (calls) => calls.map(() => ({ change: 'only' }));
@@ -28,26 +28,41 @@ describe('groupCalls', () => {
 	});
 });
 
-describe('chooseScale', () => {
-	it('ends at a round step after the longest time', () => {
-		assert.deepEqual(chooseScale(453), { end: 500, step: 100 });
-		assert.deepEqual(chooseScale(0), { end: 1, step: 0.2 });
-	});
-});
-
 describe('renderWaterfall', () => {
-	const scale = { end: 500, step: 100, names: true, nameOf };
+	const scale = { steps: 4, names: true, nameOf };
 
-	it('draws a bar for each call and a line for a wait, with words for whoever sees neither', () => {
+	it('draws a bar for each call and a line for a pause, with words for whoever sees neither', () => {
 		const calls = readCalls([madeCall('/a', 0, { status: 503 }), madeCall('/a', 110)]);
 		const marks = [{ change: 'same' }, { change: 'only' }];
 		const html = renderWaterfall('head', { calls, marks, figures: { calls: 2 } }, scale);
 
-		assert.match(html, /<i class="bad" style="--x:0\.00%;--w:2\.00%"/);
-		assert.match(html, /<u style="--x:2\.00%;--w:20\.00%"><\/u>/);
-		assert.match(html, /Rates · attempt 2, 100 ms later/);
+		assert.match(html, /<i class="bad" style="--x:0\.00%;--w:25\.00%" title="step 1: status 503/);
+		assert.match(html, /<u style="--x:25\.00%;--w:25\.00%"><\/u><i class="good" style="--x:50\.00%/);
+		assert.match(html, /Rates · attempt 2, after a pause of 100 ms/);
+		assert.match(html, /<span class="sr"> on step 3, <\/span>/);
 		assert.match(html, /Only after the change: /);
 		assert.match(html, /503 failed/);
+	});
+
+	it('draws the same for answers that take longer, and numbers steps in place of a clock', () => {
+		const draw = (ms) => {
+			const calls = readCalls([0, 1, 2].map((at) => madeCall(`/${at}`, at * ms, { end: (at + 1) * ms })));
+
+			return renderWaterfall('base', { calls, marks: only(calls), figures: { calls: 3 } }, scale);
+		};
+
+		assert.equal(draw(10), draw(900));
+		assert.doesNotMatch(draw(10), /\d m?s\b/);
+		assert.match(draw(10), /<span class="unit">Step<\/span><div><span style="--x:12\.50%">1<\/span>/);
+	});
+
+	it('numbers at most eight of many steps', () => {
+		const html = renderWaterfall('base', { calls: [], marks: [], figures: { calls: 0 } }, { ...scale, steps: 30 });
+
+		assert.deepEqual(
+			[...html.matchAll(/%">(\d+)<\/span>/g)].map(([, number]) => Number(number)),
+			[1, 5, 9, 13, 17, 21, 25, 29],
+		);
 	});
 
 	it('folds what is beyond twelve rows, and says when there is no call', () => {

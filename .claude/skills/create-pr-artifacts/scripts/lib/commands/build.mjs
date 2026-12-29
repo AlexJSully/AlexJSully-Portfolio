@@ -16,6 +16,8 @@ import { buildPerformance } from '../builders/performance.mjs';
 import { buildVisualDiff } from '../builders/visual-diff.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { pageProblems, privateValueProblems } from '../core/guard.mjs';
+import { describeMemory } from '../core/heavy-work.mjs';
+import { UNWATCHED } from '../core/memory.mjs';
 import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
 import { completeApp } from '../project/detect-app.mjs';
 import { SIDES, ensurePrepared, serveSide, sideDir } from '../project/workspace.mjs';
@@ -31,7 +33,8 @@ import { addedFiles, coversOf, validateData } from '../pull-request/validate-dat
  * One artifact of a run.
  *
  * @typedef {object} Result
- * @property {'ready' | 'skipped' | 'failed' | 'waiting'} status How it went.
+ * @property {'ready' | 'skipped' | 'failed' | 'waiting' | 'stopped'} status How it went. One that is `stopped` was not made,
+ *     because memory ran low.
  * @property {string} [key] Identifies the data it was made from.
  * @property {boolean} [reused] Whether it was kept from an earlier build of this run.
  * @property {string} [file] The page or Markdown to publish.
@@ -172,7 +175,7 @@ function save(run, name, { html, markdown, video, review, note, motion, summary,
 }
 
 /** Builds one artifact and returns how it went. A mistake in these scripts is reported as `failed`. */
-async function attempt(run, { name, form, make }) {
+async function attempt(run, { name, form, make }, memory) {
 	if (form.skip) {
 		return { status: 'skipped', chosen: true, reason: form.skip };
 	}
@@ -180,6 +183,10 @@ async function attempt(run, { name, form, make }) {
 	try {
 		return save(run, name, { covers: coversOf(name, form), ...(await make(form)) });
 	} catch (error) {
+		if (memory.reason() || error.exitCode === EXIT.lowMemory) {
+			return { status: 'stopped', reason: memory.reason() ?? error.message };
+		}
+
 		if (error instanceof CliError) {
 			return { status: 'skipped', reason: error.message, review: error.review };
 		}
@@ -201,11 +208,20 @@ function withEffort(madeWith, env) {
  * @param {Record<string, any>} run The run, updated and saved.
  * @param {{ proceed?: boolean }} options Whether to go on after the pause at ten minutes.
  * @param {(line: string) => void} report Receives progress.
- * @param {object} [services] Replacements for GitHub, the browser, the prepared commits, and the environment.
+ * @param {object} [services] Replacements for GitHub, the browser, the prepared commits, and the environment, and the
+ *     watch on `memory`.
  * @returns {Promise<Record<string, Result>>} One result per artifact, in build order.
  */
 export async function build(run, { proceed = false }, report, services = {}) {
-	const used = { readFile: readFileAt, openBrowser, ensurePrepared, serveSide, env: process.env, ...services };
+	const used = {
+		readFile: readFileAt,
+		openBrowser,
+		ensurePrepared,
+		serveSide,
+		env: process.env,
+		memory: UNWATCHED,
+		...services,
+	};
 	const getFile = cachedFiles(run, used.readFile);
 	const data = await readData(run, getFile);
 	const madeWith = withEffort(data.madeWith, used.env);
@@ -257,7 +273,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 				report(`Building ${step.name}...`);
 			}
 
-			results[step.name] = { ...(await attempt(settings, step)), key };
+			results[step.name] = { ...(await attempt(settings, step, used.memory)), key };
 			// A build that is stopped halfway keeps what is done.
 			run.results = { ...run.results, ...results };
 			saveRun(run);
@@ -286,7 +302,7 @@ function describeCoverage({ change, results }) {
 	const all = Object.entries(results);
 
 	// Until everything is built, a behaviour without an artifact says nothing.
-	if (all.some(([, { status }]) => status === 'waiting')) {
+	if (all.some(([, { status }]) => ['waiting', 'stopped'].includes(status))) {
 		return [];
 	}
 
@@ -344,6 +360,15 @@ export function describeResults(run) {
 		sections.push(...(entries.length > 0 ? ['', heading, ...entries] : []));
 	}
 
+	if (of('stopped').length > 0) {
+		sections.push(
+			'',
+			'Stopped, because memory is low:',
+			...of('stopped').map(([name, { reason }]) => `- ${name}: ${reason}`),
+			'What is ready stays ready. Tell the user, and ask them to close programs that they do not need. Run build again only once they say so.',
+		);
+	}
+
 	sections.push(...describeNotOffered(run));
 
 	if (ruledOut.length > 0) {
@@ -380,5 +405,10 @@ export function describeResults(run) {
 		);
 	}
 
-	return [...sections, '', `Time worked since collect, without waiting for the user: ${minutes} minutes.`].join('\n');
+	return [
+		...sections,
+		'',
+		`Time worked since collect, without waiting for the user: ${minutes} minutes.`,
+		...(run.memory ? [describeMemory(run.memory)] : []),
+	].join('\n');
 }

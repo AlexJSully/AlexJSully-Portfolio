@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { CHANGE, METHOD, SERVICE, STAGE } from '../../test-support/forms.mjs';
+import { CliError, EXIT } from '../core/cli-error.mjs';
+import { UNWATCHED } from '../core/memory.mjs';
 import { createRun, loadRun } from '../core/run-state.mjs';
 import { build, describeResults } from './build.mjs';
 
@@ -356,6 +358,44 @@ describe('build', () => {
 		assert.equal((await buildWith(DATA))['code-tour'].reused, true);
 	});
 
+	it('starts nothing heavy with too little memory, keeps the other pages, and makes the rest next time', async () => {
+		const memory = {
+			...UNWATCHED,
+			require: () => {
+				throw new CliError('only 1.0 GB of memory is free', EXIT.lowMemory);
+			},
+		};
+
+		run.trusted = true;
+
+		const results = await buildWith(DATA, {}, { memory });
+		const printed = describeResults({ ...loadRun(run.dir), memory: { peak: 3 * 2 ** 30, available: 2 ** 30 } });
+
+		assert.equal(results['code-tour'].status, 'ready');
+		assert.deepEqual(results.performance.status, 'stopped');
+		assert.match(
+			printed,
+			/Stopped, because memory is low:\n- performance: only 1\.0 GB of memory is free\n.*Tell the user/,
+		);
+		assert.match(printed, /Memory: this build used about 3\.0 GB at most, and 1\.0 GB is free now\./);
+	});
+
+	it('says that memory ran low, and not what broke when the work was stopped', async () => {
+		let reason = null;
+		const memory = { ...UNWATCHED, reason: () => reason };
+		const ensurePrepared = async () => {
+			reason = 'it was stopped to protect this computer';
+
+			throw new TypeError('the browser has closed');
+		};
+
+		run.trusted = true;
+
+		const { performance } = await buildWith(DATA, {}, { openBrowser: RUNNING.openBrowser, memory, ensurePrepared });
+
+		assert.deepEqual([performance.status, performance.reason], ['stopped', reason]);
+	});
+
 	it('reports a mistake in these scripts as failed, with its stack', async () => {
 		run.trusted = true;
 
@@ -432,7 +472,7 @@ describe('build', () => {
 	});
 
 	it('refuses to save a page with a private value anywhere else', async () => {
-		run.title = 'Write to jo@company.io';
+		run.baseRef = 'for-jo@company.io';
 
 		const results = await buildWith(DATA);
 

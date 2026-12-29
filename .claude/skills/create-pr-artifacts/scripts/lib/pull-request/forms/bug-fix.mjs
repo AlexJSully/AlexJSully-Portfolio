@@ -74,8 +74,8 @@ export const bugFix = {
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
 		check.keys(data, path, Object.keys(bugFix.form));
-		check.text(data.title, `${path}.title`, 90);
-		check.text(data.reported, `${path}.reported`, MAX_REPORTED);
+		check.prose(data.title, `${path}.title`, 90);
+		check.prose(data.reported, `${path}.reported`, MAX_REPORTED);
 		await checkExplained(check, data.cause, 'base', `${path}.cause`, context, MAX_REASON);
 		await checkExplained(check, data.fix, 'head', `${path}.fix`, context, MAX_REASON);
 

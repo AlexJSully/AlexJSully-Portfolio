@@ -1,5 +1,5 @@
 // Gets the scenes of a demo ready on one commit: runs its commands, and opens the files that they made.
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { browserEnv } from '../browser/browser.mjs';
 import { recordCommand } from '../browser/record-demo.mjs';
@@ -7,6 +7,7 @@ import { nameThings } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { code } from '../core/code-span.mjs';
 import { cleanOutput, privateValueProblems } from '../core/guard.mjs';
+import { insideThis } from '../core/heavy-work.mjs';
 import {
 	appDir,
 	isFileInside,
@@ -16,6 +17,7 @@ import {
 	serveFolder,
 	sideDir,
 } from '../project/workspace.mjs';
+import { findUnseen, givenPathsIn } from '../pull-request/forms/seen-input.mjs';
 import { readInput } from './read-input.mjs';
 
 /** How many lines of a failed command's output an error repeats. */
@@ -46,7 +48,7 @@ async function runCommand({ run, urlOf }, { command }, side, removeLater) {
 		() =>
 			recordCommand(line, {
 				cwd: appDir(run, side),
-				env: { ...isolatedEnv(run.dir, run.app.env), ...browserEnv() },
+				env: { ...isolatedEnv(run.dir, run.app.env), ...browserEnv(), ...insideThis() },
 				runDir: run.dir,
 			}),
 		side,
@@ -92,6 +94,29 @@ async function runOffCamera(live, commands, side, removeLater) {
 	}
 }
 
+/** Runs what gets a demo ready, and throws when a command on camera then reads what this made and no scene showed. */
+async function prepareOffCamera(live, commands, scenes, side, removeLater) {
+	const holdsAny = (path) => {
+		const place = join(appDir(live.run, side), path);
+
+		return existsSync(place) && !(statSync(place).isDirectory() && readdirSync(place).length === 0);
+	};
+	const given = scenes.flatMap(({ kind, command }) => (kind === 'cli' ? givenPathsIn(command) : []));
+	const before = new Set(given.filter(holdsAny));
+
+	await runOffCamera(live, commands, side, removeLater);
+
+	for (const [index, { title }] of scenes.entries()) {
+		const unseen = findUnseen(scenes, index, (path) => !before.has(path) && holdsAny(path));
+
+		if (unseen) {
+			throw new CliError(
+				`scene ${index + 1} ("${title}") reads ${code(unseen)}, which a command in \`prepare\` made off camera, so no viewer knows what it is. Show it in an \`input\` scene before the command, or run the command that makes it on camera`,
+			);
+		}
+	}
+}
+
 /** Prepares a file that a command of the demo made. A link to a file outside the commit is not followed. */
 async function openFile({ run }, { title, file, steps = [] }, side, { madeBefore, sites, recordings }) {
 	const root = realpathSync(sideDir(run.dir, side));
@@ -130,7 +155,7 @@ async function openFile({ run }, { title, file, steps = [] }, side, { madeBefore
 
 		sites.push(site);
 
-		return { kind: 'page', title, url: `${site.url}/${encodeURIComponent(basename(path))}`, steps };
+		return { kind: 'page', title, url: `${site.url}/${encodeURIComponent(basename(path))}`, steps, isResult: true };
 	}
 
 	if (text.includes('\0')) {
@@ -192,7 +217,7 @@ function changeTimes(run, scenes, side) {
  *     One per scene. A command has the files of later scenes that it `made` or changed.
  */
 export async function prepareScenes(live, scenes, side, { removeLater, sites, offCamera = [], orElse }) {
-	await runOffCamera(live, offCamera, side, removeLater);
+	await prepareOffCamera(live, offCamera, scenes, side, removeLater);
 
 	const madeBefore = changeTimes(live.run, scenes, side);
 	const recordings = [];

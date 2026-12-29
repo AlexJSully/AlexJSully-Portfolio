@@ -60,9 +60,6 @@ const SHIFTS = 18;
 /** Room around a diagram for the width of its lines, and for the tabs of a module at its left edge, in pixels. */
 const LINE_ROOM = 6;
 
-/** The smallest a diagram is drawn, as a share of its full size. A narrower page scrolls it. */
-const LEAST_SCALE = 0.72;
-
 /**
  * Returns the version of a box or an arrow that a text names: the one after the change, or else the one before.
  *
@@ -75,19 +72,19 @@ export const shownFace = ({ faces: [before, after] }) => after ?? before;
 /** Returns the label of the box with an `id`. */
 export const labelOf = (nodes, id) => shownFace(nodes.find((node) => node.id === id)).label;
 
-/** Style of the diagram and of its description as text. */
+/** Style of the diagram and of its description as text. A page that is narrower than a diagram scrolls it. */
 export const DIAGRAM_STYLE = `${SHAPE_STYLE}${BOX_STYLE}
 .diagram{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--inset);padding:12px}
-.drawing{display:block;margin:auto;height:auto;font:13px system-ui,sans-serif}
+.drawing{display:block;margin:auto;font:13px system-ui,sans-serif}
 .link{fill:none;stroke:var(--muted);stroke-width:1.5}
 .link--added{stroke:var(--green);stroke-width:2}
 .link--removed{stroke:var(--red);stroke-width:2;stroke-dasharray:5 3}
 .tip{fill:var(--muted);fill:context-stroke}
 .frame{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:2 4;stroke-linecap:round}
 .frame-name rect{fill:var(--inset)}
-.frame-name text{fill:var(--muted);font-size:11.5px;font-weight:650}
+.frame-name text{fill:var(--muted);font-size:12px;font-weight:650}
 .words rect{fill:var(--inset)}
-.words text{fill:var(--fg);font-size:11.5px}
+.words text{fill:var(--fg);font-size:12px}
 .as-text{margin-top:8px;font-size:13px}
 .as-text ul{padding-left:20px;margin-top:6px}
 `;
@@ -245,7 +242,7 @@ function middleOf(arrow, layout, at) {
 function sizeOfWords(label) {
 	const lines = wrap(label, EDGE_LABEL_CHARS);
 
-	return { width: Math.max(...lines.map((line) => line.length)) * 6.3 + 10, height: lines.length * 14 + 5 };
+	return { width: Math.max(...lines.map((line) => line.length)) * 6.6 + 10, height: lines.length * 14 + 5 };
 }
 
 /**
@@ -352,10 +349,10 @@ function draw(versions, direction, attributesOf = () => '') {
 			faces[version]?.label ? drawWords(faces[version].label, places[index], index) : '',
 		);
 
-		return `<svg class="drawing" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" style="max-width:100%;min-width:${Math.round(width * LEAST_SCALE)}px" role="img" aria-label="${escapeHtml(title)}. The same content follows as text."><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${outlines.join('')}${arrows.join('')}${labels.join('')}${drawn.join('')}${words.join('')}</svg>`;
+		return `<svg class="drawing" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(title)}. The same content follows as text."><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${outlines.join('')}${arrows.join('')}${labels.join('')}${drawn.join('')}${words.join('')}</svg>`;
 	});
 
-	return { pictures, leastWidth: Math.round(width * LEAST_SCALE), nodes, edges };
+	return { pictures, width, nodes, edges };
 }
 
 /**
@@ -384,8 +381,8 @@ export function renderDiagram(graph, { id, title, direction }) {
  * @param {string} [options.id] Prefix that keeps names unique on a page with more than one comparison.
  * @param {(index: number) => string} [options.attributesOf] Returns attributes for the box at a position, each with a
  *     space before it.
- * @returns {{ before: string, after: string, leastWidth: number } & Merged} Each picture as SVG, the least width of
- *     one in pixels, and what the pictures show.
+ * @returns {{ before: string, after: string, width: number } & Merged} Each picture as SVG, the width of one in
+ *     pixels, and what the pictures show.
  */
 export function drawBeforeAndAfter(before, after, { id = '', attributesOf } = {}) {
 	const {

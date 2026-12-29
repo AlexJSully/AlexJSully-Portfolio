@@ -10,7 +10,10 @@ const REACH = 22;
 /** Height of the row with the names of both sides in pixels. */
 export const NAMES_HEIGHT = 30;
 
-const MODES = { curtain: 'Curtain', split: 'Split', onion: 'Onion skin' };
+const MODES = { curtain: 'Curtain', split: 'Split', onion: 'Onion' };
+
+/** What the page of a phone has no room for in the name of a way to compare. */
+const MORE_NAMES = { onion: '<span class="wide"> skin</span>' };
 
 /** Selects the viewer in which a way to compare is chosen. */
 const shownAs = (mode) => `.viewer:has([name^=mode][value=${mode}]:checked)`;
@@ -23,13 +26,15 @@ export const CHOICES_STYLE = `
 .choices label{position:relative;padding:4px 12px;border:1px solid transparent;border-radius:6px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
 .choices label:has(:checked){background:var(--card);border-color:var(--muted);color:var(--fg)}
 .choices label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:600px){.choices label{padding-inline:6px;font-size:12px}.choices .wide{display:none}}
 `;
 
 const STYLE = `
 .compare{container-type:inline-size;--split:50%;--fade:50%;border:1px solid var(--line);border-radius:10px;overflow:hidden;isolation:isolate;background:var(--inset)}
 .compare-view{overflow-x:auto}
 .panes{display:grid;grid-template:"before-name after-name" ${NAMES_HEIGHT}px "picture picture" auto/minmax(min-content,1fr) minmax(min-content,1fr)}
-.side-name{position:sticky;top:0;z-index:2;align-self:start;box-sizing:border-box;margin:0;height:${NAMES_HEIGHT}px;padding:5px 12px;overflow:hidden;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--inset);font-size:12px;font-weight:600}
+.side-name{position:sticky;top:0;z-index:2;align-self:start;box-sizing:border-box;margin:0;height:${NAMES_HEIGHT}px;padding:5px 12px;overflow:clip;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--inset);font-size:12px;font-weight:600}
+.side-name span{position:sticky;inset-inline:12px}
 .side-name--before{grid-area:before-name-start/before-name-start/picture-end/before-name-end;color:var(--accent)}
 .side-name--after{grid-area:after-name-start/after-name-start/picture-end/after-name-end;color:var(--green);text-align:right}
 .shot,.pins,.handle{grid-area:picture;min-width:0}
@@ -125,7 +130,7 @@ export function renderChoices(name, label, options, chosen = Object.keys(options
  * @returns {string} HTML.
  */
 export function renderModes(view, chosen) {
-	return renderChoices(`mode-${view}`, 'How to compare', MODES, chosen);
+	return renderChoices(`mode-${view}`, 'How to compare', MODES, chosen, MORE_NAMES);
 }
 
 /**
@@ -153,5 +158,5 @@ export function renderComparison({ label, sides: { before, after }, pins = '', s
 		['After', 100],
 	]);
 
-	return `<div class="compare" role="group" aria-label="${name}"><div class="compare-view"${scrolls ? ` tabindex="0" role="group" aria-label="${name}, pictures"` : ''}><div class="panes"><p class="side-name side-name--before">${escapeHtml(before.name)}</p><p class="side-name side-name--after">${escapeHtml(after.name)}</p><div class="shot shot--before">${before.picture}</div><div class="shot shot--after">${after.picture}</div><div class="handle"><span class="line"><span class="knob" aria-hidden="true">‹›</span></span>${grab}</div>${pins ? `<div class="pins">${pins}</div>` : ''}</div></div>${wipe}${fade}</div>`;
+	return `<div class="compare" role="group" aria-label="${name}"><div class="compare-view"${scrolls ? ` tabindex="0" role="group" aria-label="${name}, pictures"` : ''}><div class="panes"><p class="side-name side-name--before"><span>${escapeHtml(before.name)}</span></p><p class="side-name side-name--after"><span>${escapeHtml(after.name)}</span></p><div class="shot shot--before">${before.picture}</div><div class="shot shot--after">${after.picture}</div><div class="handle"><span class="line"><span class="knob" aria-hidden="true">‹›</span></span>${grab}</div>${pins ? `<div class="pins">${pins}</div>` : ''}</div></div>${wipe}${fade}</div>`;
 }

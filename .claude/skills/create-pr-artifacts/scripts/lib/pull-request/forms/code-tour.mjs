@@ -30,12 +30,12 @@ async function checkNames(check, { title, note, file, lines }, side, path, { get
 }
 
 /** Checks one stop's texts, and its lines against the commit they are from. Returns its problems. */
-async function checkStop(stop, path, context) {
-	const check = new Checker();
+async function checkStop(stop, path, context, known) {
+	const check = new Checker(known);
 
 	check.keys(stop, path, ['title', 'file', 'side', 'lines', 'note']);
-	check.text(stop.title, `${path}.title`, 100);
-	check.text(stop.note, `${path}.note`, 600);
+	check.prose(stop.title, `${path}.title`, 100);
+	check.prose(stop.note, `${path}.note`, 600);
 
 	if (stop.side !== undefined && !['base', 'head'].includes(stop.side)) {
 		check.add(`${path}.side`, 'must be head, or base for removed code');
@@ -74,12 +74,12 @@ export const codeTour = {
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
 		check.keys(data, path, ['summary', 'verify', 'flow', 'stops']);
-		check.text(data.summary, `${path}.summary`, 500);
+		check.prose(data.summary, `${path}.summary`, 500);
 
 		const stops = check.list(data.stops, `${path}.stops`, 1, MAX_STOPS);
 
 		const found = await Promise.all(
-			stops.map((stop, index) => checkStop(stop, `${path}.stops[${index}]`, context)),
+			stops.map((stop, index) => checkStop(stop, `${path}.stops[${index}]`, context, check.known)),
 		);
 
 		check.problems.push(...found.flat());
@@ -88,8 +88,8 @@ export const codeTour = {
 
 			check.keys(item, at, ['covers', 'title', 'detail', 'stops']);
 			checkCovers(check, item.covers, `${at}.covers`, context);
-			check.text(item.title, `${at}.title`, 90);
-			check.text(item.detail, `${at}.detail`, 400);
+			check.prose(item.title, `${at}.title`, 90);
+			check.prose(item.detail, `${at}.detail`, 400);
 
 			for (const number of check.list(item.stops, `${at}.stops`, 1, MAX_STOPS)) {
 				if (!Number.isInteger(number) || number < 1 || number > stops.length) {
@@ -99,7 +99,7 @@ export const codeTour = {
 		});
 
 		if (data.flow) {
-			check.text(data.flow.title, `${path}.flow.title`, 90);
+			check.prose(data.flow.title, `${path}.flow.title`, 90);
 			checkGraph(check, data.flow, `${path}.flow`);
 		}
 	},

@@ -1,7 +1,7 @@
 // Lets a reader pick one part or one step of a comparison, which lights it in both diagrams, dims the rest, and shows
 // what there is to know about it. One set of radio buttons holds the choice, so that it works from a keyboard.
 import { NAMES_HEIGHT } from './compare.mjs';
-import { escapeHtml, inlineCode } from './page.mjs';
+import { LEAST_TOUCH, escapeHtml, inlineCode, plural } from './page.mjs';
 import { BAR_HEIGHT } from './viewer.mjs';
 
 /**
@@ -10,7 +10,6 @@ import { BAR_HEIGHT } from './viewer.mjs';
  * @typedef {object} Pick
  * @property {'part' | 'step'} type What it is.
  * @property {string} name Text of its button.
- * @property {string} [title] What the button stands for, where its text does not say so.
  * @property {number[]} nodes Boxes to light, by position.
  * @property {number[]} [picked] Boxes to outline, by position.
  * @property {Record<'before' | 'after', { index: number, reversed?: boolean }[]>} edges Arrows to light on each side,
@@ -20,44 +19,52 @@ import { BAR_HEIGHT } from './viewer.mjs';
  * @property {string} html What to show about it.
  */
 
-/** Height in pixels of what is on screen with a diagram, beside the text about a pick, where that is under the diagram. */
-const AROUND_FRAME = BAR_HEIGHT + 190;
+/** Height in pixels that a diagram leaves free under the bar, so that the start of the text about a pick is in view. */
+const ROOM_BELOW = 170;
 
-/** The least height in pixels of the text about a pick, where that is beside the diagram. */
-const LEAST_TEXT = 340;
+/** Width of the text about a pick beside its diagram, the space between them, and the least height of both, in pixels. */
+const TEXT_WIDTH = 370;
+const TEXT_GAP = 14;
+const LEAST_HEIGHT = 340;
+
+/** The least width in pixels of a comparison that has the text beside it. */
+const LEAST_BESIDE = 660;
 
 /**
  * Style of the buttons that pick a part or a step, and of what they light and show. A diagram scrolls in a frame that
- * fits on the screen. Under it, every text takes the height of the longest one, and beside it, that of the diagram, so
- * that a pick moves nothing else.
+ * fits on the screen. The text about a pick is under it and takes only the room that it needs, and the bar above the
+ * diagram, which goes from step to step, is all that stays in view.
  */
 export const FOCUS_STYLE = `
-.focus{--about:min(30vh,300px);display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
-.focus .compare-view{max-height:max(200px,calc(100vh - ${AROUND_FRAME}px - var(--about)));overflow:auto}
+.viewer:has(.focus){container-type:inline-size}
+.focus{display:grid;grid-template-columns:minmax(0,1fr);gap:${TEXT_GAP}px;align-items:start}
+.focus .compare-view{max-height:max(240px,calc(100vh - ${BAR_HEIGHT + ROOM_BELOW}px));overflow:auto}
 .focus .box[onclick]{cursor:pointer}
 .focus .box[onclick]:hover .outline{stroke-width:2.5}
 .focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:.2}
 .focus .drawing :is(.box,.link,.words){transition:opacity .15s}
-.panel{position:sticky;bottom:0;z-index:1;display:grid;gap:10px;margin:0 -20px 12px;padding:12px 20px 14px;border-top:1px solid var(--line);border-radius:0 0 12px 12px;background:var(--card);box-shadow:0 -6px 14px -10px rgb(0 0 0/.35)}
-.picks{display:flex;gap:5px;align-items:center;margin:0;padding:3px;border:0;min-width:0;overflow-x:auto;scrollbar-width:thin}
-.picks>*{flex:none}
-.picks legend{float:left;min-width:44px;padding:0;font-size:12px;font-weight:600;color:var(--muted)}
-.moves{position:sticky;left:-3px;z-index:1;display:flex;gap:5px;padding-right:5px;background:var(--card)}
+.moves{position:sticky;right:0;display:flex;gap:6px;align-items:center;margin-left:auto;padding-left:8px;background:var(--card)}
+.at{min-width:8ch;font-size:13px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
+.lists{display:grid;gap:12px}
+.picks{margin:0;padding:0;border:0;min-width:0}
+.picks legend{padding:0 0 4px;font-size:12px;font-weight:600;color:var(--muted)}
+.picks>div{display:flex;flex-wrap:wrap;gap:6px}
 .picks label,.move{position:relative;padding:3px 10px;border:1px solid var(--line);border-radius:6px;background:var(--inset);font:600 13px/1.5 system-ui,sans-serif;color:var(--fg);cursor:pointer}
+.picks label{max-width:100%;overflow-wrap:anywhere}
 .picks label:hover,.move:hover{border-color:var(--accent)}
 .picks label:has(:checked){border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
 .picks label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.abouts{display:grid;grid-template-columns:minmax(0,1fr)}
-.about{grid-area:1/1;display:grid;gap:8px;align-content:start;max-height:var(--about);overflow:auto;visibility:hidden}
-.focus:has(.pick--none:checked) .about--none{visibility:visible}
+.about{display:none;gap:8px;align-content:start}
+.focus:has(.pick--none:checked) .about--none{display:grid}
+.about>p{max-width:75ch}
 .about h3{font-size:15px}
 .versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 18px}
 .about h4{margin:0 0 2px;font-size:12px;color:var(--muted)}
 @keyframes flow{to{stroke-dashoffset:-24}}
-@media (min-width:1100px){.focus{--about:none;grid-template-columns:minmax(0,1fr) 370px;align-items:stretch}.focus .compare-view{max-height:max(300px,calc(100vh - ${BAR_HEIGHT + 75}px))}.panel{position:static;grid-template-rows:auto auto minmax(0,1fr);margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;box-shadow:none}.picks{flex-wrap:wrap;overflow:visible}.moves{position:static}.abouts{grid-template-rows:minmax(0,1fr);min-height:${LEAST_TEXT}px;contain:size}}
 @media (prefers-reduced-motion:no-preference){html,.focus .compare-view{scroll-behavior:smooth}}
-@media (max-width:600px){.panel{margin:0 -14px 12px;padding:10px 14px}}
-@media print{.focus{grid-template-columns:minmax(0,1fr)}.abouts{contain:none}.focus .compare-view{max-height:none}.panel{position:static;box-shadow:none}.picks{display:none}.about{grid-area:auto;max-height:none;overflow:visible;visibility:visible;margin-bottom:12px;break-inside:avoid}.about--none{display:none}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:1!important}}
+@media (max-width:600px){.moves{gap:2px;padding-left:4px}.move .word{display:none}.at{min-width:6ch}}
+@media (pointer:coarse){.picks label{display:inline-flex;align-items:center;min-height:${LEAST_TOUCH}px}.move{min-width:${LEAST_TOUCH}px}}
+@media print{.focus{grid-template-columns:minmax(0,1fr)!important}.abouts{contain:none!important}.focus .compare-view{max-height:none}.lists,.about--none{display:none!important}.about{display:grid;margin-bottom:12px;break-inside:avoid}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:1!important}}
 `;
 
 /** Returns the `id` of the button of a pick. */
@@ -71,7 +78,7 @@ function styleOf(view, { nodes, picked = [], edges }, index) {
 		list.map(({ index: edge }) => `.shot--${side} .e${edge}`),
 	);
 	const rules = [
-		`${chosen} .about--${index}{visibility:visible}`,
+		`${chosen} .about--${index}{display:grid}`,
 		`${chosen} :is(${[...boxes, ...arrows].join(',')}){opacity:1}`,
 		...picked.map((node) => `${chosen} .n${node} .outline{stroke-width:3}`),
 	];
@@ -90,6 +97,18 @@ function motionOf(view, { edges }, index) {
 	);
 }
 
+/** Returns the styles of the bar: which step is picked, and which button leads nowhere from there. */
+function placeStyle(view, picks) {
+	const steps = picks.flatMap(({ type }, index) => (type === 'step' ? [index] : []));
+	const inViewer = (index) => `.viewer:has(#${idOf(view, index)}:checked)`;
+
+	return [
+		`.viewer:has([name=${view}]) .at::before{content:"${plural(steps.length, 'step')}"}`,
+		...steps.map((index, place) => `${inViewer(index)} .at::before{content:"${place + 1} of ${steps.length}"}`),
+		`${inViewer('none')} .move--back,${inViewer(steps.at(-1))} .move--next{opacity:.45}`,
+	];
+}
+
 /**
  * Returns the styles of the picks of one comparison.
  *
@@ -98,12 +117,29 @@ function motionOf(view, { edges }, index) {
  * @returns {string} CSS.
  */
 export function focusStyle(view, picks) {
-	return picks
-		.flatMap((pick, index) => [
+	return [
+		...placeStyle(view, picks),
+		...picks.flatMap((pick, index) => [
 			styleOf(view, pick, index),
 			...(pick.type === 'step' ? motionOf(view, pick, index) : []),
-		])
-		.join('\n');
+		]),
+	].join('\n');
+}
+
+/**
+ * Returns the styles that put the text about a pick beside its diagrams, on a page with room for both. The text is then
+ * as high as the diagrams, and a longer one scrolls.
+ *
+ * @param {string} view Name of the comparison.
+ * @param {number} diagramWidth The width in pixels that the comparison needs to show both diagrams side by side.
+ * @returns {string} CSS.
+ */
+export function besideStyle(view, diagramWidth) {
+	const focus = `.focus:has([name=${view}])`;
+	const least = Math.max(LEAST_BESIDE, diagramWidth) + TEXT_GAP + TEXT_WIDTH;
+
+	return `
+@container (min-width:${least}px){${focus}{grid-template-columns:minmax(0,1fr) ${TEXT_WIDTH}px;align-items:stretch}${focus} .abouts{min-height:${LEAST_HEIGHT}px;overflow:auto;contain:size}${focus} .lists{grid-column:1/-1}}`;
 }
 
 /**
@@ -120,12 +156,10 @@ function onPick(event) {
 	const show = (picked, live) => {
 		const focus = picked.closest('.focus');
 		const { place } = picked.dataset;
-		const row = picked.closest('.picks');
-		const button = picked.parentElement.getBoundingClientRect();
-		const { left, width } = row.getBoundingClientRect();
+		const text = focus.querySelector('.abouts');
 
-		row.scrollLeft += button.left + button.width / 2 - left - width / 2;
-		focus.querySelector('.abouts').setAttribute('aria-live', live);
+		text.setAttribute('aria-live', live);
+		text.scrollTop = 0;
 		picked.checked = true;
 
 		if (!place) {
@@ -187,11 +221,20 @@ export function pickOnClick(view, index) {
 	return ` onclick="${escapeHtml(handler)}"`;
 }
 
-/** Renders a button that goes to the step before or after the current one, and to the first when there is none. */
-function moveButton(text, by) {
-	const handler = `var s=Array.from(this.closest('.focus').querySelectorAll('.pick--step')),i=s.findIndex(function(r){return r.checked});r=s[Math.max(0,Math.min(s.length-1,i+${by}))];${PICK}`;
+/** Renders a button that goes to the step before or after the current one. Before the first is the whole diagram. */
+function moveButton(name, label, by, content) {
+	const handler = `var v=this.closest('.viewer'),s=Array.from(v.querySelectorAll('.pick--step')),i=s.findIndex(function(r){return r.checked}),r=s[i+${by}]||${by < 0 ? "v.querySelector('.pick--none')" : 's[s.length-1]'};${PICK}`;
 
-	return `<button type="button" class="move" onclick="${escapeHtml(handler)}">${text}</button>`;
+	return `<button type="button" class="move move--${name}" aria-label="${label}" onclick="${escapeHtml(handler)}">${content}</button>`;
+}
+
+/**
+ * Renders the buttons that go from step to step, with the place of the current one, for the bar above a comparison.
+ *
+ * @returns {string} HTML.
+ */
+export function renderMoves() {
+	return `<div class="moves" role="group" aria-label="Steps">${moveButton('back', 'Back one step', -1, '‹<span class="word"> Back</span>')}<span class="at"></span>${moveButton('next', 'Next step', 1, '<span class="word">Next </span>›')}</div>`;
 }
 
 /** Returns the box of a part, or an arrow of a step, on the side that has it. */
@@ -203,9 +246,9 @@ function placeOf({ picked, edges }) {
 
 /** Renders the button of one pick, with its place in the diagram and the pick that follows it. */
 function renderPick(view, pick, index) {
-	const { type, name, title, follows } = pick;
+	const { type, name, follows } = pick;
 
-	return `<label${title ? ` title="${escapeHtml(title)}"` : ''}><input class="sr pick pick--${type}" type="radio" name="${view}" id="${idOf(view, index)}" value="${index}" autocomplete="off" data-place="${placeOf(pick)}"${follows === undefined ? '' : ` data-follows="${follows}"`}${title ? ` aria-label="${escapeHtml(title)}"` : ''}>${escapeHtml(name)}</label>`;
+	return `<label><input class="sr pick pick--${type}" type="radio" name="${view}" id="${idOf(view, index)}" value="${index}" autocomplete="off" data-place="${placeOf(pick)}"${follows === undefined ? '' : ` data-follows="${follows}"`}>${inlineCode(name)}</label>`;
 }
 
 /**
@@ -221,11 +264,12 @@ function renderPick(view, pick, index) {
 export function renderFocus(view, picks, comparison, { follower, start = '' } = {}) {
 	const buttonsOf = (type) =>
 		picks.map((pick, index) => (pick.type === type ? renderPick(view, pick, index) : '')).join('');
-	const abouts = picks.map(({ html }, index) => `<div class="about about--${index}" tabindex="0">${html}</div>`);
+	const list = (name, buttons) => `<fieldset class="picks"><legend>${name}</legend><div>${buttons}</div></fieldset>`;
+	const abouts = picks.map(({ html }, index) => `<div class="about about--${index}">${html}</div>`);
 	const steps = picks.filter(({ type }) => type === 'step').length;
 	const none = `<label><input class="sr pick--none" type="radio" name="${view}" id="${idOf(view, 'none')}" value="none" autocomplete="off" checked>All</label>`;
 
-	return `<div class="focus" data-names="${NAMES_HEIGHT}"${follower ? ` data-follower="${follower}"` : ''} onchange="${escapeHtml(`(${onPick})(event)`)}">${comparison}<div class="panel"><fieldset class="picks"><legend>Walk</legend><span class="moves">${moveButton('‹ Back', -1)}${moveButton('Next ›', 1)}</span>${buttonsOf('step')}</fieldset><fieldset class="picks"><legend>Parts</legend>${none}${buttonsOf('part')}</fieldset><div class="abouts" aria-live="polite" role="group" aria-label="What is picked"><div class="about about--none">${start}<p class="muted">Press Next to follow it in ${steps} steps, or select a part, here or in the diagram, to see more about it.</p></div>${abouts.join('')}</div></div></div>`;
+	return `<div class="focus" data-names="${NAMES_HEIGHT}"${follower ? ` data-follower="${follower}"` : ''} onchange="${escapeHtml(`(${onPick})(event)`)}">${comparison}<div class="abouts" tabindex="0" aria-live="polite" role="group" aria-label="What is picked"><div class="about about--none"><p class="muted">Press Next to follow it in ${plural(steps, 'step')}, or select a part, here or in the diagram, to see more about it.</p>${start}</div>${abouts.join('')}</div><div class="lists">${list('Steps', buttonsOf('step'))}${list('Parts', none + buttonsOf('part'))}</div></div>`;
 }
 
 /**

@@ -241,22 +241,22 @@ async function checkCalls(check, entry, path, context) {
 
 /** Checks the texts of an entry. */
 function checkTexts(check, { notice, where, what, action, ifNothing, stillThere }, path) {
-	check.text(where, `${path}.where`, MAX_WHERE);
-	check.text(what, `${path}.what`, MAX_TEXT);
+	check.prose(where, `${path}.where`, MAX_WHERE);
+	check.prose(what, `${path}.what`, MAX_TEXT);
 
 	if (notice !== 'safe') {
-		if (check.text(action, `${path}.action`, MAX_ACTION) && NO_INSTRUCTION.test(action)) {
+		if (check.prose(action, `${path}.action`, MAX_ACTION) && NO_INSTRUCTION.test(action)) {
 			check.add(
 				`${path}.action`,
 				'has to start with what to do, because it is the heading, such as "Test `line` instead of `hasPosition`"',
 			);
 		}
 
-		check.text(ifNothing, `${path}.ifNothing`, MAX_TEXT);
+		check.prose(ifNothing, `${path}.ifNothing`, MAX_TEXT);
 	}
 
 	if (stillThere) {
-		check.text(stillThere, `${path}.stillThere`, MAX_TEXT);
+		check.prose(stillThere, `${path}.stillThere`, MAX_TEXT);
 	}
 }
 
@@ -331,7 +331,7 @@ export const contract = {
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
 		check.keys(data, path, Object.keys(contract.form));
-		check.text(data.summary, `${path}.summary`, 400);
+		check.prose(data.summary, `${path}.summary`, 400);
 
 		const entries = check.list(data.entries, `${path}.entries`, 1, MAX_ENTRIES);
 		const places = Object.entries(SIDES).flatMap(([when, side]) =>

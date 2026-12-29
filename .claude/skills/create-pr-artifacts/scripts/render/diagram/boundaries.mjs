@@ -7,7 +7,7 @@ const NAME = 18;
 
 /** Where the name starts in its frame, about how wide a character of it is, and the room around it, in pixels. */
 const NAME_LEFT = 10;
-const NAME_CHAR = 6.6;
+const NAME_CHAR = 7.2;
 const NAME_ROOM = 4;
 
 /** How often boxes move toward the ones they are joined to. */
@@ -168,14 +168,14 @@ export function framesOf(boxes) {
 }
 
 /**
- * Returns the place of the name of a boundary, which is above the boxes in its frame.
+ * Returns the place of the name of a boundary, which is above the boxes in its frame and never wider than it.
  *
- * @param {{ x: number, y: number }} frame The upper left corner of the frame.
+ * @param {{ x: number, y: number, width: number }} frame The frame, by its upper left corner.
  * @param {string} label The name.
  * @returns {{ x: number, y: number, width: number, height: number }} The middle and the size of the place.
  */
-export function nameAreaOf({ x, y }, label) {
-	const width = label.length * NAME_CHAR + NAME_ROOM * 2;
+export function nameAreaOf({ x, y, width: frameWidth }, label) {
+	const width = Math.min(label.length * NAME_CHAR + NAME_ROOM * 2, frameWidth - NAME_LEFT * 2);
 
 	return { x: x + NAME_LEFT - NAME_ROOM + width / 2, y: y + NAME_ROOM + NAME / 2, width, height: NAME };
 }

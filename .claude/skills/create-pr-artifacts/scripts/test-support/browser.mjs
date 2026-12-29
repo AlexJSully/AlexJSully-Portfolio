@@ -32,3 +32,40 @@ export async function serve(answer) {
 			}),
 	};
 }
+
+/**
+ * Counts the pages of a browser from now on. Every page here has a context of its own.
+ *
+ * @param {import('playwright-core').Browser} browser The browser.
+ * @param {{ failing?: number }} [options] Which page from now on cannot open, counted from 1.
+ * @returns {{ open: () => number, most: () => number, stop: () => void }} How many are open, the most that were open at
+ *     once, and how to stop counting.
+ */
+export function countPages(browser, { failing } = {}) {
+	const { newContext } = browser;
+	const open = () => browser.contexts().length;
+	let most = open();
+	let asked = 0;
+
+	browser.newContext = async (options) => {
+		asked += 1;
+
+		if (asked === failing) {
+			throw new Error('no room for another page');
+		}
+
+		const context = await newContext.call(browser, options);
+
+		most = Math.max(most, open());
+
+		return context;
+	};
+
+	return {
+		open,
+		most: () => most,
+		stop: () => {
+			browser.newContext = newContext;
+		},
+	};
+}

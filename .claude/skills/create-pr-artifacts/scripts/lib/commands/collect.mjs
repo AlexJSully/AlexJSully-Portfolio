@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path';
 import { openBrowser } from '../browser/browser.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { redact } from '../core/guard.mjs';
+import { preparing, workFolder } from '../core/heavy-work.mjs';
+import { stopEarlier } from '../core/leftovers.mjs';
 import { createRun } from '../core/run-state.mjs';
 import { shortSha } from '../core/short-sha.mjs';
 import { detectApp, findProject } from '../project/detect-app.mjs';
@@ -170,8 +172,10 @@ function printedDiff(files, wholeDiff, total) {
 	return parts.join('\n\n');
 }
 
-/** Starts preparing both commits in a process that goes on after this one ends. */
-export function startPreparing(run) {
+/** Starts preparing both commits in a process that goes on after this one ends, in place of an earlier one. */
+export async function startPreparing(run) {
+	await stopEarlier(workFolder(), preparing(run));
+
 	const log = openSync(join(run.dir, 'logs', 'prepare.log'), 'a');
 
 	spawn(process.execPath, [CLI, 'prepare', '--run', run.dir], {
@@ -363,7 +367,7 @@ export async function collect(
 	);
 
 	if (run.trusted && needsCode) {
-		prepare(run);
+		await prepare(run);
 	}
 
 	return report(run);

@@ -10,38 +10,33 @@ const size = (gzip) => ({ groups: { JavaScript: { raw: gzip * 3, gzip } } });
 
 describe('describeVerdict', () => {
 	for (const [what, changes, expected] of [
-		['one measurement', { timings: [TIME, MEMORY] }, 'Time is 50% lower. No clear difference: Peak memory.'],
+		['one figure', { timings: [TIME] }, '1 figure: 1 better.'],
 		[
-			'several measurements',
-			{ timings: [TIME, MEMORY, QUERIES] },
-			'Start: Time is 50% lower. Report: Queries stays at 3. No clear difference: Peak memory (Start).',
+			'several figures of several measurements',
+			{ timings: [TIME, { ...TIME, better: 'more' }, MEMORY], pageRuns: [QUERIES] },
+			'4 figures: 1 better, 1 worse, 1 the same, 1 with no clear difference.',
 		],
 		[
-			'figures whose names hold a comma',
-			{ timings: [MEMORY, { ...MEMORY, name: 'Work, loading' }] },
-			'No clear difference: Peak memory; Work, loading.',
-		],
-		['a figure that was 0', { timings: [{ ...QUERIES, base: [0, 0], head: [2, 2] }] }, 'Queries is up from 0.'],
-		[
-			'a figure that is almost gone, and one that barely moved',
+			'a figure that is no better or worse for having changed, and one that barely moved',
 			{
 				timings: [
-					{ ...QUERIES, base: [2000, 2000], head: [1, 1] },
-					{ ...QUERIES, name: 'Rows', base: [100_000, 100_000], head: [100_010, 100_010] },
+					{ ...QUERIES, better: 'neither', head: [5, 5] },
+					{ ...QUERIES, base: [100_000, 100_000], head: [100_010, 100_010] },
 				],
 			},
-			'Queries is more than 99% lower and Rows is less than 0.1% higher.',
+			'2 figures: 1 neither better nor worse, 1 the same.',
 		],
+		['a figure that was 0', { timings: [{ ...QUERIES, base: [0, 0], head: [2, 2] }] }, '1 figure: 1 worse.'],
 		[
-			'sizes, and no time around the measured part',
+			'sizes, and leaves out the time around the measured part',
 			{
 				timings: [{ ...TIME, around: true }],
 				built: { base: size(1000), head: size(1006) },
 				pageLoad: { base: size(1000), head: size(1000) },
 			},
-			'Built files: 0.6% larger, compressed. First load: the same size.',
+			'2 figures: 1 worse, 1 the same.',
 		],
 	]) {
-		it(`says what ${what} found`, () => assert.equal(describeVerdict({ ...NOTHING, ...changes }), expected));
+		it(`counts ${what}`, () => assert.equal(describeVerdict({ ...NOTHING, ...changes }), expected));
 	}
 });

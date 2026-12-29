@@ -5,7 +5,7 @@ import { LEAST_TOUCH, escapeHtml, inlineCode, plural } from './page.mjs';
 
 /** How a caller who changes nothing notices it, the one that is easiest to miss first. */
 export const NOTICES = {
-	silent: { title: 'Nothing warns you', sign: '!', tone: ' chip--red' },
+	silent: { title: 'Stops working, no error', sign: '!', tone: ' chip--red' },
 	run: { title: 'Fails when it runs', sign: '×', tone: '' },
 	build: { title: 'Build fails', sign: '×', tone: '' },
 	result: { title: 'Same code, other result', sign: '≠', tone: '' },
@@ -33,9 +33,10 @@ export const MAP_STYLE = `
 .wire--result::after{content:'≠'}
 .map .chip{justify-self:start;margin-left:14px}
 .sign{font-weight:800}
-.search{display:grid;gap:4px;margin-top:14px;font-size:13px}
-.search code{user-select:all;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--inset);cursor:pointer}
-.search .common{user-select:auto;padding:0;border:0;background:none;cursor:auto}
+.search{margin-top:14px;font-size:13px}
+.search p{margin:4px 0}
+.search code{display:block;user-select:all;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--inset);cursor:pointer}
+.search .common{display:inline;user-select:auto;padding:0;border:0;background:none;cursor:auto}
 @media (max-width:700px){.wire{margin:0 5px}.map{grid-template-columns:fit-content(55%) 32px minmax(0,1fr)}.map-heads{display:none}.map .chip{grid-column:1/-1;margin:5px 0 3px}.map-use li+li{border-top:1px solid var(--line)}}
 @media (pointer:coarse){.map-use button{min-height:${LEAST_TOUCH}px}}
 `;
@@ -102,7 +103,7 @@ export function renderSearch(entries) {
 	const names = common.map((name) => `<code class="common" translate="no">${escapeHtml(name)}</code>`).join(', ');
 
 	return command
-		? `<div class="search"><p>Find which of these your code uses. Click the command to select it, and run it in your repository:</p><code translate="no">${escapeHtml(command)}</code>${common.length > 0 ? `<p>Then look by hand for ${names}, which this command leaves out.</p>` : ''}</div>`
+		? `<details class="search"><summary>Find which of these your code uses, with one command</summary><p>Click the command to select it, and run it in your repository:</p><code translate="no">${escapeHtml(command)}</code>${common.length > 0 ? `<p>Then look by hand for ${names}, which this command leaves out.</p>` : ''}</details>`
 		: `<div class="search"><p>Look in your code by hand for ${names}.</p></div>`;
 }
 
@@ -148,5 +149,9 @@ export function describeSilence(entries) {
 		return '';
 	}
 
-	return `Nothing warns you about ${silent < edits.length ? `${silent} of these edits` : silent === 1 ? 'this edit' : 'any of these edits'}.`;
+	if (silent < edits.length) {
+		return `${silent} of these ${edits.length} edits ${silent === 1 ? 'shows no error when you miss it' : 'show no error when you miss them'}.`;
+	}
+
+	return silent === 1 ? 'No error tells you when you miss it.' : 'No error tells you when you miss any of them.';
 }

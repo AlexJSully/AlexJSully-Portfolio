@@ -49,6 +49,6 @@ describe('explainWalk', () => {
 
 		assert.match(picks[0].html, /Step 1 of 2<\/span> Go<\/h3><p class="muted">A → B<[\s\S]*none$/);
 		assert.match(picks[1].html, /x$/);
-		assert.equal(picks[1].title, 'Step 2 of 2: Go');
+		assert.equal(picks[1].name, '2. Go');
 	});
 });

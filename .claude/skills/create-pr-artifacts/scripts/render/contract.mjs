@@ -11,7 +11,7 @@ import {
 	renderSearch,
 } from './contract-map.mjs';
 import { LINES_STYLE, renderEdit } from './marked-lines.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural, renderPage } from './page.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp, renderPage } from './page.mjs';
 import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from './viewer.mjs';
 
 /** The most places that are named where the repository still has an old name. */
@@ -122,8 +122,11 @@ function renderEntry(pr, entry, number) {
 		? `<p>The word also stands in <code translate="no">${escapeHtml(before.file)}</code> for something else: ${inlineCode(stillThere)}</p>`
 		: '';
 
+	const madeUp =
+		notice === 'result' ? renderMadeUp('What comes out is an example, and was not recorded from a run.') : '';
+
 	return `<article class="edit" id="edit-${number}" tabindex="-1"><div class="row"><h3>${inlineCode(action)}</h3>${renderNotice(notice)}</div>
-<div class="own">${renderEdit(calls.before, calls.after)}<p><strong>If you change nothing:</strong> ${inlineCode(ifNothing)}</p>${after ? `<p class="links">${linkTo(pr, 'New definition', pr.headSha, after)}</p>` : ''}</div>
+<div class="own">${madeUp}${renderEdit(calls.before, calls.after)}<p><strong>If you change nothing:</strong> ${inlineCode(ifNothing)}</p>${after ? `<p class="links">${linkTo(pr, 'New definition', pr.headSha, after)}</p>` : ''}</div>
 <div class="proof"><p>${inlineCode(what)}</p>${renderEdit(before?.signature, after?.signature)}<p class="row links">${renderLinks(pr, entry)}</p>${still}${renderLeft(pr, entry)}</div></article>`;
 }
 
@@ -139,12 +142,11 @@ function usesOf(entries) {
 	return [...Map.groupBy(sorted, ({ where }) => where)];
 }
 
-/** Renders the answer to what a caller asks first: how much there is to do, and where. */
+/** Renders the answer to what a caller asks first: what to change, and where. */
 function renderAnswer(entries, uses) {
 	const silence = describeSilence(entries);
-	const map = uses.length > 0 ? renderMap(uses) + renderSearch(uses.flatMap(([, members]) => members)) : '';
 
-	return `<section class="card contract" id="map" tabindex="-1"><h2>${describeWork(entries)}</h2>${silence ? `<p>${silence}</p>` : ''}${map}</section>`;
+	return `<section class="card contract" id="map" tabindex="-1"><h2>What to change</h2>${silence ? `<p>${silence}</p>` : ''}${renderMap(uses)}${renderSearch(uses.flatMap(([, members]) => members))}</section>`;
 }
 
 /** Renders each edit under what it belongs to, with a switch that turns all of them to their definitions. */
@@ -195,10 +197,10 @@ export function renderContract(pr, { summary, entries }) {
 
 	return renderPage(pr, {
 		kind: 'Contract',
-		heading: pr.title,
+		heading: describeWork(entries),
 		summary,
 		style: VIEWER_STYLE + CHOICES_STYLE + LINES_STYLE + MAP_STYLE + STYLE,
-		body: `${renderAnswer(entries, uses)}${uses.length > 0 ? renderEdits(pr, uses) : ''}${nothing}`,
+		body: `${uses.length > 0 ? renderAnswer(entries, uses) + renderEdits(pr, uses) : ''}${nothing}`,
 		notes: [
 			'The AI model wrote this list from the code. It can miss a change, and nobody ran the code before and after.',
 		],

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { PULL } from '../test-support/calls.mjs';
+import { compareRuns } from '../lib/runs/compare-runs.mjs';
+import { readCalls } from '../lib/runs/read-calls.mjs';
+import { PULL, madeCall } from '../test-support/calls.mjs';
+import { SERVICE } from '../test-support/forms.mjs';
 import { renderBugFix } from './bug-fix.mjs';
 
 const side = (text, isMet, wrong, rest = {}) => ({
@@ -66,6 +69,33 @@ describe('renderBugFix', () => {
 		assert.match(html, /in 1 of 3 runs/);
 		assert.match(html, /do not prove that it is gone for good/);
 		assert.match(html, /Still right on both commits.*No card.*It has to stay\./s);
+	});
+
+	it('names calls that differ, and nothing that depends on how long a made-up answer takes', () => {
+		const chain = (ms, count) => ({
+			calls: readCalls(
+				Array.from({ length: count }, (_, at) => madeCall(`/${at}`, at * ms, { end: (at + 1) * ms })),
+			),
+			text: 'x',
+			exit: 0,
+		});
+		const draw = (ms, before) => {
+			const compared = compareRuns({ base: [chain(ms, before)], head: [chain(90, 1)] });
+
+			return page({ services: [SERVICE], cases: [{ ...CASE, compared }] });
+		};
+
+		assert.match(draw(10, 3), /Calls to other services: 1 call instead of 3\./);
+		assert.equal(draw(10, 3), draw(90, 3));
+		assert.doesNotMatch(draw(10, 1), /Calls to other services/);
+	});
+
+	it('says who answered before it shows what came out, and marks that as made up', () => {
+		const html = page({ services: [SERVICE] });
+
+		assert.ok(html.indexOf('Who answered the calls') < html.indexOf('An order with a gift card'));
+		assert.match(html, /Made-up data<\/span> <span>What comes out depends on made-up answers of Rates\./);
+		assert.doesNotMatch(page(), /Made-up data/);
 	});
 
 	it('shows pictures of a page, with words for whoever cannot see them, and where it stopped', () => {

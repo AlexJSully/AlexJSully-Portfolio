@@ -1,6 +1,7 @@
 // Checks that a comparison compares: that both commits start from the same view, and that each step touches the same
 // thing on both.
 import { CliError } from '../core/cli-error.mjs';
+import { closeAll, openAll } from '../core/open-all.mjs';
 import { SIDES } from '../project/workspace.mjs';
 import { openPage } from './browser.mjs';
 import {
@@ -221,9 +222,9 @@ export async function requireSameScene(browser, urls, { steps, setups = {} }, op
 	}
 
 	const { base, head } = Object.fromEntries(SIDES.map((side) => [side, storeFirst(steps, setups[side])]));
-	const canvas = await browser.newPage();
-	const opened = await Promise.all(SIDES.map(() => openPage(browser, opening)));
-	const pages = Object.fromEntries(SIDES.map((side, index) => [side, opened[index].page]));
+	const opened = await openAll([() => browser.newPage(), ...SIDES.map(() => () => openPage(browser, opening))]);
+	const [canvas, ...sides] = opened;
+	const pages = Object.fromEntries(SIDES.map((side, index) => [side, sides[index].page]));
 
 	try {
 		await Promise.all([visit(pages.base, urls.base, base.setup), visit(pages.head, urls.head, head.setup)]);
@@ -242,6 +243,6 @@ export async function requireSameScene(browser, urls, { steps, setups = {} }, op
 			await Promise.all(Object.values(pages).map(settle));
 		}
 	} finally {
-		await Promise.all([canvas.close(), ...opened.map(({ close }) => close())]);
+		await closeAll(opened);
 	}
 }

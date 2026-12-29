@@ -24,9 +24,10 @@ check-skills: ## Validate every skill against the Agent Skills spec, each publis
 test-scripts: ## Run the tests for the scripts in .claude/scripts/
 	@node --test '.claude/scripts/*.test.mjs'
 
-# These tests drive the headless browser that `create-pr-artifacts.mjs setup --yes` downloads once.
+# These tests drive the headless browser that `create-pr-artifacts.mjs setup --yes` downloads once. Each test file can open
+# several browsers, so only a few files run at a time.
 test-skill-scripts: ## Run the tests for the scripts bundled in .claude/skills/create-pr-artifacts/
-	@node --test '.claude/skills/create-pr-artifacts/**/*.test.mjs'
+	@node --test --test-concurrency=4 '.claude/skills/create-pr-artifacts/**/*.test.mjs'
 
 # skills.sh fails a skill holding a string that reads as a credential, a made-up one in a test included. Needs gitleaks.
 scan-secrets: ## Search every skill for strings that a secret scanner reads as credentials

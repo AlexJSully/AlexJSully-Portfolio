@@ -1,7 +1,6 @@
 // Films a demo: its scenes in order with the pull request applied, or one scene on both commits, and says what it did.
 import { VIEWPORTS, describeStored, nameSize } from '../browser/capture.mjs';
-import { replayTimes } from '../browser/record-demo.mjs';
-import { FILMED, PANE, REPLAY_MS, filmScenes } from '../browser/record-scenes.mjs';
+import { FILMED, PANE, filmScenes, replayOf } from '../browser/record-scenes.mjs';
 import { sayStep } from '../browser/say-step.mjs';
 import { describeSetup } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
@@ -48,13 +47,14 @@ import { prepareBase, proveScenes } from './prove-scenes.mjs';
 /** Size of the page that fills the video before a comparison, in the shape of its window. */
 const WIDE = { width: 2420, height: 800 };
 
-/** Says how commands were recorded, and what the video leaves out of their output. */
-function describeCommands(recordings) {
-	const hidden = [...new Set(recordings.flatMap(({ redacted }) => redacted))];
-	const shortened = recordings.filter(({ pieces }) => replayTimes(pieces, REPLAY_MS).shortened);
+/** Says how the commands of scenes were recorded, and what the video leaves out of their output. */
+function describeCommands(ready) {
+	const commands = ready.filter(({ recording }) => recording);
+	const hidden = [...new Set(commands.flatMap(({ recording }) => recording.redacted))];
+	const shortened = commands.filter((scene) => replayOf(scene).shortened).map(({ recording }) => recording);
 
 	return [
-		...(recordings.length > 0
+		...(commands.length > 0
 			? ['Every command ran for this video, which replays the output it printed, one line after another.']
 			: []),
 		...shortened.map(
@@ -183,7 +183,7 @@ function filmInOrder(shared, data) {
 			steps: scenes.map((scene, index) => describeScene(scene, ready[index])),
 			notes: [
 				...describeInput(scenes),
-				...describeCommands(recordings),
+				...describeCommands(ready),
 				...(pageSteps.length > 0 ? describePages(pageSteps.flat(), found, live.run) : []),
 				...describeScreens(scenes, live.run.screen, FILMED),
 			],
@@ -295,7 +295,7 @@ function compareCommands(shared, data) {
 				...input.steps,
 				`${code(head.command)} exits with code ${base.status} before and ${head.status} after.`,
 			],
-			notes: [...input.notes, ...describeCommands(recordings)],
+			notes: [...input.notes, ...describeCommands(sides.map((ready) => ready.at(-1)))],
 			proof,
 		};
 	});

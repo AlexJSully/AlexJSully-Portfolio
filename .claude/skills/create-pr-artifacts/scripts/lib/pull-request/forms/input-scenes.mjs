@@ -1,18 +1,16 @@
-// Checks that a demo shows what the project works on: made-up or real input that a later scene uses.
+// Checks that a demo shows what the project works on, before a command reads it: made-up or real input.
 import { posix } from 'node:path';
 import { isInside } from './checker.mjs';
 import { madeFileIn, standInsIn } from './on-camera.mjs';
+import { findUnseen, isWithin, plainPath } from './seen-input.mjs';
 
 /** The most files that one scene opens, and the most characters of the text that it points at and of a reason. */
 export const MAX_OPENED = 3;
 const MAX_LOOK = 120;
 const MAX_REASON = 200;
 
-/** Kinds of scenes that show more than a terminal does. */
-const SHOWS_MORE = ['input', 'ui', 'file'];
-
-/** Returns whether a path is a folder, or is inside one. */
-const isWithin = (path, folder) => path === folder || path.startsWith(`${folder}/`);
+/** Kinds of scenes in which a viewer can see what a later command works on. */
+const SHOWS_INPUT = ['input', 'ui'];
 
 /**
  * Checks the fields of a scene that shows input.
@@ -68,15 +66,46 @@ function isUsed({ files, env, start, scenes }, index, folder) {
 	return later.some(({ kind }) => kind === 'ui') || texts.some((text) => String(text ?? '').includes(name));
 }
 
+/** Checks that no command comes before a viewer has seen what it works on, or the reason why it reads nothing. */
+function checkFirstCommand(check, scenes, noInput, path) {
+	const kinds = scenes.map(({ kind }) => kind);
+	const first = kinds.indexOf('cli');
+
+	if (noInput !== undefined && kinds.includes('input')) {
+		check.add(`${path}.noInput`, 'says why no input is shown, and a scene shows some; leave it out');
+	} else if (noInput !== undefined) {
+		check.text(noInput, `${path}.noInput`, MAX_REASON);
+	} else if (first !== -1 && !kinds.slice(0, first).some((kind) => SHOWS_INPUT.includes(kind))) {
+		check.add(
+			`${path}.scenes[${first}]`,
+			'runs a command before a viewer has seen what it works on. Put an `input` scene before it that opens the file or folder of the `situation`, and give the command that input. Only for a command that reads none, give the reason in `noInput`',
+		);
+	}
+}
+
+/** Checks that no command reads a file of the demo that no viewer has seen. */
+function checkUnseen(check, scenes, inputs, path) {
+	for (const index of scenes.keys()) {
+		const unseen = findUnseen(scenes, index, (given) => inputs.some((file) => isWithin(file, given)));
+
+		if (unseen) {
+			check.add(
+				`${path}.scenes[${index}].command`,
+				`reads ${unseen}, which was made off camera, so no viewer knows what it is. Show it in an \`input\` scene before the command, or use input that the project has`,
+			);
+		}
+	}
+}
+
 /**
- * Checks that a demo shows its input, that a later scene uses it, and that none of it is a program that the agent wrote.
+ * Checks that a demo shows its input before a command reads it, that a later scene uses it, and that none of it is a
+ * program that the agent wrote.
  *
  * @param {import('./checker.mjs').Checker} check Collects the problems.
  * @param {Record<string, any>} data The demo's form, with its scenes as a list of objects.
  * @param {string} path Its path in the data.
  */
 export function checkInputs(check, { files: added, prepare, env, start, scenes, noInput }, path) {
-	const kinds = scenes.map(({ kind }) => kind);
 	const demo = {
 		files: (Array.isArray(added) ? added : [])
 			.filter((file) => typeof file?.path === 'string')
@@ -87,25 +116,18 @@ export function checkInputs(check, { files: added, prepare, env, start, scenes, 
 		scenes,
 	};
 
-	if (noInput !== undefined && kinds.includes('input')) {
-		check.add(`${path}.noInput`, 'says why no input is shown, and a scene shows some; leave it out');
-	} else if (noInput !== undefined) {
-		check.text(noInput, `${path}.noInput`, MAX_REASON);
-	} else if (kinds.includes('cli') && !kinds.some((kind) => SHOWS_MORE.includes(kind))) {
-		check.add(
-			`${path}.scenes`,
-			'show only a terminal, so a viewer cannot see what the command works on. Start with an `input` scene that opens the file or folder of the `situation`, and give the command that input. Only for a command that reads none, give the reason in `noInput`',
-		);
-	}
-
 	const programs = programsOf(demo);
+	const inputs = demo.files.map((file) => file.path).filter((file) => !programs.includes(file));
+
+	checkFirstCommand(check, scenes, noInput, path);
+	checkUnseen(check, scenes, inputs, path);
 
 	for (const [index, scene] of scenes.entries()) {
 		if (scene.kind !== 'input' || typeof scene.path !== 'string') {
 			continue;
 		}
 
-		const folder = posix.normalize(scene.path).replace(/\/$/, '');
+		const folder = plainPath(scene.path);
 		const program = programs.find((file) => isWithin(file, folder));
 
 		if (program) {

@@ -37,6 +37,13 @@ describe('renderPipeline', () => {
 		assert.match(notes[0], /`node a\.js` on both commits/);
 	});
 
+	it('marks the records as made up, above what happens to them', () => {
+		assert.match(
+			html,
+			/<p class="lede">[^\n]*?<p class="made-up"><span class="chip chip--amber">Made-up data<\/span> <span>What each commit does with these records was recorded/,
+		);
+	});
+
 	it('draws a lane for each record on both commits, and says the same in words', () => {
 		assert.match(html, /aria-label="Before: a passes as it is, b passes as it is"/);
 		assert.match(html, /aria-label="After: a passes as it is, b refused"/);

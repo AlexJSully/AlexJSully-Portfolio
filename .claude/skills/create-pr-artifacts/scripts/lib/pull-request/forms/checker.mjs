@@ -2,6 +2,7 @@
 import { ACTION_NAMES, POINTING_ACTIONS } from '../../browser/capture.mjs';
 import { OUTWARD_COMMAND } from '../../core/guard.mjs';
 import { lineCount } from '../excerpts.mjs';
+import { findClaim } from './claims.mjs';
 
 /** The longest `wait` step, the most characters of a `store` value and of a command, and the most steps in one list. */
 const MAX_WAIT_MS = 5000;
@@ -41,6 +42,13 @@ export class Checker {
 	problems = [];
 
 	/**
+	 * @param {Set<string>} [known] The numbers in the changed code, which a text may name.
+	 */
+	constructor(known = new Set()) {
+		this.known = known;
+	}
+
+	/**
 	 * Adds a problem.
 	 *
 	 * @param {string} path Path of the value.
@@ -68,6 +76,33 @@ export class Checker {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Checks a text that a page prints as the words of the model, which may state no measured value.
+	 *
+	 * @param {unknown} value The value.
+	 * @param {string} path Its path.
+	 * @param {number} max The most characters.
+	 * @returns {boolean} Whether it is usable.
+	 */
+	prose(value, path, max) {
+		if (!this.text(value, path, max)) {
+			return false;
+		}
+
+		const claim = findClaim(value, this.known);
+
+		if (claim) {
+			this.add(
+				path,
+				claim.isCompared
+					? `says "${claim.words}", and only a script may compare figures; say in words what changes`
+					: `says "${claim.words}", which the changed code does not hold; name an amount only when that code sets it, and else say it in words, such as "a file above the limit"`,
+			);
+		}
+
+		return !claim;
 	}
 
 	/**

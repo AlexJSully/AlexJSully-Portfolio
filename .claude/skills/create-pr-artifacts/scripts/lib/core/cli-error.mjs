@@ -8,6 +8,8 @@ export const EXIT = {
 	invalidData: 4,
 	needsApproval: 5,
 	headMoved: 6,
+	busy: 7,
+	lowMemory: 8,
 };
 
 /** A problem with a message written for the person running the command, printed without a stack trace. */

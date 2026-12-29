@@ -72,7 +72,7 @@ describe('renderContract', () => {
 		assert.deepEqual(pageProblems(html), []);
 		assert.match(
 			html,
-			/<h2>2 edits to look for in your code, 1 result that differs<\/h2><p>Nothing warns you about 1 of these edits\.<\/p>/,
+			/<h1>2 edits to look for in your code, 1 result that differs<\/h1>[\s\S]*<h2>What to change<\/h2><p>1 of these 2 edits shows no error when you miss it\.<\/p>/,
 		);
 		assert.match(html, /git grep -nIiE/);
 		assert.deepEqual(textsOf(html, /<code class="old">(.*?)<\/code>/g), ['format', 'loadOne', 'save']);
@@ -98,6 +98,14 @@ describe('renderContract', () => {
 		);
 	});
 
+	it('marks the results of a call as an example, and leaves the code of a caller without a mark', () => {
+		assert.match(
+			render([RESULT]),
+			/<div class="own"><p class="made-up"><span class="chip chip--amber">Made-up data</,
+		);
+		assert.doesNotMatch(render([RENAMED]), /Made-up data<\/span>/);
+	});
+
 	it('proves each change with both definitions, their lines, and where the old name still is', () => {
 		const left = Array.from({ length: 7 }, (_, index) => ({ path: `src/${index}.ts`, line: index + 1 }));
 		const html = render([{ ...RENAMED, left }, REMOVED]);
@@ -118,13 +126,13 @@ describe('renderContract', () => {
 		const renamed = { ...RENAMED, notice: 'safe', stillWorks: { file: 'src/api.ts', lines: [9, 9] } };
 		const html = render([NEW, renamed]);
 
-		assert.match(html, /<h2>Nothing to change in your code<\/h2>/);
+		assert.match(html, /<h1>Nothing to change in your code<\/h1>/);
 		assert.match(html, /<h2>Nothing to do for these<\/h2>/);
 		assert.deepEqual(textsOf(html, /<li><strong>(.*?)<\/strong>/g), [
 			'close() is new.',
 			'loadOne is now called loadGuide, and the old name still works.',
 		]);
-		assert.ok(!html.includes('class="map"') && !html.includes('name="view"'));
+		assert.ok(!html.includes('id="map"') && !html.includes('name="view"'));
 	});
 
 	describe('in a browser', () => {
@@ -175,6 +183,7 @@ describe('renderContract', () => {
 
 		it('selects the whole command with one click', async () => {
 			await open(900, 900, ALL);
+			await page.getByText('Find which of these your code uses').click();
 			await page.locator('.search code').first().click();
 
 			assert.equal(await page.evaluate(() => String(getSelection()).trim()), 'git grep -nIiE -e "load[-_]?One"');

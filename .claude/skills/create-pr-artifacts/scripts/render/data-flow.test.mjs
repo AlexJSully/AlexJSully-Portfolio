@@ -85,12 +85,12 @@ describe('renderDataChanges', () => {
 	});
 
 	it('says that the examples are made up, where there are any', () => {
-		assert.match(html, /such as sam[\s\S]*The examples are made up\./);
+		assert.match(html, /such as sam[\s\S]*Made-up data<\/span> <span>The examples show the form of each field\./);
 		assert.ok(
 			!renderDataChanges(
 				MERGED,
 				[RECORDS[0], RECORDS[1]].map((record) => ({ ...record, before: null })),
-			).includes('made up'),
+			).includes('Made-up data'),
 		);
 	});
 });

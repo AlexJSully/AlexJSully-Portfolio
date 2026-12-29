@@ -31,6 +31,7 @@ const STYLE = `
 .show-size{padding:4px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .show-size:hover{border-color:var(--accent)}
 .only-size{font-size:13px;font-weight:600;white-space:nowrap}
+@media (max-width:600px){.choices .about-size,.pins-toggle .wide{display:none}.pins-toggle{gap:4px;font-size:12px}.pins-toggle input{margin:0}.pins-toggle>span{display:inline-block}.pins-toggle>span::first-letter{text-transform:uppercase}}
 .unchanged{margin-top:10px}
 .state>p{max-width:75ch;margin-bottom:12px}
 main:has([name=size][value=desktop]:checked) .size--mobile,main:has([name=size][value=mobile]:checked) .size--desktop{display:none}
@@ -39,7 +40,7 @@ main:has([name^=mode][value=split]:checked) .size--mobile .compare{max-width:780
 main:has(#pins:not(:checked)) .pins{display:none}
 .region{position:absolute;border:2px dashed var(--accent);border-radius:6px}
 .region[data-active=true]{border-style:solid;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
-.pin,.pin-list i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:light-dark(#0969da,#1f6feb);color:#fff;font:700 11px/1 system-ui,sans-serif}
+.pin,.pin-list i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:light-dark(#0969da,#1f6feb);color:#fff;font:700 12px/1 system-ui,sans-serif}
 .pin{position:absolute;transform:translate(-50%,-50%);padding:0;border:2px solid #fff;cursor:pointer;pointer-events:auto;box-shadow:0 2px 6px rgb(0 0 0/.35)}
 .pin:hover,.pin[data-active=true]{transform:translate(-50%,-50%) scale(1.2);z-index:1}
 .pin-list{display:grid;gap:4px;margin:10px 0 0;padding:0;list-style:none}
@@ -148,11 +149,25 @@ function renderPins({ width, height, regions, names }) {
 	};
 }
 
+/** Counts the changes of a state, by size where the sizes differ. */
+function countChanges(views) {
+	const [first, ...others] = views.map(({ regions }) => regions.length);
+
+	if (others.every((count) => count === first)) {
+		return first > 0 ? plural(first, 'change') : 'no change';
+	}
+
+	return views
+		.filter(({ regions }) => regions.length > 0)
+		.map(({ size, regions }) => `${plural(regions.length, 'change')} on ${SIZE_NAMES[size]}`)
+		.join(', ');
+}
+
 /** Says that a size shows no change, with a button for the size that does. */
 function renderUnchanged(size, views) {
 	const other = views.find(({ regions }) => regions.length > 0);
 	const button = other
-		? `<button type="button" class="show-size" onclick="${escapeHtml(`document.querySelector('[name=size][value=${other.size}]').checked=true`)}">Show ${SIZE_NAMES[other.size]}, where ${plural(other.regions.length, 'region')} changed</button>`
+		? `<button type="button" class="show-size" onclick="${escapeHtml(`document.querySelector('[name=size][value=${other.size}]').checked=true`)}">Show ${SIZE_NAMES[other.size]}, with ${plural(other.regions.length, 'change')}</button>`
 		: '';
 
 	return `<div class="row unchanged"><p class="muted">Nothing changed on ${SIZE_NAMES[size]}.</p>${button}</div>`;
@@ -224,13 +239,13 @@ function renderLogTable(caption, headings, rows) {
 		.join('')}</tbody></table></div>`;
 }
 
-/** Renders one state with its evidence. Its title is visible only when no choice above it names the state. */
+/** Renders one state with its evidence. The heading of the page already names the only one. */
 function renderState(pr, { title, summary, steps: followed, setup, views }, number, isOnly) {
 	const { messages, requests, errors, failed } = collectLogs(views);
 	const steps = ['Open the page', ...followed.map((step) => sayStep(step, step.on === 'mobile'))];
 	const start = [describeSetup(setup), describeStored(followed)].filter(Boolean).join(' ');
 
-	return `<div class="state state--${number}"><h2${isOnly ? '' : ' class="sr"'}>${escapeHtml(title)}</h2>${isOnly ? '' : `<p>${inlineCode(summary)}</p>`}${start && `<p class="muted">${inlineCode(start)}</p>`}${views.map((view) => renderView(pr, title, view, views)).join('')}
+	return `<div class="state state--${number}">${isOnly ? '' : `<h2 class="sr">${escapeHtml(title)}</h2><p>${inlineCode(summary)}</p>`}${start && `<p class="muted">${inlineCode(start)}</p>`}${views.map((view) => renderView(pr, title, view, views)).join('')}
 <details><summary>Steps to this state (${steps.length})</summary><ol class="steps">${steps.map((step) => `<li>${inlineCode(step)}</li>`).join('')}</ol></details>
 <details><summary>Console and network: ${plural(errors.head, 'console error')} and ${plural(failed.head, 'failed request')} after, ${errors.base} and ${failed.base} before</summary>${renderLogTable(
 		'Console errors and warnings',
@@ -299,11 +314,10 @@ function renderStateChoice(states) {
 		return { choice: '', style: '' };
 	}
 
-	const labels = states.map(({ title, views }, index) => {
-		const regions = views.reduce((sum, view) => sum + view.regions.length, 0);
-
-		return `<label><input class="sr" type="radio" name="state" id="state-${index + 1}" autocomplete="off"${index === 0 ? ' checked' : ''}>${escapeHtml(title)}<span class="muted">${plural(regions, 'changed region')}</span></label>`;
-	});
+	const labels = states.map(
+		({ title, views }, index) =>
+			`<label><input class="sr" type="radio" name="state" id="state-${index + 1}" autocomplete="off"${index === 0 ? ' checked' : ''}>${escapeHtml(title)}<span class="muted">${countChanges(views)}</span></label>`,
+	);
 	const rules = states.map(
 		(_, index) => `main:has(#state-${index + 1}:checked) .state:not(.state--${index + 1}){display:none}`,
 	);
@@ -324,16 +338,16 @@ const renderOnlySize = ([[, text]], [[, note]]) =>
  */
 function renderSizeChoice(states, preferred) {
 	const { views } = states[0];
-	const texts = views.map(({ size, width, height }) => [size, `${SIZE_NAMES[size]} · ${width}×${height}`]);
-	const notes = views.map(({ size }, place) => [
+	const texts = views.map(({ size }) => [size, SIZE_NAMES[size]]);
+	const notes = views.map(({ size, width, height }, place) => [
 		size,
-		states
+		`<span class="about-size"> · ${width}×${height}${states
 			.map(({ views: { [place]: view } }, index) => {
 				const count = view.regions.length;
 
 				return `<span class="count count--${index + 1}"> · ${count > 0 ? plural(count, 'change') : 'no change'}</span>`;
 			})
-			.join(''),
+			.join('')}</span>`,
 	]);
 	const chosen = (index) => (states.length > 1 ? `:has(#state-${index + 1}:checked)` : '');
 	const rules = states.flatMap((state, index) => [
@@ -375,13 +389,12 @@ export function renderVisualDiff(pr, states, preferred = 'desktop') {
 	const views = states.flatMap((state) => state.views);
 	const { errors, failed } = collectLogs(views);
 	const chip = (noun, { base, head }) => {
-		if (head + base === 0) {
+		// What both commits have is not of this pull request, and is told under the pictures.
+		if (head === base) {
 			return '';
 		}
 
-		const tone = head > base ? ' chip--red' : ' chip--green';
-
-		return `<span class="chip${head === base ? '' : tone}">${plural(head, noun)}${head === base ? '' : `, ${base} before`}</span>`;
+		return `<span class="chip ${head > base ? 'chip--red' : 'chip--green'}">${plural(head, noun)}, ${base} before</span>`;
 	};
 	const { choice, style } = renderStateChoice(states);
 	const { sizes, style: sizeStyle } = renderSizeChoice(states, preferred);
@@ -399,14 +412,14 @@ export function renderVisualDiff(pr, states, preferred = 'desktop') {
 
 	return renderPage(pr, {
 		kind: 'Visual diff',
-		heading: pr.title,
+		heading: states.length === 1 ? states[0].title : `${states.length} states of the interface, before and after`,
 		summary:
 			states.length === 1
 				? states[0].summary
-				: `${states.length} states of the interface, before and after. Choose one, and look at its numbered pins, which mark what differs.`,
+				: 'Choose a state, and look at its numbered pins, which mark what differs.',
 		chips: [chip('console error', errors), chip('failed request', failed)],
 		style: [compareStyle(), STYLE, style, sizeStyle].join('\n'),
-		body: `<section class="card">${choice}${renderViewer(`${renderModes('states', states.some(isApart) ? 'split' : undefined)}${sizes}<label class="pins-toggle end"><input type="checkbox" id="pins" autocomplete="off" checked>Show pins</label>`, states.map((state, index) => renderState(pr, state, index + 1, states.length === 1)).join(''))}</section>${fileList}`,
+		body: `<section class="card">${choice}${renderViewer(`${renderModes('states', states.some(isApart) ? 'split' : undefined)}${sizes}<label class="pins-toggle end"><input type="checkbox" id="pins" autocomplete="off" checked><span><span class="wide">Show </span>pins</span></label>`, states.map((state, index) => renderState(pr, state, index + 1, states.length === 1)).join(''))}</section>${fileList}`,
 		notes: [...new Set(states.flatMap(limitsOf))],
 	});
 }

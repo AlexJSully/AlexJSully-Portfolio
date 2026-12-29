@@ -201,6 +201,7 @@ export const GOOD = {
 		files: [{ path: 'demo/in.json', text: '{}' }],
 		scenes: [
 			{ kind: 'text', title: 'Start', text: '/menu', note: 'In your agent.' },
+			{ kind: 'input', title: 'The menu', path: 'demo', open: [{ file: 'in.json', look: '{}' }] },
 			{ kind: 'cli', title: 'Run', command: 'node cli.js demo/in.json', shows: SHOWS },
 			{ kind: 'file', title: 'Result', file: 'out/menu.html', steps: USED, shows: SHOWS },
 			{ kind: 'ui', title: 'Open it', path: '/', steps: STATE.steps, shows: SHOWS },
@@ -219,14 +220,14 @@ export function problemsOf(changes) {
 }
 
 /**
- * Returns the complete demo with other scenes, and a reason to show no input when nothing but a terminal is in them.
+ * Returns the complete demo with other scenes, and a reason to show no input when a command comes before any.
  *
  * @param {...object} scenes The scenes, of which a title may be left out.
  * @returns {{ demo: object }} The form.
  */
 export function demoOf(...scenes) {
-	const isTerminal = scenes.every(({ kind }) => ['cli', 'text'].includes(kind));
-	const noInput = isTerminal ? { noInput: 'It reads no data.' } : {};
+	const [first] = scenes.filter(({ kind }) => kind !== 'text');
+	const noInput = first?.kind === 'cli' ? { noInput: 'It reads no data.' } : {};
 
 	return { demo: { ...GOOD.demo, ...noInput, scenes: scenes.map((scene) => ({ title: 'x', ...scene })) } };
 }

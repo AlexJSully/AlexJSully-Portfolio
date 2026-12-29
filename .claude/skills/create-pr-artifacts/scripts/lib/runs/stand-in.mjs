@@ -13,6 +13,12 @@ const MAX_HEADER = 160;
 /** The most characters that are kept of what a call sends. */
 export const MAX_SENT = 600;
 
+/**
+ * How long a stand-in keeps every call open in milliseconds, so that calls made at the same time are seen to overlap. It is
+ * the same for each, because how long a made-up answer takes says nothing about the service.
+ */
+const HOLD_MS = 50;
+
 /** Headers that clients send by themselves, which are left out of a comparison. */
 const USUAL_HEADERS =
 	/^(?:host|connection|content-length|content-type|accept|accept-encoding|accept-language|user-agent|keep-alive|transfer-encoding|origin|referer|cache-control|pragma|cookie|sec-.*|upgrade-insecure-requests)$/;
@@ -29,7 +35,7 @@ const PRIVATE_HEADERS = /auth|token|key|secret|signature|credential/i;
  * @property {number} [status] The status, 200 when left out.
  * @property {unknown} [body] What it sends: a text, or a value that is sent as JSON.
  * @property {Record<string, string>} [headers] Headers beside the usual ones.
- * @property {number} [afterMs] How long it takes to answer.
+ * @property {number} [afterMs] How late it answers, for a caller that gives up. Every other answer takes {@link HOLD_MS}.
  * @property {number} [times] How many calls it answers before the next one in the list does. Any number when left out.
  * @property {boolean} [drops] Whether it closes the connection without an answer.
  */
@@ -62,7 +68,6 @@ const PRIVATE_HEADERS = /auth|token|key|secret|signature|credential/i;
  * @property {number} status The status that it got, or 0 for none.
  * @property {'answered' | 'dropped' | 'left'} ended How it ended. The caller `left` when it stopped waiting.
  * @property {number} bytesSent Size of what it sends.
- * @property {number} bytesReceived Size of what it got.
  * @property {boolean} isUnknown Whether nothing says how to answer it.
  */
 
@@ -122,7 +127,6 @@ function beginCall(service, { method, path, headers = {}, sent = Buffer.alloc(0)
 		end: NaN,
 		status: 0,
 		ended: 'left',
-		bytesReceived: 0,
 		isUnknown: false,
 	};
 }
@@ -311,7 +315,7 @@ export class StandIns {
 			return;
 		}
 
-		await sleep(answer.afterMs ?? 0);
+		await sleep(answer.afterMs ?? HOLD_MS);
 
 		if (answer.drops) {
 			endCall(call, { ended: 'dropped' });
@@ -329,7 +333,7 @@ export class StandIns {
 
 		response.writeHead(status, { 'content-type': type, 'content-length': bytes.length, ...answer.headers });
 		response.end(request.method === 'HEAD' ? undefined : bytes);
-		endCall(call, { status, ended: 'answered', bytesReceived: bytes.length });
+		endCall(call, { status, ended: 'answered' });
 	}
 
 	/**
@@ -366,10 +370,7 @@ export class StandIns {
 			if (call) {
 				endCall(call, { ended: 'answered' });
 				void this.#keepFailure(call.service, call.method, call.path, async () => {
-					const response = await request.response();
-
-					call.status = response?.status() ?? 0;
-					call.bytesReceived = Number((await response?.headerValue('content-length')) ?? 0);
+					call.status = (await request.response())?.status() ?? 0;
 				});
 			}
 		});
@@ -455,13 +456,13 @@ function allowOrigin(request) {
 
 /** Gives an answer to a page, and notes it on the call. */
 async function reply(route, answer, call) {
-	await sleep(answer.afterMs ?? 0);
+	await sleep(answer.afterMs ?? HOLD_MS);
 
 	const { bytes, type } = encode(answer.body);
 	const status = answer.status ?? 200;
 
 	if (call) {
-		endCall(call, answer.drops ? { ended: 'dropped' } : { status, ended: 'answered', bytesReceived: bytes.length });
+		endCall(call, answer.drops ? { ended: 'dropped' } : { status, ended: 'answered' });
 	}
 
 	try {

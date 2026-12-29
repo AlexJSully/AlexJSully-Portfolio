@@ -13,7 +13,6 @@ export const madeCall = (path, start, rest = {}) => ({
 	status: 200,
 	ended: 'answered',
 	bytesSent: 0,
-	bytesReceived: 5,
 	isUnknown: false,
 	...rest,
 });

@@ -169,7 +169,7 @@ export async function measureCommand({ name, command, outputFiles = [] }, sides,
 			return {
 				...result,
 				printed: Buffer.byteLength(withoutOwnFigures(result.stdout)),
-				own: readOwnFigures(result.stdout, shown),
+				own: readOwnFigures(result.stdout, shown, result.ms),
 				files: sizesOf(outputFiles, sides[side].cwd, shown, earlier[side]),
 			};
 		});

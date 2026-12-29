@@ -94,8 +94,17 @@ describe('the stand-in of a service', () => {
 
 			assert.equal(call.sent, '{"id":7}');
 			assert.equal(call.bytesSent, 8);
-			assert.equal(call.bytesReceived, 4);
 			assert.deepEqual(call.headers, { authorization: 'given', 'idempotency-key': 'given', 'x-trace': 't1' });
+		}));
+
+	it('keeps every call open for the same time, so that those made together overlap', () =>
+		withStandIns([RATES], async (standIns, url) => {
+			await Promise.all([fetch(`${url}/rates?day=1`), fetch(`${url}/orders`, { method: 'POST' })]);
+
+			const lasted = standIns.calls.map(({ start, end }) => end - start);
+
+			assert.ok(standIns.calls[1].start < standIns.calls[0].end);
+			assert.ok(Math.min(...lasted) >= 45, lasted.join());
 		}));
 
 	it('tells calls apart by the end of a long address', () =>

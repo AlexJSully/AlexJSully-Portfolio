@@ -48,6 +48,30 @@ describe('the performance form', () => {
 		assert.match((await withPage({ figures: ['fps'], steps }))[0], /figures\[0\]: must be one of frames, response/);
 	});
 
+	it('refuses a figure that nothing measured, in a benchmark and in a command', async () => {
+		const timing = { name: 'Menu', command: 'node bench/run.mjs', ...METHOD };
+		const problemsOfFile = async (text) =>
+			problemsOf({ performance: { note: 'x', files: [{ path: 'bench/run.mjs', text }], timing: [timing] } });
+
+		assert.deepEqual(await problemsOfFile('console.log(`measure Calls: ${count} count`);'), []);
+		assert.match(
+			(await problemsOfFile('run();\nconsole.log("measure Calls: 3 count");')).join('\n'),
+			/^performance\.files\[0\]\.text: line 2, `console\.log\("measure Calls: 3 count"\);`, prints a number that is typed/,
+		);
+		assert.match(
+			(await problemsOfFile('await new Promise((done) => setTimeout(done, 40));')).join('\n'),
+			/^performance\.files\[0\]\.text: line 1, .* waits for a fixed time/,
+		);
+		assert.match(
+			(await problemsWith({ ...timing, command: 'sleep 1 && echo measure Calls: 3 count' })).join('\n'),
+			/timing\[0\]\.command: line 1, .* is typed.*\n.*waits for a fixed time/,
+		);
+		assert.match(
+			(await problemsWith({ ...timing, name: 'Menu, 40% lighter' })).join('\n'),
+			/timing\[0\]\.name: must not state a measured value/,
+		);
+	});
+
 	it('refuses a written file outside the project, and one for a request', async () => {
 		const outside = { name: 'x', command: 'make', ...METHOD, outputFiles: ['../x.csv'] };
 		const asked = { name: 'x', request: '/', ...ASKED, outputFiles: ['x.csv'] };

@@ -24,7 +24,7 @@ const KINDS = {
 	},
 	Performance: {
 		noun: 'performance report',
-		shares: 'The model chose what to measure and wrote the text. Scripts ran the code and took every figure.',
+		shares: 'The model chose what to measure, and wrote the text and any benchmark whose source is shown. Scripts ran the code and took every figure from it.',
 	},
 	'Network calls': {
 		noun: 'network comparison',

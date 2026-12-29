@@ -1,7 +1,7 @@
 // Draws figures that were measured repeatedly on both commits: one dot for each run, beside what they come to.
 import { median } from '../../lib/measure/series.mjs';
 import { escapeHtml, inlineCode } from '../page.mjs';
-import { FORMATS, formatRange, isClear, isUnchanged, renderRunsBadge, toneOfRuns } from './figures.mjs';
+import { FORMATS, renderName, renderRunsBadge, sayName, sayRuns, toneOfRuns } from './figures.mjs';
 import { TIMELINE_STYLE, renderTimeline } from './timeline.mjs';
 
 /** Styles of the repeated runs. */
@@ -22,13 +22,9 @@ ${TIMELINE_STYLE}`;
 
 /** Draws every run of one figure as a dot on one scale, with a line at each median, and says how they compare. */
 function renderFigure(series) {
-	const { group, name, unit, base, head, trace } = series;
+	const { group, unit, base, head, trace } = series;
 	const format = FORMATS[unit];
-	// The middle of runs that support no difference would read as one.
-	const say =
-		isClear(series) || isUnchanged(series)
-			? (values) => format(median(values))
-			: (values) => formatRange(values, format);
+	const [before, after] = [sayRuns(series, 'base'), sayRuns(series, 'head')];
 	const largest = Math.max(...base, ...head) || 1;
 	const at = (value) => `--x:${((value / largest) * 100).toFixed(1)}%`;
 	const row = (label, colour, values) => {
@@ -36,13 +32,13 @@ function renderFigure(series) {
 
 		return `<span>${label}</span><div class="track" style="--side:var(${colour})">${dots.join('')}<b style="${at(median(values))}"></b></div>`;
 	};
-	const label = `${group}, ${name}: before ${say(base)}, after ${say(head)}`;
+	const label = `${group}, ${sayName(series)}: before ${before}, after ${after}`;
 
-	return `<div class="figure tone--${toneOfRuns(series)}${trace ? ' figure--long' : ''}"><div class="row"><h3>${inlineCode(name)}</h3>${renderRunsBadge(series)}</div><div class="runs" role="img" aria-label="${escapeHtml(label)}">${row('Before', '--before', base)}<span>${say(base)}</span>${row('After', '--tone', head)}<strong>${say(head)}</strong></div>${renderTimeline(series)}</div>`;
+	return `<div class="figure tone--${toneOfRuns(series)}${trace ? ' figure--long' : ''}"><div class="row"><h3>${renderName(series)}</h3>${renderRunsBadge(series)}</div><div class="runs" role="img" aria-label="${escapeHtml(label)}">${row('Before', '--before', base)}<span>${before}</span>${row('After', '--tone', head)}<strong>${after}</strong></div>${renderTimeline(series)}</div>`;
 }
 
 /**
- * Renders the figures of one measurement as a card. Those of a whole program, of which others are a part, are folded.
+ * Renders every run of one measurement as a card. The figures of a whole program, of which others are a part, are folded.
  *
  * @param {string} group What was measured, with code in backticks.
  * @param {import('../../lib/measure/series.mjs').Series[]} list Its figures.
@@ -56,7 +52,7 @@ export function renderFigures(group, list) {
 			? `<details class="fold"><summary>Show the whole program, with its start and the reading of its input</summary>${draw(around)}</details>`
 			: '';
 
-	return `<section class="card stat"><h2>${inlineCode(group)}</h2>${main.length > 0 ? draw(main) : ''}${whole}</section>`;
+	return `<section class="card stat"><h2>Every run of ${inlineCode(group)}</h2>${main.length > 0 ? draw(main) : ''}${whole}</section>`;
 }
 
 /**
@@ -70,10 +66,11 @@ export function renderTable(list) {
 		return '';
 	}
 
-	const rows = list.map(({ group, name, unit, base, head }) => {
+	const rows = list.map((series) => {
+		const { group, unit, base, head } = series;
 		const cell = (values) => `<td>${values.map(FORMATS[unit]).join(', ')}</td>`;
 
-		return `<tr><th scope="row">${inlineCode(group)}</th><td>${inlineCode(name)}</td>${cell(base)}${cell(head)}</tr>`;
+		return `<tr><th scope="row">${inlineCode(group)}</th><td>${renderName(series)}</td>${cell(base)}${cell(head)}</tr>`;
 	});
 
 	return `<details><summary>Show every run as a table</summary><div class="scroll"><table><thead><tr><th>Measurement</th><th>Figure</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details>`;

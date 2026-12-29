@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { focusStyle, pickOnClick, renderBothSides, renderFocus, renderVersions } from './focus.mjs';
+import {
+	besideStyle,
+	focusStyle,
+	pickOnClick,
+	renderBothSides,
+	renderFocus,
+	renderMoves,
+	renderVersions,
+} from './focus.mjs';
 
 const STEP = {
 	type: 'step',
-	name: '1',
-	title: 'Step 1 of 1: Send <it>',
+	name: '1. Send <it>',
 	nodes: [0, 1],
 	edges: { before: [{ index: 3 }], after: [{ index: 4, reversed: true }] },
 	html: '<h3>Send</h3>',
@@ -24,7 +31,7 @@ describe('focusStyle', () => {
 
 	it('lights what a pick is about on the side that has it, and shows its text', () => {
 		assert.match(style, /#parts-0:checked\) :is\(\.n0,\.n1,\.shot--before \.e3,\.shot--after \.e4\)\{opacity:1\}/);
-		assert.match(style, /#parts-1:checked\) \.about--1\{visibility:visible\}/);
+		assert.match(style, /#parts-1:checked\) \.about--1\{display:grid\}/);
 		assert.match(style, /#parts-1:checked\) \.n0 \.outline\{stroke-width:3\}/);
 	});
 
@@ -36,6 +43,30 @@ describe('focusStyle', () => {
 		assert.match(moving[0], /\.e3\{animation:flow \.9s linear infinite\}/);
 		assert.match(moving[1], /\.e4\{animation:flow \.9s linear infinite reverse\}/);
 	});
+
+	it('says in the bar how many steps there are, and which one is picked', () => {
+		const twoSteps = focusStyle('parts', [STEP, STEP, PART]);
+
+		assert.match(twoSteps, /\.viewer:has\(\[name=parts\]\) \.at::before\{content:"2 steps"\}/);
+		assert.match(twoSteps, /#parts-1:checked\) \.at::before\{content:"2 of 2"\}/);
+		assert.match(style, /\.at::before\{content:"1 step"\}/);
+	});
+});
+
+describe('besideStyle', () => {
+	it('puts the text beside the diagrams only where both of them fit there too', () => {
+		assert.match(besideStyle('parts', 900), /@container \(min-width:1284px\)\{\.focus:has\(\[name=parts\]\)/);
+		assert.match(besideStyle('parts', 100), /@container \(min-width:1044px\)/);
+	});
+});
+
+describe('renderMoves', () => {
+	it('names what its buttons do, also where only their signs are shown', () => {
+		const html = renderMoves();
+
+		assert.match(html, /aria-label="Back one step"[^>]*>‹<span class="word"> Back<\/span>/);
+		assert.match(html, /aria-label="Next step"[^>]*><span class="word">Next <\/span>›/);
+	});
 });
 
 describe('renderFocus', () => {
@@ -45,7 +76,10 @@ describe('renderFocus', () => {
 		assert.equal(html.match(/type="radio" name="parts"/g).length, 3);
 		assert.equal(html.match(/ checked/g).length, 1);
 		assert.match(html, /id="parts-none" value="none" autocomplete="off" checked/);
-		assert.match(html, /aria-label="Step 1 of 1: Send &lt;it&gt;"/);
+		assert.match(
+			html,
+			/<legend>Steps<\/legend>.*>1\. Send &lt;it&gt;<\/label>.*<legend>Parts<\/legend>.*>API<\/label>/,
+		);
 	});
 
 	it('names the place of a pick, which its frame shows: the arrow of a step, and the box of a part', () => {

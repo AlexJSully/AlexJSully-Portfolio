@@ -97,7 +97,7 @@ describe('renderArchitecture', () => {
 		assert.deepEqual(pageProblems(page), []);
 		assert.match(before, /class="data data--removed"[^>]*>−\u00a0saved:\u00a0yes</);
 		assert.match(after, /class="data data--added"[^>]*>\+\u00a0saved:\u00a0no</);
-		assert.match(page, /The data in the boxes is made up/);
+		assert.match(page, /Made-up data<\/span> <span>The data in the boxes shows what the change does to it/);
 		assert.ok(!page.includes('What changes in the data'));
 	});
 
@@ -174,8 +174,8 @@ describe('the page in use', () => {
 		assert.deepEqual(await shown('parts'), []);
 	});
 
-	it('walks forward and back, stops at both ends, and leaves the other diagram alone', async () => {
-		const [back, next] = await page.locator('.focus:has([name=data]) .move').all();
+	it('walks forward to the last step and back to the whole diagram, and leaves the other one alone', async () => {
+		const [back, next] = await page.locator('.viewer:has([name=data]) .moves .move').all();
 
 		await next.click();
 		assert.match((await shown('data')).join(), /Step 1 of 2/);
@@ -183,13 +183,16 @@ describe('the page in use', () => {
 		await next.click();
 		assert.match((await shown('data')).join(), /Step 2 of 2/);
 		await back.click();
-		await back.click();
 		assert.match((await shown('data')).join(), /Step 1 of 2/);
+		await back.click();
+		await back.click();
+		assert.deepEqual(await shown('data'), []);
+		assert.ok(await page.locator('#data-none').isChecked());
 		assert.deepEqual(await shown('parts'), []);
 	});
 
 	it('moves the data along with a step that belongs to it, and lets go of it on one that does not', async () => {
-		const [back, next] = await page.locator('.focus:has([name=parts]) .move:not(.linked *)').all();
+		const [back, next] = await page.locator('.viewer:has([name=parts]) .moves .move').all();
 
 		await pick('parts-none');
 		await page.evaluate(() => scrollTo(0, 0));
@@ -209,7 +212,7 @@ describe('the page in use', () => {
 	});
 
 	it('lets go of the data when a part or the whole is picked', async () => {
-		const next = page.locator('.focus:has([name=parts]) .move:not(.linked *)').last();
+		const next = page.locator('.viewer:has([name=parts]) .move--next');
 
 		for (const letGo of [
 			() => page.locator('.focus:has([name=parts]) .shot--after .n0').click(),
@@ -254,21 +257,6 @@ describe('the page in use', () => {
 		);
 	});
 
-	/** Picks something with the mouse alone, because Playwright's own click can scroll the page first. */
-	const press = async (id) => {
-		const label = page.locator(`label:has(#${id})`);
-
-		await label.evaluate((element) => {
-			const row = element.closest('.picks');
-
-			row.scrollLeft = element.offsetLeft - row.clientWidth / 2;
-		});
-
-		const { x, y, width, height } = await label.boundingBox();
-
-		await page.mouse.click(x + width / 2, y + height / 2);
-	};
-
 	/** An architecture whose diagrams are taller than a window, with a long text on one step. */
 	const TALL = (() => {
 		const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
@@ -307,21 +295,21 @@ describe('the page in use', () => {
 		[900, 800],
 		[390, 844],
 	]) {
-		it(`never moves the page or a button when something is picked, and shows what was picked, at ${width} by ${height}`, async () => {
+		it(`never moves the page or the bar when something is picked, and shows what was picked, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
 			await page.setContent(renderArchitecture(PR, TALL));
 
 			for (const view of ['parts', 'data']) {
 				const viewer = page.locator(`.viewer:has([name=${view}])`);
-				const moves = viewer.locator('.picks .move');
+				const moves = viewer.locator('.moves .move');
 
 				await viewer.evaluate((element) => element.scrollIntoView({ block: 'start' }));
 
 				const place = () =>
 					viewer.evaluate((element) => {
-						const { top } = element.querySelectorAll('.picks .move')[1].getBoundingClientRect();
+						const { top, left } = element.querySelector('.move--next').getBoundingClientRect();
 
-						return { top, page: scrollY, length: document.documentElement.scrollHeight };
+						return { top, left, page: scrollY };
 					});
 				const start = await place();
 				const isShown = (selector) =>
@@ -338,15 +326,76 @@ describe('the page in use', () => {
 					assert.ok(await isShown(`.shot--after .link.e${index}`), `${view}, arrow ${index + 1}`);
 				}
 
-				await moves.first().click();
-				await press(`${view}-0`);
+				// A script picks here, because a click of Playwright scrolls the page to the button first.
+				const choose = (id) => page.locator(`#${id}`).evaluate((radio) => radio.click());
+
+				await choose(`${view}-0`);
 				assert.ok(await isShown('.shot--after .link.e0'), `${view}, back at the first arrow`);
-				await press(`${view}-${TALL.walk.length + 8}`);
+				await choose(`${view}-${TALL.walk.length + 8}`);
 				assert.ok(await isShown('.shot--after .n8'), `${view}, the last box`);
-				await press(`${view}-none`);
-				assert.ok(await page.locator(`#${view}-none`).isChecked());
+				await choose(`${view}-none`);
 				assert.deepEqual(await place(), start, view);
 			}
+		});
+
+		it(`keeps only the bar in view, which covers nothing that is picked, and shows the start of its text, at ${width} by ${height}`, async () => {
+			await page.setViewportSize({ width, height });
+			await page.setContent(renderArchitecture(PR, TALL));
+
+			const viewer = page.locator('.viewer').first();
+
+			await viewer.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+			await viewer.locator('.move--next').click();
+
+			const { sticky, bar, frame, text } = await viewer.evaluate((element) => {
+				const boxOf = (selector) => element.querySelector(selector).getBoundingClientRect();
+
+				return {
+					sticky: [...element.querySelectorAll('*')]
+						.filter((item) => getComputedStyle(item).position === 'sticky')
+						.filter((item) => !item.closest('.tools, .compare'))
+						.map(({ className }) => className),
+					bar: boxOf('.tools').height,
+					frame: boxOf('.compare-view'),
+					text: boxOf('.about--0 h3'),
+				};
+			});
+
+			assert.deepEqual(sticky, []);
+			assert.equal(bar, 50);
+			assert.ok(frame.top >= bar && frame.height >= height / 2, `the diagram has ${frame.height} of ${height}`);
+			assert.ok(text.bottom < height, `the text starts at ${text.top} of ${height}`);
+			assert.equal(
+				await viewer.locator('.at').evaluate((at) => getComputedStyle(at, '::before').content),
+				'"1 of 8"',
+			);
+		});
+
+		it(`gives a text only the room that it needs, unless it is beside the diagram, at ${width} by ${height}`, async () => {
+			await page.setViewportSize({ width, height });
+			await page.setContent(renderArchitecture(PR, TALL));
+
+			const focus = page.locator('.focus').first();
+			const measure = () =>
+				focus.evaluate((element) => {
+					const [frame, text, about] = ['.compare', '.abouts', '.about--1'].map((selector) =>
+						element.querySelector(selector).getBoundingClientRect(),
+					);
+
+					return {
+						isBeside: text.left > frame.right,
+						frame: frame.height,
+						text: text.height,
+						about: about.height,
+					};
+				});
+
+			await page.locator('#parts-1').evaluate((radio) => radio.click());
+
+			const { isBeside, frame, text, about } = await measure();
+
+			assert.equal(isBeside, width > 1400);
+			assert.equal(text, isBeside ? frame : about);
 		});
 
 		it(`keeps the ways to compare in view at the end of each diagram, and changes that one alone, at ${width} by ${height}`, async () => {
@@ -380,13 +429,19 @@ describe('the page in use', () => {
 		});
 	}
 
-	it('puts before and after side by side wherever a diagram has the room, whatever the other one needs', async () => {
+	/** An architecture whose parts take much room beside each other. */
+	const WIDE = (() => {
 		const wide = ['c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ id, label: id, shape: 'module', kind: 'context' }));
 		const spread = (side) => ({
 			...side,
 			nodes: [...side.nodes, ...wide],
 			edges: [...side.edges, ...wide.map(({ id }) => ({ from: id, to: 'b' })), { from: 'b', to: 'a' }],
 		});
+
+		return { ...ARCHITECTURE, before: spread(ARCHITECTURE.before), after: spread(ARCHITECTURE.after) };
+	})();
+
+	it('puts before and after side by side wherever a diagram has the room, whatever the other one needs', async () => {
 		const tops = (view) =>
 			Promise.all(
 				['before', 'after'].map(async (side) => {
@@ -397,18 +452,31 @@ describe('the page in use', () => {
 			);
 
 		await page.setViewportSize({ width: 1280, height: 720 });
-		await page.setContent(
-			renderArchitecture(PR, {
-				...ARCHITECTURE,
-				before: spread(ARCHITECTURE.before),
-				after: spread(ARCHITECTURE.after),
-			}),
-		);
+		await page.setContent(renderArchitecture(PR, WIDE));
 
 		const [parts, data] = [await tops('parts'), await tops('data')];
 
 		assert.notEqual(parts[0], parts[1]);
 		assert.equal(data[0], data[1]);
+	});
+
+	it('draws a diagram at its full size on a narrow page, where its frame scrolls and the page does not', async () => {
+		await page.setViewportSize({ width: 320, height: 700 });
+		await page.setContent(renderArchitecture(PR, WIDE));
+
+		const drawings = await page
+			.locator('.drawing:visible')
+			.evaluateAll((all) =>
+				all.map((drawing) => [drawing.getBoundingClientRect().width, drawing.viewBox.baseVal.width]),
+			);
+
+		assert.ok(drawings.some(([, full]) => full > 320));
+
+		for (const [drawn, full] of drawings) {
+			assert.equal(drawn, full);
+		}
+
+		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
 	});
 
 	/**

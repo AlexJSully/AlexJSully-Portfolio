@@ -4,7 +4,7 @@ import { labelOf, shownFace } from './diagram.mjs';
 import { markOf } from './diagram/box.mjs';
 import { renderSample } from './diagram/sample.mjs';
 import { pickOnClick, renderVersions } from './focus.mjs';
-import { escapeHtml, fileUrl, inlineCode } from './page.mjs';
+import { LEAST_TOUCH, escapeHtml, fileUrl, inlineCode } from './page.mjs';
 
 /** Says what an arrow's change means, with a sign so that the colour is never alone. */
 const CHANGES = { added: ['+', 'added'], removed: ['−', 'removed'] };
@@ -15,9 +15,10 @@ const CHIPS = { new: 'chip--green', changed: 'chip--blue', removed: 'chip--red',
 export const EXPLORE_STYLE = `
 .connections{margin:0;padding:0;list-style:none;font-size:13px}
 .connections .added,.connections .removed{font-weight:600}
-.changes{display:grid;gap:10px;margin:0;padding:0;list-style:none}
-.changes li{display:grid;gap:3px;justify-items:start}
-.changes button{padding:0;border:0;background:none;font:inherit;font-weight:650;color:var(--accent);text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.changes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px 24px;margin:0;padding:0;list-style:none}
+.changes li{display:grid;gap:3px;align-content:start;justify-items:start}
+.changes button{min-height:24px;padding:0;border:0;background:none;font:inherit;font-weight:650;color:var(--accent);text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media (pointer:coarse){.changes button{min-height:${LEAST_TOUCH}px}}
 `;
 
 /** Names a part, with both names when the change replaces one by another. */
