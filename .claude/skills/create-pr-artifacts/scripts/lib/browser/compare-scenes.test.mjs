@@ -56,6 +56,9 @@ describe('compareLooks', () => {
 
 	/** Pages by address. The noise has another colour on every load, and the panel stays closed once it was closed. */
 	const PAGES = {
+		'/base/narrow': '<meta name="viewport" content="width=device-width"><h1>Menu</h1>',
+		'/head/narrow':
+			'<meta name="viewport" content="width=device-width"><style>@media (max-width:600px){h1{color:red}}</style><h1>Menu</h1>',
 		'/base/late': '<button onclick="this.textContent = \'Saved\'">Save</button>',
 		'/head/late': '<button onclick="this.textContent = \'Stored\'">Save</button>',
 		'/base/look': '<button>Save</button>',
@@ -106,6 +109,14 @@ describe('compareLooks', () => {
 
 	it('finds nothing on a page that only changes by itself', async () => {
 		assert.deepEqual(await compareLooks(browser, [scene('same', [{ action: 'hover', selector: 'h1' }])]), [null]);
+	});
+
+	it('compares a scene at phone size as a phone shows it', async () => {
+		const phone = ({ base, head }) => ({ base: { ...base, size: 'phone' }, head: { ...head, size: 'phone' } });
+		const [wide, narrow] = await compareLooks(browser, [scene('narrow'), phone(scene('narrow'))]);
+
+		assert.equal(wide, null);
+		assert.ok(narrow);
 	});
 
 	it('names the step after which a page first differs, and what differs', async () => {

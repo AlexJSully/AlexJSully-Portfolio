@@ -1,24 +1,31 @@
 // Turns the filled-in data into finished artifacts. A problem with one never stops the others, and a second
 // call reuses whatever is already done with the same data.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { renderArchitecture } from '../../render/architecture.mjs';
 import { renderCodeTour } from '../../render/code-tour.mjs';
+import { describeContract, renderContract } from '../../render/contract.mjs';
 import { openBrowser } from '../browser/browser.mjs';
+import { buildArchitecture } from '../builders/architecture.mjs';
+import { buildBugFix } from '../builders/bug-fix.mjs';
 import { buildDemo } from '../builders/demo.mjs';
 import { createLive } from '../builders/live.mjs';
+import { describeLooks, findArtifactLooks } from '../builders/looks.mjs';
+import { buildNetwork } from '../builders/network.mjs';
 import { buildPerformance } from '../builders/performance.mjs';
 import { buildVisualDiff } from '../builders/visual-diff.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { pageProblems, privateValueProblems } from '../core/guard.mjs';
-import { clock, saveRun } from '../core/run-state.mjs';
+import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
 import { completeApp } from '../project/detect-app.mjs';
-import { SIDES, ensurePrepared, serveSide } from '../project/workspace.mjs';
-import { NEEDS_CODE, NOT_REVIEWED, kindOf } from '../pull-request/applicability.mjs';
+import { SIDES, ensurePrepared, serveSide, sideDir } from '../project/workspace.mjs';
+import { NOT_REVIEWED, kindOf, opensPage, runsCode, settle } from '../pull-request/applicability.mjs';
 import { changedLines, excerptOf } from '../pull-request/excerpts.mjs';
+import { findLeft } from '../pull-request/find-callers.mjs';
 import { readFileAt } from '../pull-request/github.mjs';
-import { validateData } from '../pull-request/validate-data.mjs';
+import { chooseScreen, describeScreen } from '../pull-request/screen.mjs';
+import { questionsAbout } from '../pull-request/subjects.mjs';
+import { addedFiles, coversOf, validateData } from '../pull-request/validate-data.mjs';
 
 /**
  * One artifact of a run.
@@ -32,25 +39,15 @@ import { validateData } from '../pull-request/validate-data.mjs';
  * @property {string | string[]} [review] A picture, or several, for a person to review.
  * @property {boolean} [chosen] Whether the data said to skip it.
  * @property {string} [reason] Why there is none, or what to know about it.
+ * @property {string[]} [covers] The behaviours of the change that it shows.
+ * @property {boolean} [isPartial] Whether something is missing from it, so that the next build makes it again.
  */
 
 /** Reads the data file and checks it, reporting every mistake at once. */
 async function readData(run, getFile) {
-	const file = join(run.dir, 'data.json');
-
-	if (!existsSync(file)) {
-		throw new CliError(`Write ${file} first, in the form that \`collect\` printed.`, EXIT.usage);
-	}
-
-	let data;
-
-	try {
-		data = JSON.parse(readFileSync(file, 'utf8'));
-	} catch (error) {
-		throw new CliError(`${file} is not valid JSON: ${error.message}`, EXIT.invalidData);
-	}
-
-	const named = (key) => Object.keys(run.verdicts).filter((name) => run.verdicts[name][key]);
+	const { file, data } = readDataFile(run);
+	const verdicts = settle(run.verdicts, data?.change);
+	const named = (key) => Object.keys(verdicts).filter((name) => verdicts[name][key]);
 	const problems = await validateData(data, {
 		applies: named('applies'),
 		ruledOut: named('ruledOut'),
@@ -98,26 +95,68 @@ async function buildCodeTour(run, data, getFile) {
 	};
 }
 
-/** Lists the artifacts to build, those that need no running application first. The others name its settings. */
-function plan(run, data, getFile, live) {
+/** Adds to each entry whose name is gone where the head commit still has it, when its code is there to search. */
+function withLeft({ dir }, entries) {
+	const isGone = ({ before, after, stillWorks }) => before && before.name !== after?.name && !stillWorks;
+
+	if (!existsSync(join(dir, 'head.downloaded'))) {
+		return entries;
+	}
+
+	const { left, isComplete } = findLeft(
+		sideDir(dir, 'head'),
+		entries.filter(isGone).map(({ before }) => before.name),
+	);
+
+	return entries.map((entry) => {
+		// The page says by itself what the defining file still has the name for.
+		const places = isGone(entry)
+			? left[entry.before.name]?.filter(({ path }) => !entry.stillThere || path !== entry.before.file)
+			: null;
+
+		return places?.length > 0 || (places && isComplete) ? { ...entry, left: places } : entry;
+	});
+}
+
+/** Lists the artifacts to build, those that need no running application first. The others name its settings and the screen. */
+function plan(settings, data, getFile, live, lookFor) {
+	/** Returns the running application, with the look of one artifact. */
+	const running = async (run, needed) => ({ ...(await live.get(needed)), run });
 	const makers = {
-		'code-tour': (form) => buildCodeTour(run, form, getFile),
-		architecture: (form) => ({
-			html: renderArchitecture(run, form),
-			summary: form.data.skip && `without a data diagram: ${form.data.skip}`,
+		'code-tour': (form, run) => buildCodeTour(run, form, getFile),
+		architecture: (form, run) => buildArchitecture(run, form, () => running(run)),
+		contract: (form, run) => ({
+			html: renderContract(run, { ...form, entries: withLeft(run, form.entries) }),
+			summary: describeContract(form.entries),
 		}),
-		'visual-diff': async (form) => buildVisualDiff(await live.get(), form),
-		performance: async (form) => buildPerformance(await live.get(), form),
-		demo: async (form) => buildDemo(await live.get(form.compare ? SIDES : ['head']), form),
+		'bug-fix': async (form, run) => buildBugFix(await running(run), form, getFile),
+		network: async (form, run) => buildNetwork(await running(run), form),
+		'visual-diff': async (form, run) => buildVisualDiff(await running(run), form),
+		performance: async (form, run) => buildPerformance(await running(run), form),
+		demo: async (form, run) => buildDemo(await running(run, form.compare ? SIDES : ['head']), form),
 	};
 
 	return Object.entries(makers)
 		.filter(([name]) => data[name])
-		.map(([name, make]) => ({ name, make, form: data[name], app: NEEDS_CODE.includes(name) ? run.app : null }));
+		.map(([name, make]) => [name, make, runsCode(name, data[name])])
+		.sort(([, , one], [, , other]) => one - other)
+		.map(([name, make, isRun]) => {
+			const look = lookFor(name);
+
+			return {
+				name,
+				look,
+				make: (form) => make(form, { ...settings, look }),
+				form: data[name],
+				app: isRun ? settings.app : null,
+				screen: isRun ? { ...settings.screen, reason: null } : null,
+				scene: isRun ? settings.scene : undefined,
+			};
+		});
 }
 
 /** Writes an artifact after checking that it may be published. */
-function save(run, name, { html, markdown, video, review, note, motion, summary }) {
+function save(run, name, { html, markdown, video, review, note, motion, summary, covers, isPartial = false }) {
 	const file = join(run.dir, 'out', `${name}.${html ? 'html' : 'md'}`);
 	const problems = html ? pageProblems(html) : privateValueProblems(markdown);
 
@@ -129,7 +168,7 @@ function save(run, name, { html, markdown, video, review, note, motion, summary 
 
 	const about = [motion, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ');
 
-	return { status: 'ready', file, video, review, reason: about || summary };
+	return { status: 'ready', file, video, review, reason: about || summary, covers, isPartial };
 }
 
 /** Builds one artifact and returns how it went. A mistake in these scripts is reported as `failed`. */
@@ -139,7 +178,7 @@ async function attempt(run, { name, form, make }) {
 	}
 
 	try {
-		return save(run, name, await make(form));
+		return save(run, name, { covers: coversOf(name, form), ...(await make(form)) });
 	} catch (error) {
 		if (error instanceof CliError) {
 			return { status: 'skipped', reason: error.message, review: error.review };
@@ -170,19 +209,41 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	const getFile = cachedFiles(run, used.readFile);
 	const data = await readData(run, getFile);
 	const madeWith = withEffort(data.madeWith, used.env);
-	const settings = { ...run, madeWith, app: completeApp(run.app, data.app), added: data.performance?.files ?? [] };
+	const settings = {
+		...run,
+		madeWith,
+		app: completeApp(run.app, data.app),
+		added: addedFiles(data),
+		screen: chooseScreen(data.change, Boolean(run.isMobileApp)),
+		scene: data.scene,
+	};
 	const live = createLive(settings, used);
 	const results = {};
+	let looks = [];
+
+	const asked = run.asked ?? [];
+
+	run.change = data.change;
+	// The screen matters only to an artifact that opens a page.
+	run.screen = Object.entries(data).some(([name, form]) => opensPage(name, form)) ? settings.screen : null;
+	run.questions = questionsAbout(data).filter((question) => !asked.includes(question));
+	run.asked = [...asked, ...run.questions];
 
 	try {
-		for (const step of plan(settings, data, getFile, live)) {
+		const steps = plan(settings, data, getFile, live, await findArtifactLooks(run, settings, data, live, report));
+
+		looks = steps.map(({ name, look }) => [name, look]);
+
+		for (const step of steps) {
 			const key = createHash('sha256')
-				.update(JSON.stringify([step.form, step.app, madeWith, run.headSha]))
+				.update(
+					JSON.stringify([step.form, step.app, madeWith, run.headSha, step.look, step.screen, step.scene]),
+				)
 				.digest('hex');
 			const earlier = run.results[step.name];
 			const isKept = [earlier?.file, earlier?.video].every((file) => !file || existsSync(file));
 
-			if (earlier?.status === 'ready' && earlier.key === key && isKept) {
+			if (earlier?.status === 'ready' && !earlier.isPartial && earlier.key === key && isKept) {
 				results[step.name] = { ...earlier, reused: true };
 				continue;
 			}
@@ -214,9 +275,37 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	}
 
 	run.results = results;
+	run.look = describeLooks(Object.fromEntries(looks.filter(([name]) => results[name].status === 'ready')));
 	saveRun(run);
 
 	return results;
+}
+
+/** Says which artifacts show each behaviour of the change, so that one which nobody sees stands out. */
+function describeCoverage({ change, results }) {
+	const all = Object.entries(results);
+
+	// Until everything is built, a behaviour without an artifact says nothing.
+	if (all.some(([, { status }]) => status === 'waiting')) {
+		return [];
+	}
+
+	const lines = change.behaviours.map(({ id }) => {
+		const shownBy = all.filter(([, { covers = [] }]) => covers.includes(id)).map(([name]) => name);
+
+		return `- ${id}: ${shownBy.join(', ') || 'no artifact shows it. Add it to one, or tell the user why none can'}`;
+	});
+
+	return ['', 'What shows each behaviour:', ...lines];
+}
+
+/** Lists the artifacts that were never offered, each with its reason. */
+function describeNotOffered({ verdicts, results, change }) {
+	const lines = Object.entries(settle(verdicts, change))
+		.filter(([name, { applies, ruledOut }]) => !applies && !ruledOut && !results[name])
+		.map(([name, { reason }]) => `- ${name}: ${reason}`);
+
+	return lines.length > 0 ? ['', 'Not offered:', ...lines] : [];
 }
 
 /**
@@ -255,8 +344,24 @@ export function describeResults(run) {
 		sections.push(...(entries.length > 0 ? ['', heading, ...entries] : []));
 	}
 
+	sections.push(...describeNotOffered(run));
+
 	if (ruledOut.length > 0) {
 		sections.push('', `Left out, as you asked: ${ruledOut.join(', ')}.`);
+	}
+
+	sections.push(...describeCoverage(run));
+
+	if (run.screen) {
+		sections.push('', describeScreen(run.screen));
+	}
+
+	if (run.look) {
+		sections.push('', run.look);
+	}
+
+	if (run.questions?.length > 0) {
+		sections.push('', 'Answer these once, for yourself:', ...run.questions.map((question) => `- ${question}`));
 	}
 
 	const pictures = all.flatMap(([, { review, reused }]) => (review && !reused ? review : []));

@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { openTestBrowser, serve } from '../../test-support/browser.mjs';
+import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { serveFolder } from '../project/workspace.mjs';
 import { openPage } from './browser.mjs';
 import { film, filmScenes } from './record-scenes.mjs';
+import { nameThings } from './scene-setup.mjs';
 
 const PICTURE =
 	'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="teal"/></svg>';
@@ -122,6 +124,70 @@ describe('filmScenes', () => {
 		} finally {
 			await close();
 		}
+	});
+
+	it('films a scene at phone size on a touch screen, and the others at the usual size', async () => {
+		const answering = await serve((_request, response) =>
+			response
+				.writeHead(200, { 'content-type': 'text/html' })
+				.end('<meta name="viewport" content="width=device-width"><h1>jo@company.io</h1><button>Go</button>'),
+		);
+		const steps = [{ action: 'click', selector: 'button' }];
+		const page = { kind: 'page', title: 'x', url: answering.url, steps };
+
+		try {
+			const { clips, emails } = await filmScenes(browser, [{ ...page, size: 'phone' }, page]);
+
+			assert.deepEqual(
+				clips.map(({ size }) => [size.width, size.height]),
+				[
+					[390, 844],
+					[1600, 1000],
+				],
+			);
+			assert.ok(emails >= 2, `${emails} addresses`);
+		} finally {
+			await answering.stop();
+		}
+	});
+
+	it('puts a scene in place before it films, and aims at things where they are then', async () => {
+		const map = await serve((_request, response) =>
+			response.writeHead(200, { 'content-type': 'text/html' }).end(mapPage({ builds: true })),
+		);
+		const setup = { about: 'one map', things: THINGS, set: 'game.look(30)', side: 'head' };
+		const steps = nameThings([DRAG], THINGS);
+
+		try {
+			const { clips } = await filmScenes(browser, [
+				{ kind: 'page', title: 'x', url: map.url, steps, size: 'phone', setup },
+			]);
+			const pressed = clips[0].log.pointer.find(({ down }) => down);
+
+			assert.deepEqual([pressed.x, pressed.y, clips[0].log.isFinger], [120, 120, true]);
+		} finally {
+			await map.stop();
+		}
+	});
+
+	it('puts a picture that arrives late back in its place', async () => {
+		let deliver;
+		const page = {
+			viewportSize: () => ({ width: 10, height: 10 }),
+			screenshot: async () => Buffer.alloc(0),
+			waitForTimeout: async () => {},
+			screencast: { start: async ({ onFrame }) => (deliver = onFrame), stop: async () => {} },
+		};
+		const { frames } = await film(page, { title: 'x', follow: false }, async () => {
+			const started = Date.now();
+
+			[100, 300, 200].forEach((after) => deliver({ data: after, timestamp: started + after }));
+		});
+
+		assert.deepEqual(
+			frames.slice(1).map(({ data }) => data),
+			[100, 200, 300],
+		);
 	});
 
 	it('refuses a page that answers with a server error, and names one that answers with another', async () => {

@@ -1,7 +1,9 @@
 // Renders the code tour: what to verify, how the change flows, and ordered stops that show the code.
+import { quoteNames } from '../lib/pull-request/code-names.mjs';
 import { DIAGRAM_STYLE, renderDiagram } from './diagram.mjs';
 import { renderShapes } from './diagram/shapes.mjs';
 import { escapeHtml, fileUrl, inlineCode, plural, renderPage } from './page.mjs';
+import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from './viewer.mjs';
 
 /**
  * One stop of the tour.
@@ -17,11 +19,11 @@ import { escapeHtml, fileUrl, inlineCode, plural, renderPage } from './page.mjs'
 
 const STYLE = `
 .verify{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;padding:0;list-style:none}
-.verify li{border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:8px;padding:10px 12px;background:var(--amber-bg);display:grid;gap:4px;align-content:start}
+.verify li{border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:6px;align-content:start}
 .go{font:inherit;font-size:12px;font-weight:600;color:var(--accent);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 9px;cursor:pointer}
 .go:hover{border-color:var(--accent)}
 .stops{display:grid;gap:10px}
-.stop{border:1px solid var(--line);border-radius:10px;overflow:hidden;scroll-margin-top:10px}
+.stop{border:1px solid var(--line);border-radius:10px;overflow:hidden;scroll-margin-top:${BAR_HEIGHT + 10}px}
 .stop>summary{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--inset);list-style:none}
 .stop>summary::-webkit-details-marker{display:none}
 .stop>summary::before{content:"\\203a";font-size:18px;line-height:1;color:var(--muted)}
@@ -42,10 +44,10 @@ const STYLE = `
 `;
 
 /** Opens a stop, brings it into view, and moves the keyboard focus there. A link to a fragment may lead out of GitHub's frame, so this is a button. */
-function goButton(number) {
+function goButton(number, text = `Stop ${number}`) {
 	const handler = `var d=document.getElementById('stop-${number}');d.open=true;d.scrollIntoView({block:'start'});d.querySelector('summary').focus({preventScroll:true})`;
 
-	return `<button type="button" class="go" onclick="${escapeHtml(handler)}">Stop ${number}</button>`;
+	return `<button type="button" class="go" aria-label="${number === text ? `Go to stop ${number}` : text}" onclick="${escapeHtml(handler)}">${text}</button>`;
 }
 
 /** Shows how many stops are marked as reviewed. The count is CSS, because GitHub runs no scripts. */
@@ -73,8 +75,9 @@ function renderStop(pr, stop, index) {
 	);
 	const where = `${stop.file}:${stop.lines[0]}-${stop.lines[1]}`;
 	const hidden = stop.excerpt.hidden;
+	const shown = stop.excerpt.rows.map(({ text }) => text).join('\n');
 
-	return `<details class="stop" id="stop-${number}" open><summary><span class="step">${number}</span><h3>${inlineCode(stop.title)}</h3></summary><div class="stop-body"><p>${inlineCode(stop.note)}</p><p><a href="${url}"><code>${escapeHtml(where)}</code></a>${stop.side === 'base' ? ' <span class="chip chip--red">Code this PR removes</span>' : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code>${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted"><a href="${url}">${plural(hidden, 'more line')} on GitHub</a></p>` : ''}<label class="done"><input type="checkbox" id="done-${number}">Reviewed</label></div></details>`;
+	return `<details class="stop" id="stop-${number}" open><summary><span class="step">${number}</span><h3>${inlineCode(quoteNames(stop.title, shown))}</h3></summary><div class="stop-body"><p>${inlineCode(quoteNames(stop.note, shown))}</p><p><a href="${url}"><code translate="no">${escapeHtml(where)}</code></a>${stop.side === 'base' ? ' <span class="chip chip--red">Code this PR removes</span>' : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code translate="no">${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted"><a href="${url}">${plural(hidden, 'more line')} on GitHub</a></p>` : ''}<label class="done"><input type="checkbox" id="done-${number}">Reviewed</label></div></details>`;
 }
 
 /**
@@ -95,21 +98,24 @@ export function renderCodeTour(pr, { summary, verify, flow, stops }, reviewable)
 	const covered = reviewable.length - others.length;
 	const checks = verify.map(
 		({ title, detail, stops: numbers }) =>
-			`<li><h3>${inlineCode(title)}</h3><p>${inlineCode(detail)}</p><p class="row">${numbers.map(goButton).join('')}</p></li>`,
+			`<li><h3>${inlineCode(title)}</h3><p>${inlineCode(detail)}</p><p class="row">${numbers.map((number) => goButton(number)).join('')}</p></li>`,
 	);
 	const rest = others.map(({ path, additions, deletions, status }) => {
 		const url = fileUrl(pr.repo, status === 'removed' ? pr.baseSha : pr.headSha, path);
 
-		return `<li><a href="${url}"><code>${escapeHtml(path)}</code></a> <span class="added">+${additions}</span> <span class="removed">−${deletions}</span></li>`;
+		return `<li><a href="${url}"><code translate="no">${escapeHtml(path)}</code></a> <span class="added">+${additions}</span> <span class="removed">−${deletions}</span></li>`;
 	});
 	const sections = [
 		checks.length > 0
-			? `<section class="card"><h2>Verify</h2><ul class="verify">${checks.join('')}</ul></section>`
+			? `<section class="card"><h2>What to check</h2><ul class="verify">${checks.join('')}</ul></section>`
 			: '',
 		flow
 			? `<section class="card"><h2>${inlineCode(flow.title)}</h2>${renderDiagram(flow, { id: 'flow', title: flow.title })}${renderShapes(flow.nodes)}</section>`
 			: '',
-		`<section class="card"><div class="row" style="justify-content:space-between"><h2>Stops</h2><span class="chip progress"></span></div><div class="stops">${stops.map((stop, index) => renderStop(pr, stop, index)).join('')}</div></section>`,
+		`<section class="card"><h2>Stops</h2>${renderViewer(
+			`${stops.map((_, index) => goButton(index + 1, index + 1)).join('')}<span class="chip progress end"></span>`,
+			`<div class="stops">${stops.map((stop, index) => renderStop(pr, stop, index)).join('')}</div>`,
+		)}</section>`,
 		rest.length > 0
 			? `<section class="card"><details><summary>${plural(rest.length, 'changed file')} not on the tour</summary><ul class="others">${rest.join('')}</ul></details></section>`
 			: '',
@@ -123,7 +129,7 @@ export function renderCodeTour(pr, { summary, verify, flow, stops }, reviewable)
 			`<span class="chip">${plural(stops.length, 'stop')}</span>`,
 			`<span class="chip">${covered} of ${plural(reviewable.length, 'file')} on the tour</span>`,
 		],
-		style: DIAGRAM_STYLE + STYLE + progressStyle(stops.length),
+		style: DIAGRAM_STYLE + VIEWER_STYLE + STYLE + progressStyle(stops.length),
 		body: sections.join('\n'),
 	});
 }

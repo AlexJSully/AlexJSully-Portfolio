@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { MAX_RECORDS, followRecords, readStages } from './read-stages.mjs';
+
+const read = (lines, ids = ['in', 'check', 'out']) => readStages(lines.join('\n'), 'id', ids);
+const STAGES = [{ id: 'in' }, { id: 'check' }, { id: 'out' }];
+const A = '{"id":"a","total":"1","at":{"city":"x"}}';
+
+describe('reading the stages that a command prints', () => {
+	it('names every value inside a record, counts a record that comes twice, and ignores other lines', () => {
+		const { in: first } = read(['hello', `stage in: [${A},${A}]`, 'stage check: []', 'stage out: []']);
+
+		assert.deepEqual(first.records.get('a'), { fields: { id: '"a"', total: '"1"', 'at.city': '"x"' }, count: 2 });
+	});
+
+	it('refuses what it cannot follow, and says what to do', () => {
+		assert.throws(() => read(['stage in: []']), /no line "stage <id>: \[\.\.\.\]" for check, out/);
+		assert.throws(() => read(['stage other: []']), /no stage of this commit: in, check, out/);
+		assert.throws(() => read(['stage in: [{']), /JSON cannot be read/);
+		assert.throws(() => read(['stage in: [{"x":1}]']), /has no `id`: \{"x":1\}/);
+		assert.throws(() => read(['refused in: ["a"]']), /an object with a reason/);
+	});
+});
+
+describe('following records', () => {
+	const LINES = [`stage in: [${A},{"id":"b"},{"id":"c"}]`, 'stage out: [{"id":"a","total":1}]'];
+	const base = read([...LINES, `stage check: [${A}]`, 'refused check: {"b":"no total"}']);
+
+	it('says what each stage does to a record', () => {
+		const [a, b, c] = followRecords(STAGES, { base, head: base });
+		const steps = (record) => STAGES.map(({ id }) => record.base[id].is);
+
+		assert.deepEqual(steps(a), ['passed', 'passed', 'altered']);
+		assert.deepEqual(a.base.out.alters, [{ name: 'total', was: '"1"', now: '1' }]);
+		assert.deepEqual([steps(b), b.base.check.reason], [['passed', 'refused', 'absent'], 'no total']);
+		assert.deepEqual(steps(c), ['passed', 'left', 'absent']);
+		assert.ok([a, b, c].every(({ isAlike }) => isAlike));
+	});
+
+	it('says that a field is dropped only when some record of either commit still has it there', () => {
+		const head = read([`stage in: [${A}]`, `stage check: [${A}]`, `stage out: [${A}]`]);
+		const [a] = followRecords(STAGES, { base, head });
+
+		assert.deepEqual(a.base.out.alters.at(-1), { name: 'at.city', was: '"x"', now: null });
+		assert.deepEqual(a.partsAt, ['out']);
+	});
+
+	it('finds the stages from which a record comes out in another way', () => {
+		const head = read([...LINES, `stage check: [${A},{"id":"b"}]`]);
+		const [a, b] = followRecords(STAGES, { base, head });
+
+		assert.deepEqual([a.partsAt, b.partsAt, b.isAlike], [[], ['check'], false]);
+		assert.equal(b.end.head, null);
+	});
+
+	it('takes a stage that only one commit has for a difference when it does something to the record', () => {
+		const ids = ['in', 'check', 'only', 'out'];
+		const lines = [...LINES, `stage check: [${A}]`, 'refused check: {"b":"no total"}'];
+		const stages = [STAGES[0], STAGES[1], { id: 'only', only: 'head' }, STAGES[2]];
+		const alikeWith = (only) =>
+			followRecords(stages, { base, head: read([...lines, only], ids) }).map(({ isAlike }) => isAlike);
+
+		assert.deepEqual(alikeWith(`stage only: [${A}]`), [true, true, true]);
+		assert.deepEqual(alikeWith('stage only: [{"id":"a","total":1}]'), [false, true, true]);
+	});
+
+	it('compares whole values, however long they are', () => {
+		const long = (end) => {
+			const row = JSON.stringify([{ id: 'a', text: `${'x'.repeat(200)}${end}` }]);
+
+			return read([`stage in: ${row}`, `stage check: ${row}`, `stage out: ${row}`]);
+		};
+		const [a] = followRecords(STAGES, { base: long('1'), head: long('2') });
+
+		assert.deepEqual([a.isAlike, a.partsAt], [false, ['in', 'check', 'out']]);
+	});
+
+	it('refuses more records than a page can show', () => {
+		const many = JSON.stringify(Array.from({ length: MAX_RECORDS + 1 }, (_, id) => ({ id })));
+		const side = read([`stage in: ${many}`, 'stage check: []', 'stage out: []']);
+
+		assert.throws(
+			() => followRecords(STAGES, { base: side, head: side }),
+			/prints 13 records, and the page shows 12/,
+		);
+	});
+});

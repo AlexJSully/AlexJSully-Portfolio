@@ -1,9 +1,10 @@
 // Finds where a scene of a demo first looks or prints different on the base and the head commit.
 import { CliError } from '../core/cli-error.mjs';
-import { openPage } from './browser.mjs';
+import { withoutPort } from '../core/guard.mjs';
 import { describeRegions, describeStep, failedStep, followSteps, settle, takeShot, visit } from './capture.mjs';
 import { compareCaptures } from './compare-images.mjs';
-import { FILMED, pageFor, showPicture } from './record-scenes.mjs';
+import { FILMED, openPages, showPicture } from './record-scenes.mjs';
+import { isAimed, requireSameThings, requireSameTouch } from './same-start.mjs';
 import { actsDifferently, readSnapshot } from './step-effects.mjs';
 
 /** The most characters of a line that a difference quotes. */
@@ -26,9 +27,7 @@ function linesOf({ recording, text }) {
 		? `${recording.pieces.map((piece) => piece.text).join('')}\nexit code ${recording.status}`
 		: text;
 
-	return shown
-		.replace(/~\/(?:base|head)(?![\w-])/g, '~')
-		.replace(/\b(localhost|127\.0\.0\.1):\d+/g, '$1')
+	return withoutPort(shown.replace(/~\/(?:base|head)(?![\w-])/g, '~'))
 		.trimEnd()
 		.split('\n');
 }
@@ -105,9 +104,9 @@ async function open(page, scene) {
 	await page.emulateMedia({ colorScheme: scene.colorScheme ?? 'light' });
 
 	try {
-		await visit(page, scene.url);
+		await visit(page, scene.url, scene.setup);
 	} catch (error) {
-		if (error instanceof CliError) {
+		if (error instanceof CliError && !error.isSetup) {
 			return error.message;
 		}
 
@@ -145,25 +144,25 @@ const storedSteps = ({ steps = [] }) => steps.filter(({ action }) => action === 
 /** Returns the steps of a scene that happen once its page is open. */
 const playedSteps = ({ steps = [] }) => steps.filter(({ action }) => action !== 'store');
 
-/** Compares what the pages show now, and names what differs most, or returns `null`. */
-async function compareNow(canvas, pages) {
-	const { regions } = await compareCaptures(canvas, await fromEach(pages, takeShot));
+/** Compares what the pages show now. `what` names what differs most outside the `known` squares, or is `null`. */
+async function compareNow(canvas, pages, known) {
+	const { regions, counts } = await compareCaptures(canvas, await fromEach(pages, takeShot), known);
 
-	return regions.length > 0 ? (await describeRegions(pages.head, regions.slice(0, 1)))[0] : null;
+	return { what: regions.length > 0 ? (await describeRegions(pages.head, regions.slice(0, 1)))[0] : null, counts };
 }
 
 /** Compares pages that have just opened, and looks again while they differ, since one can still be loading. */
 async function compareOpened(canvas, pages) {
-	let what = await compareNow(canvas, pages);
+	let found = await compareNow(canvas, pages);
 
 	for (const wait of LOAD_WAITS_MS) {
-		if (what) {
+		if (found.what) {
 			await pages.head.waitForTimeout(wait);
-			what = await compareNow(canvas, pages);
+			found = await compareNow(canvas, pages);
 		}
 	}
 
-	return what;
+	return found;
 }
 
 /**
@@ -174,6 +173,8 @@ async function compareOpened(canvas, pages) {
  * @property {boolean} isRestyled Whether the page differs from the start, and base can do every step with the same
  *     result, so that the steps use nothing that only head has.
  * @property {boolean} isUnproven Whether nothing differed before head failed a step that it did when it was filmed.
+ * @property {boolean} [isAtStart] Whether it was there before the first step.
+ * @property {boolean} [isUnused] Whether the steps aim at things in a picture, and none of them made a difference.
  */
 
 /** Reads what each page says now. */
@@ -190,24 +191,36 @@ function pair(before, after) {
  * Plays one scene on every page at once, and returns where it first differs, or `null`. After that it only plays on, since
  * a later scene can depend on what this one leaves behind.
  */
-async function playScene(canvas, everyPage, { compared = true, ...scene }) {
+async function playScene(canvas, everyPage, { compared = true, isChecked = false, ...scene }) {
 	const pages = { ...everyPage };
 	const steps = playedSteps(scene.head);
+	const aims = isAimed(steps);
 	const moments = [
 		['when it opens', (page, player) => open(page, scene[commitOf(player)])],
-		...steps.map((step) => [`after \`${describeStep(step)}\``, (page) => act(page, step)]),
+		...steps.map((step) => [`after \`${describeStep(step)}\``, (page) => act(page, step), step]),
 	];
+	let known = [];
 	let found = null;
+	// What aimed steps start from, which says nothing about what they do.
+	let atStart = null;
 	let differsAtStart = false;
 	let isUnproven = false;
 	let hasOwnEffect = false;
 	let before = null;
 
-	for (const [index, [when, work]] of moments.entries()) {
+	for (const [index, [when, work, step]] of moments.entries()) {
+		if (isChecked && step && pages.base && pages.head) {
+			await requireSameTouch(canvas, pages, step);
+		}
+
 		const problems = await fromEach(pages, work);
 		const failed = Object.keys(problems).filter((player) => problems[player]);
 
 		failed.forEach((player) => delete pages[player]);
+
+		if (isChecked && index === 0 && pages.base && pages.head) {
+			await requireSameThings(pages, scene.head.setup);
+		}
 
 		if (before && pages.base && pages.head) {
 			const after = await readPages(pages);
@@ -226,9 +239,18 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 		} else if (failed.includes('base')) {
 			found = `${when}, which the base commit cannot do`;
 		} else {
-			const what = await (index === 0 && scene.head.kind === 'page' ? compareOpened : compareNow)(canvas, pages);
+			const isOpening = index === 0 && scene.head.kind === 'page';
+			const { what, counts } = await (isOpening
+				? compareOpened(canvas, pages)
+				: compareNow(canvas, pages, known));
 
 			found = what && `${when}, at ${what}`;
+
+			if (index === 0 && found && aims) {
+				known = counts;
+				atStart = found;
+				found = null;
+			}
 		}
 
 		if (index === 0) {
@@ -240,7 +262,13 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
 
 	const isRestyled = Boolean(differsAtStart && steps.length > 0 && pages.base && pages.head && !hasOwnEffect);
 
-	return found && { where: found, isRestyled, isUnproven };
+	if (found) {
+		const isAtStart = differsAtStart && steps.length > 0;
+
+		return { where: found, isRestyled, isUnproven, ...(isAtStart && { isAtStart }) };
+	}
+
+	return atStart && { where: atStart, isRestyled, isUnproven, isAtStart: true, isUnused: true };
 }
 
 /**
@@ -249,18 +277,19 @@ async function playScene(canvas, everyPage, { compared = true, ...scene }) {
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {import('./record-scenes.mjs').Scene[]} scenes The scenes, each a page or a picture.
- * @param {{ width: number, height: number }} [size] Size of the page.
+ * @param {{ width: number, height: number }} [size] Size of a page that is not at phone size.
  */
 export async function playOnce(browser, scenes, size = FILMED) {
-	const { page, close } = await openPage(browser, pageFor(scenes, size));
+	const { pageOf, close } = await openPages(browser, scenes, size);
 
 	try {
 		for (const scene of scenes) {
-			await open(page, scene);
-			await followSteps(page, storedSteps(scene));
+			await open(pageOf(scene), scene);
+			await followSteps(pageOf(scene), storedSteps(scene));
 		}
 
 		for (const scene of scenes) {
+			const page = pageOf(scene);
 			let problem = await open(page, scene);
 
 			for (const step of playedSteps(scene)) {
@@ -277,21 +306,23 @@ export async function playOnce(browser, scenes, size = FILMED) {
  * that what changes by itself does not count.
  *
  * @param {import('playwright-core').Browser} browser The browser.
- * @param {{ base: import('./record-scenes.mjs').Scene, head: import('./record-scenes.mjs').Scene, compared?: boolean }[]} scenes
- *     The scenes. One that is not to be `compared` only plays, for what it leaves behind.
- * @param {{ width: number, height: number }} [size] Size of the page, which has to be the size it is filmed at.
+ * @param {{ base: import('./record-scenes.mjs').Scene, head: import('./record-scenes.mjs').Scene, compared?: boolean, isChecked?: boolean }[]} scenes
+ *     The scenes. One that is not to be `compared` only plays, for what it leaves behind. One that `isChecked` has to start
+ *     from the same view on both commits, and to touch the same things.
+ * @param {{ width: number, height: number }} [size] Size of a page that is not at phone size, which has to be the size it is filmed at.
  * @returns {Promise<(Difference | null)[]>} The first difference of each scene, or `null` when there is none.
  */
 export async function compareLooks(browser, scenes, size = FILMED) {
 	const heads = scenes.map(({ head }) => head);
 	const canvas = await browser.newPage();
-	const opened = await Promise.all(PLAYERS.map(() => openPage(browser, pageFor(heads, size))));
-	const pages = Object.fromEntries(PLAYERS.map((player, index) => [player, opened[index].page]));
+	const opened = await Promise.all(PLAYERS.map(() => openPages(browser, heads, size)));
+	const pagesOf = ({ head }) =>
+		Object.fromEntries(PLAYERS.map((player, index) => [player, opened[index].pageOf(head)]));
 	const differences = [];
 
 	try {
 		for (const scene of scenes) {
-			await fromEach(pages, async (page, player) => {
+			await fromEach(pagesOf(scene), async (page, player) => {
 				const shown = scene[commitOf(player)];
 				const stored = storedSteps(shown);
 
@@ -303,7 +334,11 @@ export async function compareLooks(browser, scenes, size = FILMED) {
 		}
 
 		for (const scene of scenes) {
-			differences.push(await playScene(canvas, pages, scene));
+			try {
+				differences.push(await playScene(canvas, pagesOf(scene), scene));
+			} catch (error) {
+				throw error instanceof CliError ? new CliError(`"${scene.head.title}": ${error.message}`) : error;
+			}
 		}
 	} finally {
 		await Promise.all([canvas.close(), ...opened.map(({ close }) => close())]);

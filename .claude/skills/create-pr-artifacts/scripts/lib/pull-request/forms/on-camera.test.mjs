@@ -164,10 +164,37 @@ describe('checkOnCamera', () => {
 		);
 		await assertOnly(
 			problemsWith([cli(`node -p "three()"`, { calls: 'three' })]),
-			/\.calls: names `three`, which is in none of the files that `shows` names/,
+			/\.calls: names `three`, which is in none of the files that `shows` and `callsIn` name/,
 		);
 		await assertOnly(problemsWith([cli(long, { calls: 'two' })]), /\.command: is \d+ characters, .* up to 200/);
 		await assertOnly(problemsWith([cli('mytool', { calls: 'two' })]), /\.calls: is only for a command that holds/);
+	});
+
+	it('takes a call of a function in an unchanged file that leads to the change', async () => {
+		const call = `python -c "import api; print(api.load())"`;
+
+		assert.deepEqual(await problemsWith([cli(call, { calls: 'load', callsIn: 'api.py' })]), []);
+		await assertOnly(
+			problemsWith([cli(call, { calls: 'load', callsIn: 'none.py' })]),
+			/\.callsIn: none\.py is not in the head commit/,
+		);
+		await assertOnly(
+			problemsWith([cli(`node -p "three()"`, { calls: 'three', callsIn: 'api.py' })]),
+			/\.calls: names `three`, which is in none of the files that `shows` and `callsIn` name/,
+		);
+		await assertOnly(
+			problemsWith([cli('mytool', { callsIn: 'api.py' })]),
+			/\.callsIn: is only for a command that holds/,
+		);
+	});
+
+	it('refuses a command that is too long for a viewer to read', async () => {
+		const pipeline = `mytool a.json | cut -f3 | jq '${'x'.repeat(100)}'`;
+
+		await assertOnly(
+			problemsWith([cli(pipeline)]),
+			/\.command: is \d+ characters, and a viewer can read up to 120/,
+		);
 	});
 
 	it('refuses code that only names the function that it is to call', async () => {

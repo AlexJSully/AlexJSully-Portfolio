@@ -5,8 +5,9 @@ import { escapePattern } from '../../core/guard.mjs';
 import { SERVER_COMMAND } from '../../project/detect-app.mjs';
 import { readCommandLine } from './command-line.mjs';
 
-/** The most characters of a command that calls a function of a library. */
-const MAX_CALL = 200;
+/** The most characters of a command that a viewer can read, and of one that calls a function of a library. */
+export const MAX_COMMAND = 120;
+export const MAX_CALL = 200;
 
 /** Endings of files that hold data, which a command can take as its input. */
 const DATA_FILE =
@@ -21,7 +22,7 @@ const PROJECT_TOOLS = new Set(
 const SET_UP =
 	/^(?:ci|i|install|add|sync|restore|build|compile|dev|develop|start|serve|preview|watch|up|test|t|lint|format|check|seed)(?::.*)?$/;
 
-/** Programs that only serve pages or install packages when they are given nothing else to do. */
+/** Programs that count as getting a project ready, whatever they are told to do. */
 const ALWAYS_SET_UP = ['vite', 'serve', 'http-server', 'live-server'];
 
 /** The files that hold the tasks of a program, and the option that names another folder to find them in. */
@@ -93,8 +94,12 @@ function madeTasksOf({ name, words }, folder, files) {
 /**
  * Finds a file of the demo that a command line runs, or loads before the program that it runs. One that is only given to
  * a program as input does not count.
+ *
+ * @param {unknown} command The command line.
+ * @param {string[]} files Paths of the demo's files.
+ * @returns {string | undefined} The first one, or `undefined`.
  */
-function madeFileIn(command, files) {
+export function madeFileIn(command, files) {
 	for (const { programs, files: used, variables, folder } of readCommandLine(String(command ?? ''))) {
 		const file =
 			used.map((entry) => madeFileAt(entry, folder, files)).find(Boolean) ??
@@ -109,7 +114,7 @@ function madeFileIn(command, files) {
 	return undefined;
 }
 
-/** Returns whether a command only gets the project ready, such as an install or a build. */
+/** Returns whether a part of a command gets the project ready, such as an install or a build. */
 function isSetUp(command) {
 	return readCommandLine(command).some(({ programs }) =>
 		programs.some(({ name, words }, index) => {
@@ -134,13 +139,15 @@ const holdsName = (text, name) => new RegExp(nameIn(name)).test(text);
 const callsName = (code, name) =>
 	new RegExp(String.raw`(?<!\b(?:function\*?|def|func|sub)\s+)${nameIn(name)}\s*\)?\s*(?:\?\.)?\(`).test(code);
 
-/** Checks a command that holds code of its own, which is allowed only to call what the pull request changes. */
-async function checkCall(check, { command, calls, shows }, path, getFile) {
+/** Checks a command that holds code of its own, which is allowed only to call what leads to the change. */
+async function checkCall(check, { command, calls, callsIn, shows }, path, getFile) {
 	const codes = readCommandLine(command).flatMap(({ code }) => code ?? []);
 
 	if (codes.length === 0) {
-		if (calls !== undefined) {
-			check.add(`${path}.calls`, 'is only for a command that holds the code of a call; leave it out');
+		for (const [field, value] of Object.entries({ calls, callsIn })) {
+			if (value !== undefined) {
+				check.add(`${path}.${field}`, 'is only for a command that holds the code of a call; leave it out');
+			}
 		}
 
 		return;
@@ -149,7 +156,7 @@ async function checkCall(check, { command, calls, shows }, path, getFile) {
 	if (calls === undefined) {
 		check.add(
 			`${path}.command`,
-			'runs code that is not in the project. Show a command of the project. Only for a library without one, call the changed function in one short line, and name that function in `calls`',
+			'runs code that is not in the project. Show a command of the project. Only for a library without one, call the function that leads to the change in one short line, and name that function in `calls`',
 		);
 
 		return;
@@ -171,10 +178,28 @@ async function checkCall(check, { command, calls, shows }, path, getFile) {
 	}
 
 	const named = Array.isArray(shows?.files) ? shows.files.filter((file) => typeof file === 'string') : [];
+
+	if (callsIn !== undefined) {
+		if (!check.text(callsIn, `${path}.callsIn`, 300)) {
+			return;
+		}
+
+		if ((await getFile('head', callsIn)) === null) {
+			check.add(`${path}.callsIn`, `${callsIn} is not in the head commit`);
+
+			return;
+		}
+
+		named.push(callsIn);
+	}
+
 	const texts = await Promise.all(named.map((file) => getFile('head', file)));
 
 	if (named.length > 0 && !texts.some((text) => text && holdsName(text, calls))) {
-		check.add(`${path}.calls`, `names ${quoted(calls)}, which is in none of the files that \`shows\` names`);
+		check.add(
+			`${path}.calls`,
+			`names ${quoted(calls)}, which is in none of the files that \`shows\` and \`callsIn\` name`,
+		);
 	}
 }
 
@@ -206,8 +231,15 @@ function madePageAt(address, files, start) {
 	);
 }
 
-/** Returns the demo's files that a variable names or finds in a folder, and all that these load in turn. */
-function standInsIn(name, value, files) {
+/**
+ * Returns the demo's programs that a variable names or finds in a folder, and all that these load in turn.
+ *
+ * @param {string} name Name of the variable.
+ * @param {string} value Its value.
+ * @param {{ path: string, text: string }[]} files The demo's files.
+ * @returns {{ path: string, text: string }[]} The programs. Files that only hold data are left out.
+ */
+export function standInsIn(name, value, files) {
 	const folders = CODE_FOLDERS.test(name) ? value.split(/[:;]/).map((folder) => posix.join(folder, '.')) : [];
 	const found = files.filter(({ path }) => value.includes(path) || folders.includes(posix.dirname(path)));
 
@@ -266,6 +298,13 @@ async function checkScene(check, scene, at, { made, hasPage, start, getFile }) {
 		);
 	} else {
 		await checkCall(check, scene, at, getFile);
+	}
+
+	if (scene.calls === undefined && command.length > MAX_COMMAND) {
+		check.add(
+			`${at}.command`,
+			`is ${command.length} characters, and a viewer can read up to ${MAX_COMMAND}. Let the project's own output speak instead of taking it apart, and put what it needs in \`env\` or a file`,
+		);
 	}
 
 	if (hasPage && isSetUp(command)) {

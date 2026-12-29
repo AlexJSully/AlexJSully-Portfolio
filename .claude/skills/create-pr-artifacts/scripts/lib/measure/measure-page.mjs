@@ -1,8 +1,12 @@
-// Measures what a page costs in the browser: speed, work, network calls, and memory.
+// Measures what a page costs in the browser: speed, work, network calls, memory, and how smoothly it runs.
 import { openPage } from '../browser/browser.mjs';
-import { VIEWPORTS, failedStep, followSteps, settle, visit } from '../browser/capture.mjs';
+import { failedStep, followSteps, openingOf, putInPlace, settle, visit } from '../browser/capture.mjs';
+import { requireSameScene } from '../browser/same-start.mjs';
+import { storeFirst } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { SIDES } from '../project/workspace.mjs';
 import { alternate, toSeries } from './series.mjs';
+import { layoutShift, longestAnswer, playFrames, watchUse } from './watch-use.mjs';
 
 /** Counted loads of a page on each commit. */
 const RUNS = { fewest: 5, most: 5 };
@@ -66,9 +70,19 @@ async function receivedBytes(request) {
 		: Math.max(0, (await request.sizes()).responseBodySize);
 }
 
+/** Follows the steps, and stops at the first that fails. */
+async function follow(page, steps) {
+	const failed = failedStep(await followSteps(page, steps));
+
+	if (failed) {
+		throw new CliError(`\`${failed.title}\` failed: ${failed.actual}`);
+	}
+}
+
 /** Loads a page once, follows the steps, and returns what the browser reports. */
-async function samplePage(browser, origin, { path, steps }) {
-	const { page, close } = await openPage(browser, { viewport: VIEWPORTS.desktop });
+async function samplePage(browser, origin, { path, steps, size = 'desktop', setup }, wanted) {
+	const wants = (group) => wanted.includes(group);
+	const { page, close } = await openPage(browser, { ...openingOf(size), motion: wants('frames') });
 
 	try {
 		const devtools = await page.context().newCDPSession(page);
@@ -80,6 +94,10 @@ async function samplePage(browser, origin, { path, steps }) {
 
 		await devtools.send('Performance.enable');
 
+		if (['frames', 'response', 'shift'].some(wants)) {
+			await watchUse(page, { frames: wants('frames') });
+		}
+
 		const network = watchNetwork(page);
 
 		await visit(page, `${origin}${path}`);
@@ -87,24 +105,38 @@ async function samplePage(browser, origin, { path, steps }) {
 		const paint = await largestPaint(page);
 		const loading = (await read('TaskDuration')) * 1000;
 		const loaded = network.count;
-		const failed = failedStep(await followSteps(page, steps));
 
-		if (failed) {
-			throw new CliError(`\`${failed.title}\` failed: ${failed.actual}`);
+		if (setup) {
+			await putInPlace(page, setup);
 		}
+
+		// What puts the scene in place is no part of loading the page or of using it.
+		const placed = { work: (await read('TaskDuration')) * 1000, calls: network.count };
+		// A value to store loads the page again, which is not a part of its use.
+		const used = steps.findIndex(({ action }) => action !== 'store');
+		const setUp = wants('frames') ? steps.slice(0, Math.max(0, used)) : [];
+		const rest = steps.slice(setUp.length);
+
+		await follow(page, setUp);
+
+		const use = () => follow(page, rest);
+		const played = wants('frames') ? await playFrames(page, read, use) : await use();
 
 		if (steps.length > 0) {
 			await settle(page);
 		}
 
-		const stepping = (await read('TaskDuration')) * 1000 - loading;
+		const stepping = (await read('TaskDuration')) * 1000 - placed.work;
 
 		const whileLoading = await network.between(0, loaded);
-		const whileStepping = await network.between(loaded, network.count);
+		const whileStepping = await network.between(placed.calls, network.count);
 
 		await devtools.send('HeapProfiler.collectGarbage');
 
 		return {
+			...played,
+			...(wants('response') && { response: await longestAnswer(page) }),
+			...(wants('shift') && { shift: await layoutShift(page) }),
 			paint,
 			loading,
 			stepping,
@@ -124,33 +156,101 @@ async function samplePage(browser, origin, { path, steps }) {
 const ALL_CALLS = 'Requests the page made over the network, to outside hosts too, which get no answer here.';
 const DATA_CALLS = 'The requests that scripts made to get or send data.';
 
-/** The figures of a page. One marked `ifAny` is left out when it is 0 in every run of both commits. */
+/** The figures of a page, by the group that asks for them. One marked `ifAny` is left out when it is 0 in every run of both commits. */
 const FIGURES = [
 	{
+		key: 'frameRate',
+		group: 'frames',
+		name: 'Frame rate',
+		unit: 'fps',
+		better: 'more',
+		about: 'Frames per second while the steps ran. This browser stops at 60 and draws graphics in software, so the rate compares two commits and does not say what the computer of a player reaches.',
+	},
+	{
+		key: 'slowestFrames',
+		group: 'frames',
+		name: 'Slowest frames',
+		unit: 'ms',
+		about: 'One frame in 100 took this long or longer. At 60 frames a second, one takes 16.7 ms.',
+	},
+	{
+		key: 'frameWork',
+		group: 'frames',
+		name: 'Work per frame',
+		unit: 'ms',
+		about: "How long one frame kept the browser's main thread busy, on average. It differs even where both commits reach 60 frames a second.",
+	},
+	{
+		key: 'playMemory',
+		group: 'frames',
+		name: 'Most memory while playing',
+		unit: 'bytes',
+		about: 'The most that scripts held at one moment while the steps ran, with what they no longer use.',
+	},
+	{
+		key: 'response',
+		group: 'response',
+		name: 'Slowest response to an action',
+		unit: 'ms',
+		about: 'The longest time from a click, a key or typed text until the page had drawn its next frame.',
+	},
+	{
+		key: 'shift',
+		group: 'shift',
+		name: 'Layout shift',
+		unit: 'score',
+		about: 'How much of the page moved, and how far, without the user causing it, as browsers score it. 0 is none.',
+	},
+	{
 		key: 'paint',
+		group: 'paint',
 		name: 'Largest contentful paint',
 		unit: 'ms',
 		about: 'When the largest text or image appeared.',
 	},
 	{
 		key: 'loading',
+		group: 'work',
 		name: 'Main-thread work, loading',
 		unit: 'ms',
 		about: "How long loading kept the browser's main thread busy.",
 	},
 	{
 		key: 'stepping',
+		group: 'work',
 		name: 'Main-thread work, using the page',
 		unit: 'ms',
 		about: "How long the steps kept the browser's main thread busy.",
 		stepsOnly: true,
 	},
-	{ key: 'loadingCalls', name: 'Network calls, loading', unit: 'count', about: ALL_CALLS },
-	{ key: 'loadingData', name: 'Data calls, loading', unit: 'count', about: DATA_CALLS, ifAny: true },
-	{ key: 'steppingCalls', name: 'Network calls, using the page', unit: 'count', about: ALL_CALLS, ifAny: true },
-	{ key: 'steppingData', name: 'Data calls, using the page', unit: 'count', about: DATA_CALLS, ifAny: true },
+	{ key: 'loadingCalls', group: 'network', name: 'Network calls, loading', unit: 'count', about: ALL_CALLS },
+	{
+		key: 'loadingData',
+		group: 'network',
+		name: 'Data calls, loading',
+		unit: 'count',
+		about: DATA_CALLS,
+		ifAny: true,
+	},
+	{
+		key: 'steppingCalls',
+		group: 'network',
+		name: 'Network calls, using the page',
+		unit: 'count',
+		about: ALL_CALLS,
+		ifAny: true,
+	},
+	{
+		key: 'steppingData',
+		group: 'network',
+		name: 'Data calls, using the page',
+		unit: 'count',
+		about: DATA_CALLS,
+		ifAny: true,
+	},
 	{
 		key: 'steppingBytes',
+		group: 'network',
 		name: 'Received, using the page',
 		unit: 'bytes',
 		about: 'Size of the answers to those requests, as they were sent.',
@@ -158,36 +258,68 @@ const FIGURES = [
 	},
 	{
 		key: 'memory',
+		group: 'memory',
 		name: 'JavaScript memory',
 		unit: 'bytes',
 		about: 'What scripts still hold at the end, once unused memory is freed.',
 	},
 ];
 
+/** Names of the groups of figures. */
+export const PAGE_FIGURES = [...new Set(FIGURES.map(({ group }) => group))];
+
+/** The groups that a page is measured by unless it is asked for others, which are the last four. */
+export const USUAL_FIGURES = PAGE_FIGURES.slice(-4);
+
+/** The groups that need steps, because they are measured while the page is used. */
+export const USE_FIGURES = ['frames', 'response'];
+
 /**
  * Measures how fast a page loads, how busy it keeps the browser, what it asks the network for, and how much memory
- * its scripts hold.
+ * its scripts hold, or other figures that are asked for.
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {Record<string, string>} origins Address of the `base` and `head` sites.
- * @param {{ path: string, steps: import('../browser/capture.mjs').Step[] }} target The page, and what to do on it.
+ * @param {{ path: string, steps: import('../browser/capture.mjs').Step[], size?: 'desktop' | 'mobile', figures?: string[], setups?: Record<'base' | 'head', import('../browser/scene-setup.mjs').Setup> }} target
+ *     The page, what to do on it, its size, the groups of {@link PAGE_FIGURES} to measure, and what each commit's page
+ *     starts from.
  * @returns {Promise<import('./series.mjs').Series[]>} One series per figure.
- * @throws {import('../core/cli-error.mjs').CliError} When a step fails.
+ * @throws {import('../core/cli-error.mjs').CliError} When a step fails, or does something else on base than on head.
  */
 export async function measurePage(browser, origins, target) {
+	const wanted = target.figures ?? USUAL_FIGURES;
+	const { path, setups } = target;
+	const starts = Object.fromEntries(SIDES.map((side) => [side, storeFirst(target.steps, setups?.[side])]));
+
+	await requireSameScene(
+		browser,
+		{ base: `${origins.base}${path}`, head: `${origins.head}${path}` },
+		target,
+		openingOf(target.size ?? 'desktop'),
+	);
+
 	const samples = await alternate(
 		RUNS,
 		() => true,
-		(side) => samplePage(browser, origins[side], target),
+		(side) => samplePage(browser, origins[side], { ...target, ...starts[side] }, wanted),
 	);
 	const all = [...samples.base, ...samples.head];
 	const shown = FIGURES.filter(
-		({ key, stepsOnly, ifAny }) =>
-			!(stepsOnly && target.steps.length === 0) && !(ifAny && all.every((sample) => sample[key] === 0)),
+		({ key, group, stepsOnly, ifAny }) =>
+			wanted.includes(group) &&
+			!(stepsOnly && starts.head.steps.length === 0) &&
+			!(ifAny && all.every((sample) => sample[key] === 0)),
 	);
 
 	return toSeries(
 		samples,
-		shown.map(({ key, name, unit, about }) => ({ key, group: `The page \`${target.path}\``, name, unit, about })),
+		shown.map(({ key, name, unit, better, about }) => ({
+			key,
+			group: `The page \`${target.path}\``,
+			name,
+			unit,
+			better,
+			about,
+		})),
 	);
 }

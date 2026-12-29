@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { openTestBrowser, serve } from '../../test-support/browser.mjs';
+import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
+import { nameThings } from '../browser/scene-setup.mjs';
 import { measurePage } from './measure-page.mjs';
 
 const MEGABYTE = 1_000_000;
@@ -19,6 +21,9 @@ before(async () => {
 	server = await serve((request, response) => {
 		if (request.url.startsWith('/data')) {
 			response.end('x'.repeat(100));
+		} else if (request.url.endsWith('/map')) {
+			response.setHeader('content-type', 'text/html');
+			response.end(mapPage({ camera: request.url.startsWith('/head') ? 60 : 0 }));
 		} else {
 			const isHead = request.url === '/head/';
 
@@ -69,6 +74,64 @@ describe('measurePage', () => {
 		const series = await measurePage(browser, { base: origin, head: origin }, { path: '/', steps: [] });
 
 		assert.ok(series.every(({ name }) => !name.includes('using the page') && !name.startsWith('Data calls')));
+	});
+
+	it('measures only the figures that are asked for, even where nothing differs', async () => {
+		const steps = [
+			{ action: 'click', selector: 'button' },
+			{ action: 'wait', value: '1200' },
+		];
+		const figures = ['frames', 'response', 'shift'];
+		const series = await measurePage(browser, { base: origin, head: origin }, { path: '/', steps, figures });
+
+		assert.deepEqual(
+			series.map(({ name, unit }) => `${name}, ${unit}`),
+			[
+				'Frame rate, fps',
+				'Slowest frames, ms',
+				'Work per frame, ms',
+				'Most memory while playing, bytes',
+				'Slowest response to an action, ms',
+				'Layout shift, score',
+			],
+		);
+		assert.equal(series[0].better, 'more');
+	});
+
+	it('measures the same drag on both commits, from one view, and refuses to measure two', async () => {
+		const setup = { about: 'one map', things: THINGS, set: 'game.look(30)' };
+		const measure = (scene) =>
+			measurePage(
+				browser,
+				{ base: `${origin}/base`, head: `${origin}/head` },
+				{
+					path: '/map',
+					steps: nameThings([DRAG], THINGS),
+					figures: ['response'],
+					setups: { base: { ...scene, side: 'base' }, head: { ...scene, side: 'head' } },
+				},
+			);
+
+		assert.equal((await measure(setup))[0].base.length > 0, true);
+		await assert.rejects(measure({ ...setup, set: undefined }), ({ isUnfair }) => isUnfair);
+	});
+
+	it('keeps the scene when a step stores a value, and counts neither as use of the page', async () => {
+		const setup = { about: 'x', set: "document.body.insertAdjacentHTML('beforeend', '<i>made</i>')" };
+		const steps = [
+			{ action: 'store', value: 'seen=1' },
+			{ action: 'click', selector: 'i' },
+		];
+		const series = await measurePage(
+			browser,
+			{ base: origin, head: origin },
+			{ path: '/', steps, figures: ['network'], setups: { base: setup, head: setup } },
+		);
+
+		assert.deepEqual(
+			series.map(({ name }) => name),
+			['Network calls, loading'],
+		);
 	});
 
 	it('says which step failed', async () => {

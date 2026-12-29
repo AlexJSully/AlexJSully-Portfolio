@@ -37,7 +37,7 @@ function renderField(field) {
 
 	const example = field.example ? `<span class="example">such as ${escapeHtml(field.example)}</span>` : '';
 
-	return `<td><code>${escapeHtml(field.name)}</code>: <code>${escapeHtml(field.type)}</code>${example}</td>`;
+	return `<td><code translate="no">${escapeHtml(field.name)}</code>: <code translate="no">${escapeHtml(field.type)}</code>${example}</td>`;
 }
 
 /** Says what happens to the whole record. */

@@ -61,7 +61,7 @@ describe('isInside', () => {
 
 describe('checkPage', () => {
 	const problemsOfPage = (page) =>
-		problemsFrom((check) => checkPage(check, { path: '/', steps: [], ...page }, 'page', ['on']));
+		problemsFrom((check) => checkPage(check, { path: '/', steps: [], ...page }, 'page', { fields: ['on'] }));
 	const problemsOfStep = (step) => problemsOfPage({ steps: [step] });
 
 	it('takes the longest wait, a value to store, and a key without a selector', async () => {
@@ -70,6 +70,7 @@ describe('checkPage', () => {
 			{ action: 'store', value: 'seen=' },
 			{ action: 'press', value: 'Tab' },
 			{ action: 'click', selector: '#menu', on: 'mobile' },
+			{ action: 'click', selector: 'a svg' },
 		];
 
 		assert.deepEqual(await problemsOfPage({ steps, colorScheme: 'dark' }), []);

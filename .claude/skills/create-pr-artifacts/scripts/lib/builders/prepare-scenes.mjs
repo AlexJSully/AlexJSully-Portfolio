@@ -3,7 +3,9 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { browserEnv } from '../browser/browser.mjs';
 import { recordCommand } from '../browser/record-demo.mjs';
+import { nameThings } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { code } from '../core/code-span.mjs';
 import { cleanOutput, privateValueProblems } from '../core/guard.mjs';
 import {
 	appDir,
@@ -14,6 +16,7 @@ import {
 	serveFolder,
 	sideDir,
 } from '../project/workspace.mjs';
+import { readInput } from './read-input.mjs';
 
 /** How many lines of a failed command's output an error repeats. */
 const FAILURE_LINES = 8;
@@ -23,9 +26,6 @@ const MAX_SHOWN_TEXT = 3000;
 
 const PAGE_FILE = /^\.html?$/i;
 const PICTURE_FILE = /^\.(?:png|jpe?g|gif|webp|avif|svg)$/i;
-
-/** Puts a text in backticks, as an error and the demo's text show code. */
-export const code = (text) => `\`${text.replaceAll('`', "'")}\``;
 
 /**
  * Runs a command of the demo in the application's folder of one commit.
@@ -147,6 +147,24 @@ async function openFile({ run }, { title, file, steps = [] }, side, { madeBefore
 	};
 }
 
+/** Reads the input that a scene shows. Without it, base would answer otherwise for want of input, and not of the change. */
+async function showInput({ run }, scene, side) {
+	try {
+		return { kind: 'input', title: scene.title, ...(await readInput(run, scene, side)) };
+	} catch (error) {
+		if (side !== 'base' || !(error instanceof CliError)) {
+			throw error;
+		}
+
+		throw Object.assign(
+			new CliError(
+				`${error.message}. Both commits have to get the same input, so give the demo its own copy in \`files\`, in a folder that neither commit has`,
+			),
+			{ isPreparation: true },
+		);
+	}
+}
+
 /** Returns when each file that a scene opens was last changed. */
 function changeTimes(run, scenes, side) {
 	const files = scenes.filter(({ kind }) => kind === 'file').map(({ file }) => file);
@@ -192,10 +210,18 @@ export async function prepareScenes(live, scenes, side, { removeLater, sites, of
 			return { kind, title, recording, made: changed.map(([file]) => file) };
 		}
 
+		if (kind === 'input') {
+			return showInput(live, scene, side);
+		}
+
 		if (kind === 'ui') {
+			const { scene: setup } = live.run;
+
 			return {
 				...scene,
 				kind: 'page',
+				steps: nameThings(scene.steps, setup?.things),
+				...(setup && { setup: { ...setup, side } }),
 				url: `${await live.urlOf(side)}${scene.path}`,
 				usesServiceWorkers: Boolean(live.usesServiceWorkers),
 			};

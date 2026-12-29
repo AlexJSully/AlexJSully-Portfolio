@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { escapeHtml } from '../../render/page.mjs';
 import { openTestBrowser } from '../../test-support/browser.mjs';
+import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { openPage } from './browser.mjs';
 import { followVisibly } from './film-steps.mjs';
+import { nameThings } from './scene-setup.mjs';
 
 const PAGE = `<!doctype html><style>body{margin:0;height:4000px}*{position:absolute;margin:0}</style>
 	<button style="left:300px;top:100px;width:100px;height:40px">Go</button>
@@ -68,6 +70,39 @@ describe('followVisibly', () => {
 			log.keys.map(({ label }) => label),
 			['Tab'],
 		);
+	});
+
+	it('drags and holds with a finger on a phone, between the places where things are then', async () => {
+		const phone = await openPage(browser, { viewport: { width: 390, height: 844 }, mobile: true, motion: true });
+
+		try {
+			await phone.page.setContent(mapPage({ camera: 20, builds: true }));
+
+			const { results, log } = await followVisibly(
+				phone.page,
+				nameThings([DRAG, { action: 'hold', selector: 'the home', value: '300' }], THINGS),
+			);
+			const seen = await phone.page.evaluate(() => ({ events: [...new Set(game.seen)], road: game.hasRoad() }));
+
+			assert.deepEqual(
+				results.map(({ status }) => status),
+				['passed', 'passed'],
+			);
+			assert.ok(
+				seen.road && seen.events.slice(0, 3).join() === 'touchstart,touchmove,touchend',
+				seen.events.join(),
+			);
+			assert.equal(log.isFinger, true);
+
+			const pressed = log.pointer.filter(({ down }) => down);
+
+			assert.deepEqual([pressed[0].x, pressed[0].y], [110, 120]);
+			// The camera keeps both ends of the drag in view.
+			assert.deepEqual(log.steps[0].box, { x: 40, y: 50, width: 300, height: 440 });
+			assert.ok(pressed.at(-1).at - log.steps[1].at >= 0);
+		} finally {
+			await phone.close();
+		}
 	});
 
 	it('keeps what is above and below a control in view when it scrolls to it', async () => {

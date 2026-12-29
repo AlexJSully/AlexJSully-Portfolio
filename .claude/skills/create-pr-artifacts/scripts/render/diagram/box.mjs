@@ -8,7 +8,7 @@ const TEXT_WIDTH = 156;
 const SAMPLE_WIDTH = 250;
 
 /** About how wide a character of each style is, in pixels. */
-const CHAR_WIDTH = { name: 7.4, what: 6, mark: 6, data: 6.4 };
+const CHAR_WIDTH = { end: 7, name: 7.4, what: 6, mark: 6, data: 6.4 };
 
 /** What each kind is called in the legend. `context` boxes carry no mark. */
 export const KIND_NAMES = {
@@ -18,6 +18,9 @@ export const KIND_NAMES = {
 	context: 'Not changed',
 };
 
+/** What stands above the name of the box where data enters a flow, and of the one where its result comes out. */
+const END_NAMES = { start: '▶ Start', end: '■ End' };
+
 /** Returns the words that say how the pull request affects a box. */
 export const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
 
@@ -25,6 +28,7 @@ export const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
 export const BOX_STYLE = `
 .box text{fill:var(--fg)}
 .box .name{font-weight:650}
+.box .end{fill:var(--accent);font-size:11px;font-weight:700}
 .box .what{fill:var(--muted);font-size:11.5px}
 .box .mark{font-size:10.5px;font-weight:700}
 .box .data{font:10.5px ui-monospace,SFMono-Regular,Consolas,monospace}
@@ -95,6 +99,7 @@ function rowsOf(faces, version) {
 	const padding = face.shape === 'decision' ? 0 : length - sample.length;
 
 	return [
+		...(face.end ? [['end', END_NAMES[face.end]]] : []),
 		...linesOf('name', face.label),
 		...(face.detail ? linesOf('what', face.detail) : []),
 		// A space at the start of a line is dropped from SVG text, and a no-break space is not.
@@ -149,7 +154,7 @@ function drawPaper(rows, { x, y }, width) {
 export function drawBox({ faces }, version, cell, { index, attributes }) {
 	const { kind, shape } = faces[version];
 	const rows = rowsOf(faces, version);
-	const names = rows.filter(([style]) => style === 'name').length;
+	const names = rows.filter(([style]) => ['end', 'name'].includes(style)).length;
 	const area = textAreaOf(shape, cell, rows.length);
 	const text = rows.map(([style, line, change], row) =>
 		line

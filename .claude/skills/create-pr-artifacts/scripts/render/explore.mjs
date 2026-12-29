@@ -3,7 +3,7 @@ import { SHAPES } from '../lib/pull-request/shapes.mjs';
 import { labelOf, shownFace } from './diagram.mjs';
 import { markOf } from './diagram/box.mjs';
 import { renderSample } from './diagram/sample.mjs';
-import { renderVersions } from './focus.mjs';
+import { pickOnClick, renderVersions } from './focus.mjs';
 import { escapeHtml, fileUrl, inlineCode } from './page.mjs';
 
 /** Says what an arrow's change means, with a sign so that the colour is never alone. */
@@ -15,6 +15,9 @@ const CHIPS = { new: 'chip--green', changed: 'chip--blue', removed: 'chip--red',
 export const EXPLORE_STYLE = `
 .connections{margin:0;padding:0;list-style:none;font-size:13px}
 .connections .added,.connections .removed{font-weight:600}
+.changes{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.changes li{display:grid;gap:3px;justify-items:start}
+.changes button{padding:0;border:0;background:none;font:inherit;font-weight:650;color:var(--accent);text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 `;
 
 /** Names a part, with both names when the change replaces one by another. */
@@ -22,6 +25,31 @@ function nameOf(node) {
 	const [before, after] = node.faces;
 
 	return before && after && before.label !== after.label ? `${before.label} → ${after.label}` : shownFace(node).label;
+}
+
+/**
+ * Lists the parts that the change adds, alters or removes, with the reason for each, for a reader who has picked nothing.
+ *
+ * @param {string} view Name of the comparison.
+ * @param {import('./diagram.mjs').Merged} merged The boxes.
+ * @param {number} offset Position of the first part among the picks of the comparison.
+ * @returns {string} HTML, which is empty when no part changes.
+ */
+export function renderChanges(view, { nodes }, offset) {
+	const items = nodes.flatMap((node, index) => {
+		const [before, after] = node.faces;
+		const shown = shownFace(node);
+
+		if (shown.kind === 'context') {
+			return [];
+		}
+
+		const why = after?.why || before?.why;
+
+		return `<li><span class="row"><button type="button"${pickOnClick(view, offset + index)}>${escapeHtml(nameOf(node))}</button><span class="chip ${CHIPS[shown.kind]}">${escapeHtml(markOf(shown))}</span></span>${why ? `<p>${inlineCode(why)}</p>` : ''}</li>`;
+	});
+
+	return items.length > 0 ? `<h3>What changes</h3><ul class="changes">${items.join('')}</ul>` : '';
 }
 
 /** Lists the arrows of a part, with what the change does to each. */
@@ -47,7 +75,7 @@ function renderCode(pr, [before, after]) {
 		({ path, lines }) => {
 			const where = lines ? `${path}:${lines[0]}-${lines[1]}` : path;
 
-			return `<a href="${fileUrl(pr.repo, sha, path, lines)}"><code>${escapeHtml(where)}</code></a>${note}`;
+			return `<a href="${fileUrl(pr.repo, sha, path, lines)}"><code translate="no">${escapeHtml(where)}</code></a>${note}`;
 		};
 	const links = [
 		...(after?.files ?? []).map(link(pr.headSha, '')),

@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { openTestBrowser, serve } from '../../test-support/browser.mjs';
-import { captureState, describeStep, describeStored, dragPath, followSteps, visit } from './capture.mjs';
+import {
+	captureState,
+	describeRegions,
+	describeStep,
+	describeStored,
+	dragPath,
+	followSteps,
+	visit,
+} from './capture.mjs';
 
 const PAGE = `<!doctype html><title>t</title><style>body{margin:0}button{position:absolute;left:0;top:0;width:200px;height:100px}</style>
 	<button aria-label="Show contact" onclick="document.querySelector('p').textContent='Write to jo@company.io'">Show</button><p style="margin-top:120px"></p>
@@ -48,6 +56,15 @@ describe('dragPath', () => {
 			[
 				[200, 200],
 				[400, 120],
+			],
+		],
+		[
+			'over points between two whole percents',
+			'div',
+			'12.5%,50% > 87.5%,50%',
+			[
+				[150, 200],
+				[450, 200],
 			],
 		],
 		[
@@ -174,6 +191,25 @@ describe('captureState', () => {
 		);
 	});
 
+	it('names the labelled part of the page that a region is in, unless that part is much larger', async () => {
+		const page = await browser.newPage();
+
+		try {
+			await page.setContent(`<style>body{margin:0}</style>
+				<section aria-label="Your privacy choices" style="width:300px;height:200px"><div style="height:200px"><div style="height:200px">We use cookies</div></div></section>
+				<main aria-label="Everything" style="height:3000px"><div style="width:300px;height:100px">Text</div></main>`);
+			assert.deepEqual(
+				await describeRegions(page, [
+					{ x: 0, y: 0, width: 300, height: 180 },
+					{ x: 0, y: 200, width: 300, height: 100 },
+				]),
+				['section "Your privacy choices"', 'div'],
+			);
+		} finally {
+			await page.close();
+		}
+	});
+
 	it('returns the status that the page answered with', async () => {
 		const { status, close } = await captureState(browser, origin, { path: '/broken', steps: [] }, 'desktop');
 
@@ -237,6 +273,25 @@ describe('captureState', () => {
 			['passed', 'passed'],
 		);
 		await capture.close();
+	});
+
+	it('puts the scene in place after a step has stored its value', async () => {
+		const capture = await captureState(
+			browser,
+			origin,
+			{
+				path: '/',
+				steps: [{ action: 'store', value: 'seen=yes' }],
+				setup: { about: 'x', set: "document.querySelector('output').append(' set')" },
+			},
+			'desktop',
+		);
+
+		try {
+			assert.equal(await capture.page.locator('output').textContent(), 'yes set');
+		} finally {
+			await capture.close();
+		}
 	});
 
 	it('waits for a smooth scroll to end', async () => {

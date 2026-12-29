@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { serve } from '../../test-support/browser.mjs';
 import { OPEN, startExample } from '../../test-support/example-site.mjs';
+import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { pageProblems } from '../core/guard.mjs';
 import { buildVisualDiff } from './visual-diff.mjs';
 
-const STATE = { title: 'Open menu', summary: 'Turns green.', path: '/', steps: OPEN };
+const STATE = { covers: ['menu'], title: 'Open menu', summary: 'Turns green.', path: '/', steps: OPEN };
 
 let live;
 let sites;
@@ -40,11 +41,12 @@ describe('buildVisualDiff', () => {
 	});
 
 	it('leaves out a state that cannot be shown, and says so', async () => {
-		const lost = { ...STATE, title: 'Lost', steps: [{ action: 'waitFor', selector: '#never' }] };
-		const { html, review, summary } = await buildVisualDiff(live, { states: [lost, STATE] });
+		const lost = { ...STATE, covers: ['lost'], title: 'Lost', steps: [{ action: 'waitFor', selector: '#never' }] };
+		const { html, review, summary, covers } = await buildVisualDiff(live, { states: [lost, STATE] });
 
 		assert.ok(html.includes('Open menu') && !html.includes('Lost'));
 		assert.equal(review.length, 1);
+		assert.deepEqual(covers, ['menu']);
 		assert.match(summary, /^shows "Open menu"; left out "Lost": head could not do/);
 	});
 
@@ -68,6 +70,34 @@ describe('buildVisualDiff', () => {
 		} finally {
 			await broken.stop();
 		}
+	});
+
+	it('captures a mobile app on a phone alone', async () => {
+		const run = { ...live.run, screen: { show: 'phone', reason: 'x', isOnly: true } };
+		const { html } = await buildVisualDiff({ ...live, run }, { states: [STATE] });
+
+		assert.ok(html.includes('class="size size--mobile"') && !html.includes('class="size size--desktop"'));
+	});
+
+	it('starts both commits from one scene, and names a change in a picture after what it is beside', async () => {
+		const map = { ...STATE, title: 'Road', path: '/map.html', steps: [DRAG] };
+		const withScene = (scene) => ({
+			...live,
+			run: { ...live.run, scene: { about: 'one map', things: THINGS, ...scene } },
+		});
+
+		writeFileSync(join(live.run.dir, 'base', 'map.html'), mapPage());
+		writeFileSync(join(live.run.dir, 'head', 'map.html'), mapPage({ camera: 60, builds: true }));
+
+		await assert.rejects(buildVisualDiff(withScene({}), { states: [map] }), /"Road": .*the depot/s);
+
+		const { html } = await buildVisualDiff(withScene({ set: 'game.look(30)' }), { states: [map] });
+
+		assert.match(html, /title="(?:At|Beside) the (?:depot|home)"/);
+		assert.match(html, /Drag from the depot to the home/);
+		// The drag moves the map on base, and builds a road on head.
+		assert.match(html, /the view at different places: the (?:depot|home) is \d+ pixels away/);
+		assert.match(html, /one map/);
 	});
 
 	it('makes no page when nothing changed', async () => {

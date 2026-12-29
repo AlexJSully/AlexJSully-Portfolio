@@ -3,12 +3,16 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CliError } from '../core/cli-error.mjs';
+import { code } from '../core/code-span.mjs';
 import { run } from '../core/processes.mjs';
 import { ownSeries, readOwnFigures, withoutOwnFigures } from './own-figures.mjs';
 import { alternate, median, toSeries } from './series.mjs';
 
-/** Counted runs of a command or a request on each commit: the fewest, and the most when the budget allows. */
-const RUNS = { fewest: 3, most: 7 };
+/**
+ * Counted runs of a command or a request on each commit: the fewest, and the most when the budget allows. With 3 of
+ * each, noise alone puts every run of one commit above every run of the other 1 time in 10, and with 5, 1 in 126.
+ */
+const RUNS = { fewest: 5, most: 7 };
 
 /** How long one run of a command may take before it is stopped. */
 const COMMAND_LIMIT_MS = 60_000;
@@ -146,7 +150,7 @@ function isTelling({ name, base, head }) {
  */
 export async function measureCommand({ name, command, outputFiles = [] }, sides, mayContinue) {
 	const folder = mkdtempSync(join(tmpdir(), 'create-pr-artifacts-usage-'));
-	const shown = `\`${command.replaceAll('`', "'")}\``;
+	const shown = code(command);
 	const earlier = {
 		base: writeTimes(outputFiles, sides.base.cwd),
 		head: writeTimes(outputFiles, sides.head.cwd),

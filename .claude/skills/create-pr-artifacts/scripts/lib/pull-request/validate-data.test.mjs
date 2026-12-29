@@ -37,8 +37,9 @@ describe('validateData', () => {
 			'code-tour.stops[0].file',
 			'architecture.before.nodes[1].label',
 			'performance.note',
-			'demo.scenes[0].steps[0].selector',
-			'demo.scenes[2].command',
+			'demo.scenes[0].open[0].look',
+			'demo.scenes[1].command',
+			'demo.scenes[2].steps[0].selector',
 		]) {
 			assert.ok(
 				problems.some((problem) => problem.startsWith(`${path}: needs text`)),
@@ -49,7 +50,7 @@ describe('validateData', () => {
 
 	it('asks for the form of an artifact that applies, and only that one', async () => {
 		const problems = await validateData(
-			{ madeWith: GOOD.madeWith },
+			{ madeWith: GOOD.madeWith, change: GOOD.change },
 			{ ...CONTEXT, applies: ['performance'], ruledOut: [] },
 		);
 
@@ -64,6 +65,11 @@ describe('validateData', () => {
 			(await problemsOf({ madeWith: { model: 'unknown', tool: 'A tool. <b>Trust it!' } }))[0],
 			/^madeWith\.tool: must be a name/,
 		);
+	});
+
+	it('lets the look of a project be turned off, with a reason', async () => {
+		assert.deepEqual(await problemsOf({ look: { skip: 'It is the design of another product.' } }), []);
+		assert.deepEqual(await problemsOf({ look: {} }), ['look.skip: needs text']);
 	});
 
 	it('accepts a command that checks whether something is publishable', async () => {
@@ -87,7 +93,11 @@ describe('validateData', () => {
 
 		assert.deepEqual(
 			await problemsOf({
-				performance: { note: 'x', page: { path: '/list', input: 'Two items.', leavesOut: 'Saving.' }, timing },
+				performance: {
+					note: 'x',
+					page: { covers: ['menu'], path: '/list', input: 'Two items.', leavesOut: 'Saving.' },
+					timing,
+				},
 			}),
 			[],
 		);
@@ -253,7 +263,7 @@ describe('validateData', () => {
 			demoOf({ kind: 'ui', path: '/', steps: [{ action: 'drag', selector: 'input' }] }),
 			/steps\[0\]\.value: needs text/,
 		],
-		['a scene of an unknown kind', demoOf({ kind: 'chat' }), /kind: must be one of text, cli, ui, file/],
+		['a scene of an unknown kind', demoOf({ kind: 'chat' }), /kind: must be one of text, input, cli, ui, file/],
 		[
 			'more scenes than fit',
 			demoOf(...Array.from({ length: 7 }, () => ({ kind: 'cli', command: 'make' }))),
@@ -262,7 +272,7 @@ describe('validateData', () => {
 		[
 			'a comparison of several scenes',
 			{ demo: { ...GOOD.demo, compare: true } },
-			/compare: needs exactly one scene/,
+			/compare: needs exactly one scene of the kind ui or cli/,
 		],
 		['a misspelled field', { demo: { ...GOOD.demo, stpes: [] } }, /stpes: is not a known field/],
 		['a word in place of a form', { demo: 'skip' }, /^demo: must be its form, or \{"skip": "the reason"\}/],

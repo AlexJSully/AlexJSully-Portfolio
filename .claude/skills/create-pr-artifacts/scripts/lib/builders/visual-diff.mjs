@@ -2,20 +2,83 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderVisualDiff } from '../../render/visual-diff.mjs';
-import { VIEWPORTS, captureState, requireSteps } from '../browser/capture.mjs';
+import { VIEWPORTS, captureState, openingOf, requireSteps } from '../browser/capture.mjs';
 import { choosePins, compareCaptures, drawContactSheet, toWebp } from '../browser/compare-images.mjs';
+import { requireSameScene, shiftOfView, thingsApart } from '../browser/same-start.mjs';
+import { distance, nameThings, setupsOf } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { MAX_HTML_BYTES } from '../core/guard.mjs';
 import { SIDES } from '../project/workspace.mjs';
+import { sizeOf, sizesOf } from '../pull-request/screen.mjs';
+import { inScene } from './live.mjs';
 
 /** Image qualities tried in turn until a page fits its limit. */
 const QUALITIES = [0.9, 0.75, 0.6, 0.45];
 
+/** The farthest that a thing of a picture may be from a change that is named after it, in pixels. */
+const BESIDE_PX = 160;
+
+/** Names what a region shows, on both commits where another element took its place. */
+function nameChange(before, after) {
+	return before === after ? after : `${before} → ${after}`;
+}
+
+/** Names a region of a picture after the nearest thing that the scene names, or returns `null` when none is near. */
+function nameNearby({ x, y, width, height }, places) {
+	const [nearest] = Object.entries(places)
+		.filter(([, { reason }]) => !reason)
+		.map(([name, place]) => {
+			const edge = {
+				x: Math.min(Math.max(place.x, x), x + width),
+				y: Math.min(Math.max(place.y, y), y + height),
+			};
+
+			return { name, away: distance(place, edge) };
+		})
+		.toSorted((one, other) => one.away - other.away);
+
+	if (!nearest || nearest.away > BESIDE_PX) {
+		return null;
+	}
+
+	return `${nearest.away === 0 ? 'At' : 'Beside'} ${nearest.name}`;
+}
+
+/** Names what each pinned region shows. Inside one large picture, the things of the scene say where it is. */
+function nameRegions(pinned, before, after, places) {
+	return pinned.map((region, index) =>
+		Object.keys(places).length > 0 && /^canvas\b/.test(after[index])
+			? (nameNearby(region, places) ?? 'Elsewhere in the picture')
+			: nameChange(before[index], after[index]),
+	);
+}
+
 /** Captures one size of a state twice on both commits, to tell a change from what moves by itself. */
-async function captureView({ browser, urlOf }, state, size) {
+async function captureView({ run, browser, urlOf }, state, size) {
 	const [baseUrl, headUrl] = await Promise.all(SIDES.map(urlOf));
+	const { scene } = run;
+	const steps = nameThings(
+		state.steps.filter(({ on }) => !on || on === size),
+		scene?.things,
+	);
+	const setups = setupsOf(scene);
+
+	await requireSameScene(
+		browser,
+		{ base: `${baseUrl}${state.path}`, head: `${headUrl}${state.path}` },
+		{ steps, setups },
+		{ ...openingOf(size), colorScheme: state.colorScheme },
+	);
+
 	const captures = await Promise.all(
-		[baseUrl, headUrl, baseUrl, headUrl].map((url) => captureState(browser, url, state, size)),
+		['base', 'head', 'base', 'head'].map((side) =>
+			captureState(
+				browser,
+				side === 'base' ? baseUrl : headUrl,
+				{ ...state, steps, setup: setups?.[side] },
+				size,
+			),
+		),
 	);
 	const [base, head, baseAgain, headAgain] = captures;
 
@@ -29,19 +92,30 @@ async function captureView({ browser, urlOf }, state, size) {
 		const canvas = await browser.newPage();
 
 		try {
-			const { regions, unstable } = await compareCaptures(canvas, {
-				base: base.png,
-				head: head.png,
-				baseAgain: baseAgain.png,
-				headAgain: headAgain.png,
-			});
+			const compare = (shift) =>
+				compareCaptures(
+					canvas,
+					{ base: base.png, head: head.png, baseAgain: baseAgain.png, headAgain: headAgain.png },
+					[],
+					shift,
+				);
+			const shift = shiftOfView(base.places, head.places);
+			const beyondShift = shift && (await compare(shift));
+			// Where nothing else changed, the move of the view is the change.
+			const isBeyondShift = beyondShift?.regions.length > 0;
+			const { regions, unstable } = isBeyondShift ? beyondShift : await compare();
+
+			const { pinned } = choosePins(regions);
+			const [before, after] = await Promise.all([base, head].map(({ describe }) => describe(pinned)));
 
 			return {
 				size,
 				...VIEWPORTS[size],
 				png: { base: base.png, head: head.png },
 				regions,
-				names: await head.describe(choosePins(regions).pinned),
+				names: nameRegions(pinned, before, after, head.places),
+				apart: thingsApart(base.places, head.places),
+				isBeyondShift,
 				unstable,
 				sides: { base: withoutPage(base), head: withoutPage(head) },
 			};
@@ -58,9 +132,10 @@ function withoutPage({ status, log, steps, emails }) {
 	return { status, log, steps, emails };
 }
 
-/** Captures one state at every size, and saves a picture of it for a person to review. */
-async function captureViews(live, state, number) {
-	const views = await Promise.all(Object.keys(VIEWPORTS).map((size) => captureView(live, state, size)));
+/** Captures one state at each size that the pull request is shown at, and saves a picture of it for a person to review. */
+async function captureViews(shared, state, number) {
+	const live = inScene(shared);
+	const views = await Promise.all(sizesOf(live.run.screen).map((size) => captureView(live, state, size)));
 	const review = join(live.run.dir, 'review', `state-${number}.jpg`);
 	const sheet = await drawContactSheet(
 		live.browser,
@@ -70,7 +145,9 @@ async function captureViews(live, state, number) {
 
 	writeFileSync(review, sheet);
 
-	return { views, review };
+	const { scene } = live.run;
+
+	return { views, review, steps: nameThings(state.steps, scene?.things), setup: scene };
 }
 
 /** Renders the states with the best image quality that fits the page's limit. */
@@ -90,7 +167,7 @@ async function renderToFit({ run, browser }, states) {
 					views: await Promise.all(state.views.map((view) => encode(view, quality))),
 				})),
 			);
-			const html = renderVisualDiff(run, encoded);
+			const html = renderVisualDiff(run, encoded, sizeOf(run.screen));
 
 			if (Buffer.byteLength(html) <= MAX_HTML_BYTES) {
 				return html;
@@ -104,13 +181,13 @@ async function renderToFit({ run, browser }, states) {
 }
 
 /**
- * Builds the visual comparison. A state that cannot be shown is left out with its reason, and only when none can
- * be shown is there no page.
+ * Builds the visual comparison. A state that cannot be shown, or in which no pixel changed, is left out with its reason.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {{ states: { title: string, summary: string, path: string, steps: import('../browser/capture.mjs').Step[] }[] }} data The states.
- * @returns {Promise<{ html: string, review: string[], summary: string }>} The page, a picture per state for a
- *     person to review, and which states are on the page.
+ * @param {{ states: { covers: string[], title: string, summary: string, path: string, steps: import('../browser/capture.mjs').Step[] }[] }} data The states.
+ * @returns {Promise<{ html: string, review: string[], summary: string, covers: string[] }>} The page, a picture per state
+ *     for a person to review, which states are on the page, and the behaviours that these show.
+ * @throws {CliError} When no state is left, or the screenshots do not fit on a page.
  */
 export async function buildVisualDiff(live, { states }) {
 	const shown = [];
@@ -124,10 +201,10 @@ export async function buildVisualDiff(live, { states }) {
 			review.push(captured.review);
 
 			if (captured.views.some(({ regions }) => regions.length > 0)) {
-				shown.push({ ...state, views: captured.views });
+				shown.push({ ...state, ...captured });
 			} else {
 				leftOut.push(
-					`"${state.title}": no pixel changed on desktop or mobile, unless its picture shows that the steps missed the state`,
+					`"${state.title}": no pixel changed on ${sizesOf(live.run.screen).join(' or ')}, unless its picture shows that the steps missed the state`,
 				);
 			}
 		} catch (error) {
@@ -154,5 +231,5 @@ export async function buildVisualDiff(live, { states }) {
 		...leftOut.map((reason) => `left out ${reason}`),
 	].join('; ');
 
-	return { html, review, summary };
+	return { html, review, summary, covers: [...new Set(shown.flatMap(({ covers }) => covers))] };
 }

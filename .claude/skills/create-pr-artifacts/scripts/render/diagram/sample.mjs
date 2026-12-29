@@ -12,10 +12,13 @@ export const SAMPLE_STYLE = `
 .samples h4{color:var(--fg)}
 `;
 
+/** The most pairs of lines that are compared with each other, which keeps the time and the memory of that small. */
+const MOST_PAIRS = 4_000_000;
+
 /** Returns the position in each version of the lines that both have in the same order, as many as there are. */
-function matchLines(before, after) {
+function matchInOrder(before, after) {
 	// The cell at two positions is the most lines that the rest of both versions share.
-	const shared = Array.from({ length: before.length + 1 }, () => Array(after.length + 1).fill(0));
+	const shared = Array.from({ length: before.length + 1 }, () => new Uint32Array(after.length + 1));
 
 	for (let older = before.length - 1; older >= 0; older -= 1) {
 		for (let newer = after.length - 1; newer >= 0; newer -= 1) {
@@ -45,6 +48,38 @@ function matchLines(before, after) {
 }
 
 /**
+ * Matches the lines of both versions. Those of a long text are matched from its start and its end, and between them only
+ * where few enough are left.
+ */
+function matchLines(before, after) {
+	const isLong = (one, other) => one.length * other.length > MOST_PAIRS;
+
+	if (!isLong(before, after)) {
+		return matchInOrder(before, after);
+	}
+
+	const shortest = Math.min(before.length, after.length);
+	let [first, last] = [0, 0];
+
+	while (first < shortest && before[first] === after[first]) {
+		first += 1;
+	}
+
+	while (last < shortest - first && before.at(-1 - last) === after.at(-1 - last)) {
+		last += 1;
+	}
+
+	const [older, newer] = [before, after].map((lines) => lines.slice(first, lines.length - last));
+	const between = isLong(older, newer) ? [] : matchInOrder(older, newer);
+
+	return [
+		...Array.from({ length: first }, (_, index) => [index, index]),
+		...between.map(([was, now]) => [first + was, first + now]),
+		...Array.from({ length: last }, (_, index) => [before.length - 1 - index, after.length - 1 - index]),
+	];
+}
+
+/**
  * A line of a sample.
  *
  * @typedef {{ text: string, change?: 'added' | 'removed' }} SampleLine
@@ -59,11 +94,12 @@ function matchLines(before, after) {
  */
 export function markSamples([before, after]) {
 	const [older, newer] = [before?.sample ?? [], after?.sample ?? []];
-	const kept = matchLines(older, newer);
-	const mark = (lines, side, change) =>
-		lines.map((text, index) =>
-			!before || !after || kept.some((pair) => pair[side] === index) ? { text } : { text, change },
-		);
+	const matches = matchLines(older, newer);
+	const mark = (lines, side, change) => {
+		const kept = new Set(matches.map((pair) => pair[side]));
+
+		return lines.map((text, index) => (!before || !after || kept.has(index) ? { text } : { text, change }));
+	};
 
 	return [mark(older, 0, 'removed'), mark(newer, 1, 'added')];
 }
@@ -75,16 +111,17 @@ export const signLine = ({ text, change }) => `${change ? SIGNS[change] : ' '} $
  * Renders the lines of one version.
  *
  * @param {SampleLine[]} lines The lines.
+ * @param {(text: string, index: number) => string} [write] Writes the text of a line as HTML.
  * @returns {string} HTML.
  */
-export function renderLines(lines) {
-	const rows = lines.map((line) => {
-		const text = escapeHtml(signLine(line));
+export function renderLines(lines, write = escapeHtml) {
+	const rows = lines.map((line, index) => {
+		const text = signLine({ ...line, text: '' }) + write(line.text, index);
 
 		return line.change ? `<span class="${line.change}">${text}</span>` : text;
 	});
 
-	return `<pre class="sample">${rows.join('\n')}</pre>`;
+	return `<pre class="sample" translate="no">${rows.join('\n')}</pre>`;
 }
 
 /**

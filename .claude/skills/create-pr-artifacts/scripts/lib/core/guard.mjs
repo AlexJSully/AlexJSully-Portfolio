@@ -98,6 +98,14 @@ export function escapePattern(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 
+/**
+ * Leaves out the port of each server on this computer, which is another one in every run.
+ *
+ * @param {string} text The text.
+ * @returns {string} The text, in which `localhost:4173` is `localhost`.
+ */
+export const withoutPort = (text) => text.replace(/\b(localhost|127\.0\.0\.1):\d+/g, '$1');
+
 /** Matches a text exactly, where it does not continue into a longer name. */
 function exactly(text, flags = 'g') {
 	return new RegExp(`(?<![\\w-])${escapePattern(text)}(?![\\w-])`, flags);

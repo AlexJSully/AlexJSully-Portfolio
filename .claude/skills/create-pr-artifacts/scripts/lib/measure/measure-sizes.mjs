@@ -4,7 +4,7 @@ import { arch, cpus, platform } from 'node:os';
 import { extname, join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { openPage } from '../browser/browser.mjs';
-import { VIEWPORTS, visit } from '../browser/capture.mjs';
+import { openingOf, visit } from '../browser/capture.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { run } from '../core/processes.mjs';
 
@@ -170,12 +170,13 @@ async function readDownload(request) {
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {string} origin Address of the site.
  * @param {string} path Page to open.
+ * @param {'desktop' | 'mobile'} [size] Size of the page.
  * @returns {Promise<{ groups: Record<string, { raw: number, gzip: number }>, requests: number }>}
  *     Totals per group and the number of files.
  * @throws {CliError} When the page answers with an error, or when the size of a file cannot be read.
  */
-export async function measurePageLoad(browser, origin, path) {
-	const { page, close } = await openPage(browser, { viewport: VIEWPORTS.desktop });
+export async function measurePageLoad(browser, origin, path, size = 'desktop') {
+	const { page, close } = await openPage(browser, openingOf(size));
 	const downloads = [];
 
 	// A stream that stays open never finishes, and the browser drops a body once the page goes on to another one.

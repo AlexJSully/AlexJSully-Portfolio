@@ -8,6 +8,9 @@ import { shortSha } from '../core/short-sha.mjs';
 /** The oldest major version of Node.js that the skill runs on. */
 const MIN_NODE_MAJOR = 22;
 
+/** The most issues that are read of those that a pull request closes. */
+const MAX_ISSUES = 3;
+
 /** GitHub's extension for the Artifacts tab. */
 const EXTENSION = 'github/gh-pr-artifact';
 
@@ -128,9 +131,30 @@ export function firstLine(stderr) {
  */
 
 /**
+ * Reads an issue that a pull request closes. One that the signed-in user cannot read says why.
+ *
+ * @param {{ number: number, repository: { name: string, owner: { login: string } } }} reference The issue.
+ * @param {Gh} gh Runs `gh`.
+ * @returns {Promise<{ name: string, title: string, body: string } | { name: string, problem: string }>} What it says.
+ */
+async function readIssue({ number, repository }, gh) {
+	const repo = `${repository.owner.login}/${repository.name}`;
+	const name = `${repo}#${number}`;
+	const result = await gh(['issue', 'view', String(number), '--repo', repo, '--json', 'title,body']);
+
+	if (result.status !== 0) {
+		return { name, problem: redact(firstLine(result.stderr)).text };
+	}
+
+	const { title, body } = JSON.parse(result.stdout);
+
+	return { name, title: redact(title).text, body: redact(body ?? '').text };
+}
+
+/**
  * Reads everything a run needs to know about a pull request. The base is the merge base rather than
  * the tip of the target branch, so a comparison shows this pull request's changes and no one else's. Private values in
- * the title and the description are replaced.
+ * the title, the description, the commits and the issues are replaced.
  *
  * @param {string} repo `owner/name`.
  * @param {number} number Pull request number.
@@ -139,7 +163,7 @@ export function firstLine(stderr) {
  */
 export async function fetchPullRequest(repo, number, gh = runGh) {
 	const fields =
-		'title,body,author,state,url,baseRefName,baseRefOid,headRefOid,headRepositoryOwner,isCrossRepository';
+		'title,body,author,state,url,baseRefName,baseRefOid,headRefOid,headRepositoryOwner,isCrossRepository,commits,closingIssuesReferences';
 	const [viewText, filesText, viewer, repository] = await Promise.all([
 		read(gh, ['pr', 'view', String(number), '--repo', repo, '--json', fields], `pull request ${repo}#${number}`),
 		read(
@@ -151,11 +175,14 @@ export async function fetchPullRequest(repo, number, gh = runGh) {
 		read(gh, ['repo', 'view', repo, '--json', 'viewerPermission'], `repository ${repo}`),
 	]);
 	const view = JSON.parse(viewText);
-	const mergeBase = await read(
-		gh,
-		['api', `repos/${repo}/compare/${view.baseRefOid}...${view.headRefOid}`, '--jq', '.merge_base_commit.sha'],
-		'the merge base',
-	);
+	const [mergeBase, ...issues] = await Promise.all([
+		read(
+			gh,
+			['api', `repos/${repo}/compare/${view.baseRefOid}...${view.headRefOid}`, '--jq', '.merge_base_commit.sha'],
+			'the merge base',
+		),
+		...view.closingIssuesReferences.slice(0, MAX_ISSUES).map((reference) => readIssue(reference, gh)),
+	]);
 
 	return {
 		repo,
@@ -163,6 +190,11 @@ export async function fetchPullRequest(repo, number, gh = runGh) {
 		url: view.url,
 		title: redact(view.title).text,
 		body: redact(view.body ?? '').text,
+		commits: view.commits.map(({ messageHeadline, messageBody }) => ({
+			title: redact(messageHeadline).text,
+			body: redact(messageBody).text,
+		})),
+		issues,
 		state: view.state,
 		author: view.author.login,
 		// A workflow's token has no user, so nothing is known about who is asking.
@@ -228,9 +260,29 @@ export async function listFiles(repo, sha, gh = runGh) {
  * @param {Gh} [gh] Runs `gh`.
  * @returns {Promise<string | null>} The contents, or `null` when the commit has no such file.
  */
-export async function readFileAt(repo, path, sha, gh = runGh) {
+export function readFileAt(repo, path, sha, gh = runGh) {
+	return readContents(repo, path, sha, ['-H', 'Accept: application/vnd.github.raw+json'], gh);
+}
+
+/**
+ * Reads one file of a commit that is not text, such as a picture of up to 1 MB.
+ *
+ * @param {string} repo `owner/name`.
+ * @param {string} path Path in the repository.
+ * @param {string} sha Commit SHA.
+ * @param {Gh} [gh] Runs `gh`.
+ * @returns {Promise<Buffer | null>} The contents, or `null` when the commit has no such file.
+ */
+export async function readBytesAt(repo, path, sha, gh = runGh) {
+	const encoded = await readContents(repo, path, sha, ['--jq', '.content'], gh);
+
+	return encoded === null ? null : Buffer.from(encoded, 'base64');
+}
+
+/** Asks for a file of a commit, and returns `null` when there is none. */
+async function readContents(repo, path, sha, options, gh) {
 	const url = `repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`;
-	const result = await gh(['api', url, '-H', 'Accept: application/vnd.github.raw+json']);
+	const result = await gh(['api', url, ...options]);
 
 	if (result.status !== 0) {
 		if (result.stderr.includes('HTTP 404')) {

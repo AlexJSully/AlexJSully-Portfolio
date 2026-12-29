@@ -265,10 +265,11 @@ describe('ensurePrepared', () => {
 		await Promise.all(['b', 'h'].map((sha) => download('octo/app', sha, join(state.dir, `${sha}.archive`))));
 
 		const script = `
-			import { copyFileSync } from 'node:fs';
+			import { copyFileSync, readdirSync, writeFileSync } from 'node:fs';
 			import { ensurePrepared } from ${JSON.stringify(import.meta.resolve('./workspace.mjs'))};
 			const state = ${JSON.stringify(state)};
-			while (Date.now() < ${Date.now() + 1500}) {}
+			writeFileSync(state.dir + '/started-' + process.pid, '');
+			while (readdirSync(state.dir).filter((name) => name.startsWith('started-')).length < 6) {}
 			const sides = await ensurePrepared(state, async (_, sha, file) => copyFileSync(state.dir + '/' + sha + '.archive', file));
 			console.log(sides.base.state, sides.head.state);`;
 		const results = await Promise.all(
@@ -459,6 +460,10 @@ describe('serveSide', () => {
 
 		try {
 			assert.equal(await (await fetch(site.url)).text(), 'from the app');
+
+			const port = Number(new URL(site.url).port);
+
+			assert.ok(port >= 20_000 && port < 30_000, `the system could have given ${port} to another program`);
 		} finally {
 			await site.stop();
 		}

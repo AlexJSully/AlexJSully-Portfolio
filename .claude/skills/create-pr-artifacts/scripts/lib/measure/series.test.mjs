@@ -47,4 +47,14 @@ describe('alternate and toSeries', () => {
 			[{ name: 'Time', base: [4, 5], head: [3, 6] }],
 		);
 	});
+
+	it('keeps the course of the run whose figure is in the middle', () => {
+		const run = (rate) => ({ rate, traces: { rate: [[0, rate]] } });
+		const samples = { base: [run(30), run(10), run(20)], head: [run(5), run(7), run(6)] };
+
+		assert.deepEqual(toSeries(samples, [{ key: 'rate', name: 'Rate' }])[0].trace, {
+			base: [[0, 20]],
+			head: [[0, 6]],
+		});
+	});
 });

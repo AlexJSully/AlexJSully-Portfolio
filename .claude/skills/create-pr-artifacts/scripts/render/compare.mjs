@@ -2,25 +2,36 @@
 // other. The curtain, the fade, and their inline handlers are adapted from GitHub's visual-diff-report recipe,
 // whose source and licence are in ../vendor/visual-diff-report.
 import { escapeHtml } from './page.mjs';
+import { VIEWER_STYLE } from './viewer.mjs';
 
 /** Half the width in which the curtain's line can be grabbed, in pixels. */
 const REACH = 22;
 
+/** Height of the row with the names of both sides in pixels. */
+export const NAMES_HEIGHT = 30;
+
 const MODES = { curtain: 'Curtain', split: 'Split', onion: 'Onion skin' };
+
+/** Selects the viewer in which a way to compare is chosen. */
+const shownAs = (mode) => `.viewer:has([name^=mode][value=${mode}]:checked)`;
 
 const THUMB = `appearance:none;box-sizing:border-box;width:${REACH * 2}px;height:100%;border:0;border-radius:0;background:none;pointer-events:auto;cursor:ew-resize;touch-action:pan-y`;
 
-const STYLE = `
+/** Style of a choice between a few options, of which one holds. */
+export const CHOICES_STYLE = `
 .choices{display:inline-flex;gap:2px;margin:0;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
 .choices label{position:relative;padding:4px 12px;border:1px solid transparent;border-radius:6px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
 .choices label:has(:checked){background:var(--card);border-color:var(--muted);color:var(--fg)}
 .choices label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.compare{container-type:inline-size;--split:50%;--fade:50%;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--inset)}
+`;
+
+const STYLE = `
+.compare{container-type:inline-size;--split:50%;--fade:50%;border:1px solid var(--line);border-radius:10px;overflow:hidden;isolation:isolate;background:var(--inset)}
 .compare-view{overflow-x:auto}
-.panes{display:grid;grid-template:"before-name after-name" auto "picture picture" auto/minmax(min-content,1fr) minmax(min-content,1fr)}
-.side-name{padding:5px 12px;border-bottom:1px solid var(--line);font-size:12px;font-weight:600}
-.side-name--before{grid-area:before-name;color:var(--accent)}
-.side-name--after{grid-area:after-name;color:var(--green);text-align:right}
+.panes{display:grid;grid-template:"before-name after-name" ${NAMES_HEIGHT}px "picture picture" auto/minmax(min-content,1fr) minmax(min-content,1fr)}
+.side-name{position:sticky;top:0;z-index:2;align-self:start;box-sizing:border-box;margin:0;height:${NAMES_HEIGHT}px;padding:5px 12px;overflow:hidden;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--inset);font-size:12px;font-weight:600}
+.side-name--before{grid-area:before-name-start/before-name-start/picture-end/before-name-end;color:var(--accent)}
+.side-name--after{grid-area:after-name-start/after-name-start/picture-end/after-name-end;color:var(--green);text-align:right}
 .shot,.pins,.handle{grid-area:picture;min-width:0}
 .shot{background:var(--card)}
 .shot--after{clip-path:inset(0 0 0 var(--split))}
@@ -40,25 +51,27 @@ const STYLE = `
 .bar button{font:inherit;font-weight:600;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer}
 .bar button:hover{border-color:var(--accent)}
 .bar--fade{display:none}
-main:has([name=mode][value=split]:checked) :is(.handle,.bar){display:none}
-main:has([name=mode][value=split]:checked) .panes{grid-template-areas:"before-name after-name" "before after";column-gap:12px}
-main:has([name=mode][value=split]:checked) .side-name--after{text-align:left}
-main:has([name=mode][value=split]:checked) .shot--before{grid-area:before}
-main:has([name=mode][value=split]:checked) :is(.shot--after,.pins){grid-area:after;clip-path:none}
-main:has([name=mode][value=onion]:checked) :is(.handle,.bar--wipe){display:none}
-main:has([name=mode][value=onion]:checked) .bar--fade{display:flex}
-main:has([name=mode][value=onion]:checked) .shot--after{clip-path:none;opacity:var(--fade)}
+${shownAs('split')} :is(.handle,.bar){display:none}
+${shownAs('split')} .panes{grid-template-areas:"before-name after-name" "before after";column-gap:12px}
+${shownAs('split')} .side-name--before{grid-row-end:before-end}
+${shownAs('split')} .side-name--after{grid-row-end:after-end;text-align:left}
+${shownAs('split')} .shot--before{grid-area:before}
+${shownAs('split')} :is(.shot--after,.pins){grid-area:after;clip-path:none}
+${shownAs('onion')} :is(.handle,.bar--wipe){display:none}
+${shownAs('onion')} .bar--fade{display:flex}
+${shownAs('onion')} .shot--after{clip-path:none;opacity:var(--fade)}
 `;
 
 /**
  * Returns the styles that put one picture of a split above the other where there is no room for both.
  *
  * @param {number} stackBelow Width of the comparison in pixels under which they stack.
- * @param {string} [scope] Selector of what the comparison is in. By default, that is any on the page.
+ * @param {string} [scope] Selector, without a space, that the viewer of the comparison matches. By default, any does.
  * @returns {string} CSS.
  */
 export function stackStyle(stackBelow, scope = '') {
-	return `@container (max-width:${stackBelow}px){main:has([name=mode][value=split]:checked) ${scope} .panes{grid-template:"before-name" auto "before" auto "after-name" auto "after" auto/minmax(min-content,1fr)}}\n`;
+	return `@container (max-width:${stackBelow}px){${shownAs('split')}${scope} .panes{grid-template:"before-name" ${NAMES_HEIGHT}px "before" auto "after-name" ${NAMES_HEIGHT}px "after" auto/minmax(min-content,1fr)}}
+`;
 }
 
 /**
@@ -66,7 +79,7 @@ export function stackStyle(stackBelow, scope = '') {
  *
  * @returns {string} CSS.
  */
-export const compareStyle = () => STYLE + stackStyle(560);
+export const compareStyle = () => VIEWER_STYLE + CHOICES_STYLE + STYLE + stackStyle(560);
 
 /** Returns an inline handler that moves a comparison to `value`, a script expression from 0 to 100. */
 function moveTo(property, control, value) {
@@ -92,25 +105,27 @@ function renderBar(control, property, label, stops) {
  * @param {string} label What is chosen, for a screen reader.
  * @param {Record<string, string>} options Text of each option by its value.
  * @param {string} [chosen] Value chosen at first. By default the first one.
+ * @param {Record<string, string>} [notes] HTML after the text of an option, by its value.
  * @returns {string} HTML.
  */
-export function renderChoices(name, label, options, chosen = Object.keys(options)[0]) {
+export function renderChoices(name, label, options, chosen = Object.keys(options)[0], notes = {}) {
 	const items = Object.entries(options).map(
 		([value, text]) =>
-			`<label><input class="sr" type="radio" name="${name}" value="${value}" autocomplete="off"${value === chosen ? ' checked' : ''}>${escapeHtml(text)}</label>`,
+			`<label><input class="sr" type="radio" name="${name}" value="${value}" autocomplete="off"${value === chosen ? ' checked' : ''}>${escapeHtml(text)}${notes[value] ?? ''}</label>`,
 	);
 
 	return `<fieldset class="choices"><legend class="sr">${escapeHtml(label)}</legend>${items.join('')}</fieldset>`;
 }
 
 /**
- * Renders the choice of how every comparison on the page is shown.
+ * Renders the choice of how the comparisons in one viewer are shown.
  *
+ * @param {string} view Name of the viewer, unique on the page.
  * @param {'curtain' | 'split' | 'onion'} [chosen] The way chosen at first.
  * @returns {string} HTML.
  */
-export function renderModes(chosen) {
-	return renderChoices('mode', 'How to compare', MODES, chosen);
+export function renderModes(view, chosen) {
+	return renderChoices(`mode-${view}`, 'How to compare', MODES, chosen);
 }
 
 /**

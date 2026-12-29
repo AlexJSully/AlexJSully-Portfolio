@@ -48,7 +48,7 @@ describe('renderArchitecture', () => {
 	it('compares before with after, each with its own arrow heads', () => {
 		assert.match(html, /shot--before">.*id="parts-before-tip".*shot--after">.*id="parts-after-tip"/);
 		assert.match(html, /value="split" autocomplete="off" checked/);
-		assert.match(html, /Runs on <code>main<\/code> thread/);
+		assert.match(html, /Runs on <code translate="no">main<\/code> thread/);
 	});
 
 	it('says what replaced a part, instead of calling it removed while it is still there', () => {
@@ -57,9 +57,28 @@ describe('renderArchitecture', () => {
 		assert.match(html, /Removed or replaced by this PR/);
 	});
 
+	it('opens with what holds before and after, ahead of the diagram, and lists what changes beside it', () => {
+		assert.match(
+			html,
+			/<h2>What is different<\/h2>[\s\S]*<h3>Before<\/h3>[\s\S]*How the parts connect[\s\S]*<h3>What changes<\/h3>/,
+		);
+	});
+
 	it('explains only the kinds in use', () => {
 		assert.match(html, /key--removed/);
 		assert.ok(!/<span class="key key--changed">/.test(html));
+	});
+
+	it('marks where the data starts and ends, and shows both above the diagram, only where the form names them', () => {
+		const withEnds = { ...ARCHITECTURE, data: { ...ARCHITECTURE.data, ends: { start: 'a', end: 'b' } } };
+		const page = renderArchitecture(PR, withEnds);
+		const without = renderArchitecture(PR, ARCHITECTURE);
+
+		assert.deepEqual(pageProblems(page), []);
+		assert.match(page, /class="end"[^>]*>▶ Start<[\s\S]*class="end"[^>]*>■ End</);
+		assert.match(page, /<h3>What goes in <span>A<\/span>[\s\S]*What comes out after <span>B<\/span>/);
+		assert.match(page, /\(function, the start, added by this PR\)/);
+		assert.ok(!/Start|What goes in|class="ends"|\.ends\{/.test(without));
 	});
 
 	it('compares the data itself, and marks each line that only one side has', () => {
@@ -90,15 +109,31 @@ describe('renderArchitecture', () => {
 		const [, card] = page.split('<h2>How the data flows</h2>');
 		const [before, after] = card.split('</section>')[0].split('<details class="as-text">').slice(1);
 
-		assert.match(before, /<pre class="sample"> {2}name: sam<\/pre>/);
-		assert.match(before, /<pre class="sample"><span class="removed">− saved: yes<\/span><\/pre>/);
-		assert.match(after, /<pre class="sample"><span class="added">\+ saved: no<\/span><\/pre>/);
+		assert.match(before, /<pre class="sample" translate="no"> {2}name: sam<\/pre>/);
+		assert.match(before, /<pre class="sample" translate="no"><span class="removed">− saved: yes<\/span><\/pre>/);
+		assert.match(after, /<pre class="sample" translate="no"><span class="added">\+ saved: no<\/span><\/pre>/);
 	});
 
 	it('says what the signs mean for a line that moved too', () => {
 		const page = renderArchitecture(PR, ARCHITECTURE);
 
 		assert.match(page, /A line with − is gone or moved, and one with \+ is new or moved\./);
+	});
+
+	it('shows recorded records after the diagram of the data, before the fields', () => {
+		const recorded = {
+			html: '<section>Recorded</section>',
+			added: '<p>Added</p>',
+			style: '.lane{}',
+			notes: ['A note.'],
+		};
+		const page = renderArchitecture(PR, ARCHITECTURE, recorded);
+
+		assert.match(
+			page,
+			/How the data flows[\s\S]*<section>Recorded<\/section>[\s\S]*What changes in the data[\s\S]*<p>Added<\/p>[\s\S]*A note\./,
+		);
+		assert.match(page, /\.lane\{\}/);
 	});
 
 	it('explains terms and shows how data flows only when there are any', () => {
@@ -124,7 +159,8 @@ describe('the page in use', () => {
 
 	after(() => browser.close());
 
-	const shown = (view) => page.locator(`.focus:has([name=${view}]) .about h3:visible`).allTextContents();
+	const shown = (view) =>
+		page.locator(`.focus:has([name=${view}]) .about:not(.about--none) h3:visible`).allTextContents();
 
 	/** Picks a step, a part or the whole, whose radio button is behind its label. */
 	const pick = (id) => page.locator(`label:has(#${id})`).click();
@@ -218,6 +254,132 @@ describe('the page in use', () => {
 		);
 	});
 
+	/** Picks something with the mouse alone, because Playwright's own click can scroll the page first. */
+	const press = async (id) => {
+		const label = page.locator(`label:has(#${id})`);
+
+		await label.evaluate((element) => {
+			const row = element.closest('.picks');
+
+			row.scrollLeft = element.offsetLeft - row.clientWidth / 2;
+		});
+
+		const { x, y, width, height } = await label.boundingBox();
+
+		await page.mouse.click(x + width / 2, y + height / 2);
+	};
+
+	/** An architecture whose diagrams are taller than a window, with a long text on one step. */
+	const TALL = (() => {
+		const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+		const side = {
+			nodes: ids.map((id) => ({
+				id,
+				label: `Part ${id}`,
+				shape: 'process',
+				kind: 'context',
+				sample: Array.from({ length: 6 }, (_, line) => `${id}${line}: 1`),
+			})),
+			edges: ids.slice(1).map((id, index) => ({ from: ids[index], to: id, label: 'data' })),
+			points: [],
+		};
+		const walk = side.edges.map(({ from, to }, index) => ({
+			title: `Step to ${to}`,
+			from,
+			to,
+			before: index === 3 ? 'Waits for every one of them. '.repeat(12) : 'Waits.',
+			after: 'Goes on.',
+			dataStep: index + 1,
+		}));
+
+		return {
+			...ARCHITECTURE,
+			before: side,
+			after: side,
+			walk,
+			data: { summary: 'x', before: side, after: side, walk },
+		};
+	})();
+
+	for (const [width, height] of [
+		[1880, 1280],
+		[1440, 800],
+		[900, 800],
+		[390, 844],
+	]) {
+		it(`never moves the page or a button when something is picked, and shows what was picked, at ${width} by ${height}`, async () => {
+			await page.setViewportSize({ width, height });
+			await page.setContent(renderArchitecture(PR, TALL));
+
+			for (const view of ['parts', 'data']) {
+				const viewer = page.locator(`.viewer:has([name=${view}])`);
+				const moves = viewer.locator('.picks .move');
+
+				await viewer.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+
+				const place = () =>
+					viewer.evaluate((element) => {
+						const { top } = element.querySelectorAll('.picks .move')[1].getBoundingClientRect();
+
+						return { top, page: scrollY, length: document.documentElement.scrollHeight };
+					});
+				const start = await place();
+				const isShown = (selector) =>
+					viewer.locator(selector).evaluate((element) => {
+						const box = element.getBoundingClientRect();
+						const frame = element.closest('.compare-view').getBoundingClientRect();
+
+						return box.top >= frame.top && box.bottom <= frame.bottom && frame.top >= 0;
+					});
+
+				for (const index of TALL.walk.keys()) {
+					await moves.last().click();
+					assert.deepEqual(await place(), start, `${view}, Next ${index + 1}`);
+					assert.ok(await isShown(`.shot--after .link.e${index}`), `${view}, arrow ${index + 1}`);
+				}
+
+				await moves.first().click();
+				await press(`${view}-0`);
+				assert.ok(await isShown('.shot--after .link.e0'), `${view}, back at the first arrow`);
+				await press(`${view}-${TALL.walk.length + 8}`);
+				assert.ok(await isShown('.shot--after .n8'), `${view}, the last box`);
+				await press(`${view}-none`);
+				assert.ok(await page.locator(`#${view}-none`).isChecked());
+				assert.deepEqual(await place(), start, view);
+			}
+		});
+
+		it(`keeps the ways to compare in view at the end of each diagram, and changes that one alone, at ${width} by ${height}`, async () => {
+			await page.setViewportSize({ width, height });
+			await page.setContent(renderArchitecture(PR, TALL));
+
+			const [parts, data] = await page.locator('.viewer').all();
+			const areasOf = (viewer) =>
+				viewer.locator('.panes').evaluate((panes) => getComputedStyle(panes).gridTemplateAreas);
+			const before = await areasOf(parts);
+
+			await data.locator('.compare').evaluate((element) => element.scrollIntoView({ block: 'end' }));
+
+			for (const name of ['Curtain', 'Onion skin', 'Split']) {
+				const label = data.locator('.tools label', { hasText: name });
+
+				assert.ok(
+					await label.evaluate((element) => {
+						const { left, width: wide, top, height: high } = element.getBoundingClientRect();
+
+						return element.contains(document.elementFromPoint(left + wide / 2, top + high / 2));
+					}),
+					`${name} is covered or out of view`,
+				);
+				await label.click();
+			}
+
+			await data.locator('.tools label', { hasText: 'Curtain' }).click();
+			assert.equal(await areasOf(parts), before);
+			assert.notEqual(await areasOf(data), before);
+		});
+	}
+
 	it('puts before and after side by side wherever a diagram has the room, whatever the other one needs', async () => {
 		const wide = ['c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ id, label: id, shape: 'module', kind: 'context' }));
 		const spread = (side) => ({
@@ -234,6 +396,7 @@ describe('the page in use', () => {
 				}),
 			);
 
+		await page.setViewportSize({ width: 1280, height: 720 });
 		await page.setContent(
 			renderArchitecture(PR, {
 				...ARCHITECTURE,

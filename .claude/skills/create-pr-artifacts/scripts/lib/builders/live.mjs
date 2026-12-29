@@ -1,7 +1,7 @@
 // Starts what the artifacts that run the application share: the browser, and a site for each commit.
 import { CliError } from '../core/cli-error.mjs';
 import { clock } from '../core/run-state.mjs';
-import { SIDES } from '../project/workspace.mjs';
+import { SIDES, servesPage } from '../project/workspace.mjs';
 
 /**
  * What the live artifacts share.
@@ -16,6 +16,8 @@ import { SIDES } from '../project/workspace.mjs';
  * @property {boolean} [usesServiceWorkers] Whether its pages may use service workers.
  * @property {(run: Record<string, any>, side: string) => Promise<import('../project/workspace.mjs').Site>} serve Starts
  *     a site of a commit with the settings of a run.
+ * @property {(side: string) => Promise<string>} [sceneUrlOf] Address of a commit's site as the data's `scene` serves
+ *     it, when the scene has a `start` of its own.
  */
 
 /** Returns how to find the address of a commit's site, which starts on first use and is then added to `sites`. */
@@ -44,6 +46,37 @@ export async function stopSites(sites) {
 }
 
 /**
+ * Returns the settings of a run whose pages another command serves.
+ *
+ * @param {Record<string, any>} run The run.
+ * @param {string} start The command.
+ * @returns {Record<string, any>} The run, for which that command has to work.
+ */
+export const startedWith = (run, start) => ({ ...run, app: { ...run.app, start }, requiresStart: true });
+
+/**
+ * Returns the running application as the data's `scene` serves it.
+ *
+ * @param {Live} live The running application.
+ * @returns {Live} The application, with the sites that every artifact which shows the scene shares.
+ */
+export const inScene = (live) => (live.sceneUrlOf ? { ...live, urlOf: live.sceneUrlOf } : live);
+
+/**
+ * Returns the running application with an address that serves its pages, which can be that of the data's `scene` alone.
+ *
+ * @param {Live} live The running application.
+ * @returns {Live | null} The application, or `null` when nothing serves a page of it.
+ */
+export function pagesOf(live) {
+	if (servesPage(live.run)) {
+		return live;
+	}
+
+	return live.run.scene?.start ? inScene(live) : null;
+}
+
+/**
  * Returns the running application with the settings of a demo, and with sites of its own when the demo changes what a
  * site starts from.
  *
@@ -54,15 +87,13 @@ export async function stopSites(sites) {
  */
 export function withOwn(live, { env = {}, start, files = [], prepare = [] }, sites) {
 	if (Object.keys(env).length === 0 && !start && files.length === 0 && prepare.length === 0) {
-		return live;
+		return inScene(live);
 	}
 
-	const { app } = live.run;
-	const run = {
-		...live.run,
-		app: { ...app, env: { ...app.env, ...env }, start: start ?? app.start },
-		requiresStart: Boolean(start),
-	};
+	const { app, scene } = live.run;
+	const own = { ...live.run, app: { ...app, env: { ...app.env, ...env } } };
+	const command = start ?? scene?.start;
+	const run = command ? startedWith(own, command) : own;
 
 	return { ...live, run, urlOf: serveOnce(live.serve, run, sites), usesServiceWorkers: Boolean(start) };
 }
@@ -94,6 +125,9 @@ export function createLive(run, services) {
 	};
 
 	const urlOf = serveOnce(services.serveSide, run, sites);
+	const sceneUrlOf = run.scene?.start
+		? serveOnce(services.serveSide, startedWith(run, run.scene.start), sites)
+		: undefined;
 
 	return {
 		async get(needed = SIDES) {
@@ -115,6 +149,7 @@ export function createLive(run, services) {
 				lacksProject: (side) => Boolean(sides[side].isMissing),
 				mayContinue: () => clock(run).optionalWork,
 				urlOf,
+				sceneUrlOf,
 				serve: services.serveSide,
 			};
 		},

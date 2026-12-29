@@ -1,6 +1,6 @@
 // Downloads the base and head commits into the run's folder, installs and builds them there, and serves them on
 // localhost. That code runs as the user and is not sandboxed: it can read their files and what their programs hold.
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import {
 	constants,
 	copyFileSync,
@@ -37,6 +37,12 @@ const COMMAND_TIMEOUT_MS = 8 * 60_000;
 /** The longest a server may take to answer, and one that a demo asks for, which can download what it runs first. */
 const READY_TIMEOUT_MS = 60_000;
 const REQUIRED_TIMEOUT_MS = 180_000;
+
+/** The ports to pick from. By default no system gives these to a connection, so one stays free until its server starts. */
+const PORTS = { first: 20_000, end: 30_000 };
+
+/** How many ports to try before giving up. */
+const PORT_TRIES = 50;
 
 /** Variables of the user's environment that are passed on, because a program needs them to start at all. */
 const PASSED_THROUGH = [
@@ -793,15 +799,22 @@ async function answers(url) {
 
 /** Returns a port that is free now. */
 async function freePort() {
-	const server = createServer();
+	for (let tried = 0; tried < PORT_TRIES; tried += 1) {
+		const port = randomInt(PORTS.first, PORTS.end);
+		const server = createServer();
+		const isFree = await new Promise((done) => {
+			server.once('error', () => done(false));
+			server.listen(port, '127.0.0.1', () => done(true));
+		});
 
-	await new Promise((done) => server.listen(0, '127.0.0.1', done));
+		if (isFree) {
+			await new Promise((done) => server.close(done));
 
-	const { port } = server.address();
+			return port;
+		}
+	}
 
-	await new Promise((done) => server.close(done));
-
-	return port;
+	throw new CliError(`no free port was found from ${PORTS.first} to ${PORTS.end - 1}`);
 }
 
 /**

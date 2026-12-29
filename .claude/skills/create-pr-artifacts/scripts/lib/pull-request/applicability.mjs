@@ -1,11 +1,8 @@
 // Decides which artifacts could apply to a pull request, from its files, its application, and what the user said.
 
-/** A code tour is made above either limit, counting only files a person reviews. */
+/** A pull request without code or settings, such as one of documentation, gets a code tour above either limit. */
 const TOUR_FILES = 5;
 const TOUR_LINES = 200;
-
-/** An architecture comparison is offered when imports change in at least this many source files. */
-const REWIRED_FILES = 3;
 
 /** The most files that a reason names. */
 const MOST_NAMED = 3;
@@ -50,29 +47,57 @@ const KINDS = [
 	['config', /\.(?:json|ya?ml|toml|ini|cfg|conf|properties|xml)$/],
 ];
 
-/** Artifacts that run the pull request's code. */
-export const NEEDS_CODE = ['visual-diff', 'performance', 'demo'];
+/** Artifacts that cannot be made without running the pull request's code. */
+export const NEEDS_CODE = ['visual-diff', 'performance', 'network', 'bug-fix', 'demo'];
+
+/** Artifacts that can run it. The architecture does so only to follow records through it. */
+export const CAN_RUN_CODE = [...NEEDS_CODE, 'architecture'];
+
+/**
+ * Returns whether an artifact runs the pull request's code as its form is filled in.
+ *
+ * @param {string} name The artifact.
+ * @param {any} form Its form, or a reason to skip it.
+ * @returns {boolean} Whether it does.
+ */
+export function runsCode(name, form) {
+	const { recorded } = (name === 'architecture' && form?.data) || {};
+
+	return Boolean(form) && !form.skip && (NEEDS_CODE.includes(name) || Boolean(recorded && !recorded.skip));
+}
+
+/**
+ * Returns whether an artifact opens a page of the application as its form is filled in.
+ *
+ * @param {string} name The artifact.
+ * @param {any} form Its form, or a reason to skip it.
+ * @returns {boolean} Whether it does.
+ */
+export function opensPage(name, form) {
+	if (!form || form.skip) {
+		return false;
+	}
+
+	switch (name) {
+		case 'visual-diff':
+			return true;
+		case 'performance':
+			return Boolean(form.page || !form.timing?.length);
+		case 'network':
+		case 'bug-fix':
+			return form.cases.some(({ page }) => page);
+		case 'demo':
+			return form.scenes.some(({ kind }) => kind === 'ui');
+		default:
+			return false;
+	}
+}
 
 /** Kinds a person does not review line by line. */
 export const NOT_REVIEWED = ['lockfile', 'generated', 'asset'];
 
-/** An added or removed line that connects one module to another. */
-const IMPORT_LINE =
-	/^[+-]\s*(?:import\b|from\s+\S+\s+import\b|export\s+.*\bfrom\b|use\s+[\w:]+|#include\b|using\s+\w|require\b|.*\brequire\()/m;
-
-/** A file that says what data holds: a schema, a model, a migration, or a message format. */
-const DATA_FILE =
-	/\.(?:sql|proto|graphqls?|gql|avsc|prisma|xsd|thrift)$|(?:^|\/)(?:migrations?|migrate|schemas?|models?|entities|dtos?)\/|(?:^|[._/-])(?:schema|model|migration|dto|entity|entities|models)\.\w+$/i;
-
-/** An added or removed line that sends, stores, reads, parses or serializes data. */
-const DATA_LINE =
-	/^[+-].*(?:\b(?:fetch|axios(?:\.\w+)?|requests\.\w+|urlopen|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(|\bhttp\.(?:get|post|put|patch|delete|request|NewRequest)\s*\(|\.(?:query|execute|insert\w*|upsert|save|publish|enqueue|produce|putItem|send_?message|send)\s*\(|\b(?:localStorage|sessionStorage|indexedDB)\b|\bJSON\.(?:parse|stringify)\s*\(|\bjson\.(?:loads?|dumps?|Unmarshal|Marshal|NewDecoder|NewEncoder)\s*\(|\b(?:de)?seriali[sz]e\w*\s*(?:<[^()]*>)?\s*\()/im;
-
-/** An added or removed line with a query in SQL, which is told from words such as "select" and "from" by its capitals. */
-const SQL_LINE = /^[+-].*\b(?:INSERT\s+INTO|DELETE\s+FROM|SELECT\b.+\bFROM|UPDATE\b.+\bSET)\b/m;
-
-/** Kinds in which data that is mentioned is not data that the project moves. */
-const NOT_DATA = ['lockfile', 'generated', 'test', 'docs', 'tooling'];
+/** Kinds that hold neither code nor settings. A change to any other can alter how the project works, however small it is. */
+const NO_LOGIC = [...NOT_REVIEWED, 'test', 'docs', 'tooling'];
 
 /**
  * Returns what kind of file a path is.
@@ -85,14 +110,13 @@ export function kindOf(path) {
 }
 
 /**
- * Returns whether a file holds something that a person can use, run or see. A folder that starts with a dot can hold a
- * tool, such as a hook, an action or a skill, so its code counts as well.
+ * Returns what kind of file a path is once the folders that start with a dot count as any other, because such a folder can
+ * hold a tool, a hook, an action, a workflow or a skill.
  */
-function isUsable(path) {
-	const shown = path.replace(/(^|\/)\.(?=[^/]+\/)/g, '$1');
+const kindInside = (path) => kindOf(path.replace(/(^|\/)\.(?=[^/]+\/)/g, '$1'));
 
-	return ['source', 'ui', 'infrastructure'].includes(kindOf(shown));
-}
+/** Returns whether a file holds something that a person can use, run or see. */
+const isUsable = (path) => ['source', 'ui', 'infrastructure'].includes(kindInside(path));
 
 /**
  * Whether one artifact could apply, and why.
@@ -105,13 +129,13 @@ function isUsable(path) {
  * does: whoever fills in the data may still skip one with a reason.
  *
  * @param {import('./github.mjs').ChangedFile[]} files The changed files.
- * @param {{ app: object | null, choice?: import('./choice.mjs').Choice }} context The application found in the
- *     repository, and what the user said, which goes before what the files say.
+ * @param {{ app: object | null, isMobile?: boolean, choice?: import('./choice.mjs').Choice }} context The application found in the
+ *     repository, whether it is one for phones, and what the user said, which goes before what the files say.
  * @returns {Record<string, Verdict>} One verdict per artifact.
  */
-export function assess(files, { app, choice = { asked: [], ruledOut: [] } }) {
+export function assess(files, { app, isMobile = false, choice = { asked: [], ruledOut: [] } }) {
 	return Object.fromEntries(
-		Object.entries(assessFiles(files, app)).map(([name, found]) => {
+		Object.entries(assessFiles(files, app, isMobile)).map(([name, found]) => {
 			if (choice.ruledOut.includes(name)) {
 				return [name, { applies: false, reason: 'the user ruled it out', ruledOut: true }];
 			}
@@ -126,36 +150,72 @@ export function assess(files, { app, choice = { asked: [], ruledOut: [] } }) {
 	);
 }
 
+/** The artifacts that only the reader of the diff can call for, with the field of `change` that does, and why not. */
+const ON_REQUEST = {
+	contract: { field: 'publicChanges', without: 'nothing that others call, set or read changes' },
+	network: { field: 'calls', without: 'no call to a service changes' },
+	'bug-fix': { field: 'fixes', without: 'the change repairs no fault' },
+};
+
+/**
+ * Takes back the offer of each artifact that the reader of the diff has to call for and does not.
+ *
+ * @param {Record<string, Verdict>} verdicts What the files say.
+ * @param {{ publicChanges?: string[], calls?: string[], fixes?: string }} [change] The change, as the
+ *     data file describes it.
+ * @returns {Record<string, Verdict>} The verdicts.
+ */
+export function settle(verdicts, change = {}) {
+	return Object.fromEntries(
+		Object.entries(verdicts).map(([name, found]) => {
+			const { field, without } = ON_REQUEST[name] ?? {};
+			const isUncalled = field && found.applies && !found.asked && !change[field]?.length;
+
+			return [name, isUncalled ? verdict(false, without) : found];
+		}),
+	);
+}
+
+/** Says of an artifact that only the reader of the diff can call for what calls for it. */
+function onRequest(name, logic) {
+	return verdict(
+		logic.length > 0,
+		logic.length > 0
+			? `only when \`${ON_REQUEST[name].field}\` in \`change\` names something`
+			: 'no code or settings change',
+	);
+}
+
 /** Decides from the changed files and the application, before what the user said. */
-function assessFiles(files, app) {
+function assessFiles(files, app, isMobile) {
 	const changed = files.map((file) => ({ ...file, kind: kindOf(file.path) }));
 	const of = (...kinds) => changed.filter(({ kind }) => kinds.includes(kind));
 	const reviewed = changed.filter(({ kind }) => !NOT_REVIEWED.includes(kind));
 	const lines = reviewed.reduce((sum, file) => sum + file.additions + file.deletions, 0);
-	const code = of('source', 'ui', 'infrastructure');
+	const logic = files.filter(({ path }) => !NO_LOGIC.includes(kindInside(path)));
 	const usable = files.filter(({ path }) => isUsable(path));
 	const added = usable.filter(({ status }) => status === 'added').length;
-	const moved = code.filter(({ status }) => status !== 'modified');
-	const rewired = code.filter(({ patch }) => IMPORT_LINE.test(patch));
-	const movesData = ({ patch }) => DATA_LINE.test(patch) || SQL_LINE.test(patch);
-	const data = changed.filter(
-		(file) =>
-			!NOT_DATA.includes(file.kind) && (DATA_FILE.test(file.path) || (code.includes(file) && movesData(file))),
-	);
 	const visual = of('ui', 'asset');
 	const weighed = of('source', 'ui', 'asset', 'manifest', 'lockfile');
-	const noApp = 'no web application or static page was found to run';
+	const isServed = app && (!isMobile || app.start || app.kind === 'static');
+	const noApp = isMobile
+		? 'the application is a mobile app, and nothing was found that opens it in a browser'
+		: 'no web application or static page was found to run';
 
 	return {
-		'code-tour': verdict(
-			reviewed.length > TOUR_FILES || lines > TOUR_LINES,
-			`${reviewed.length} reviewable files and ${lines} lines; the limits are ${TOUR_FILES} files or ${TOUR_LINES} lines`,
-		),
+		'code-tour':
+			logic.length > 0
+				? verdict(true, worksDifferently(logic))
+				: verdict(
+						reviewed.length > TOUR_FILES || lines > TOUR_LINES,
+						`no code or settings change, and there are ${reviewed.length} files with ${lines} changed lines to read`,
+					),
 		architecture: verdict(
-			of('infrastructure').length > 0 || moved.length > 1 || rewired.length >= REWIRED_FILES || data.length > 0,
-			`${moved.length} code files added, removed or renamed, imports changed in ${rewired.length}, and ${data.length} files that define or move data${data.length > 0 ? `: ${nameSome(data)}` : ''}`,
+			logic.length > 0,
+			logic.length > 0 ? worksDifferently(logic) : 'no code or settings change',
 		),
-		'visual-diff': app
+		contract: onRequest('contract', logic),
+		'visual-diff': isServed
 			? verdict(
 					visual.length > 0 || (of('manifest').length > 0 && Boolean(app.start)),
 					visual.length > 0
@@ -172,6 +232,8 @@ function assessFiles(files, app) {
 					of('source').length > 0,
 					`${of('source').length} source files changed, and with no page to load, a command shows their speed and memory`,
 				),
+		network: onRequest('network', logic),
+		'bug-fix': onRequest('bug-fix', logic),
 		demo: verdict(
 			usable.length > 0,
 			added > 0
@@ -179,6 +241,11 @@ function assessFiles(files, app) {
 				: `${usable.length} code files changed`,
 		),
 	};
+}
+
+/** Says where a change can alter how the project works. It gives no count, because one line can alter all of it. */
+function worksDifferently(files) {
+	return `code or settings change in ${nameSome(files)}; the diff decides whether a part, the data or a rule does`;
 }
 
 /** Names the first files of a list. */

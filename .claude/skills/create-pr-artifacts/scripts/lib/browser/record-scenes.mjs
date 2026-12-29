@@ -2,14 +2,18 @@
 // pages that are used. The stage makes one video of the clips.
 import { escapeHtml } from '../../render/page.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { BROWSER_STYLE, browseInput, drawInput } from './browse-input.mjs';
 import { openPage } from './browser.mjs';
-import { followSteps, requireSteps, visit } from './capture.mjs';
+import { VIEWPORTS, followSteps, requireSteps, visit } from './capture.mjs';
 import { coverEmails } from './cover-emails.mjs';
 import { followVisibly } from './film-steps.mjs';
 import { replayTimes } from './record-demo.mjs';
 
 /** Size of a filmed page. It is larger than the page's place in the video, so that the camera can move closer. */
 export const FILMED = { width: 1600, height: 1000 };
+
+/** Size of a filmed page when two stand side by side. */
+export const PANE = { width: 960, height: 640 };
 
 /** Quality of a clip's pictures, out of 100. */
 const QUALITY = 90;
@@ -44,7 +48,7 @@ const STYLE = `
 	.card{margin:auto;width:1240px}.card pre{padding:48px 56px;border:3px solid #0969da;border-radius:24px;background:#f6f8fa;font-size:52px;line-height:1.4}
 	.card p{margin:32px 8px 0;color:#59636e;opacity:0;transition:opacity .4s}.card p.shown{opacity:1}
 	.typed::after{content:"";display:inline-block;width:.12em;height:1.1em;margin-left:.08em;vertical-align:-.18em;background:#0969da}
-	img{margin:auto;max-width:94%;max-height:94%;object-fit:contain}`;
+	img{margin:auto;max-width:94%;max-height:94%;object-fit:contain}${BROWSER_STYLE}`;
 
 /**
  * One scene, ready to be filmed.
@@ -52,7 +56,8 @@ const STYLE = `
  * @typedef {{ title: string, change?: string } & (
  *     | { kind: 'text', text: string, note?: string }
  *     | { kind: 'cli', recording: import('./record-demo.mjs').TerminalRecording }
- *     | { kind: 'page', url: string, steps: import('./capture.mjs').Step[], colorScheme?: 'light' | 'dark', usesServiceWorkers?: boolean }
+ *     | { kind: 'page', url: string, steps: import('./capture.mjs').Step[], colorScheme?: 'light' | 'dark', size?: 'desktop' | 'phone', usesServiceWorkers?: boolean, setup?: import('./scene-setup.mjs').Setup }
+ *     | ({ kind: 'input' } & Parameters<typeof drawInput>[0])
  *     | { kind: 'picture', data: string }
  *     | { kind: 'lines', text: string }
  * )} Scene
@@ -178,9 +183,9 @@ const SCENES = {
 		},
 	},
 	page: {
-		async ready(page, { url, colorScheme = 'light' }) {
+		async ready(page, { url, colorScheme = 'light', setup }) {
 			await page.emulateMedia({ colorScheme });
-			await visit(page, url);
+			await visit(page, url, setup);
 		},
 		async act(page, { steps }) {
 			const { results, log } = await followVisibly(
@@ -196,6 +201,10 @@ const SCENES = {
 
 			return log;
 		},
+	},
+	input: {
+		ready: (page, input) => draw(page, drawInput(input)),
+		act: browseInput,
 	},
 	picture: {
 		ready: showPicture,
@@ -243,6 +252,8 @@ export async function film(page, { title, change, follow }, act) {
 
 	await page.waitForTimeout(CLOSING_MS);
 	await page.screencast.stop();
+	// A busy computer can deliver a picture after a later one.
+	frames.sort((one, other) => one.at - other.at);
 
 	const fromStart = (entries) => entries.map((entry) => ({ ...entry, at: entry.at - started }));
 
@@ -252,52 +263,84 @@ export async function film(page, { title, change, follow }, act) {
 		size,
 		length: Date.now() - started,
 		frames,
-		log: { pointer: fromStart(log.pointer), steps: fromStart(log.steps), keys: fromStart(log.keys) },
+		log: {
+			pointer: fromStart(log.pointer),
+			steps: fromStart(log.steps),
+			keys: fromStart(log.keys),
+			isFinger: log.isFinger,
+		},
 		follow,
 	};
 }
 
 /**
- * Returns how to open a page that shows scenes.
+ * Opens the pages that scenes play on: one for all scenes at the usual size, and one that acts as a phone for those at
+ * phone size. Each keeps what its own scenes store, as two devices do.
  *
+ * @param {import('playwright-core').Browser} browser The browser.
  * @param {Scene[]} scenes The scenes.
- * @param {{ width: number, height: number }} viewport Size of the page.
- * @returns {{ viewport: { width: number, height: number }, serviceWorkers: boolean }} Options of `openPage`.
+ * @param {{ width: number, height: number }} size The usual size.
+ * @param {{ motion?: boolean }} [options] Whether to keep animation.
+ * @returns {Promise<{ pages: import('playwright-core').Page[], pageOf: (scene: Scene) => import('playwright-core').Page, close: () => Promise<void> }>}
+ *     The pages, which of them a scene plays on, and how to close them.
  */
-export function pageFor(scenes, viewport) {
-	return { viewport, serviceWorkers: scenes.some(({ usesServiceWorkers }) => usesServiceWorkers) };
+export async function openPages(browser, scenes, size, options = {}) {
+	const isPhone = (scene) => scene.size === 'phone';
+	const serviceWorkers = scenes.some(({ usesServiceWorkers }) => usesServiceWorkers);
+	const opened = new Map();
+
+	for (const phone of new Set(scenes.map(isPhone))) {
+		const viewport = phone ? VIEWPORTS.mobile : size;
+
+		opened.set(phone, await openPage(browser, { ...options, viewport, mobile: phone, serviceWorkers }));
+	}
+
+	return {
+		pages: [...opened.values()].map(({ page }) => page),
+		pageOf: (scene) => opened.get(isPhone(scene)).page,
+		close: async () => {
+			await Promise.all([...opened.values()].map(({ close }) => close()));
+		},
+	};
 }
 
 /**
- * Films scenes in order on one page. Every page is opened once before the first clip, to store the values that its steps
+ * Films scenes in order. Every page is opened once before the first clip, to store the values that its steps
  * store and to let a development server compile it.
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {Scene[]} scenes The scenes.
- * @param {{ width: number, height: number }} [size] Size of the page.
+ * @param {{ width: number, height: number }} [size] Size of a page that is not at phone size.
+ * @param {number} [before] How many scenes of the demo come before these, for an error to name the right one.
  * @returns {Promise<{ clips: Clip[], emails: number, answers: string[] }>} The clips, how many email addresses were
  *     covered, and which pages answered with an error of the client, such as 404.
  * @throws {CliError} When a scene cannot be shown. Its `step` describes the step that the page could not do, if any.
  */
-export async function filmScenes(browser, scenes, size = FILMED) {
-	const { page, close } = await openPage(browser, { ...pageFor(scenes, size), motion: true });
+export async function filmScenes(browser, scenes, size = FILMED, before = 0) {
+	const { pages, pageOf, close } = await openPages(browser, scenes, size, { motion: true });
 	const about = async (index, work) => {
 		try {
 			return await work();
 		} catch (error) {
 			throw error instanceof CliError
-				? Object.assign(new CliError(`scene ${index + 1} ("${scenes[index].title}"): ${error.message}`), {
-						step: error.step,
-					})
+				? Object.assign(
+						new CliError(`scene ${before + index + 1} ("${scenes[index].title}"): ${error.message}`),
+						{
+							step: error.step,
+						},
+					)
 				: error;
 		}
 	};
 
 	try {
-		const countEmails = await coverEmails(page);
+		const counts = await Promise.all(pages.map(coverEmails));
 		const answers = new Set();
 
-		for (const [index, { url, steps = [] }] of scenes.entries()) {
+		for (const [index, scene] of scenes.entries()) {
+			const { url, steps = [] } = scene;
+			const page = pageOf(scene);
+
 			if (url) {
 				await about(index, async () => {
 					const status = await visit(page, url);
@@ -326,6 +369,7 @@ export async function filmScenes(browser, scenes, size = FILMED) {
 
 		for (const [index, scene] of scenes.entries()) {
 			const { ready, act } = SCENES[scene.kind];
+			const page = pageOf(scene);
 
 			clips.push(
 				await about(index, async () => {
@@ -338,7 +382,7 @@ export async function filmScenes(browser, scenes, size = FILMED) {
 			);
 		}
 
-		return { clips, emails: countEmails(), answers: [...answers] };
+		return { clips, emails: counts.reduce((sum, count) => sum + count(), 0), answers: [...answers] };
 	} finally {
 		await close();
 	}

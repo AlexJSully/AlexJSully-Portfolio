@@ -217,6 +217,8 @@ export async function toPublishedVideo(webm, folder, shrink) {
 			if (statSync(mp4).size < MAX_VIDEO_BYTES) {
 				return { file: mp4, note: null };
 			}
+
+			note = `its MP4 was over ${MAX_VIDEO_BYTES / 1_000_000} MB`;
 		}
 	}
 

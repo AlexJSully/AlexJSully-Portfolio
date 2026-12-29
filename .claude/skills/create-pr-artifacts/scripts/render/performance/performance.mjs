@@ -1,31 +1,22 @@
 // Renders what was measured on the base and head commits: sizes, speed, memory, and counts.
 import { median } from '../../lib/measure/series.mjs';
-import { escapeHtml, inlineCode, plural, renderPage } from '../page.mjs';
-import {
-	FORMATS,
-	TONE_STYLE,
-	formatBytes,
-	formatRange,
-	isClear,
-	isUnchanged,
-	renderBadge,
-	renderRunsBadge,
-} from './figures.mjs';
+import { escapeHtml, plural, renderPage } from '../page.mjs';
+import { FORMATS, TONE_STYLE, formatBytes, isClear, isUnchanged, renderBadge } from './figures.mjs';
 import { METHOD_STYLE, renderMethods, renderRepeat } from './method.mjs';
-import { RUNS_STYLE, renderRuns } from './runs.mjs';
+import { RUNS_STYLE, renderFigures, renderTable } from './runs.mjs';
 import { SIZES_STYLE, changedFiles, renderFiles, renderSizes, total } from './sizes.mjs';
+import { describeVerdict } from './verdict.mjs';
 
 const STYLE = `
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
 .stat{display:grid;gap:12px;align-content:start}
 .stat h2{margin:0}
 .stat strong{font-size:24px;line-height:1.2;letter-spacing:-.02em}
-.legend{font-size:12px;padding:0 2px}
+.legend{display:grid;gap:4px;font-size:12px;padding:0 2px}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 tbody th{font-weight:400}
 ${TONE_STYLE}${METHOD_STYLE}${RUNS_STYLE}${SIZES_STYLE}`;
 
-/** What each colour means, in the order from best to worst. */
+/** What each colour means. */
 const LEGEND = [
 	['', 'Before'],
 	['tone--better', 'After, better'],
@@ -53,17 +44,9 @@ function renderSizeStat(label, base, head) {
 	);
 }
 
-/** Renders the median of repeated runs, or both ranges when the runs support no difference. */
-function renderRunsStat(series) {
-	const format = FORMATS[series.unit];
-	const show = isClear(series) ? (values) => format(median(values)) : (values) => formatRange(values, format);
-
-	return renderStat(inlineCode(series.name), show(series.head), show(series.base), renderRunsBadge(series));
-}
-
 /** Renders one card of figures. */
 function renderCard(heading, stats) {
-	return `<section class="card stat"><h2>${heading}</h2>${stats.join('')}</section>`;
+	return `<section class="card stat"><h2>${heading}</h2><div class="figures">${stats.join('')}</div></section>`;
 }
 
 /** Says how many runs are behind the figures. */
@@ -71,7 +54,7 @@ function describeSample(runs) {
 	const counts = runs.map(({ head }) => head.length);
 	const [low, high] = [Math.min(...counts), Math.max(...counts)];
 
-	return `Each figure measured in runs is the median of ${low === high ? low : `${low} to ${high}`} on each commit, or their range where it is not clear.`;
+	return `Each dot is one run, and the line is the median of the ${low === high ? low : `${low} to ${high}`} on each commit. Every scale starts at zero. Where the difference is not clear, the range stands in place of the median.`;
 }
 
 /**
@@ -79,8 +62,9 @@ function describeSample(runs) {
  *
  * @typedef {object} Measurement
  * @property {{ folder: string, base: ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measureFolder>, head: ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measureFolder> } | null} built Sizes of the built files.
- * @property {{ path: string, base: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>>, head: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>> } | null} pageLoad What one page downloads.
+ * @property {{ path: string, at: string, base: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>>, head: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>> } | null} pageLoad What one page downloads, at which size.
  * @property {import('../../lib/measure/series.mjs').Series[]} pageRuns What that page costs in the browser.
+ * @property {boolean} [isAsked] Whether the data file picked the figures of the page.
  * @property {import('../../lib/measure/series.mjs').Series[]} timings What the commands and requests that were asked for cost.
  * @property {{ path: string, text: string }[]} added Files added to both commits to measure them.
  * @property {import('./method.mjs').Method[]} methods How the page, the commands and the requests were measured.
@@ -92,13 +76,13 @@ function describeSample(runs) {
 
 /**
  * Returns whether there is something to show: a size that differs, a page that is clearly faster, slower, lighter or
- * heavier, or any command or request, since those were asked for.
+ * heavier, or any figure, command or request that was asked for.
  *
  * @param {Measurement} measurement What was measured.
  * @returns {boolean} `false` when there is nothing to show.
  */
-export function hasDifference({ built, pageLoad, pageRuns, timings }) {
-	return timings.length > 0 || pageRuns.some(isClear) || sizesDiffer(built) || sizesDiffer(pageLoad);
+export function hasDifference({ built, pageLoad, pageRuns, timings, isAsked }) {
+	return timings.length > 0 || isAsked || pageRuns.some(isClear) || sizesDiffer(built) || sizesDiffer(pageLoad);
 }
 
 /**
@@ -160,10 +144,10 @@ export function describeMeasurement({ built, pageLoad, pageRuns, timings }) {
 /** Returns the conditions that hold for the whole page, with their descriptions as HTML. */
 function conditionsOf({ built, pageLoad, pageRuns, timings, app, machine }) {
 	const conditions = [];
-	const command = app.build && `<code>${escapeHtml(app.build)}</code>`;
+	const command = app.build && `<code translate="no">${escapeHtml(app.build)}</code>`;
 
 	if (built) {
-		const where = built.folder ? `<code>${escapeHtml(built.folder)}</code>` : 'the site folder';
+		const where = built.folder ? `<code translate="no">${escapeHtml(built.folder)}</code>` : 'the site folder';
 
 		conditions.push([
 			'Built files',
@@ -176,7 +160,7 @@ function conditionsOf({ built, pageLoad, pageRuns, timings, app, machine }) {
 	if (pageLoad) {
 		conditions.push([
 			'First load',
-			`Files that <code>${escapeHtml(pageLoad.path)}</code> downloads from its own server with an empty cache, at 1280 by 800`,
+			`Files that <code translate="no">${escapeHtml(pageLoad.path)}</code> downloads from its own server with an empty cache, at ${pageLoad.at}`,
 		]);
 	}
 
@@ -214,7 +198,13 @@ function renderSizeCard({ built, pageLoad }) {
 		const files =
 			base.requests === head.requests ? '' : `, ${plural(head.requests, 'file')} (was ${base.requests})`;
 
-		stats.push(renderSizeStat(`First load of <code>${escapeHtml(path)}</code>${files}`, base.groups, head.groups));
+		stats.push(
+			renderSizeStat(
+				`First load of <code translate="no">${escapeHtml(path)}</code>${files}`,
+				base.groups,
+				head.groups,
+			),
+		);
 	}
 
 	return stats.length > 0 ? renderCard('Size, compressed', stats) : '';
@@ -242,18 +232,14 @@ function renderSizeCharts({ built, pageLoad }) {
 export function renderPerformance(pr, note, measurement) {
 	const { built, pageRuns, timings, methods, added, app, served, notes } = measurement;
 	const runs = [...timings, ...pageRuns];
-	const groups = Object.groupBy(
-		runs.filter(({ around }) => !around),
-		({ group }) => group,
+	const cards = Object.entries(Object.groupBy(runs, ({ group }) => group)).map(([group, figures]) =>
+		renderFigures(group, figures),
 	);
-	const cards = Object.entries(groups).map(([group, figures]) =>
-		renderCard(inlineCode(group), figures.map(renderRunsStat)),
-	);
-	const sample = runs.length > 0 ? `<p>${describeSample(runs)} <a href="#how">How it was measured</a></p>` : '';
+	const sample = runs.length > 0 ? `<p>${describeSample(runs)}</p>` : '';
 	const body = [
-		`<div class="stats">${cards.join('')}${renderSizeCard(measurement)}</div>`,
-		`<div class="legend muted"><div class="row">${LEGEND}</div>${sample}</div>`,
-		renderRuns(runs),
+		...cards,
+		renderSizeCard(measurement),
+		`<div class="legend muted"><div class="row">${LEGEND}</div>${sample}${renderTable(runs)}</div>`,
 		renderSizeCharts(measurement),
 		renderMethods(pr, methods, added, runs, conditionsOf(measurement)),
 		renderRepeat(pr, app, methods, added, { built: built?.folder ?? null, served }),
@@ -262,7 +248,8 @@ export function renderPerformance(pr, note, measurement) {
 	return renderPage(pr, {
 		kind: 'Performance',
 		heading: pr.title,
-		summary: note,
+		summary: describeVerdict(measurement),
+		detail: note,
 		style: STYLE,
 		body: body.join(''),
 		notes,

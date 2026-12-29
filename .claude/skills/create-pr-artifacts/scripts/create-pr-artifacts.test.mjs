@@ -5,6 +5,12 @@ import { delimiter, join, resolve } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { run as runProcess } from './lib/core/processes.mjs';
 import { createRun, loadRun } from './lib/core/run-state.mjs';
+import { CHANGE } from './test-support/forms.mjs';
+
+const DATA = {
+	madeWith: { model: 'unknown' },
+	change: { ...CHANGE, behaviours: [{ ...CHANGE.behaviours[0], files: ['a.ts'] }] },
+};
 
 const CLI = resolve(import.meta.dirname, 'create-pr-artifacts.mjs');
 const cli = (...args) => runProcess(process.execPath, [CLI, ...args]);
@@ -16,7 +22,7 @@ const saved = createRun({
 	trusted: false,
 	results: {},
 	verdicts: {},
-	files: [],
+	files: [{ path: 'a.ts', status: 'modified' }],
 	app: null,
 	baseSha: 'a',
 	headSha: 'b',
@@ -59,6 +65,8 @@ describe('create-pr-artifacts', () => {
 		[['build', '--nope'], 2, /--nope/],
 		[['build'], 2, /--run is required/],
 		[['build', '--run', saved.dir], 2, /Write .*data\.json first/],
+		[['forms'], 2, /--run is required/],
+		[['forms', '--run', saved.dir], 2, /Write .*data\.json first/],
 		[['collect', '7', '--with', 'video'], 2, /The artifacts are visual-diff, code-tour, /],
 		[['setup'], 5, /Ask the user whether to download/],
 		[['prepare', '--run', saved.dir], 5, /Ask the user whether to run code by robin/],
@@ -76,6 +84,25 @@ describe('create-pr-artifacts', () => {
 			assert.ok(!stderr.includes('    at '), 'a mistake by the caller has no stack trace');
 		});
 	}
+
+	it('remembers that the user agreed to run the code', async () => {
+		const { dir } = createRun({ ...loadRun(saved.dir) });
+		// Without `gh` on the path, neither process can download a commit.
+		const prepare = (...rest) =>
+			runProcess(process.execPath, [CLI, 'prepare', '--run', dir, ...rest], { env: { PATH: '' } });
+
+		try {
+			const agreed = await prepare('--trust-code');
+
+			assert.equal(agreed.status, 0);
+			assert.match(agreed.stdout, /Preparing both commits in the background/);
+			assert.equal(loadRun(dir).trusted, true);
+			// This waits for the process in the background as well.
+			assert.match((await prepare()).stdout, /^base: failed, .*\nhead: failed, /);
+		} finally {
+			rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+		}
+	});
 
 	it('says what GitHub refused', { skip: WITHOUT_SCRIPTS }, async () => {
 		const { status, stderr, timedOut } = await collectWith('*) echo refused >&2; exit 1 ;;');
@@ -95,6 +122,8 @@ describe('create-pr-artifacts', () => {
 			baseRefOid: 'a',
 			headRefOid: 'b',
 			isCrossRepository: false,
+			commits: [],
+			closingIssuesReferences: [],
 		};
 		const files = [[{ filename: 'a.html', status: 'modified', additions: 1, deletions: 0, patch: '+a' }]];
 		const { status, stdout, timedOut } = await collectWith(
@@ -112,11 +141,23 @@ describe('create-pr-artifacts', () => {
 		rmSync(dir, { recursive: true, force: true });
 	});
 
+	it('prints the forms once the data says what changes, and names every mistake before that', async () => {
+		writeFileSync(join(saved.dir, 'data.json'), '{"change":{}}');
+
+		const refused = await cli('forms', '--run', saved.dir);
+
+		writeFileSync(join(saved.dir, 'data.json'), JSON.stringify(DATA));
+
+		const { status, stdout } = await cli('forms', '--run', saved.dir);
+
+		assert.equal(refused.status, 4);
+		assert.match(refused.stderr, /change\.purpose: needs text\n- change\.usedBy: needs text/);
+		assert.equal(status, 0);
+		assert.match(stdout, /^Behaviours to show:\n- menu: /);
+	});
+
 	it('builds from a run folder and saves the results', async () => {
-		writeFileSync(
-			join(saved.dir, 'data.json'),
-			JSON.stringify({ madeWith: { model: 'unknown' }, demo: { skip: 'Nothing moves.' } }),
-		);
+		writeFileSync(join(saved.dir, 'data.json'), JSON.stringify({ ...DATA, demo: { skip: 'Nothing moves.' } }));
 
 		const { status, stdout } = await cli('build', '--run', saved.dir);
 

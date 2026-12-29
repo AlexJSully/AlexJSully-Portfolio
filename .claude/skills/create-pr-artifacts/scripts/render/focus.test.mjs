@@ -24,7 +24,7 @@ describe('focusStyle', () => {
 
 	it('lights what a pick is about on the side that has it, and shows its text', () => {
 		assert.match(style, /#parts-0:checked\) :is\(\.n0,\.n1,\.shot--before \.e3,\.shot--after \.e4\)\{opacity:1\}/);
-		assert.match(style, /#parts-1:checked\) \.about--1\{display:grid\}/);
+		assert.match(style, /#parts-1:checked\) \.about--1\{visibility:visible\}/);
 		assert.match(style, /#parts-1:checked\) \.n0 \.outline\{stroke-width:3\}/);
 	});
 
@@ -48,15 +48,15 @@ describe('renderFocus', () => {
 		assert.match(html, /aria-label="Step 1 of 1: Send &lt;it&gt;"/);
 	});
 
-	it('brings the place of a pick into view: the arrow of a step, and the box of a part', () => {
-		assert.match(html, /id="parts-0"[^>]*querySelector\(&#39;\.shot--after \.link\.e4&#39;\)/);
-		assert.match(html, /id="parts-1"[^>]*querySelector\(&#39;\.n0&#39;\)/);
+	it('names the place of a pick, which its frame shows: the arrow of a step, and the box of a part', () => {
+		assert.match(html, /id="parts-0"[^>]* data-place="\.shot--after \.link\.e4"/);
+		assert.match(html, /id="parts-1"[^>]* data-place="\.n0"/);
 	});
 });
 
 describe('pickOnClick', () => {
 	it('picks a part, and lets go of it on a second click', () => {
-		assert.match(pickOnClick('data', 5), /^ onclick="[^"]*data-5[^"]*r\.checked\?[^"]*data-none/);
+		assert.match(pickOnClick('data', 5), /^ onclick="[^"]*data-5[^"]*if\(r\.checked\)[^"]*data-none/);
 	});
 });
 
@@ -77,6 +77,9 @@ describe('renderVersions', () => {
 	it('says once what is the same before and after', () => {
 		assert.equal(renderVersions('Sends.', 'Sends.').match(/Sends\./g).length, 1);
 		assert.match(renderVersions('Sends.', 'Sends.'), /Same before and after/);
-		assert.match(renderVersions('Waits.', 'Runs `x`.'), /Before<\/h4><p>Waits\.[\s\S]*After<\/h4><p>Runs <code>x</);
+		assert.match(
+			renderVersions('Waits.', 'Runs `x`.'),
+			/Before<\/h4><p>Waits\.[\s\S]*After<\/h4><p>Runs <code translate="no">x</,
+		);
 	});
 });

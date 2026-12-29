@@ -1,4 +1,5 @@
 // The form of the visual comparison, and its checks.
+import { checkCovers } from './change.mjs';
 import { STEP_RULES, checkPage } from './checker.mjs';
 
 /** The most states compared on the page. */
@@ -8,23 +9,32 @@ const MAX_STATES = 3;
 export const visualDiff = {
 	form: {
 		states: [
-			{ title: '', summary: '', path: '/', steps: [{ action: 'click', selector: 'role=button[name="Menu"]' }] },
+			{
+				covers: [''],
+				title: '',
+				summary: '',
+				path: '/',
+				steps: [{ action: 'click', selector: 'role=button[name="Menu"]' }],
+			},
 		],
 	},
 	rules: [
 		...STEP_RULES,
-		`Visual diff: up to ${MAX_STATES} states, with 90 characters in a title and 400 in a summary. Each is captured on a desktop (1280 by 800) and a phone (390 by 844) with the same steps. Add "on":"mobile" or "on":"desktop" to a step that only one of them needs, such as opening a panel that a phone keeps closed.`,
+		`Visual diff: up to ${MAX_STATES} states in which a behaviour that they cover can be seen, with 90 characters in a title and 400 in a summary. Each is captured on a desktop (1280 by 800) and a phone (390 by 844) with the same steps. Add "on":"mobile" or "on":"desktop" to a step that only one of them needs, such as opening a panel that a phone keeps closed.`,
 	],
+	/** Returns the behaviours it shows. */
+	covers: ({ states }) => states.flatMap(({ covers }) => covers),
 	/** Checks the filled-in form. */
-	check(check, data, path) {
+	check(check, data, path, context) {
 		check.keys(data, path, ['states']);
 		check.list(data.states, `${path}.states`, 1, MAX_STATES).forEach((state, index) => {
 			const at = `${path}.states[${index}]`;
 
-			check.keys(state, at, ['title', 'summary', 'path', 'steps', 'colorScheme']);
+			check.keys(state, at, ['covers', 'title', 'summary', 'path', 'steps', 'colorScheme']);
+			checkCovers(check, state.covers, `${at}.covers`, context);
 			check.text(state.title, `${at}.title`, 90);
 			check.text(state.summary, `${at}.summary`, 400);
-			checkPage(check, state, at, ['on']);
+			checkPage(check, state, at, { fields: ['on'], things: context.things });
 		});
 	},
 };

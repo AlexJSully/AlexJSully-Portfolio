@@ -2,6 +2,7 @@
 import { copyFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderDemo } from '../../render/demo.mjs';
+import { stageColours } from '../../render/look.mjs';
 import { slideshowProblem } from '../browser/measure-motion.mjs';
 import { MAX_SECONDS, MAX_VIDEO_BYTES, drawFrames, toPublishedVideo } from '../browser/record-demo.mjs';
 import { makeVideo } from '../browser/stage.mjs';
@@ -68,8 +69,8 @@ export function frameTimes(ends) {
 export async function buildDemo(live, data) {
 	const recording = join(live.run.dir, 'media', 'demo.webm');
 	const { clips, compared, steps, notes, proof } = await filmDemo(live, data);
-	const { madeUp } = data;
-	const made = await makeVideo(live.browser, clips, { madeUp });
+	const options = { madeUp: data.madeUp, colours: stageColours(live.run.look) ?? undefined };
+	const made = await makeVideo(live.browser, clips, options);
 	const { seconds, ends, cut, stillness } = made;
 
 	requireDemo(made);
@@ -80,7 +81,7 @@ export async function buildDemo(live, data) {
 	const shrink = async () => {
 		const bitrate = Math.floor((FITTING_SHARE * MAX_VIDEO_BYTES * 8) / seconds);
 
-		writeFileSync(recording, (await makeVideo(live.browser, clips, { madeUp, bitrate })).webm);
+		writeFileSync(recording, (await makeVideo(live.browser, clips, { ...options, bitrate })).webm);
 	};
 	const { file, note } = await toPublishedVideo(recording, out, shrink);
 	const name = note ? 'demo.webm' : 'demo.mp4';
@@ -107,7 +108,7 @@ export async function buildDemo(live, data) {
 		compared,
 		steps,
 		notes,
-		madeUp,
+		madeUp: data.madeUp,
 		files: data.files,
 		prepare: data.prepare,
 		env: data.env,

@@ -20,6 +20,7 @@ import { escapeHtml, inlineCode } from './page.mjs';
  * @property {string} shape What it is, as a key of {@link SHAPES}.
  * @property {string} [group] The boundary it is in, which is the same in every version.
  * @property {string[]} [sample] Lines of made-up data as it is there.
+ * @property {'start' | 'end'} [end] Whether data enters the flow there, or its result comes out.
  * @property {string} [mark] Words that say so in the box, in place of those of its kind.
  */
 
@@ -463,6 +464,7 @@ export function renderAsText(graphs, version = 0) {
 	const boxes = nodes.map((node) => {
 		const facts = [
 			SHAPES[node.shape].name.toLowerCase(),
+			...(node.end ? [`the ${node.end}`] : []),
 			...(node.group ? [`in ${boundary.get(node.group)}`] : []),
 			lowerFirst(markOf(node)),
 		];

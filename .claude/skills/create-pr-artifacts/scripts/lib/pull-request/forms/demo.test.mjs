@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SHOWS, STATE, USED, demoOf, problemsOf } from '../../../test-support/forms.mjs';
+import { INPUT, SHOWS, STATE, USED, demoOf, problemsOf } from '../../../test-support/forms.mjs';
 
 const MAKE = { kind: 'cli', command: 'make', shows: SHOWS };
 const PAGE = { kind: 'file', file: 'a.html', steps: USED, shows: { ...SHOWS, files: ['new.ts'] } };
@@ -29,6 +29,16 @@ describe('the demo form', () => {
 		await assertProblem([{ ...LOOK, shows: { ...SHOWS, files: [] } }], /shows\.files: has 0 items/);
 	});
 
+	it('compares one page or command, after any input that both commits get', async () => {
+		const use = { kind: 'cli', command: 'mytool demo/guide', shows: SHOWS };
+		const compare = (...scenes) => problemsOf({ demo: { ...demoOf(...scenes).demo, compare: true } });
+
+		assert.deepEqual(await compare(INPUT, use), []);
+		assert.deepEqual(await compare(INPUT, { ...INPUT, title: 'y' }, LOOK), []);
+		assert.match((await compare(use, LOOK)).join(), /demo\.compare: needs exactly one scene/);
+		assert.match((await compare(LOOK, INPUT)).join(), /demo\.compare: needs exactly one scene/);
+	});
+
 	it('refuses a file that the pull request does not change, and one that nobody sees in use', async () => {
 		await assertProblem(
 			[{ ...LOOK, shows: { ...SHOWS, files: ['src/other.ts'] } }],
@@ -38,6 +48,16 @@ describe('the demo form', () => {
 			[{ ...LOOK, shows: { ...SHOWS, files: ['a.test.ts'] } }],
 			/shows\.files\[0\]: a\.test\.ts is a test, which nobody sees in use/,
 		);
+	});
+
+	it('films a page of the project on another screen, and no other scene or size', async () => {
+		assert.deepEqual(await problemsOf(demoOf({ ...LOOK, size: 'phone' })), []);
+		assert.deepEqual(await problemsOf(demoOf({ ...LOOK, size: 'desktop' })), []);
+		await assertProblem(
+			[{ ...LOOK, size: 'tablet' }],
+			/scenes\[0\]\.size: must be desktop or phone, or be left out/,
+		);
+		await assertProblem([{ ...MAKE, size: 'phone' }], /scenes\[0\]\.size: is not a known field/);
 	});
 
 	it('takes a reason for a scene that looks the same before, but not without what it shows', async () => {

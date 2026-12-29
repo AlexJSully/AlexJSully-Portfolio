@@ -3,6 +3,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { openPage } from '../lib/browser/browser.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
 import { compareStyle, renderChoices, renderComparison, renderModes, stackStyle } from './compare.mjs';
+import { renderViewer } from './viewer.mjs';
 
 /** A picture with an image in it, because a browser tries to drag an image that is pulled. */
 const picture = (colour) =>
@@ -14,7 +15,7 @@ const COMPARISON = renderComparison({
 	pins: '<button class="pin" style="pointer-events:auto">1</button>',
 });
 
-const PAGE = `<!doctype html><style>body{margin:0}main{width:800px}.sr{position:absolute;opacity:0}${compareStyle()}</style><main>${renderModes()}${COMPARISON}</main>`;
+const PAGE = `<!doctype html><style>body{margin:0}main{width:800px}.sr{position:absolute;opacity:0}${compareStyle()}</style><main>${renderViewer(renderModes('menu'), COMPARISON)}</main>`;
 
 describe('renderComparison', () => {
 	let browser;
@@ -107,7 +108,7 @@ describe('renderComparison', () => {
 
 describe('stackStyle', () => {
 	it('stacks the split under the given width, in one comparison alone', () =>
-		assert.match(stackStyle(900, '.wide'), /^@container \(max-width:900px\)\{main:has[^ ]* \.wide \.panes\{/));
+		assert.match(stackStyle(900, '.wide'), /^@container \(max-width:900px\)\{\.viewer:has\S*\.wide \.panes\{/));
 });
 
 describe('renderChoices', () => {
@@ -115,6 +116,6 @@ describe('renderChoices', () => {
 		const chosen = (html) => /value="(\w+)" autocomplete="off" checked/.exec(html)[1];
 
 		assert.equal(chosen(renderChoices('size', 'Size', { small: 'Small', large: 'Large' })), 'small');
-		assert.equal(chosen(renderModes('split')), 'split');
+		assert.equal(chosen(renderModes('menu', 'split')), 'split');
 	});
 });

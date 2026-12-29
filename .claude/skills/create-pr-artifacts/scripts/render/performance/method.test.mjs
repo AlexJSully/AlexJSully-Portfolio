@@ -42,18 +42,25 @@ const textOf = (html) =>
 		.replaceAll('&amp;', '&');
 
 describe('renderMethods', () => {
+	it('says why a measurement of input that the change leaves alone is there', () => {
+		const html = renderMethods(PR, [{ ...METHOD, control: 'Shows that <old> guides cost the same.' }], [], [], []);
+
+		assert.match(html, /Why it is here<\/dt><dd>Shows that &lt;old&gt; guides cost the same\./);
+		assert.doesNotMatch(renderMethods(PR, [METHOD], [], [], []), /Why it is here/);
+	});
+
 	it('says what ran, on what data and how big it is, how often, and what is left out', () => {
 		const html = renderMethods(PR, [METHOD], [{ path: 'bench/main.go', text: 'a < b' }], [], []);
 
-		assert.match(html, /The public <code>Validate<\/code> method\./);
+		assert.match(html, /The public <code translate="no">Validate<\/code> method\./);
 		assert.match(
 			html,
-			/blob\/b{40}\/examples\/patient\.json"><code>examples\/patient\.json<\/code><\/a>, 4\.3 kB</,
+			/blob\/b{40}\/examples\/patient\.json"><code translate="no">examples\/patient\.json<\/code><\/a>, 4\.3 kB</,
 		);
 		assert.match(html, /absent before, 90 B after/);
 		assert.match(html, /7 runs of each commit, after one uncounted run of each/);
 		assert.match(html, /Not covered<\/dt><dd>The C# code\./);
-		assert.match(html, /Source of <code>bench\/main\.go<\/code>[\s\S]*a &lt; b/);
+		assert.match(html, /Source of <code translate="no">bench\/main\.go<\/code>[\s\S]*a &lt; b/);
 	});
 
 	it('shows output once when both commits printed the same, and both when they did not', () => {
@@ -73,10 +80,24 @@ describe('renderMethods', () => {
 		];
 		const html = renderMethods(PR, [METHOD, other], [], runs, [['Computer', 'Test CPU']]);
 
-		assert.equal(html.match(/One Patient from the examples/g).length, 1);
-		assert.equal(html.match(/Code it runs/g).length, 2);
+		assert.equal(html.match(/Sample size/g).length, 1);
 		assert.equal(html.match(/Clock time/g).length, 1);
-		assert.match(html, /For every measurement[\s\S]*Computer<\/dt><dd>Test CPU/);
+		assert.match(html, /conditions of every measurement[\s\S]*Computer<\/dt><dd>Test CPU/);
+	});
+
+	it('draws the way from the data through the code to the figures, and folds the rest', () => {
+		const runs = ['Time', 'Peak memory'].map((name) => ({ group: 'Validate', name, about: 'x' }));
+		const [path, folded] = renderMethods(PR, [METHOD], [], runs, []).split('</ol>');
+
+		assert.deepEqual(
+			[...path.matchAll(/<li>(.*?)<\/li>/g)].map(([, step]) => textOf(step.replace('</strong>', ': '))),
+			[
+				'Data: One Patient from the examples.',
+				'Code that runs: The public Validate method.',
+				'Measured: Time and Peak memory',
+			],
+		);
+		assert.match(folded, /^<details><summary>Input, runs, and what is not covered<\/summary>/);
 	});
 });
 

@@ -24,6 +24,9 @@ describe('readOwnFigures', () => {
 			assert.throws(() => readOwnFigures(line, '`x`'), /`x` printed `measure \w+` in a form that cannot be read/);
 		}
 
+		assert.deepEqual(readOwnFigures('measure Frame rate: 58.2 fps', '`x`'), {
+			'Frame rate': { value: 58.2, unit: 'fps', better: 'more' },
+		});
 		assert.deepEqual(readOwnFigures('measure twice: cut once', '`x`'), {});
 	});
 });

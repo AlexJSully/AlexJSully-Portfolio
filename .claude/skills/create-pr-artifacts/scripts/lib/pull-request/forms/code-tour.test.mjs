@@ -8,10 +8,17 @@ const [RISK] = TOUR.verify;
 const problemsWith = (changes) => problemsOf({ 'code-tour': { ...TOUR, ...changes } });
 
 describe('the code tour form', () => {
-	it('needs no diagram and no risk, and takes a stop at removed code', async () => {
+	it('needs no diagram, and takes a stop at removed code', async () => {
 		const removed = { ...STOP, file: 'gone.ts', side: 'base', lines: [1, 1] };
 
-		assert.deepEqual(await problemsWith({ flow: undefined, verify: [], stops: [removed] }), []);
+		assert.deepEqual(await problemsWith({ flow: undefined, stops: [removed] }), []);
+	});
+
+	it('refuses no stops', async () => {
+		assert.deepEqual(await problemsWith({ stops: [] }), [
+			'code-tour.stops: has 0 items, and 1 to 10 are allowed',
+			'code-tour.verify[0].stops: 1 is not a stop; the first stop is 1',
+		]);
 	});
 
 	for (const [what, changes, expected] of [
@@ -30,7 +37,17 @@ describe('the code tour form', () => {
 			{ stops: [{ ...STOP, note: 'x'.repeat(601) }] },
 			'stops[0].note: is 601 characters, and the limit is 600',
 		],
-		['no stops', { stops: [], verify: [] }, 'stops: has 0 items, and 1 to 10 are allowed'],
+		[
+			'a note about code that its lines do not show',
+			{ stops: [{ ...STOP, lines: [1, 1], note: 'Then `two` and `three` run.' }] },
+			'stops[0].note: names two (first in line 2), three, which lines 1 to 1 of a.ts do not hold; point to the lines that do, or say it in words',
+		],
+		['no risk', { verify: [] }, 'verify: has 0 items, and 1 to 5 are allowed'],
+		[
+			'a risk for a behaviour that the change does not have',
+			{ verify: [{ ...RISK, covers: ['speed'] }] },
+			'verify[0].covers[0]: "speed" is not the id of a behaviour in `change`; the ids are menu',
+		],
 		[
 			'a risk at a stop that is not there',
 			{ verify: [{ ...RISK, stops: [2] }] },

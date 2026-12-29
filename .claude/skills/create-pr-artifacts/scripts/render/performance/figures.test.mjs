@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+	FORMATS,
 	formatBytes,
 	formatChange,
 	formatCount,
@@ -36,6 +37,13 @@ describe('formatCount', () => {
 		assert.equal(formatCount(14), '14');
 		assert.equal(formatCount(12_500), '12,500');
 		assert.equal(formatCount(2.55), '2.6');
+	});
+});
+
+describe('FORMATS', () => {
+	it('writes a frame rate with its unit, and a score with three decimals', () => {
+		assert.equal(FORMATS.fps(59.94), '59.9 fps');
+		assert.equal(FORMATS.score(0.0512), '0.051');
 	});
 });
 

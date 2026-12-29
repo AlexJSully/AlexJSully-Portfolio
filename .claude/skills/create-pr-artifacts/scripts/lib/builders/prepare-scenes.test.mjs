@@ -38,6 +38,18 @@ describe('prepareScenes', () => {
 		assert.deepEqual(ready[2], { kind: 'lines', title: 'Read', text: 'hello' });
 	});
 
+	it('reads the input of a scene, and asks for a copy of it when base has none', async () => {
+		const files = [{ path: 'demo/guide/a.json', text: '{ "status": "draft" }' }];
+		const scene = { kind: 'input', title: 'Guide', path: 'demo/guide', open: [{ file: 'a.json', look: 'draft' }] };
+		const [shown] = await prepare([scene], { files });
+
+		assert.deepEqual([shown.kind, shown.title, shown.opened[0].lines[0]], ['input', 'Guide', files[0].text]);
+		await assert.rejects(
+			prepareScenes(live, [scene], 'base', { sites: [] }),
+			({ message, isPreparation }) => isPreparation && /give the demo its own copy in `files`/.test(message),
+		);
+	});
+
 	it('runs what gets the demo ready first, off camera, and keeps it out of what a scene can show', async () => {
 		const offCamera = [writes('seed.txt', 'ready')];
 		const print = `node -p "require('fs').readFileSync('seed.txt', 'utf8')"`;

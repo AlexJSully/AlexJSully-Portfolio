@@ -19,10 +19,12 @@ const MAX_PINS = 6;
  * @param {import('playwright-core').Page} page A blank page to work in.
  * @param {Buffer} first PNG.
  * @param {Buffer} second PNG.
+ * @param {{ x: number, y: number }} [shift] How far everything in the first image has moved in the second. A pixel that only
+ *     moved does not count, and neither does one that came from outside the first image.
  * @returns {Promise<{ columns: number, rows: number, width: number, height: number, counts: number[] }>}
  *     The number of differing pixels per square, row by row.
  */
-export async function countDifferences(page, first, second) {
+export async function countDifferences(page, first, second, shift) {
 	if (first.equals(second)) {
 		// Every PNG has its size at these places in its header.
 		const [width, height] = [first.readUInt32BE(16), first.readUInt32BE(20)];
@@ -32,7 +34,7 @@ export async function countDifferences(page, first, second) {
 	}
 
 	return page.evaluate(
-		async ({ images, cell, tolerance }) => {
+		async ({ images, cell, tolerance, shift }) => {
 			const [a, b] = await Promise.all(
 				images.map(async (source) => {
 					const image = new Image();
@@ -54,16 +56,24 @@ export async function countDifferences(page, first, second) {
 			const rows = Math.ceil(height / cell);
 			const counts = new Array(columns * rows).fill(0);
 
+			const isIn = (image, x, y) => x >= 0 && y >= 0 && x < image.width && y < image.height;
+			const isSame = (x, y, fromX, fromY) => {
+				const i = (fromY * a.width + fromX) * 4;
+				const j = (y * b.width + x) * 4;
+
+				return [0, 1, 2].every((channel) => Math.abs(a.data[i + channel] - b.data[j + channel]) <= tolerance);
+			};
+			const hasMoved = (x, y) => {
+				const [fromX, fromY] = [x - shift.x, y - shift.y];
+
+				return !isIn(a, fromX, fromY) || isSame(x, y, fromX, fromY);
+			};
+
 			for (let y = 0; y < height; y += 1) {
 				for (let x = 0; x < width; x += 1) {
-					const inBoth = x < a.width && x < b.width && y < a.height && y < b.height;
-					const i = (y * a.width + x) * 4;
-					const j = (y * b.width + x) * 4;
-					const same =
-						inBoth &&
-						[0, 1, 2].every((channel) => Math.abs(a.data[i + channel] - b.data[j + channel]) <= tolerance);
+					const inBoth = isIn(a, x, y) && isIn(b, x, y);
 
-					if (!same) {
+					if (!inBoth || !(isSame(x, y, x, y) || (shift && hasMoved(x, y)))) {
 						counts[Math.floor(y / cell) * columns + Math.floor(x / cell)] += 1;
 					}
 				}
@@ -71,7 +81,7 @@ export async function countDifferences(page, first, second) {
 
 			return { columns, rows, width, height, counts };
 		},
-		{ images: [first, second].map(toDataUri), cell: CELL, tolerance: TOLERANCE },
+		{ images: [first, second].map(toDataUri), cell: CELL, tolerance: TOLERANCE, shift },
 	);
 }
 
@@ -165,19 +175,25 @@ export function findRegions({ columns, rows, width, height, counts }, unstable =
  * @param {import('playwright-core').Page} canvas A blank page to work in.
  * @param {{ base: Buffer, head: Buffer, baseAgain?: Buffer, headAgain?: Buffer }} captures PNGs. Without a second one of
  *     a commit, what it shows counts as stable.
- * @returns {Promise<{ regions: Region[], unstable: number }>} What differs, largest change first, and how many squares
- *     changed by themselves on base.
+ * @param {number[]} [known] Differing pixels per square that were found before, whose squares do not count again.
+ * @param {{ x: number, y: number }} [shift] How far everything on base has moved on head, which is no difference by itself.
+ * @returns {Promise<{ regions: Region[], unstable: number, counts: number[] }>} What differs, largest change first, how many
+ *     squares changed by themselves on base, and the differing pixels of every square.
  */
-export async function compareCaptures(canvas, { base, head, baseAgain = base, headAgain = head }) {
+export async function compareCaptures(canvas, { base, head, baseAgain = base, headAgain = head }, known = [], shift) {
 	const [difference, repeated, noise] = await Promise.all([
-		countDifferences(canvas, base, head),
-		countDifferences(canvas, base, headAgain),
+		countDifferences(canvas, base, head, shift),
+		countDifferences(canvas, base, headAgain, shift),
 		countDifferences(canvas, base, baseAgain),
 	]);
 
 	return {
-		regions: findRegions(keepRepeated(difference, repeated), noise.counts),
+		regions: findRegions(
+			keepRepeated(difference, repeated),
+			noise.counts.map((count, index) => count + (known[index] ?? 0)),
+		),
 		unstable: noise.counts.filter((count) => count > 0).length,
+		counts: difference.counts,
 	};
 }
 
@@ -222,7 +238,7 @@ export function toWebp(page, png, quality) {
 }
 
 /**
- * Draws base and head of both sizes on one picture, with the changed regions outlined, so that a whole
+ * Draws base and head of each size on one picture, with the changed regions outlined, so that a whole
  * state is reviewed in a single look.
  *
  * @param {import('playwright-core').Browser} browser The browser.

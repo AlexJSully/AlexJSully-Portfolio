@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
+import { openTestBrowser } from '../test-support/browser.mjs';
 import { renderVisualDiff } from './visual-diff.mjs';
 
 const PR = {
@@ -51,8 +52,8 @@ describe('renderVisualDiff', () => {
 
 		assert.deepEqual(pageProblems(html), []);
 		assert.match(html, /style="left:20%;top:10%" title="button &quot;Send&quot;"/);
-		assert.match(html, /2 changed regions/);
-		assert.match(html, /1 changed pixel in 200×100/);
+		assert.match(html, /<p class="lede">The button turns green\.<\/p>/);
+		assert.match(html, /<details><summary>Size of each change<\/summary>.*1 changed pixel in 200×100/);
 		assert.ok(html.includes('src/a.css') && !html.includes('src/a.ts'));
 	});
 
@@ -87,7 +88,60 @@ describe('renderVisualDiff', () => {
 		const steps = [{ action: 'store', value: 'game=<1>' }];
 		const html = renderVisualDiff(PR, [state([view('desktop')], { steps }), state([view('desktop')])]);
 
-		assert.equal(html.match(/made-up saved data \(<code>game<\/code>\)/g).length, 1);
+		assert.equal(html.match(/made-up saved data \(<code translate="no">game<\/code>\)/g).length, 1);
+	});
+
+	it('tells changes with the same name apart by where they are', () => {
+		const regions = [
+			{ x: 10, y: 10, width: 50, height: 50, pixels: 9 },
+			{ x: 900, y: 400, width: 50, height: 50, pixels: 8 },
+		];
+		const names = ['Beside the depot', 'Beside the depot'];
+		const html = renderVisualDiff(PR, [state([view('desktop', {}, { regions, names })])]);
+
+		assert.match(html, /title="Beside the depot, top left"/);
+		assert.match(html, /title="Beside the depot, bottom right"/);
+	});
+
+	it('says what both commits start from, and opens side by side when the change moves the view', () => {
+		const setup = { about: 'the same city of two houses' };
+		const chosen = (html) => /name="mode-states" value="(\w+)"[^>]* checked/.exec(html)[1];
+		const still = renderVisualDiff(PR, [state([view('desktop')], { setup })]);
+		const moved = renderVisualDiff(PR, [
+			state([view('desktop')], { setup: { ...setup, moved: 'The camera starts nearer.' } }),
+		]);
+
+		assert.match(still, /the same city of two houses/);
+		assert.deepEqual([still, moved].map(chosen), ['curtain', 'split']);
+	});
+
+	it('lists a change by the words on screen, and names its element after them', () => {
+		const rowOf = (name) => {
+			const html = renderVisualDiff(PR, [state([view('desktop', {}, { names: [name] })])]);
+
+			return /<i>1<\/i>(.*?)<\/button>/.exec(html)[1];
+		};
+
+		assert.equal(rowOf('button#menu "Open"'), '&quot;Open&quot; <code class="muted">button#menu</code>');
+		assert.equal(
+			rowOf('button "6 left" → button "5 left"'),
+			'&quot;6 left&quot; → &quot;5 left&quot; <code class="muted">button</code>',
+		);
+		assert.equal(rowOf('canvas#noise'), 'canvas#noise');
+	});
+
+	it('opens side by side, and says so, when the steps leave the view at different places', () => {
+		const apart = [
+			{ name: 'the depot', away: 40 },
+			{ name: 'the home', away: 160 },
+		];
+		const html = renderVisualDiff(PR, [state([{ ...view('desktop'), apart, isBeyondShift: true }])]);
+
+		assert.match(html, /value="split"[^>]* checked/);
+		assert.match(
+			html,
+			/the home is 160 pixels away from where it is on the other.*The pins mark what else is different/,
+		);
 	});
 
 	it('colours a console error that is new or gone, but not one that both commits have', () => {
@@ -123,7 +177,7 @@ describe('renderVisualDiff', () => {
 		const steps = [{ action: 'click', selector: '#menu', on: 'mobile' }];
 		const html = renderVisualDiff(PR, [state([view('desktop'), view('mobile')], { steps })]);
 
-		assert.match(html, /<li>Open the page<\/li><li>click #menu \(phone only\)<\/li>/);
+		assert.match(html, /<li>Open the page<\/li><li>Tap <code translate="no">#menu<\/code> \(phone only\)<\/li>/);
 	});
 
 	it('says what the pictures leave out', () => {
@@ -137,6 +191,89 @@ describe('renderVisualDiff', () => {
 		assert.match(html, /missing: fonts\.test\./);
 		assert.match(html, /Email addresses are covered/);
 		assert.match(html, /change by themselves/);
-		assert.match(html, /Contact form: the base commit could not do <code>click #new<\/code>/);
+		assert.match(html, /Contact form: the base commit could not do <code translate="no">click #new<\/code>/);
+	});
+});
+
+describe('the pins of a page', () => {
+	const unchanged = { regions: [], names: [] };
+	let browser;
+	let page;
+
+	before(async () => {
+		browser = await openTestBrowser();
+		page = await browser.newPage();
+	});
+
+	after(() => browser?.close());
+
+	const pins = () => page.locator('.pin:visible').count();
+	const toggle = () => page.getByLabel('Show pins');
+	const size = (name) => page.locator(`label:has([name=size][value=${name}])`);
+
+	it('opens at the size that changed, and offers to hide pins only where there are some', async () => {
+		await page.setContent(renderVisualDiff(PR, [state([view('desktop', {}, unchanged), view('mobile')])]));
+
+		assert.equal(await pins(), 1);
+		assert.match(await size('mobile').innerText(), /^Phone · 1000×500 · 1 change$/);
+		assert.match(await size('desktop').innerText(), /^Desktop · 1000×500 · no change$/);
+
+		await toggle().uncheck();
+		assert.equal(await pins(), 0);
+		await toggle().check();
+
+		await size('desktop').click();
+		assert.equal(await toggle().isVisible(), false);
+		await page.getByRole('button', { name: 'Show Phone, where 1 region changed' }).click();
+		assert.equal(await pins(), 1);
+	});
+
+	it('opens at the preferred size when something changed there, else at the other', async () => {
+		const shownAt = async (views, preferred) => {
+			await page.setContent(renderVisualDiff(PR, [state(views)], preferred));
+
+			return page.locator('[name=size]:checked').getAttribute('value');
+		};
+		const both = [view('desktop'), view('mobile')];
+
+		assert.equal(await shownAt(both, 'mobile'), 'mobile');
+		assert.equal(await shownAt(both, 'desktop'), 'desktop');
+		assert.equal(await shownAt([view('desktop'), view('mobile', {}, unchanged)], 'mobile'), 'desktop');
+	});
+
+	it('shows a phone alone, without a choice of sizes', async () => {
+		await page.setContent(renderVisualDiff(PR, [state([view('mobile')])], 'mobile'));
+
+		assert.equal(await page.locator('[name=size]').count(), 0);
+		assert.equal(await page.locator('.only-size').innerText(), 'Phone · 1000×500 · 1 change');
+		assert.equal(await pins(), 1);
+		assert.equal(await toggle().isVisible(), true);
+	});
+
+	it('keeps the controls in view beside the end of a tall picture', async () => {
+		await page.setViewportSize({ width: 900, height: 500 });
+		await page.setContent(renderVisualDiff(PR, [state([view('desktop', {}, { height: 2000 }), view('mobile')])]));
+		await page.locator('.size--desktop .compare').evaluate((element) => element.scrollIntoView({ block: 'end' }));
+
+		const { y } = await page.locator('.tools').boundingBox();
+
+		assert.ok(y >= 0 && y < 2, `the controls are at ${y}`);
+		await toggle().uncheck();
+		assert.equal(await pins(), 0);
+	});
+
+	it('says what each size holds of the chosen state', async () => {
+		const states = [
+			state([view('desktop'), view('mobile', {}, unchanged)]),
+			state([view('desktop', {}, unchanged), view('mobile')], { title: 'Menu' }),
+		];
+
+		await page.setContent(renderVisualDiff(PR, states));
+		assert.match(await size('desktop').innerText(), /1 change$/);
+		assert.equal(await toggle().isVisible(), true);
+
+		await page.locator('label:has(#state-2)').click();
+		assert.match(await size('desktop').innerText(), /no change$/);
+		assert.equal(await toggle().isVisible(), false);
 	});
 });
