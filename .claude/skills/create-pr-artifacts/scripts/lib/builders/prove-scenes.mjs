@@ -3,6 +3,7 @@ import { compareLooks, compareText, playOnce } from '../browser/compare-scenes.m
 import { FILMED } from '../browser/record-scenes.mjs';
 import { isAimed } from '../browser/same-start.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { code } from '../core/code-span.mjs';
 import { isElsewhere } from '../pull-request/screen.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
 import { findElsewhere } from './try-screens.mjs';
@@ -12,6 +13,9 @@ const PRINTED = ['cli', 'lines'];
 
 /** Kinds of scenes that lead to the change, and are the same on both commits. */
 const LEADS_IN = ['text', 'input'];
+
+/** The most files of an input that a refusal names. */
+const MOST_NAMED = 5;
 
 /**
  * How a demo keeps and removes files, and stops servers.
@@ -70,15 +74,27 @@ function requireDifferences(scenes, results, elsewhere) {
 	}
 }
 
-/** Throws when the input that a scene shows is another one on base, because what base prints then differs for that reason. */
+/** Throws when any file of an input is another one on base, because what base prints then differs for that reason. */
 function requireSameInput(scenes, base, head) {
-	const other = head.findIndex(
-		({ kind, opened }, index) => kind === 'input' && JSON.stringify(opened) !== JSON.stringify(base[index].opened),
-	);
+	for (const [index, { kind, contents }] of head.entries()) {
+		if (kind !== 'input') {
+			continue;
+		}
 
-	if (other !== -1) {
+		const before = base[index].contents;
+		const other = [...new Set([...before.keys(), ...contents.keys()])]
+			.filter((file) => before.get(file) !== contents.get(file))
+			.sort();
+
+		if (other.length === 0) {
+			continue;
+		}
+
+		const named = other.slice(0, MOST_NAMED).map((file) => code(file));
+		const more = other.length > MOST_NAMED ? ` and ${other.length - MOST_NAMED} more` : '';
+
 		throw new CliError(
-			`${nameOf(scenes, other)} shows files that are not the same on the base commit, so a difference after it says nothing about the change. Give the demo its own copy of the input in \`files\`, in a folder that neither commit has`,
+			`${nameOf(scenes, index)} shows files that are not the same on the base commit (${named.join(', ')}${more}), so a difference after it says nothing about the change. Give the demo its own copy of the input in \`files\`, in a folder that neither commit has`,
 		);
 	}
 }

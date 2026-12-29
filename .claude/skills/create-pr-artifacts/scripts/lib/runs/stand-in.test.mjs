@@ -107,6 +107,18 @@ describe('the stand-in of a service', () => {
 			assert.ok(standIns.calls[1].end - standIns.calls[1].start < 1000);
 		}));
 
+	it('keeps the reason when it cannot send an answer, and leaves no caller waiting', () => {
+		const answers = [{ call: 'GET /v1/bad', headers: { 'x-note': 'a\nb' } }];
+
+		return withStandIns([{ ...RATES, answers }], async (standIns, url) => {
+			await assert.rejects(fetch(`${url}/bad`, { signal: AbortSignal.timeout(2000) }), { name: 'TypeError' });
+			assert.throws(
+				() => standIns.requireNoFailure(),
+				/the stand-in of "Rates" could not answer `GET \/v1\/bad`: .*x-note/,
+			);
+		});
+	});
+
 	it('marks a call that nothing says how to answer', () =>
 		withStandIns([RATES], async (standIns, url) => {
 			assert.equal((await fetch(`${url}/other`)).status, 501);

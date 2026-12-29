@@ -24,6 +24,10 @@ const STEPS = {
 	absent: ['', 'Not there'],
 };
 
+/** The most characters of a value that a page shows, and how many of them stand before the first that differs. */
+const MAX_VALUE = 80;
+const MAX_BEFORE = 20;
+
 const STYLE = `
 .legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:12px 0;font-size:12px;color:var(--muted)}
 .legend span{display:inline-flex;gap:6px;align-items:center}
@@ -145,6 +149,27 @@ function renderStages(run, { stages, records, ids }) {
 /** Writes a field and its value. */
 const code = (text) => `<code translate="no">${escapeHtml(text)}</code>`;
 
+/** Shortens a value to the part that starts at a place. */
+function shorten(value, from = 0) {
+	const part = value.slice(from, from + MAX_VALUE);
+
+	return `${from > 0 ? '…' : ''}${part}${from + MAX_VALUE < value.length ? '…' : ''}`;
+}
+
+/** Shortens two values to the same part, in which they differ. */
+function shortenBoth(was, now) {
+	const isLong = Math.max(was.length, now.length) > MAX_VALUE;
+	let first = 0;
+
+	while (first < was.length && was[first] === now[first]) {
+		first += 1;
+	}
+
+	const from = isLong ? Math.max(0, first - MAX_BEFORE) : 0;
+
+	return [shorten(was, from), shorten(now, from)];
+}
+
 /** Says what a stage does to a record. */
 function renderStep(step) {
 	if (!step) {
@@ -154,12 +179,16 @@ function renderStep(step) {
 	const { is, alters, reason, count } = step;
 	const changes = alters.map(({ name, was, now }) => {
 		if (was === null) {
-			return `<p>${code(name)} is added: ${code(now)}</p>`;
+			return `<p>${code(name)} is added: ${code(shorten(now))}</p>`;
 		}
 
-		return now === null
-			? `<p>${code(name)} is dropped, was ${code(was)}</p>`
-			: `<p>${code(name)}: ${code(was)} → ${code(now)}</p>`;
+		if (now === null) {
+			return `<p>${code(name)} is dropped, was ${code(shorten(was))}</p>`;
+		}
+
+		const [before, after] = shortenBoth(was, now);
+
+		return `<p>${code(name)}: ${code(before)} → ${code(after)}</p>`;
 	});
 	const often = count > 1 ? `, ${count} times` : '';
 
@@ -169,7 +198,7 @@ function renderStep(step) {
 /** Writes the fields of a record on one line. */
 const renderFields = (fields) =>
 	Object.entries(fields)
-		.map(([name, value]) => code(`${name}: ${value}`))
+		.map(([name, value]) => code(`${name}: ${shorten(value)}`))
 		.join(' ');
 
 /** Shows what happens to one record on both commits. */

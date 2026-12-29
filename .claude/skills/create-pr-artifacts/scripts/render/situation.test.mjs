@@ -28,6 +28,14 @@ describe('renderServices', () => {
 		assert.match(html, /First, in &quot;Down&quot;/);
 		assert.equal(renderServices([], []), '');
 	});
+
+	it('claims no more than what was led to the stand-in', () => {
+		const html = renderServices([SERVICE], []);
+
+		assert.doesNotMatch(html, /never called/);
+		assert.match(html, /A call to another address, such as one that is fixed in the code, is not in this record/);
+		assert.doesNotMatch(renderServices([{ ...SERVICE, kind: 'own' }], []), /fixed in the code/);
+	});
 });
 
 describe('renderAdded', () => {

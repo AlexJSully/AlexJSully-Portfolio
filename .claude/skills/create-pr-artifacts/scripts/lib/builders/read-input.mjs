@@ -1,6 +1,8 @@
 // Reads the folder or archive that an input scene shows, from the same files that the demo then uses.
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, join, posix, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, posix, relative, sep } from 'node:path';
 import { CliError } from '../core/cli-error.mjs';
 import { code } from '../core/code-span.mjs';
 import { cleanOutput } from '../core/guard.mjs';
@@ -53,9 +55,39 @@ function listFolder(folder) {
 	return list('');
 }
 
+/** Identifies each file in a folder by all that it holds, where the path of its own commit counts as the same on both. */
+function identifyFiles(folder, files, root) {
+	const own = Buffer.from(root).toString('latin1');
+
+	return new Map(
+		files.map((file) => {
+			const content = readFileSync(join(folder, file), 'latin1').replaceAll(own, '');
+
+			return [file, createHash('sha256').update(content, 'latin1').digest('hex')];
+		}),
+	);
+}
+
+/** Identifies each file in an archive, by unpacking it for a moment. */
+async function identifyMembers(archive, root) {
+	const folder = mkdtempSync(join(tmpdir(), 'input-'));
+
+	try {
+		await tar(archive, '-xf', '-C', folder);
+
+		const files = readdirSync(folder, { recursive: true, withFileTypes: true })
+			.filter((entry) => entry.isFile())
+			.map((entry) => relative(folder, join(entry.parentPath, entry.name)).replaceAll(sep, '/'));
+
+		return identifyFiles(folder, files, root);
+	} finally {
+		rmSync(folder, { recursive: true, force: true });
+	}
+}
+
 /** Runs `tar` on an archive, by a name that holds no folder or drive. */
-async function tar(archive, option, ...members) {
-	const result = await runProgram('tar', [option, `./${basename(archive)}`, ...members], { cwd: dirname(archive) });
+async function tar(archive, option, ...rest) {
+	const result = await runProgram('tar', [option, `./${basename(archive)}`, ...rest], { cwd: dirname(archive) });
 
 	if (result.status !== 0) {
 		throw new CliError(
@@ -179,7 +211,8 @@ function excerptOf(text, { file, look }) {
  * @param {{ path: string, open: { file: string, look: string }[] }} scene The folder or archive inside the application's
  *     folder, and the files to open in it, each with text from the line that matters.
  * @param {string} side `base` or `head`.
- * @returns {Promise<{ path: string, rows: Row[], more: number, opened: OpenedFile[] }>} What to show, without private values.
+ * @returns {Promise<{ path: string, rows: Row[], more: number, opened: OpenedFile[], contents: Map<string, string> }>} What
+ *     to show, without private values, and in `contents` what identifies all that each file of the input holds.
  * @throws {CliError} When the input, a file in it or a line is missing, or cannot be shown.
  */
 export async function readInput(run, { path, open }, side) {
@@ -216,5 +249,6 @@ export async function readInput(run, { path, open }, side) {
 		rows: rows.map((row) => ({ ...row, name: clean(row.name) })),
 		more,
 		opened,
+		contents: isFolder ? identifyFiles(place, files, root) : await identifyMembers(place, root),
 	};
 }

@@ -25,10 +25,7 @@ describe('renderNetwork', () => {
 		assert.match(html, /It asks &lt;again&gt;\./);
 		assert.match(html, /<small>Calls<\/small>.*<s>1<\/s> → .*2<\/span>/);
 		assert.match(html, /What comes out is the same/);
-		assert.match(
-			html,
-			/played by a stand-in on this computer, with made-up answers\. The real one was never called/,
-		);
+		assert.match(html, /played by a stand-in on this computer, with made-up answers\./);
 	});
 
 	it('writes addresses short where they are alike, and lists them in full', () => {
@@ -48,6 +45,14 @@ describe('renderNetwork', () => {
 		assert.match(html, /What is sent differs/);
 		assert.match(html, /<h3>What comes out<\/h3>/);
 		assert.match(html, /It did not end in 30 seconds/);
+	});
+
+	it('says so when what is sent differs only in a part that is not shown', () => {
+		const sends = (content) => [run([madeCall('/a', 0, { sent: 'day 1', content })])];
+		const html = page([situation(sends('1'), sends('2'))]);
+
+		assert.match(html, /What is sent differs/);
+		assert.match(html, /differs only in what is not shown: after the first 600 characters, or in a private value/);
 	});
 
 	it('folds the calls of a situation that is there to show no difference, and says who answers for the project', () => {

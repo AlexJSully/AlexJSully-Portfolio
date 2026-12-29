@@ -3,12 +3,15 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { CliError } from '../core/cli-error.mjs';
 import { escapePattern, redact } from '../core/guard.mjs';
 
-/** The most characters of a call that are kept: its address, by which calls are told apart, one header, and what it sends. */
+/** The most characters of a call that are kept: its address, by which calls are told apart, and one header. */
 const MAX_PATH = 4000;
 const MAX_HEADER = 160;
-const MAX_SENT = 600;
+
+/** The most characters that are kept of what a call sends. */
+export const MAX_SENT = 600;
 
 /** Headers that every client sends, which say nothing about a change. */
 const USUAL_HEADERS =
@@ -140,6 +143,7 @@ export class StandIns {
 	#servers = [];
 	#urls = new Map();
 	#rules = new Map();
+	#failure = null;
 
 	/** @param {Service[]} services The services to play. */
 	constructor(services) {
@@ -185,7 +189,17 @@ export class StandIns {
 	/** Starts a server for each service that the project finds by a variable. */
 	async start() {
 		for (const { name } of this.#services.filter(isFoundByVariable)) {
-			const server = createServer((request, response) => void this.#serve(name, request, response));
+			const server = createServer((request, response) =>
+				this.#keepFailure(name, request.method, request.url, async () => {
+					try {
+						await this.#serve(name, request, response);
+					} catch (error) {
+						response.destroy();
+
+						throw error;
+					}
+				}),
+			);
 
 			this.#servers.push(server);
 			await new Promise((resolve, reject) => {
@@ -193,6 +207,27 @@ export class StandIns {
 				server.listen(0, '127.0.0.1', resolve);
 			});
 			this.#urls.set(name, `http://127.0.0.1:${server.address().port}`);
+		}
+	}
+
+	/** Does the work of an event, whose caller cannot take an error, and keeps the first for {@link requireNoFailure}. */
+	async #keepFailure(service, method, path, work) {
+		try {
+			await work();
+		} catch (error) {
+			this.#failure ??= Object.assign(
+				new CliError(
+					`the stand-in of "${service}" could not answer \`${method} ${redact(path).text}\`: ${error.message}`,
+				),
+				{ cause: error },
+			);
+		}
+	}
+
+	/** @throws {CliError} When a stand-in could not answer a call. */
+	requireNoFailure() {
+		if (this.#failure) {
+			throw this.#failure;
 		}
 	}
 
@@ -314,16 +349,17 @@ export class StandIns {
 				this.calls.push(call);
 			}
 		});
-		page.on('requestfinished', async (request) => {
+		page.on('requestfinished', (request) => {
 			const call = open.get(request);
 
 			if (call) {
 				endCall(call, { ended: 'answered' });
+				void this.#keepFailure(call.service, call.method, call.path, async () => {
+					const response = await request.response();
 
-				const response = await request.response();
-
-				call.status = response?.status() ?? 0;
-				call.bytesReceived = Number((await response?.headerValue('content-length')) ?? 0);
+					call.status = response?.status() ?? 0;
+					call.bytesReceived = Number((await response?.headerValue('content-length')) ?? 0);
+				});
 			}
 		});
 		page.on('requestfailed', (request) => {
@@ -349,7 +385,9 @@ export class StandIns {
 				const answer = this.take(name, request.method(), pathOf(url));
 
 				call.isUnknown = !answer;
-				await reply(route, answer ?? { status: 501 }, call);
+				await this.#keepFailure(name, call.method, call.path, () =>
+					reply(route, answer ?? { status: 501 }, call),
+				);
 			},
 		);
 
@@ -362,7 +400,7 @@ export class StandIns {
 					const answer = this.take(own.name, request.method(), pathOf(new URL(request.url())));
 
 					if (answer) {
-						await reply(route, answer);
+						await this.#keepFailure(own.name, request.method(), request.url(), () => reply(route, answer));
 					} else {
 						await route.fallback();
 					}

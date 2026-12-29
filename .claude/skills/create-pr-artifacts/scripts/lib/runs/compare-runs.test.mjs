@@ -47,6 +47,23 @@ describe('comparing the runs of both commits', () => {
 		);
 	});
 
+	it('finds a difference beyond the part of the content that is kept', () => {
+		const sends = (...contents) =>
+			contents.map((content) => run([madeCall('/a', 0, { sent: 'same start', content })]));
+		const { head, differences } = compareRuns({ base: sends('1', '1'), head: sends('2', '2') });
+
+		assert.deepEqual([differences, head.marks[0].sendsElse], [['sent'], true]);
+		assert.deepEqual(compareRuns({ base: sends('1', '1'), head: sends('1', '1') }).differences, []);
+	});
+
+	it('takes content that differs in every run of a commit for no difference between the two', () => {
+		const sends = (...contents) =>
+			contents.map((content) => run([madeCall('/a', 0, { sent: 'same start', content })]));
+
+		assert.deepEqual(compareRuns({ base: sends('1', '2'), head: sends('3', '4') }).differences, []);
+		assert.deepEqual(compareRuns({ base: sends('1', '1'), head: sends('3', '4') }).differences, []);
+	});
+
 	it('writes the headers of a call above its content', () => {
 		assert.equal(sentOf({ headers: { 'x-key': 'k' }, sent: '{}' }), 'x-key: k\n{}');
 	});

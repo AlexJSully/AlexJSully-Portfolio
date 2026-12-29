@@ -89,8 +89,13 @@ export function addUp(calls) {
  *     not make it, and `partner` is the place of the same call there.
  */
 
-/** What makes a call of one commit the same one on the other, which can send something else. */
-const addressOf = ({ service, method, path }) => JSON.stringify([service, method, path]);
+/**
+ * Returns what makes a call of one commit the same one on the other, which can send something else.
+ *
+ * @param {import('./stand-in.mjs').Call} call The call.
+ * @returns {string} The same text for the same service, method and address.
+ */
+export const addressOf = ({ service, method, path }) => JSON.stringify([service, method, path]);
 
 /** Returns the length of the longest order that the ends of two lists have in common, from each pair of places. */
 function measureCommon(older, newer) {

@@ -70,6 +70,8 @@ describe('the services that stand-ins play', () => {
 			[{ call: 'GET /a', afterMs: 9000 }, /afterMs: must be 0 to 5000/],
 			[{ call: 'GET /a', times: 0 }, /times: must be 1 or more/],
 			[{ call: 'GET /a', headers: { a: 1 } }, /headers: must hold only text/],
+			[{ call: 'GET /a', headers: { a: 'b\nc' } }, /headers: "a" cannot be sent: Invalid character/],
+			[{ call: 'GET /a', headers: { 'a b': 'c' } }, /headers: "a b" cannot be sent: Header name must be/],
 			[{ call: 'GET /a', delay: 1 }, /delay: is not a known field/],
 		]) {
 			assert.match(await problemsWith(CASE, [{ ...SERVICE, answers: [answer] }]), reason);

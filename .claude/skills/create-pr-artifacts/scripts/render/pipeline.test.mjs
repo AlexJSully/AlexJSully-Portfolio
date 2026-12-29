@@ -55,6 +55,23 @@ describe('renderPipeline', () => {
 		assert.match(folded, /Every stage passes it on as it is\./);
 	});
 
+	it('shortens a long value around what differs in it', () => {
+		const row = (end) => `[{"id":"a","total":"${'x'.repeat(200)}${end}${'y'.repeat(200)}"}]`;
+		const stages = [STAGE, STAGES[2]];
+		const side = (end) => readStages(`stage read: ${row('one')}\nstage save: ${row(end)}`, 'id', ['read', 'save']);
+		const { html: shown } = renderPipeline(PULL, {
+			input: 'x',
+			command: 'node a.js',
+			stages,
+			records: followRecords(stages, { base: side('one'), head: side('two') }),
+			services: [],
+			files: [],
+		});
+
+		assert.match(shown, />…x+oney+…<\/code> → <code translate="no">…x+twoy+…</);
+		assert.doesNotMatch(shown, /x{100}|y{100}/);
+	});
+
 	it('links a stage to its lines on the commit that has it', () =>
 		assert.match(html, new RegExp(`blob/${PULL.headSha}/a\\.ts#L1-L2`)));
 });

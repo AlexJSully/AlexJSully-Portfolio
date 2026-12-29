@@ -65,8 +65,11 @@ export function renderServices(services, cases) {
 
 	const rows = services.map(
 		({ name, kind }) =>
-			`<li><strong>${escapeHtml(name)}</strong>, ${KINDS[kind]}, was played by a stand-in on this computer, with made-up answers. ${kind === 'own' ? 'A call without such an answer reached the real code.' : 'The real one was never called.'}</li>`,
+			`<li><strong>${escapeHtml(name)}</strong>, ${KINDS[kind]}, was played by a stand-in on this computer, with made-up answers.${kind === 'own' ? ' A call without such an answer reached the real code.' : ''}</li>`,
 	);
+	const limit = services.some(({ kind }) => kind !== 'own')
+		? '<p class="muted">The project was given the addresses of the stand-ins. A call to another address, such as one that is fixed in the code, is not in this record and can have reached a real service.</p>'
+		: '';
 	const own = cases.filter(({ answers = [] }) => answers.length > 0);
 	const text = [
 		...services.map(
@@ -78,7 +81,7 @@ export function renderServices(services, cases) {
 		),
 	].join('\n\n');
 
-	return `<section class="card"><h2>Who answered the calls</h2><ul class="played">${rows.join('')}</ul><details class="fold"><summary>Show the made-up answers</summary><pre class="source" tabindex="0" translate="no">${escapeHtml(text)}</pre></details></section>`;
+	return `<section class="card"><h2>Who answered the calls</h2><ul class="played">${rows.join('')}</ul>${limit}<details class="fold"><summary>Show the made-up answers</summary><pre class="source" tabindex="0" translate="no">${escapeHtml(text)}</pre></details></section>`;
 }
 
 /**

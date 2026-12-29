@@ -2,7 +2,7 @@
 // comes out and which calls were made. Stand-ins play the services that the project calls.
 import { captureState, failedStep, locate } from '../browser/capture.mjs';
 import { nameThings } from '../browser/scene-setup.mjs';
-import { inScene, stopSites } from '../builders/live.mjs';
+import { inScene, startedWith } from '../builders/live.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { cleanOutput } from '../core/guard.mjs';
 import { run as runProgram } from '../core/processes.mjs';
@@ -137,17 +137,32 @@ async function untilQuiet(standIns) {
 	}
 }
 
-/** Sends the requests to a server that has just started, so that nothing of an earlier run is left in its memory. */
-async function playRequests({ live, run, standIns, begin }, { requests }, side) {
-	const site = await live.serve(run, side);
+/**
+ * Does something with a server that has just started, and undoes what it did to the files, so that nothing of an earlier
+ * run is left in its memory or on the disk.
+ */
+const withServer = ({ live, tidy }, run, side, work) =>
+	tidy(async () => {
+		const site = await live.serve(run, side);
 
-	try {
+		try {
+			return await work(site.url);
+		} finally {
+			await site.stop();
+		}
+	}, side);
+
+/** Sends the requests to the project's server. */
+async function playRequests(context, { requests }, side) {
+	const { run, standIns, begin } = context;
+
+	return withServer(context, run, side, async (url) => {
 		begin();
 
 		const answers = [];
 
 		for (const request of requests) {
-			answers.push(await send(site.url, request));
+			answers.push(await send(url, request));
 		}
 
 		await untilQuiet(standIns);
@@ -159,15 +174,25 @@ async function playRequests({ live, run, standIns, begin }, { requests }, side) 
 				.join('\n\n'),
 			env: run.app.env,
 		};
-	} finally {
-		await site.stop();
-	}
+	});
+}
+
+/** Uses a page, on a server of its own when the server calls a stand-in. */
+async function playPage(context, item, side, selectors) {
+	const { live, run, standIns } = context;
+	const start = run.scene?.start;
+
+	// A server that calls no stand-in is the same one for every artifact.
+	return Object.keys(standIns.env).length > 0
+		? withServer(context, start ? startedWith(run, start) : run, side, (url) =>
+				usePage(context, item, side, selectors, url),
+			)
+		: usePage(context, item, side, selectors, await inScene(live).urlOf(side));
 }
 
 /** Uses a page in a new browser window. */
-async function playPage({ live, run, urlOf, standIns, begin }, { page: asked }, side, selectors) {
+async function usePage({ live, run, standIns, begin }, { page: asked }, side, selectors, url) {
 	const { scene, screen } = run;
-	const url = await urlOf(side);
 
 	begin();
 
@@ -228,9 +253,9 @@ function refuseUnknown(calls) {
  */
 export async function runCase(live, item, services = [], selectors = []) {
 	const standIns = new StandIns(services);
-	const sites = [];
+	const isServed = servesPage(live.run) || Boolean(item.page && live.run.scene?.start);
 
-	if (!item.command && !servesPage(live.run)) {
+	if (!item.command && !isServed) {
 		throw new CliError('the project starts no server; give a `command`, or `app.start`');
 	}
 
@@ -238,24 +263,7 @@ export async function runCase(live, item, services = [], selectors = []) {
 
 	const { app, dir } = live.run;
 	const run = { ...live.run, app: { ...app, env: { ...app.env, ...standIns.env } } };
-	const started = new Map();
-	const urlOf = async (side) => {
-		if (!started.has(side)) {
-			started.set(side, live.serve(run, side));
-			sites.push(started.get(side));
-		}
-
-		return (await started.get(side)).url;
-	};
-	// A server that calls no stand-in is the same one for every artifact.
-	const isOwn = Object.keys(standIns.env).length > 0;
-	const context = {
-		live,
-		run,
-		standIns,
-		begin: () => standIns.begin(item.answers),
-		urlOf: isOwn ? urlOf : inScene(live).urlOf,
-	};
+	const context = { live, run, standIns, begin: () => standIns.begin(item.answers) };
 	const [play] = [item.command && playCommand, item.requests && playRequests, playPage].filter(Boolean);
 
 	try {
@@ -274,6 +282,7 @@ export async function runCase(live, item, services = [], selectors = []) {
 				const { text, folders = {}, env, ...outcome } = await play({ ...context, tidy }, item, side, selectors);
 				const calls = readCalls(standIns.calls);
 
+				standIns.requireNoFailure();
 				refuseUnknown(calls);
 
 				const shown = standIns.nameAddresses(text).replace(LOCAL_ADDRESS, '$1');
@@ -288,7 +297,6 @@ export async function runCase(live, item, services = [], selectors = []) {
 			}),
 		);
 	} finally {
-		await stopSites(sites);
 		await standIns.stop();
 	}
 }

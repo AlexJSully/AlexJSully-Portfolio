@@ -111,6 +111,22 @@ describe('proveScenes', () => {
 		await assert.rejects(prove([input, menu]), /scene 1 \("Site"\) shows files that are not the same on the base/);
 	});
 
+	it('refuses input that differs only where the scene does not show it', async () => {
+		const input = { kind: 'input', title: 'Hidden', path: 'hidden', open: [{ file: 'a.txt', look: 'here' }] };
+		const lines = ['here', ...Array.from({ length: 40 }, (_, line) => `line ${line}`)].join('\n');
+
+		for (const side of ['base', 'head']) {
+			mkdirSync(join(live.run.dir, side, 'hidden'), { recursive: true });
+			writeFileSync(join(live.run.dir, side, 'hidden', 'a.txt'), `${lines}\n${side}`);
+			writeFileSync(join(live.run.dir, side, 'hidden', `${side}.txt`), 'x');
+		}
+
+		await assert.rejects(
+			prove([input, menu]),
+			/scene 1 \("Hidden"\) shows files that are not the same on the base commit \(`a\.txt`, `base\.txt`, `head\.txt`\)/,
+		);
+	});
+
 	it('says where a change does show, and refuses a scene on another screen while it shows on the chosen one', async () => {
 		for (const side of ['base', 'head']) {
 			writeFileSync(

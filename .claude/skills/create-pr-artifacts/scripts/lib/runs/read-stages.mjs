@@ -4,9 +4,6 @@ import { CliError } from '../core/cli-error.mjs';
 /** The most records that a page can show. */
 export const MAX_RECORDS = 12;
 
-/** The most characters of a value that are kept. */
-const MAX_VALUE = 80;
-
 /** A line that says which records come out of a stage, or which it refuses. */
 const STAGE_LINE = /^(stage|refused) ([a-z][\w-]*):\s*(.+)$/i;
 
@@ -31,9 +28,7 @@ function flatten(record, before = '') {
 			return flatten(value, `${before}${name}.`);
 		}
 
-		const text = JSON.stringify(value);
-
-		return [[before + name, text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}…` : text]];
+		return [[before + name, JSON.stringify(value)]];
 	});
 }
 

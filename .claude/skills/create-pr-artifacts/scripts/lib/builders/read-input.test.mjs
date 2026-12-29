@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -92,6 +92,35 @@ describe('readInput', () => {
 		assert.equal(long.lines[long.look], 'line 40');
 		assert.equal(long.from + long.look, 40);
 		assert.ok(wide.lines[0].length <= 111 && wide.lines[0].includes(LOOK), wide.lines[0]);
+	});
+
+	it('identifies every file by all that it holds, in a folder as in an archive', async () => {
+		pack('whole.tgz', 'package', 'drafts', 'image.bin');
+
+		const folder = (await read('drafts/patient.json', LOOK)).contents;
+		const archive = (await read('drafts/patient.json', LOOK, 'whole.tgz')).contents;
+
+		assert.deepEqual([...archive.keys()].sort(), ['drafts/patient.json', 'image.bin', 'package/patient.json']);
+		assert.ok([...archive].every(([path, content]) => folder.get(path) === content));
+		assert.equal(new Set(archive.values()).size, 3);
+		assert.ok(!folder.has('node_modules/x/index.js'));
+	});
+
+	it('takes the folder of the commit, which is another one on each side, for no difference', async () => {
+		const guide = (side) => join(run.dir, side, 'web', 'made');
+
+		for (const side of ['base', 'head']) {
+			mkdirSync(guide(side), { recursive: true });
+			writeFileSync(join(guide(side), 'config.txt'), `root ${join(realpathSync(run.dir), side)}/web`);
+		}
+
+		const [base, head] = await Promise.all(
+			['base', 'head'].map((side) =>
+				readInput(run, { path: 'made', open: [{ file: 'config.txt', look: 'root' }] }, side),
+			),
+		);
+
+		assert.deepEqual(base.contents, head.contents);
 	});
 
 	it('hides a secret value of the application', async () =>

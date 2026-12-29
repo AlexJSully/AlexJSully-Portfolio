@@ -64,6 +64,17 @@ describe('following records', () => {
 		assert.deepEqual(alikeWith('stage only: [{"id":"a","total":1}]'), [false, true, true]);
 	});
 
+	it('compares whole values, however long they are', () => {
+		const long = (end) => {
+			const row = JSON.stringify([{ id: 'a', text: `${'x'.repeat(200)}${end}` }]);
+
+			return read([`stage in: ${row}`, `stage check: ${row}`, `stage out: ${row}`]);
+		};
+		const [a] = followRecords(STAGES, { base: long('1'), head: long('2') });
+
+		assert.deepEqual([a.isAlike, a.partsAt], [false, ['in', 'check', 'out']]);
+	});
+
 	it('refuses more records than a page can show', () => {
 		const many = JSON.stringify(Array.from({ length: MAX_RECORDS + 1 }, (_, id) => ({ id })));
 		const side = read([`stage in: ${many}`, 'stage check: []', 'stage out: []']);

@@ -37,6 +37,17 @@ require('node:http').createServer(async (request, response) => {
 	response.end(kept);
 }).listen(process.env.PORT);`;
 
+/** A server whose page shows what a service says, and keeps that in its memory or in a file. */
+const pageServer = (keeps) => `const { existsSync, readFileSync, writeFileSync } = require('node:fs');
+let kept = existsSync('kept.txt') ? readFileSync('kept.txt', 'utf8') : undefined;
+require('node:http').createServer(async (request, response) => {
+	if (request.url !== '/page') return response.end('<title>x</title>');
+	kept ??= await (await fetch(process.env.RATES_URL + '/rates')).text();
+	if (${keeps === 'file'}) writeFileSync('kept.txt', kept);
+	response.setHeader('content-type', 'text/html');
+	response.end('<title>x</title><p>' + kept + '</p>' + (process.argv[2] === 'hooks' ? '<script>globalThis.look = (text) => document.body.append(text);</script>' : ''));
+}).listen(process.env.PORT);`;
+
 describe('playing a situation', () => {
 	let example;
 
@@ -57,10 +68,52 @@ describe('playing a situation', () => {
 	after(() => example.stop());
 
 	/** The example with settings of its own, and only the runs that have to be. */
-	const liveWith = (app = {}) => ({
+	const liveWith = (app = {}, rest = {}) => ({
 		...example.live,
 		mayContinue: () => false,
-		run: { ...example.live.run, app: { ...example.live.run.app, ...app } },
+		run: { ...example.live.run, ...rest, app: { ...example.live.run.app, ...app } },
+	});
+
+	/** A service that always answers, found by a variable. */
+	const STEADY = { ...RATES, answers: [{ call: 'GET /rates', body: { cad: 1.4 } }] };
+
+	for (const keeps of ['memory', 'file']) {
+		it(`starts the server of a page anew for each run, without what an earlier one kept in a ${keeps}`, async () => {
+			for (const side of ['base', 'head']) {
+				writeFileSync(join(example.live.run.dir, side, 'page.cjs'), pageServer(keeps));
+			}
+
+			const live = liveWith({ kind: 'node', start: 'node page.cjs' });
+			const { base, head } = await runCase(live, { title: 'x', page: { path: '/page' } }, [STEADY]);
+
+			assert.deepEqual(
+				[...base, ...head].map(({ calls }) => calls.length),
+				[1, 1, 1, 1],
+			);
+		});
+	}
+
+	it('serves a page that uses a service by the command of the scene, also when it is the only one', async () => {
+		for (const side of ['base', 'head']) {
+			writeFileSync(join(example.live.run.dir, side, 'page.cjs'), pageServer('memory'));
+		}
+
+		for (const start of [null, 'node page.cjs']) {
+			const scene = { about: 'one text', start: 'node page.cjs hooks', set: 'look("set")' };
+			const live = liveWith({ kind: 'node', start }, { scene });
+			const { head } = await runCase(live, { title: 'x', page: { path: '/page' } }, [STEADY]);
+
+			assert.match(head[0].text, /"cad":1\.4.*set/s);
+		}
+	});
+
+	it('fails when a stand-in could not send its answer', async () => {
+		const answers = [{ call: 'GET /rates', headers: { 'x-note': 'a\nb' } }];
+
+		await assert.rejects(
+			runCase(liveWith(), { title: 'x', command: 'node cli.cjs' }, [{ ...RATES, answers }]),
+			/the stand-in of "Rates" could not answer `GET \/rates`.* on the base commit$/,
+		);
 	});
 
 	it('runs a command against the stand-in, and leaves no trace of it', async () => {

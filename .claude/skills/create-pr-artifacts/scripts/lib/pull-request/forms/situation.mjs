@@ -1,4 +1,5 @@
 // The parts that the forms of recorded situations share: what is played, and the services that stand-ins play.
+import { validateHeaderName, validateHeaderValue } from 'node:http';
 import { CALL_PATTERN, LOADS } from '../../runs/stand-in.mjs';
 import { checkCovers } from './change.mjs';
 import {
@@ -49,6 +50,22 @@ export const SERVICE_RULES = [
 	`\`answers\` say what a service sends, with made-up values. \`call\` is a method, or \`*\`, and an address in which \`*\` stands for anything. The first that fits is taken, at most \`times\` times: \`{"call":"GET /v1/items*","status":503,"times":2}\` fails twice. \`afterMs\` is how long it takes, up to ${MAX_WAIT_MS}, and \`"drops":true\` closes the connection. A situation can put its own \`answers\`, each with its \`service\`, before these.`,
 ];
 
+/** Says why a header cannot be sent, or returns `null` when it can. */
+function findHeaderProblem([name, value]) {
+	try {
+		validateHeaderName(name);
+		validateHeaderValue(name, value);
+
+		return null;
+	} catch (error) {
+		if (!['ERR_INVALID_HTTP_TOKEN', 'ERR_INVALID_CHAR'].includes(error.code)) {
+			throw error;
+		}
+
+		return `"${name}" cannot be sent: ${error.message}`;
+	}
+}
+
 /** Checks answers of a stand-in. */
 function checkAnswers(check, answers, path, services) {
 	check.list(answers, path, services ? 0 : 1, MAX_ANSWERS).forEach((answer, index) => {
@@ -80,6 +97,11 @@ function checkAnswers(check, answers, path, services) {
 
 		if (Object.values(headers ?? {}).some((value) => typeof value !== 'string')) {
 			check.add(`${at}.headers`, 'must hold only text values');
+		} else {
+			Object.entries(headers ?? {})
+				.map(findHeaderProblem)
+				.filter(Boolean)
+				.forEach((problem) => check.add(`${at}.headers`, problem));
 		}
 	});
 }

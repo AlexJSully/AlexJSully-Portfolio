@@ -1,5 +1,6 @@
 // Renders the network calls of both commits: what differs in words and figures, then every call on one scale of time.
 import { sentOf } from '../../lib/runs/compare-runs.mjs';
+import { MAX_SENT } from '../../lib/runs/stand-in.mjs';
 import { LINES_STYLE, renderEdit } from '../marked-lines.mjs';
 import { escapeHtml, inlineCode, plural, renderPage } from '../page.mjs';
 import { SITUATION_STYLE, cutOutputs, renderAdded, renderServices, renderWay } from '../situation.mjs';
@@ -55,16 +56,15 @@ function renderAddresses({ base, head }, nameOf) {
 /** Shows what the calls send that send something else than before. */
 function renderSent({ base, head }, nameOf) {
 	const pairs = head.calls.flatMap((call, index) => {
-		const { partner } = head.marks[index];
-		const [before, after] = [partner === null ? null : sentOf(base.calls[partner]), sentOf(call)];
+		const { partner, sendsElse } = head.marks[index];
 
-		return before === null || before === after ? [] : [{ call, before, after }];
+		return sendsElse ? [{ call, before: sentOf(base.calls[partner]), after: sentOf(call) }] : [];
 	});
 	const blocks = pairs
 		.slice(0, MOST_SENT)
 		.map(
 			({ call, before, after }) =>
-				`<p><code translate="no">${escapeHtml(`${call.method} ${nameOf(call)}`)}</code></p>${renderEdit(before, after)}`,
+				`<p><code translate="no">${escapeHtml(`${call.method} ${nameOf(call)}`)}</code></p>${renderEdit(before, after)}${before === after ? `<p class="muted">It differs only in what is not shown: after the first ${MAX_SENT} characters, or in a private value.</p>` : ''}`,
 		);
 	const more =
 		pairs.length > MOST_SENT ? `<p class="muted">And ${plural(pairs.length - MOST_SENT, 'more call')}.</p>` : '';

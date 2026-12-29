@@ -45,8 +45,14 @@ export async function stopSites(sites) {
 	await Promise.all(started.filter(({ status }) => status === 'fulfilled').map(({ value }) => value.stop()));
 }
 
-/** Returns the settings of a run whose pages another command serves. */
-const startedWith = (run, start) => ({ ...run, app: { ...run.app, start }, requiresStart: true });
+/**
+ * Returns the settings of a run whose pages another command serves.
+ *
+ * @param {Record<string, any>} run The run.
+ * @param {string} start The command.
+ * @returns {Record<string, any>} The run, for which that command has to work.
+ */
+export const startedWith = (run, start) => ({ ...run, app: { ...run.app, start }, requiresStart: true });
 
 /**
  * Returns the running application as the data's `scene` serves it.
