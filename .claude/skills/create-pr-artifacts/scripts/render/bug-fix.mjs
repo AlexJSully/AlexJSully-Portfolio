@@ -1,8 +1,20 @@
 // Renders a bug fix: what went wrong beside what happens now, why it happened, and what keeps it from coming back.
+import { escapeHtml, fileUrl, inlineCode, plural } from './html.mjs';
+import { renderLink } from './link.mjs';
 import { LINES_STYLE, renderBeside, renderEdit } from './marked-lines.mjs';
 import { describeCalls } from './network/say-calls.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural, renderPage } from './page.mjs';
-import { SITUATION_STYLE, cutOutputs, markMadeUp, renderAdded, renderServices, renderWay } from './situation.mjs';
+import { renderPage } from './page.mjs';
+import {
+	SITUATION_STYLE,
+	countRuns,
+	cutOutputs,
+	makingOf,
+	markMadeUp,
+	renderAdded,
+	renderServices,
+	renderWay,
+} from './situation.mjs';
+import { RECORDED } from './sources.mjs';
 
 const STYLE = `
 .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px;align-items:start}
@@ -25,10 +37,16 @@ const STYLE = `
 ${SITUATION_STYLE}${LINES_STYLE}`;
 
 /** Links the lines of a place. */
-function renderPlace({ repo, baseSha, headSha }, { file, lines, side }) {
+function renderPlace(run, { file, lines, side }) {
+	const { repo, baseSha, headSha } = run;
 	const range = lines[0] === lines[1] ? `line ${lines[0]}` : `lines ${lines[0]} to ${lines[1]}`;
 
-	return `<a class="where" href="${fileUrl(repo, side === 'base' ? baseSha : headSha, file, lines)}">${escapeHtml(file)}, ${range}</a>`;
+	return renderLink(
+		run,
+		fileUrl(repo, side === 'base' ? baseSha : headSha, file, lines),
+		`${escapeHtml(file)}, ${range}`,
+		'where',
+	);
 }
 
 /** Lists what is right, with whether a commit meets it. */
@@ -42,7 +60,7 @@ function renderChecks(checks) {
 }
 
 /** Says in how many runs a commit was wrong or right. */
-function countRuns({ wrong, runs }) {
+function sayRuns({ wrong, runs }) {
 	return wrong === 0 || wrong === runs ? `in all ${runs} runs` : `in ${wrong} of ${runs} runs`;
 }
 
@@ -55,18 +73,18 @@ function renderSide(side, { title, pictures, ...item }, output) {
 		: output;
 	const stuck = failed ? `<p class="muted">${inlineCode(`It stops at \`${failed.title}\`.`)}</p>` : '';
 
-	return `<div class="side side--${isBase ? 'wrong' : 'right'}"><h3>${isBase ? 'Before' : 'After'} <strong>${isBase ? 'wrong' : 'right'}</strong><small>${countRuns(item[side])}</small></h3>${renderChecks(item[side].checks)}${stuck}${shown}</div>`;
+	return `<div class="side side--${isBase ? 'wrong' : 'right'}"><h3>${isBase ? 'Before' : 'After'} <strong>${isBase ? 'wrong' : 'right'}</strong><small>${sayRuns(item[side])}</small></h3>${renderChecks(item[side].checks)}${stuck}${shown}</div>`;
 }
 
 /** Renders one situation in which the fault showed. */
-function renderCase(run, item, madeUp) {
+function renderCase(run, item, given, isFirst) {
 	const { before, after } = cutOutputs(item.base.outcome.text, item.head.outcome.text);
 	const output = renderBeside(before || '(nothing)', after || '(nothing)');
 	const calls = item.compared?.differences.some((name) => name !== 'outcome')
 		? `<p class="muted">${inlineCode(`Calls to other services: ${describeCalls(item.compared)}.`)}</p>`
 		: '';
 
-	return `<section class="card"><h2>${inlineCode(item.title)}</h2>${renderWay(item, run)}${madeUp}<div class="sides">${renderSide('base', item, output.before)}${renderSide('head', item, output.after)}</div>${calls}</section>`;
+	return `<section class="card"${isFirst ? ` id="${RECORDED}"` : ''}><h2>${inlineCode(item.title)}</h2>${renderWay(item, run)}${markMadeUp(given, item)}<div class="sides">${renderSide('base', item, output.before)}${renderSide('head', item, output.after)}</div>${calls}</section>`;
 }
 
 /** Shows why it happened and what repairs it, as one edit when both are in one file. */
@@ -113,7 +131,7 @@ function renderKept(run, controls) {
 export function renderBugFix(run, { title, reported, cause, fix, guard, files, services, cases }) {
 	const shown = cases.filter(({ control }) => !control);
 	const isRare = shown.some(({ base }) => base.wrong < base.runs);
-	const madeUp = markMadeUp(services, files);
+	const given = { services, files, scene: run.scene };
 
 	return renderPage(run, {
 		kind: 'Bug fix',
@@ -123,7 +141,7 @@ export function renderBugFix(run, { title, reported, cause, fix, guard, files, s
 		style: STYLE,
 		body: [
 			renderServices(services, cases),
-			...shown.map((item) => renderCase(run, item, madeUp)),
+			...shown.map((item, index) => renderCase(run, item, given, index === 0)),
 			renderCause(run, { cause, fix }),
 			renderGuard(run, guard),
 			renderKept(
@@ -140,5 +158,10 @@ export function renderBugFix(run, { title, reported, cause, fix, guard, files, s
 					]
 				: []),
 		],
+		making: makingOf(
+			run,
+			{ services, files, cases },
+			`Scripts played ${plural(cases.length, 'situation')} on both commits in turns, ${countRuns(cases.flatMap(({ base, head }) => [base, head]))} on each, and compared what came out with what the model wrote down as right.`,
+		),
 	});
 }

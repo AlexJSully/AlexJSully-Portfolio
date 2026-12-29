@@ -2,15 +2,11 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
+import { PULL } from '../test-support/pull-request.mjs';
 import { renderVisualDiff } from './visual-diff.mjs';
 
 const PR = {
-	repo: 'octo/app',
-	number: 7,
-	title: 'Restyle the form',
-	baseRef: 'main',
-	baseSha: 'a'.repeat(40),
-	headSha: 'b'.repeat(40),
+	...PULL,
 	files: [
 		{ path: 'src/a.css', additions: 2, deletions: 1 },
 		{ path: 'src/a.ts', additions: 2, deletions: 1 },

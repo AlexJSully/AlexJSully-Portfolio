@@ -60,6 +60,17 @@ describe('reading calls', () => {
 		);
 	});
 
+	it('names the service that a caller turns away from, once its failed call is not retried', () => {
+		const other = { service: 'Other' };
+		const failed = call('/a', 0, { status: 503 });
+		const leftBy = (calls) => readCalls(calls).map(({ leaves }) => leaves);
+
+		assert.deepEqual(leftBy([failed, call('/b', 20, other), call('/c', 40, other)]), [null, failed.service, null]);
+		assert.deepEqual(leftBy([failed, call('/b', 20, other), call('/a', 40)]), [null, null, null]);
+		assert.deepEqual(leftBy([failed, call('/b', 20), call('/c', 40, other)]), [null, null, null]);
+		assert.deepEqual(leftBy([call('/b', 0, other), failed, call('/c', 40, other)]), [null, null, null]);
+	});
+
 	it('counts how many calls are open at once', () => {
 		assert.equal(addUp(readCalls([call('/a', 0), call('/b', 5), call('/c', 9), call('/d', 30)])).atOnce, 3);
 		assert.equal(addUp([]).atOnce, 0);

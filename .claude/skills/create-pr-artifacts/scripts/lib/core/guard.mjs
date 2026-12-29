@@ -269,11 +269,36 @@ const LOADING_ATTRIBUTE = /\s(?:src|srcset|poster|data|background|action)\s*=\s*
 /** Tags that GitHub's frame does not run or load. */
 const BLOCKED_TAG = /^<(script|link|iframe|object|embed|base|form)\b/i;
 
-const EXTERNAL_STYLE = /url\(\s*["']?(?!data:|#)|@import\b/i;
+const EXTERNAL_STYLE = /url\((?!\s*["']?(?:data:|#))|@import\b/i;
 
 /**
- * Returns why an HTML page cannot be published: a private value, a part GitHub's frame blocks, or its
- * size. GitHub renders the page without running `<script>` and without any network access.
+ * What a page may do. It loads nothing and sends nothing, so that nobody learns who reads it. Handlers in attributes are
+ * its only code, because the frame that shows it runs no other.
+ */
+export const POLICY =
+	"default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src-attr 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+
+/** A handler in an attribute. */
+const HANDLER = /\son[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+
+/** What code needs in order to reach the network, to keep something about a reader, or to run other code. */
+const REACHES_OUT =
+	/\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|RTC\w+|sendBeacon|navigator|cookie(?:Store)?|(?:local|session)Storage|indexedDB|caches|\w*Worker|postMessage|location|eval|Function|Image|submit)\b|\b(?:import|open)\s*\(/;
+
+/** Returns the text of an attribute, as `escapeHtml` and a browser know it. */
+function unescapeHtml(text) {
+	return text
+		.replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+		.replace(/&#x([\da-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
+		.replace(/&quot;/g, '"')
+		.replace(/&lt;/g, '<')
+		.replace(/&gt;/g, '>')
+		.replace(/&amp;/g, '&');
+}
+
+/**
+ * Returns why an HTML page cannot be published: a private value, a part GitHub's frame blocks, no rule that keeps it from
+ * the network, a handler that could reach out, or its size. GitHub renders the page without running `<script>`.
  *
  * @param {string} html The complete page.
  * @returns {string[]} One sentence per problem, empty when the page may be published.
@@ -287,6 +312,10 @@ export function pageProblems(html) {
 		problems.push(`is ${bytes} bytes, over the limit of ${MAX_HTML_BYTES}`);
 	}
 
+	if (!html.includes(`<meta http-equiv="Content-Security-Policy" content="${POLICY}">`)) {
+		problems.push('has no rule that keeps it from the network');
+	}
+
 	const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(([, css]) => css);
 	const tags = html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '').match(/<[a-z][^<>]*>/gi) ?? [];
 
@@ -295,8 +324,16 @@ export function pageProblems(html) {
 
 		if (blocked) {
 			problems.push(`contains <${blocked[1].toLowerCase()}>, which GitHub does not run or load`);
-		} else if (LOADING_ATTRIBUTE.test(tag)) {
+		} else if (LOADING_ATTRIBUTE.test(tag.replace(HANDLER, ''))) {
 			problems.push(`loads an outside file: ${tag.slice(0, 80)}`);
+		}
+
+		for (const [, ...values] of tag.matchAll(HANDLER)) {
+			const [reached] = REACHES_OUT.exec(unescapeHtml(values.find((value) => value !== undefined))) ?? [];
+
+			if (reached) {
+				problems.push(`holds a handler that uses ${reached.replace(/\s*\($/, '()')}`);
+			}
 		}
 
 		styles.push(/\sstyle\s*=\s*"([^"]*)"/i.exec(tag)?.[1] ?? '');

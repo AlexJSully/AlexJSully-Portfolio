@@ -19,12 +19,22 @@ describe('markOf', () => {
 });
 
 describe('sizeOfBox', () => {
-	it('has room for the longer version, and is wider with a sample', () => {
-		const plain = sizeOfBox({ faces: [face()] });
+	const plain = sizeOfBox({ faces: [face()] });
+
+	it('has room for the longer version, and grows no wider for short lines of data', () => {
 		const sampled = sizeOfBox({ faces: [face(), face({ sample: ['a', 'b'] })] });
 
-		assert.ok(sampled.width > plain.width);
+		assert.equal(sampled.width, plain.width);
 		assert.equal(sampled.height, plain.height + 32);
+	});
+
+	it('is as wide as the longest line of data in any version, which never wraps', () => {
+		const widthOf = (...characters) =>
+			sizeOfBox({ faces: characters.map((count) => face({ sample: ['x'.repeat(count)] })) }).width;
+
+		assert.ok(widthOf(28) > plain.width);
+		assert.ok(widthOf(36) > widthOf(28));
+		assert.equal(widthOf(5, 28), widthOf(28, 5));
 	});
 });
 

@@ -15,13 +15,26 @@ const NO_WAIT_MS = 5;
 /**
  * A call with what those before it say about it.
  *
- * @typedef {import('./stand-in.mjs').Call & { number: number, retry: number, follows: number | null, waitedMs: number, isAgain: boolean, isFailed: boolean }} ReadCall
+ * @typedef {import('./stand-in.mjs').Call & { number: number, retry: number, follows: number | null, waitedMs: number, isAgain: boolean, isFailed: boolean, leaves: string | null }} ReadCall
  *     `retry` counts the attempts before it that failed, `follows` is the place of the last of them, `waitedMs` is how long the
- *     caller paused after that, and `isAgain` says that the same call was made before, and had not failed by then.
+ *     caller paused after that, and `isAgain` says that the same call was made before, and had not failed by then. `leaves` is
+ *     the service whose call failed right before this one, and was not retried, when this is the first call to another one.
  */
 
 /** What makes two calls the same one. */
 const identify = ({ service, method, path, content }) => JSON.stringify([service, method, path, content]);
+
+/** Returns the service that the caller turned away from with a call, if there is one. */
+function findLeft(calls, { service, start, number }) {
+	const before = calls.filter((other) => other.number < number);
+	const last = before
+		.filter(({ end }) => end <= start)
+		.reduce((latest, other) => (latest && latest.end > other.end ? latest : other), null);
+	const isNew = before.every((other) => other.service !== service);
+	const isLeft = last?.isFailed && calls.every(({ follows }) => follows !== last.number - 1);
+
+	return isNew && isLeft ? last.service : null;
+}
 
 /**
  * Reads the calls of one run.
@@ -34,14 +47,14 @@ export function readCalls(calls) {
 	const first = sorted[0]?.start ?? 0;
 	const latest = new Map();
 
-	return sorted.map((call, index) => {
+	const read = sorted.map((call, index) => {
 		const key = identify(call);
 		// A call that began while the last one was still open is no answer to its failure.
 		const last = latest.get(key);
 		const isAfter = last && last.end <= call.start;
 		const isRetry = Boolean(isAfter && last.isFailed);
 		const pauseMs = isRetry ? call.start - last.end : 0;
-		const read = {
+		const own = {
 			...call,
 			start: call.start - first,
 			end: (Number.isNaN(call.end) ? call.start : call.end) - first,
@@ -53,10 +66,12 @@ export function readCalls(calls) {
 			isFailed: isFailed(call),
 		};
 
-		latest.set(key, { index, end: call.end, isFailed: read.isFailed, retry: read.retry });
+		latest.set(key, { index, end: call.end, isFailed: own.isFailed, retry: own.retry });
 
-		return read;
+		return own;
 	});
+
+	return read.map((call) => ({ ...call, leaves: findLeft(read, call) }));
 }
 
 /** Returns the most calls that were open at the same time. */

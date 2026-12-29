@@ -1,8 +1,25 @@
-// The shell every HTML artifact shares: GitHub's light and dark colours, the heading, and the footer.
-// GitHub shows a page in a frame without scripts or network, so controls are CSS or inline handlers.
+// The shell every HTML artifact shares: GitHub's light and dark colours, the heading, the sources, the glossary, and how
+// the page was made. GitHub shows a page in a frame without scripts or network, so controls are CSS or inline handlers.
+import { POLICY } from '../lib/core/guard.mjs';
 import { shortSha } from '../lib/core/short-sha.mjs';
+import { DIAGRAM_STYLE } from './diagram.mjs';
+import { GLOSSARY_BUTTON, GLOSSARY_STYLE, allTerms, markTerms, openGlossary, renderGlossary } from './glossary.mjs';
+import { LEAST_TOUCH, escapeHtml, handler, inlineCode } from './html.mjs';
+import { LINK_STYLE, askBeforeLeaving, renderLeave, renderLink, siteStyle } from './link.mjs';
 import { brandOf, lookStyle } from './look.mjs';
-import { describeOrigin } from './origin.mjs';
+import { METHODS, METHODS_STYLE, renderMethodsSection } from './methods.mjs';
+import { SKILL_SOURCES } from './skill-terms.mjs';
+import {
+	PREVIEW,
+	SOURCE_STYLE,
+	closeSource,
+	dropSource,
+	followSource,
+	leaveSource,
+	numberSources,
+	showSource,
+} from './sources.mjs';
+import { VIEWER_STYLE } from './viewer.mjs';
 
 /**
  * What a page needs to know about the pull request.
@@ -17,58 +34,26 @@ import { describeOrigin } from './origin.mjs';
  * @property {string} headSha Head commit.
  * @property {import('../lib/project/find-look.mjs').Look | null} [look] Look of the project that the page is about, over the
  *     standard one.
+ * @property {{ host: string, icon: string } | null} [site] The project's own site, with its icon as a `data:` address.
+ * @property {string} [versions] The programs that ran, with their versions.
+ * @property {Record<string, import('./sources.mjs').Source>} [sources] What the statements name as their sources.
+ * @property {import('./glossary.mjs').Term[]} [terms] The terms that the data explains.
+ * @property {{ by: string, isFresh: boolean, statements: number, sources: number }} [audit] Who compared how many statements
+ *     with how many sources, and whether without having seen how the page was written. A page without it is a draft.
  */
 
-/** Least height of a control on a touch screen in pixels. */
-export const LEAST_TOUCH = 44;
+/** What runs when a reader points at something, selects it or presses a key. */
+const EVENTS = [
+	['onpointerover', showSource],
+	['onpointerout', leaveSource],
+	['onpointerdown', dropSource],
+	['onclick', openGlossary, followSource, askBeforeLeaving],
+	['onauxclick', askBeforeLeaving],
+	['onkeydown', closeSource],
+];
 
-/** Escapes a value for HTML text and quoted attributes. */
-export function escapeHtml(value) {
-	return String(value ?? '')
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;')
-		.replace(/'/g, '&#39;');
-}
-
-/** Escapes text and shows each part between backticks as code. */
-export function inlineCode(text) {
-	return escapeHtml(text).replace(/`([^`]+)`/g, '<code translate="no">$1</code>');
-}
-
-/** Returns a count with its noun, for example `1 file` or `2 files`. */
-export function plural(count, noun) {
-	return `${count.toLocaleString('en-CA')} ${noun}${count === 1 ? '' : 's'}`;
-}
-
-/**
- * Returns the address of a file, or of some of its lines, at a commit.
- *
- * @param {string} repo `owner/name`.
- * @param {string} sha Commit SHA.
- * @param {string} path Path in the repository.
- * @param {[number, number]} [lines] First and last line.
- * @returns {string} A GitHub address.
- */
-export function fileUrl(repo, sha, path, lines) {
-	const encoded = path.split('/').map(encodeURIComponent).join('/');
-
-	return `https://github.com/${repo}/blob/${sha}/${encoded}${lines ? `#L${lines[0]}-L${lines[1]}` : ''}`;
-}
-
-/** The mark of made-up data, which stands beside every place that shows some. */
-export const MADE_UP = '<span class="chip chip--amber">Made-up data</span>';
-
-/**
- * Marks what is made up right where it is shown, so that nobody takes it for something that was measured.
- *
- * @param {string} about What is made up, with code in backticks.
- * @returns {string} HTML.
- */
-export function renderMadeUp(about) {
-	return `<p class="made-up">${MADE_UP} <span>${inlineCode(about)}</span></p>`;
-}
+/** Places in a page that are filled once the rest of it is known. */
+const SLOT = { sources: '<!--sources-->', glossary: '<!--glossary-->' };
 
 const STYLE = `
 :root{color-scheme:light dark;accent-color:var(--accent);
@@ -93,7 +78,7 @@ h1{margin:2px 0 6px;font-size:clamp(21px,4vw,28px);line-height:1.2;letter-spacin
 h2{font-size:16px;margin-bottom:10px}
 h3{font-size:14px}
 .lede{max-width:75ch}
-.muted,footer{color:var(--muted)}
+.muted{color:var(--muted)}
 .row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .chips{margin-top:12px}
 .chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;background:var(--inset)}
@@ -116,10 +101,10 @@ thead th{color:var(--muted);font-size:12px}
 tbody tr:last-child>*{border-bottom:0}
 .num{text-align:right;white-space:nowrap}
 .notes{padding-left:20px;display:grid;gap:4px}
-footer{display:grid;gap:6px;font-size:12px;padding:0 2px;overflow-wrap:anywhere}
 @media (max-width:600px){body{padding:8px}.card{padding:13px 14px}}
 @media (pointer:coarse){.tabs,.choices{padding:0}.tabs label,.choices label{display:inline-flex;align-items:center}:is(.tabs,.choices) label,:is(.tools,.bar,.pin-list) button,.move,.show-size,.go,.done,.pins-toggle,summary{min-height:${LEAST_TOUCH}px}summary{align-content:center}}
 @media (prefers-contrast:more){:root{--line:light-dark(#59636e,#9198a1)}}
+@media (forced-colors:active){:root{--faded:.6}:where([aria-current],[aria-pressed=true],label:has([type=radio]:checked)){outline:2px solid Highlight;outline-offset:-2px}}
 `;
 
 /**
@@ -135,41 +120,59 @@ footer{display:grid;gap:6px;font-size:12px;padding:0 2px;overflow-wrap:anywhere}
  * @param {string} content.style CSS of this kind of page.
  * @param {string} content.body Its sections, as HTML.
  * @param {string[]} [content.notes] Limits a reader must know, as plain text.
+ * @param {import('./methods.mjs').Making} content.making How its content came to be.
  * @returns {string} HTML.
  */
-export function renderPage(pr, { kind, heading, summary, detail, chips = [], style, body, notes = [] }) {
+export function renderPage(pr, { kind, heading, summary, detail, chips = [], style, body, notes = [], making }) {
 	const pullUrl = `https://github.com/${pr.repo}/pull/${pr.number}`;
 	const compare = `https://github.com/${pr.repo}/compare/${pr.baseSha}...${pr.headSha}`;
-	const range = `<a class="chip" href="${compare}">${escapeHtml(pr.baseRef)}@${shortSha(pr.baseSha)} → ${shortSha(pr.headSha)}</a>`;
-	const origin = describeOrigin(pr, kind, {
-		link: (text, url) => `<a href="${url}">${text}</a>`,
-		text: escapeHtml,
-	});
+	const range = `${escapeHtml(pr.baseRef)}@${shortSha(pr.baseSha)} → ${shortSha(pr.headSha)}`;
 	const { icon, name } = brandOf(pr.look, pr.repo);
 	const brand = `${icon ? `<img class="brand" src="${icon}" alt="">` : ''}${name ? `${escapeHtml(name)} · ` : ''}`;
 	const limits = notes.map((note) => `<li>${inlineCode(note)}</li>`).join('');
+	const facts = [
+		...(pr.audit ? [] : ['<span class="chip chip--red">Draft, not checked yet</span>']),
+		renderLink(pr, compare, range, 'chip'),
+		...chips,
+		...(making.madeUp?.length > 0 ? [`<a class="chip chip--amber" href="#${METHODS}">Holds made-up data</a>`] : []),
+	];
+	const { html: main, used } = markTerms(
+		`<main>
+<header class="card">
+<p class="kicker">${brand}${escapeHtml(kind)} · ${renderLink(pr, pullUrl, `${escapeHtml(pr.repo)} #${pr.number}`)}</p>
+<h1>${inlineCode(heading)}</h1>
+<p class="lede">${inlineCode(summary)}</p>${detail ? `\n<p class="lede muted">${inlineCode(detail)}</p>` : ''}
+<div class="row chips">${facts.join('')}${SLOT.glossary}</div>
+</header>
+${body}
+${limits ? `<section class="card"><h2>What this does not show</h2><ul class="notes">${limits}</ul></section>` : ''}
+${renderMethodsSection(pr, kind, making, SLOT.sources)}
+</main>`,
+		allTerms(pr.terms),
+	);
+	const sources = { ...SKILL_SOURCES, ...pr.sources };
+	const { html, list } = numberSources(pr, `${main}\n${renderGlossary(pr, used, sources)}`, sources);
+	// A page that has diagrams of its own brings these styles, and what it adds to them comes after.
+	const shared = used.some(({ diagram }) => diagram)
+		? [VIEWER_STYLE, DIAGRAM_STYLE].filter((each) => !style.includes(each)).join('')
+		: '';
+	const events = EVENTS.map(([event, ...functions]) => ` ${event}="${handler(...functions)}"`).join('');
 
 	return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${POLICY}">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>${escapeHtml(`${kind}: ${heading}`)}</title>
-<style>${STYLE}${style}${lookStyle(pr.look)}</style>
+<style>${STYLE}${LINK_STYLE}${SOURCE_STYLE}${METHODS_STYLE}${shared}${used.length > 0 ? GLOSSARY_STYLE : ''}${style}${lookStyle(pr.look)}${siteStyle(pr.site)}</style>
 </head>
-<body>
-<main>
-<header class="card">
-<p class="kicker">${brand}${escapeHtml(kind)} · <a href="${pullUrl}">${escapeHtml(pr.repo)} #${pr.number}</a></p>
-<h1>${inlineCode(heading)}</h1>
-<p class="lede">${inlineCode(summary)}</p>${detail ? `\n<p class="lede muted">${inlineCode(detail)}</p>` : ''}
-<div class="row chips">${range}${chips.join('')}</div>
-</header>
-${body}
-${limits ? `<section class="card"><h2>What this does not show</h2><ul class="notes">${limits}</ul></section>` : ''}
-<footer>${origin.map((text) => `<p>${text}</p>`).join('')}</footer>
-</main>
+<body${events}>
+${html.replace(SLOT.sources, () => list).replace(SLOT.glossary, () => (used.length > 0 ? GLOSSARY_BUTTON : ''))}
+${PREVIEW}
+${renderLeave(pr.repo)}
 </body>
 </html>
 `;

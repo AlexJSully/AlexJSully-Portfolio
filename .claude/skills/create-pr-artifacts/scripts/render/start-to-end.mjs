@@ -1,7 +1,7 @@
 // Shows what goes into a flow of data and what comes out of it before and after the change, in the form that the data has.
 import { shownFace } from './diagram.mjs';
 import { markSamples, renderLines, signLine } from './diagram/sample.mjs';
-import { escapeHtml } from './page.mjs';
+import { escapeHtml, scrollable } from './html.mjs';
 
 /** A line that names a value, as in JSON, in YAML or in the head of a request. */
 const NAMED = /^(\s*(?:- )?)("[^"]+"|[\w$.-]+)(:(?:\s.*|))$/;
@@ -55,7 +55,7 @@ function renderTable(rows, lines) {
 		return `<tr${change && ` class="${change}"`}><td class="sign">${escapeHtml(signLine({ text: '', change: change || undefined }).trim())}</td>${row.map((cell) => `<${tag}>${escapeHtml(cell)}</${tag}>`).join('')}</tr>`;
 	});
 
-	return `<div class="scroll"><table>${cells.join('')}</table></div>`;
+	return `<div class="scroll"${scrollable('What is in the file')}><table>${cells.join('')}</table></div>`;
 }
 
 /** Renders lines with the name of each value, and the first line of a request or an answer, in bold. */

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { compareRuns } from '../../lib/runs/compare-runs.mjs';
 import { readCalls } from '../../lib/runs/read-calls.mjs';
-import { PULL, madeCall } from '../../test-support/calls.mjs';
+import { madeCall } from '../../test-support/calls.mjs';
 import { SERVICE } from '../../test-support/forms.mjs';
+import { PULL, mainOf, textOf } from '../../test-support/pull-request.mjs';
 import { renderNetwork } from './network.mjs';
 
 const run = (calls, rest) => ({ calls: readCalls(calls), text: 'ok', exit: 0, ...rest });
@@ -25,7 +26,7 @@ describe('renderNetwork', () => {
 		assert.match(html, /It asks &lt;again&gt;\./);
 		assert.match(html, /<small>Calls<\/small>.*<s>1<\/s> → .*2<\/span>/);
 		assert.match(html, /What comes out is the same/);
-		assert.match(html, /played by a stand-in on this computer, with made-up answers\./);
+		assert.match(textOf(html), /played by a stand-in on this computer, with made-up answers\./);
 	});
 
 	it('shows nothing that depends on how long a made-up answer takes', () => {
@@ -34,7 +35,7 @@ describe('renderNetwork', () => {
 		const draw = (ms) => page([situation([chain(ms, 3)], [chain(ms, 1)])]);
 
 		assert.equal(draw(10), draw(90));
-		assert.doesNotMatch(draw(90), />[^<]*\d\s?(?:ms|s|seconds)\b/);
+		assert.doesNotMatch(mainOf(draw(90)), />[^<]*\d\s?(?:ms|s|seconds)\b/);
 		assert.match(draw(90), /Lengths show order, not time\./);
 	});
 
@@ -53,9 +54,17 @@ describe('renderNetwork', () => {
 		const failed = madeCall('/a', 0, { status: 503 });
 		const html = page([situation([run([failed])], [run([failed, madeCall('/a', 160)])])]);
 
-		assert.match(html, /<small>Pause before new attempts<\/small>.*<s>none<\/s> → .*150 ms<\/span>/);
+		assert.match(html, /<small>Pause before retries<\/small>.*<s>none<\/s> → .*150 ms<\/span>/);
 		assert.match(html, /how long the project&#39;s own code waited|how long the project's own code waited/);
 		assert.doesNotMatch(page([situation([run(once)], [run([])])]), /own code waited/);
+	});
+
+	it('explains the chips of the calls in the legend, only where one has a chip', () => {
+		const failed = madeCall('/a', 0, { status: 503 });
+		const draw = (calls) => textOf(page([situation([run([failed])], [run(calls)])]));
+
+		assert.match(draw([failed, madeCall('/a', 160)]), /Retry: the same call again, after a failure\./);
+		assert.doesNotMatch(draw([failed, madeCall('/b', 20)]), /Retry:|Repeat:|Other service:/);
 	});
 
 	it('says who answered before it shows any call, and marks what comes out as made up', () => {
@@ -63,7 +72,7 @@ describe('renderNetwork', () => {
 
 		assert.ok(html.indexOf('Who answered the calls') < html.indexOf('<h2>It fails'));
 		assert.match(html, /<h3>What comes out<\/h3><p class="made-up"><span class="chip chip--amber">Made-up data</);
-		assert.doesNotMatch(page([situation([run(once)], [run([])])], []), /Made-up data/);
+		assert.doesNotMatch(mainOf(page([situation([run(once)], [run([])])], [])), /Made-up data/);
 	});
 
 	it('writes addresses short where they are alike, and lists them in full', () => {

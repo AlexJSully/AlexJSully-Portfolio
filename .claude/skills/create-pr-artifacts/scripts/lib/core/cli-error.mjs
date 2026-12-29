@@ -10,6 +10,7 @@ export const EXIT = {
 	headMoved: 6,
 	busy: 7,
 	lowMemory: 8,
+	needsAudit: 9,
 };
 
 /** A problem with a message written for the person running the command, printed without a stack trace. */

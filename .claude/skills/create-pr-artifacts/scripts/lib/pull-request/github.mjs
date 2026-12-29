@@ -172,9 +172,10 @@ export async function fetchPullRequest(repo, number, gh = runGh) {
 			'the changed files',
 		),
 		gh(['api', 'user', '--jq', '.login']),
-		read(gh, ['repo', 'view', repo, '--json', 'viewerPermission'], `repository ${repo}`),
+		read(gh, ['repo', 'view', repo, '--json', 'homepageUrl,viewerPermission'], `repository ${repo}`),
 	]);
 	const view = JSON.parse(viewText);
+	const about = JSON.parse(repository);
 	const [mergeBase, ...issues] = await Promise.all([
 		read(
 			gh,
@@ -199,7 +200,8 @@ export async function fetchPullRequest(repo, number, gh = runGh) {
 		author: view.author.login,
 		// A workflow's token has no user, so nothing is known about who is asking.
 		viewer: viewer.status === 0 ? viewer.stdout.trim() : null,
-		permission: JSON.parse(repository).viewerPermission,
+		permission: about.viewerPermission,
+		homepage: about.homepageUrl || null,
 		fromFork: view.isCrossRepository,
 		// GitHub names no owner once the fork is deleted.
 		headOwner: view.headRepositoryOwner?.login ?? null,

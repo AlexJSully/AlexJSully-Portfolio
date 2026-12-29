@@ -1,5 +1,5 @@
 // Draws the sizes of files on both commits: by kind, and for each file that changed.
-import { escapeHtml, plural } from '../page.mjs';
+import { escapeHtml, plural, scrollable } from '../html.mjs';
 import { formatBytes, formatChange, toneOf } from './figures.mjs';
 
 /** The most files listed one by one. */
@@ -27,7 +27,7 @@ tbody th{font-weight:400}
 .delta .more{grid-column:2;border-radius:0 4px 4px 0}
 .change--better{color:var(--green)}.change--worse{color:var(--amber)}.change--bad{color:var(--red)}
 @media (max-width:600px){.files tr>:nth-child(2){display:none}.group{grid-template-columns:1fr}}
-@media (forced-colors:active){.bar,.delta i{forced-color-adjust:none}}
+@media (forced-colors:active){.bar,.delta i{forced-color-adjust:none}:where(#unit-raw:checked~.head-row [for="unit-raw"],#unit-gzip:checked~.head-row [for="unit-gzip"]){outline:2px solid Highlight;outline-offset:-2px}}
 `;
 
 /** Adds up one unit over every group. */
@@ -68,7 +68,7 @@ export function renderSizes(heading, base, head) {
 			`<tr><th scope="row">${name}</th>${['gzip', 'raw'].map((unit) => cell(base, name, unit) + cell(head, name, unit)).join('')}</tr>`,
 	);
 
-	return `<section class="card"><input class="sr" type="radio" name="unit" id="unit-gzip" checked><input class="sr" type="radio" name="unit" id="unit-raw"><div class="head-row"><h2>${heading}</h2><div class="tabs"><label for="unit-gzip">Compressed</label><label for="unit-raw">Uncompressed</label></div></div>${renderBars(base, head, 'gzip')}${renderBars(base, head, 'raw')}<details><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Kind</th><th class="num">Before, gzip</th><th class="num">After, gzip</th><th class="num">Before, raw</th><th class="num">After, raw</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details></section>`;
+	return `<section class="card"><input class="sr" type="radio" name="unit" id="unit-gzip" checked><input class="sr" type="radio" name="unit" id="unit-raw"><div class="head-row"><h2>${heading}</h2><div class="tabs"><label for="unit-gzip">Compressed</label><label for="unit-raw">Uncompressed</label></div></div>${renderBars(base, head, 'gzip')}${renderBars(base, head, 'raw')}<details><summary>Show as a table</summary><div class="scroll"${scrollable('Built files by kind')}><table><thead><tr><th>Kind</th><th class="num">Before, gzip</th><th class="num">After, gzip</th><th class="num">Before, raw</th><th class="num">After, raw</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details></section>`;
 }
 
 /** Pairs a file that only base has with one that only head has, when one folder's name is all that differs. */
@@ -166,5 +166,5 @@ export function renderFiles(files) {
 	});
 	const more = files.length - shown.length;
 
-	return `<section class="card files"><h2>Files that changed most, compressed</h2><div class="scroll"><table><thead><tr><th>File</th><th>Smaller ← → larger</th><th class="num">Change</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>${more > 0 ? `<p class="muted">${plural(more, 'more file')} changed by less.</p>` : ''}</section>`;
+	return `<section class="card files"><h2>Files that changed most, compressed</h2><div class="scroll"${scrollable('Files that changed most')}><table><thead><tr><th>File</th><th>Smaller ← → larger</th><th class="num">Change</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>${more > 0 ? `<p class="muted">${plural(more, 'more file')} changed by less.</p>` : ''}</section>`;
 }

@@ -1,6 +1,6 @@
 // Draws the outline of each kind of box, and says how much room its text needs. Every outline fills its box.
 import { SHAPES } from '../../lib/pull-request/shapes.mjs';
-import { escapeHtml } from '../page.mjs';
+import { escapeHtml } from '../html.mjs';
 
 /** Height of a line of text, and the space between an outline and its text, in pixels. */
 export const LINE = 16;

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { renderMethods, renderRepeat } from './method.mjs';
-
-const PR = { repo: 'octo/app', number: 7, baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40) };
+import { PULL } from '../../test-support/pull-request.mjs';
+import { renderMethods, repeatMeasurement } from './method.mjs';
 
 const METHOD = {
 	kind: 'command',
@@ -43,19 +42,25 @@ const textOf = (html) =>
 
 describe('renderMethods', () => {
 	it('says why a measurement of input that the change leaves alone is there', () => {
-		const html = renderMethods(PR, [{ ...METHOD, control: 'Shows that <old> guides cost the same.' }], [], [], []);
+		const html = renderMethods(
+			PULL,
+			[{ ...METHOD, control: 'Shows that <old> guides cost the same.' }],
+			[],
+			[],
+			[],
+		);
 
 		assert.match(html, /Why it is here<\/dt><dd>Shows that &lt;old&gt; guides cost the same\./);
-		assert.doesNotMatch(renderMethods(PR, [METHOD], [], [], []), /Why it is here/);
+		assert.doesNotMatch(renderMethods(PULL, [METHOD], [], [], []), /Why it is here/);
 	});
 
 	it('says what ran, on what data and how big it is, how often, and what is left out', () => {
-		const html = renderMethods(PR, [METHOD], [{ path: 'bench/main.go', text: 'a < b' }], [], []);
+		const html = renderMethods(PULL, [METHOD], [{ path: 'bench/main.go', text: 'a < b' }], [], []);
 
 		assert.match(html, /The public <code translate="no">Validate<\/code> method\./);
 		assert.match(
 			html,
-			/blob\/b{40}\/examples\/patient\.json"><code translate="no">examples\/patient\.json<\/code><\/a>, 4\.3 kB</,
+			/blob\/b{40}\/examples\/patient\.json"[^>]*><code translate="no">examples\/patient\.json<\/code><\/a>, 4\.3 kB</,
 		);
 		assert.match(html, /absent before, 90 B after/);
 		assert.match(html, /7 runs of each commit, after one uncounted run of each/);
@@ -66,8 +71,8 @@ describe('renderMethods', () => {
 	it('shows output once when both commits printed the same, and both when they did not', () => {
 		const differs = { ...METHOD, output: { base: '30 calls', head: '31 calls' } };
 
-		assert.equal(renderMethods(PR, [METHOD], [], [], []).match(/30 calls/g).length, 1);
-		assert.match(textOf(renderMethods(PR, [differs], [], [], [])), /Before:30 callsAfter:31 calls/);
+		assert.equal(renderMethods(PULL, [METHOD], [], [], []).match(/30 calls/g).length, 1);
+		assert.match(textOf(renderMethods(PULL, [differs], [], [], [])), /Before:30 callsAfter:31 calls/);
 	});
 
 	it('says once what holds for every measurement, and what each figure is', () => {
@@ -78,7 +83,7 @@ describe('renderMethods', () => {
 			figure('Parse', 'Time', 'Clock time.'),
 			figure('Parse', 'Peak memory', 'The most held at once.'),
 		];
-		const html = renderMethods(PR, [METHOD, other], [], runs, [['Computer', 'Test CPU']]);
+		const html = renderMethods(PULL, [METHOD, other], [], runs, [['Computer', 'Test CPU']]);
 
 		assert.equal(html.match(/Sample size/g).length, 1);
 		assert.equal(html.match(/Clock time/g).length, 1);
@@ -87,7 +92,7 @@ describe('renderMethods', () => {
 
 	it('draws the way from the data through the code to the figures, and folds the rest', () => {
 		const runs = ['Time', 'Peak memory'].map((name) => ({ group: 'Validate', name, about: 'x' }));
-		const [path, folded] = renderMethods(PR, [METHOD], [], runs, []).split('</ol>');
+		const [path, folded] = renderMethods(PULL, [METHOD], [], runs, []).split('</ol>');
 
 		assert.deepEqual(
 			[...path.matchAll(/<li>(.*?)<\/li>/g)].map(([, step]) => textOf(step.replace('</strong>', ': '))),
@@ -101,9 +106,9 @@ describe('renderMethods', () => {
 	});
 });
 
-describe('renderRepeat', () => {
+describe('repeatMeasurement', () => {
 	it('gives the commands in order, from the exact commits to the repeated runs', () => {
-		const text = textOf(renderRepeat(PR, APP, [METHOD], [{ path: 'bench/main.go' }], NONE));
+		const text = repeatMeasurement(PULL, APP, [METHOD], [{ path: 'bench/main.go' }], NONE).join('\n');
 		const order = [
 			'git fetch origin pull/7/head',
 			`git worktree add ../app-before ${'a'.repeat(40)}`,
@@ -126,7 +131,7 @@ describe('renderRepeat', () => {
 
 	it('names each environment variable without its value', () => {
 		const env = { DB_TOKEN: 'first value', MODE: 'second value' };
-		const text = textOf(renderRepeat(PR, { ...APP, env }, [METHOD], [], NONE));
+		const text = repeatMeasurement(PULL, { ...APP, env }, [METHOD], [], NONE).join('\n');
 
 		assert.match(text, /^# Put your own value .*\nexport DB_TOKEN='\.\.\.'\nexport MODE='\.\.\.'$/m);
 		assert.equal(text.match(/Put your own value/g).length, 1);
@@ -134,39 +139,41 @@ describe('renderRepeat', () => {
 	});
 
 	it('asks for no value when the application needs no environment variable', () => {
-		const text = textOf(renderRepeat(PR, { ...APP, env: {} }, [METHOD], [], NONE));
+		const text = repeatMeasurement(PULL, { ...APP, env: {} }, [METHOD], [], NONE).join('\n');
 
 		assert.ok(!text.includes('Put your own value') && !text.includes("'...'"));
 	});
 
 	it('keeps a build that changes folder from moving the commands after it', () => {
-		const text = textOf(renderRepeat(PR, { ...APP, build: 'cd go && go build' }, [METHOD], [], NONE));
+		const text = repeatMeasurement(PULL, { ...APP, build: 'cd go && go build' }, [METHOD], [], NONE).join('\n');
 
 		assert.match(text, /^\(cd go && go build\)$/m);
 	});
 
 	it('gives a comment once when several commands share it', () => {
-		const text = textOf(renderRepeat(PR, APP, [METHOD, { ...METHOD, target: './bench large' }], [], NONE));
+		const text = repeatMeasurement(PULL, APP, [METHOD, { ...METHOD, target: './bench large' }], [], NONE).join(
+			'\n',
+		);
 
 		assert.equal(text.match(/Leave out the first run/g).length, 1);
 		assert.match(text, /-l \.\/bench; done\nfor run in .* -l \.\/bench large; done/);
 	});
 
 	it('quotes a command that holds shell syntax', () => {
-		const text = textOf(renderRepeat(PR, APP, [{ ...METHOD, target: "a && b 'c'" }], [], NONE));
+		const text = repeatMeasurement(PULL, APP, [{ ...METHOD, target: "a && b 'c'" }], [], NONE).join('\n');
 
 		assert.ok(text.includes(String.raw`-l sh -c 'a && b '\''c'\'''`));
 	});
 
 	it('runs a command that sets a variable first through a shell', () => {
-		const text = textOf(renderRepeat(PR, APP, [{ ...METHOD, target: 'MODE=fast ./bench' }], [], NONE));
+		const text = repeatMeasurement(PULL, APP, [{ ...METHOD, target: 'MODE=fast ./bench' }], [], NONE).join('\n');
 
 		assert.ok(text.includes(`-l sh -c 'MODE=fast ./bench'`));
 	});
 
 	it('serves the folder that was measured when no command serves the page', () => {
 		const page = { ...METHOD, kind: 'page', target: '/' };
-		const text = textOf(renderRepeat(PR, APP, [page], [], { built: 'dist', served: 'dist' }));
+		const text = repeatMeasurement(PULL, APP, [page], [], { built: 'dist', served: 'dist' }).join('\n');
 
 		assert.match(text, /http\.server 8080 --directory 'dist'/);
 	});
@@ -174,9 +181,10 @@ describe('renderRepeat', () => {
 	it('serves a page or a request first, and measures built files', () => {
 		const app = { ...APP, start: 'npm start -- -p {port}' };
 		const page = { ...METHOD, kind: 'page', target: '/list' };
-		const text = textOf(
-			renderRepeat(PR, app, [page, { ...page, kind: 'request' }], [], { ...NONE, built: 'dist' }),
-		);
+		const text = repeatMeasurement(PULL, app, [page, { ...page, kind: 'request' }], [], {
+			...NONE,
+			built: 'dist',
+		}).join('\n');
 
 		assert.match(text, /export PORT=8080\nnpm start -- -p 8080/);
 		assert.match(text, /Open http:\/\/localhost:8080\/list in Chrome/);

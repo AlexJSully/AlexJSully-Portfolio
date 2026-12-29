@@ -28,6 +28,17 @@ describe('groupCalls', () => {
 	});
 });
 
+describe('groupCalls, for calls that do something specific', () => {
+	it('keeps a repeat apart from the calls beside it, so that its chip is never lost', () => {
+		const calls = readCalls([0, 1, 2, 3, 3, 4].map((id, at) => madeCall(`/users/${id}`, at * 20)));
+
+		assert.deepEqual(
+			groupCalls(calls, only(calls), nameOf).map((row) => row.calls.length),
+			[4, 1, 1],
+		);
+	});
+});
+
 describe('renderWaterfall', () => {
 	const scale = { steps: 4, names: true, nameOf };
 
@@ -38,10 +49,22 @@ describe('renderWaterfall', () => {
 
 		assert.match(html, /<i class="bad" style="--x:0\.00%;--w:25\.00%" title="step 1: status 503/);
 		assert.match(html, /<u style="--x:25\.00%;--w:25\.00%"><\/u><i class="good" style="--x:50\.00%/);
-		assert.match(html, /Rates · attempt 2, after a pause of 100 ms/);
+		assert.match(
+			html,
+			/<small>Rates<\/small><span class="did"><span class="chip chip--amber">Retry 1<\/span> after a pause of 100 ms/,
+		);
 		assert.match(html, /<span class="sr"> on step 3, <\/span>/);
 		assert.match(html, /Only after the change: /);
 		assert.match(html, /503 failed/);
+	});
+
+	it('lets a long address break before a part of it, and not inside a word', () => {
+		const calls = readCalls([madeCall('/v1/apps/<id>/webConfig', 0)]);
+
+		assert.match(
+			renderWaterfall('head', { calls, marks: only(calls), figures: { calls: 1 } }, scale),
+			/<code translate="no">GET \/v1<wbr>\/apps<wbr>\/&lt;id&gt;<wbr>\/webConfig<\/code>/,
+		);
 	});
 
 	it('draws the same for answers that take longer, and numbers steps in place of a clock', () => {

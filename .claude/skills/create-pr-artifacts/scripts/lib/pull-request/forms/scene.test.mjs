@@ -4,7 +4,13 @@ import { SHOWS, STATE, demoOf, problemsOf } from '../../../test-support/forms.mj
 import { DRAG, THINGS } from '../../../test-support/map-page.mjs';
 import { thingsOf } from './scene.mjs';
 
-const scene = { about: 'A town with one depot', store: { seen: '1' }, set: 'game.look(0)', things: THINGS };
+const scene = {
+	about: 'A town with one depot',
+	madeUp: true,
+	store: { seen: '1' },
+	set: 'game.look(0)',
+	things: THINGS,
+};
 const states = (...steps) => ({ 'visual-diff': { states: [{ ...STATE, steps }] } });
 
 describe('scene', () => {
@@ -33,7 +39,7 @@ describe('scene', () => {
 	});
 
 	it('refuses a scene that says nothing, puts nothing in place, or names a thing as a selector', async () => {
-		assert.deepEqual(await problemsOf({ scene: { about: '' } }), [
+		assert.deepEqual(await problemsOf({ scene: { about: '', madeUp: true } }), [
 			'scene.about: needs text',
 			'scene: puts nothing in place; give it `store`, `set` or `things`, or leave it out',
 		]);

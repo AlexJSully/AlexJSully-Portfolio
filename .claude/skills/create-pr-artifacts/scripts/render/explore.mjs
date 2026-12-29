@@ -4,7 +4,8 @@ import { labelOf, shownFace } from './diagram.mjs';
 import { markOf } from './diagram/box.mjs';
 import { renderSample } from './diagram/sample.mjs';
 import { pickOnClick, renderVersions } from './focus.mjs';
-import { LEAST_TOUCH, escapeHtml, fileUrl, inlineCode } from './page.mjs';
+import { LEAST_TOUCH, escapeHtml, fileUrl, inlineCode } from './html.mjs';
+import { renderLink } from './link.mjs';
 
 /** Says what an arrow's change means, with a sign so that the colour is never alone. */
 const CHANGES = { added: ['+', 'added'], removed: ['−', 'removed'] };
@@ -76,7 +77,7 @@ function renderCode(pr, [before, after]) {
 		({ path, lines }) => {
 			const where = lines ? `${path}:${lines[0]}-${lines[1]}` : path;
 
-			return `<a href="${fileUrl(pr.repo, sha, path, lines)}"><code translate="no">${escapeHtml(where)}</code></a>${note}`;
+			return `${renderLink(pr, fileUrl(pr.repo, sha, path, lines), `<code translate="no">${escapeHtml(where)}</code>`)}${note}`;
 		};
 	const links = [
 		...(after?.files ?? []).map(link(pr.headSha, '')),

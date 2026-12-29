@@ -1,10 +1,11 @@
 // Publishes the finished artifacts to the pull request, after a last check of each.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { problemsOf } from '../audit/audit.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { pageProblems, privateValueProblems } from '../core/guard.mjs';
 import { shortSha } from '../core/short-sha.mjs';
 import { currentHead, firstLine, runGh } from '../pull-request/github.mjs';
+import { sumOf } from '../records/record.mjs';
 
 /** Reads the line that `gh pr-artifact publish` prints for one artifact. */
 function parseOutcome(stdout) {
@@ -56,14 +57,24 @@ async function publishOne(run, name, { file, video }, gh) {
 	return { status: outcome.status, url };
 }
 
-/** Throws when a finished file is missing or may not be published. */
-function checkAgain(name, { file, video }) {
+/** Throws when a finished file is missing, is not what the audit finished, or may not be published. */
+function checkAgain(name, { file, video, sums = {} }) {
 	if (!existsSync(file) || (video && !existsSync(video))) {
 		throw new CliError(`The files of ${name} are gone. Run build again.`);
 	}
 
-	const text = readFileSync(file, 'utf8');
-	const problems = file.endsWith('.html') ? pageProblems(text) : privateValueProblems(text);
+	const changed = [
+		[file, sums.file],
+		[video, sums.video],
+	].filter(([path, sum]) => path && sumOf(readFileSync(path)) !== sum);
+
+	if (changed.length > 0) {
+		throw new CliError(
+			`Nothing was published, because ${changed.map(([path]) => basename(path)).join(' and ')} changed after the audit. Correct the data file, and run build and audit again.`,
+		);
+	}
+
+	const problems = problemsOf(file, readFileSync(file, 'utf8'));
 
 	if (problems.length > 0) {
 		throw new CliError(`Nothing was published, because ${name} ${problems.join(', and ')}.`);
@@ -92,7 +103,7 @@ export async function publish(run, { yes = false, only }, gh = runGh) {
 	const chosen = ready.filter(([name]) => !only || only.includes(name));
 
 	if (chosen.length === 0) {
-		throw new CliError('Nothing is ready to publish. Run build first.', EXIT.usage);
+		throw new CliError('Nothing is ready to publish. Run build and audit first.', EXIT.usage);
 	}
 
 	if (!yes) {

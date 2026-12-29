@@ -1,6 +1,7 @@
 // Collects the mistakes of a data file, and holds the checks that several forms share.
 import { ACTION_NAMES, POINTING_ACTIONS } from '../../browser/capture.mjs';
 import { OUTWARD_COMMAND } from '../../core/guard.mjs';
+import { partsOf, withoutMarkers } from '../../core/markers.mjs';
 import { lineCount } from '../excerpts.mjs';
 import { findClaim } from './claims.mjs';
 
@@ -36,10 +37,33 @@ export const STEP_RULES = [
 /** What a command may be. Printed for every form that has one. */
 export const COMMAND_RULE = `A command has up to ${MAX_COMMAND} characters, and may only install, build, serve or run the project on this computer.`;
 
-/** Collects problems, each with the path of the value it is about. */
+/**
+ * What stands beside a statement on the page, or what it describes, which can prove it.
+ *
+ * @typedef {{ file: string, side: 'base' | 'head', lines: [number, number] } | { patch: string } | { form: unknown } | { known: string }} Beside
+ */
+
+/**
+ * A text that a page prints as a fact.
+ *
+ * @typedef {object} Statement
+ * @property {string} path Its path in the data.
+ * @property {string} text The text, with the marks of its sources.
+ * @property {Beside[]} beside What stands beside it: lines of a commit, the changes of a file, a part of the data that says
+ *     what ran, or what the page says about it where it needs no source.
+ * @property {string} [about] The title that it stands under.
+ */
+
+/** Collects problems, each with the path of the value it is about, and the texts that have to be proved. */
 export class Checker {
 	/** What is wrong, each with the path of the value in the data. @type {string[]} */
 	problems = [];
+
+	/** The texts that a page prints as facts. @type {Statement[]} */
+	statements = [];
+
+	/** The titles and the labels, each with its path. @type {{ path: string, text: string }[]} */
+	labels = [];
 
 	/**
 	 * @param {Set<string>} [known] The numbers in the changed code, which a text may name.
@@ -56,6 +80,17 @@ export class Checker {
 	 */
 	add(path, message) {
 		this.problems.push(`${path}: ${message}`);
+	}
+
+	/**
+	 * Adds what another one collected.
+	 *
+	 * @param {Checker} other The other one.
+	 */
+	merge({ problems, statements, labels }) {
+		this.problems.push(...problems);
+		this.statements.push(...statements);
+		this.labels.push(...labels);
 	}
 
 	/**
@@ -79,7 +114,7 @@ export class Checker {
 	}
 
 	/**
-	 * Checks a text that a page prints as the words of the model, which may state no measured value.
+	 * Checks a title or a label, which may state no measured value and carries no source.
 	 *
 	 * @param {unknown} value The value.
 	 * @param {string} path Its path.
@@ -87,6 +122,62 @@ export class Checker {
 	 * @returns {boolean} Whether it is usable.
 	 */
 	prose(value, path, max) {
+		if (!this.words(value, path, max)) {
+			return false;
+		}
+
+		if (withoutMarkers(value) !== value) {
+			this.add(path, 'is a title or a label, which carries no source; put the mark into the text about it');
+
+			return false;
+		}
+
+		this.address(value, path);
+
+		this.labels.push({ path, text: value });
+
+		return true;
+	}
+
+	/**
+	 * Checks a text that a page prints as a fact. Unless something beside it proves it, it has to end with a mark such as
+	 * `[^retry]`, which names its source. `proofs.mjs` checks the sources.
+	 *
+	 * @param {unknown} value The value.
+	 * @param {string} path Its path.
+	 * @param {number} max The most characters, without the marks.
+	 * @param {{ beside?: Beside[], about?: string }} [proof] What can prove it, and the title that it stands under.
+	 * @returns {boolean} Whether it is usable.
+	 */
+	statement(value, path, max, { beside = [], about } = {}) {
+		if (!this.words(typeof value === 'string' ? withoutMarkers(value) : value, path, max)) {
+			return false;
+		}
+
+		if (beside.length === 0 && partsOf(value).at(-1).ids.length === 0) {
+			this.add(
+				path,
+				'ends without a source. Name one in `sources`, and put its mark, such as [^retry], after the sentence that it proves',
+			);
+
+			return false;
+		}
+
+		this.address(value, path);
+		this.statements.push({ path, text: value, beside, about });
+
+		return true;
+	}
+
+	/** Checks that a text holds no address, which a reader cannot tell from an invented one. */
+	address(value, path) {
+		if (/https?:\/\//i.test(value.replace(/`[^`]*`/g, ''))) {
+			this.add(path, 'holds an address; describe it in `sources` as a `link`, and put its mark here');
+		}
+	}
+
+	/** Checks the length of a text, and that it states no measured value. */
+	words(value, path, max) {
 		if (!this.text(value, path, max)) {
 			return false;
 		}

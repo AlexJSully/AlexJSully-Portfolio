@@ -4,6 +4,7 @@ import { checkCovers } from './change.mjs';
 import { checkPlace, listOf } from './checker.mjs';
 import { EXAMPLE_GRAPH, GRAPH_RULE, checkGraph } from './graph.mjs';
 import { checkRecorded } from './recorded.mjs';
+import { SAMPLE, checkSamples } from './samples.mjs';
 
 const SIDES = ['before', 'after'];
 const COMMIT = { before: 'base', after: 'head' };
@@ -15,17 +16,14 @@ const MAX_PLACES = 3;
 const WALK = { fewest: 2, most: 8 };
 const MAX_STEP_TITLE = 60;
 const MAX_STEP_TEXT = 200;
-const MAX_TERMS = 5;
 const MAX_RECORDS = 4;
 const MAX_FIELDS = 12;
 const MAX_NAME = 40;
 const MAX_EXAMPLE = 60;
 const MAX_SKIP = 200;
-const SAMPLE = { fewestBoxes: 2, lines: 8, characters: 36 };
 
-/** A character that takes the room of two others in a sample. */
-const WIDE_CHARACTER =
-	/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]/gu;
+/** The fewest boxes that show the data. */
+const FEWEST_SAMPLES = 2;
 
 /** Checks the code that a part names, and that every part that differs says why. */
 async function checkParts(check, data, path, context) {
@@ -38,16 +36,21 @@ async function checkParts(check, data, path, context) {
 	);
 
 	const checkPart = async ({ side, node, at }) => {
+		const places = check.list(node.files ?? [], `${at}.files`, 0, MAX_PLACES);
+
 		if (node.why) {
-			check.prose(node.why, `${at}.why`, MAX_WHY);
+			check.statement(node.why, `${at}.why`, MAX_WHY, {
+				beside: places.map(({ path: file, lines }) =>
+					lines ? { file, side: COMMIT[side], lines } : { patch: file },
+				),
+				about: node.label,
+			});
 		} else if (
 			node.kind !== 'context' &&
 			!parts.some((other) => other.node.id === node.id && typeof other.node.why === 'string' && other.node.why)
 		) {
 			check.add(`${at}.why`, `says nothing, though the part is ${node.kind}: say why the pull request does that`);
 		}
-
-		const places = check.list(node.files ?? [], `${at}.files`, 0, MAX_PLACES);
 
 		await Promise.all(
 			places.map((place, index) => {
@@ -117,7 +120,7 @@ function checkWalk(check, data, path, fields = []) {
 
 		check.keys(step, at, ['title', 'from', 'to', ...SIDES, ...fields]);
 		check.prose(step.title, `${at}.title`, MAX_STEP_TITLE);
-		SIDES.forEach((side) => check.prose(step[side], `${at}.${side}`, MAX_STEP_TEXT));
+		SIDES.forEach((side) => check.statement(step[side], `${at}.${side}`, MAX_STEP_TEXT, { about: step.title }));
 
 		if (!isJoined(data, step.from, step.to)) {
 			check.add(at, `no arrow of \`before\` or \`after\` joins "${step.from}" and "${step.to}"`);
@@ -153,51 +156,6 @@ function checkFields(check, version, path, earlier) {
 		}
 
 		names.add(field.name);
-	});
-}
-
-/** Checks one line of made-up data, which has to look in the picture as it is written. */
-function checkSampleLine(check, line, path) {
-	if (!check.text(line, path, SAMPLE.characters)) {
-		return;
-	}
-
-	const room = line.replace(WIDE_CHARACTER, 'xx').length;
-
-	if (/[\r\n]/.test(line)) {
-		check.add(path, 'holds a line break: make each line an item of its own');
-	}
-
-	if (line.includes('\t')) {
-		check.add(path, 'holds a tab: indent with spaces');
-	}
-
-	if (room > SAMPLE.characters) {
-		check.add(
-			path,
-			`takes the room of ${room} characters, and the limit is ${SAMPLE.characters}, because a Chinese, Japanese or Korean character counts as two`,
-		);
-	}
-}
-
-/** Checks the made-up data in the boxes of one side. */
-function checkSamples(check, graph, path) {
-	const nodes = listOf(graph?.nodes);
-
-	nodes.forEach((node, index) => {
-		if (node?.sample === undefined) {
-			return;
-		}
-
-		const at = `${path}.nodes[${index}].sample`;
-
-		if (node.shape === 'decision') {
-			check.add(at, 'does not fit in a decision: show the data in the box before or after it');
-		}
-
-		check
-			.list(node.sample, at, 1, SAMPLE.lines)
-			.forEach((line, position) => checkSampleLine(check, line, `${at}[${position}]`));
 	});
 }
 
@@ -240,7 +198,7 @@ function checkData(check, data, path) {
 	const known = check.problems.length;
 
 	check.keys(data, path, ['summary', ...SIDES, 'records', 'walk', 'ends', 'recorded']);
-	check.prose(data.summary, `${path}.summary`, 400);
+	check.statement(data.summary, `${path}.summary`, 400);
 
 	const { records: listed = [] } = data;
 	const records = check.list(listed, `${path}.records`, 0, MAX_RECORDS);
@@ -286,10 +244,10 @@ function checkData(check, data, path) {
 
 	const shown = SIDES.flatMap((side) => listOf(data[side]?.nodes).filter((node) => node?.sample));
 
-	if (new Set(shown.map(({ id }) => id)).size < SAMPLE.fewestBoxes) {
+	if (new Set(shown.map(({ id }) => id)).size < FEWEST_SAMPLES) {
 		check.add(
 			path,
-			`needs a \`sample\` in ${SAMPLE.fewestBoxes} boxes or more, so that a reader sees the data that goes in and what comes out`,
+			`needs a \`sample\` in ${FEWEST_SAMPLES} boxes or more, so that a reader sees the data that goes in and what comes out`,
 		);
 	}
 
@@ -329,7 +287,6 @@ export const architecture = {
 		before: { ...EXAMPLE_GRAPH, nodes: EXAMPLE_NODES, points: [''] },
 		after: { nodes: [], edges: [], points: [] },
 		walk: [{ ...EXAMPLE_STEP, dataStep: 1 }],
-		terms: [{ term: '', meaning: '' }],
 		data: {
 			summary: '',
 			before: EXAMPLE_FLOW,
@@ -348,8 +305,8 @@ export const architecture = {
 	rules: [
 		GRAPH_RULE,
 		`Architecture: \`after\` is filled in like \`before\`. A part that is new, changed or removed says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`. \`points\` holds up to ${MAX_POINTS} sentences for each side.`,
-		`\`walk\` has ${WALK.fewest} to ${WALK.most} steps, and follows a \`situation\` that it covers from start to end. Each goes along an arrow, in either direction, that joins \`from\` and \`to\` on at least one side. \`before\` and \`after\` say in up to ${MAX_STEP_TEXT} characters what happens there, with the same text in both where nothing changes. \`terms\` holds up to ${MAX_TERMS}, and may be left out.`,
-		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. \`sample\` is made-up data as it is at a box, never a real value: up to ${SAMPLE.lines} lines of ${SAMPLE.characters} characters, each an item of the list, in ${SAMPLE.fewestBoxes} boxes or more, with spaces to indent. A Chinese, Japanese or Korean character counts as two. Follow one input that is in the \`situation\` of a behaviour it covers, and write equal lines alike on both sides, because the page marks each line that is gone, new or moved. Its \`walk\` has the same form.`,
+		`\`walk\` has ${WALK.fewest} to ${WALK.most} steps, and follows a \`situation\` that it covers from start to end. Each goes along an arrow, in either direction, that joins \`from\` and \`to\` on at least one side. \`before\` and \`after\` say in up to ${MAX_STEP_TEXT} characters what happens there, with the same text in both where nothing changes.`,
+		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. \`sample\` is made-up data as it is at a box, never a real value: up to ${SAMPLE.lines} lines of ${SAMPLE.characters} characters, each an item of the list, in ${FEWEST_SAMPLES} boxes or more, with spaces to indent. A Chinese, Japanese or Korean character counts as two. Follow one input that is in the \`situation\` of a behaviour it covers, and write equal lines alike on both sides, because the page marks each line that is gone, new or moved. Its \`walk\` has the same form.`,
 		'`"ends":{"start":"","end":""}` in `data` names the box where something goes in and the box where the result comes out, such as an archive and what is loaded from it. Leave it out where nothing passes through, as in a loop, a cache or a schedule.',
 		`\`dataStep\` on a step of the architecture's own \`walk\` is the number of the step in \`data.walk\` that happens then, which the page shows beside it, or null where none does. Leave it out when \`data\` is skipped.`,
 		`\`records\` of \`data\` may be left out, and is for data whose fields change: up to ${MAX_RECORDS}, each with up to ${MAX_FIELDS} fields \`before\` and \`after\`, or null on the side without it. An arrow may name the \`record\` it carries. \`example\` is made up, and \`was\` is the earlier name of a renamed field.`,
@@ -359,18 +316,17 @@ export const architecture = {
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
 		checkCovers(check, data.covers, `${path}.covers`, context);
-		check.keys(data, path, ['covers', 'title', 'summary', ...SIDES, 'walk', 'terms', 'data']);
+		check.keys(data, path, ['covers', 'title', 'summary', ...SIDES, 'walk', 'data']);
 		check.prose(data.title, `${path}.title`, 100);
-		check.prose(data.summary, `${path}.summary`, 500);
+		check.statement(data.summary, `${path}.summary`, 500);
 
 		for (const side of SIDES) {
 			checkGraph(check, data[side], `${path}.${side}`, { node: ['why', 'files'] });
 			check
 				.list(data[side]?.points, `${path}.${side}.points`, 0, MAX_POINTS)
-				.forEach((point, index) => check.prose(point, `${path}.${side}.points[${index}]`, 200));
+				.forEach((point, index) => check.statement(point, `${path}.${side}.points[${index}]`, 200));
 		}
 
-		const { terms = [] } = data;
 		const flow = typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : null;
 		const isSkipped = flow !== null && 'skip' in flow;
 		const steps = isSkipped ? 0 : listOf(flow?.walk).length;
@@ -384,14 +340,6 @@ export const architecture = {
 				checkDataStep(check, step ?? {}, `${path}.walk[${index}].dataStep`, steps),
 			);
 		}
-
-		check.list(terms, `${path}.terms`, 0, MAX_TERMS).forEach((item, index) => {
-			const at = `${path}.terms[${index}]`;
-
-			check.keys(item, at, ['term', 'meaning']);
-			check.text(item.term, `${at}.term`, MAX_NAME);
-			check.prose(item.meaning, `${at}.meaning`, 200);
-		});
 
 		if (isSkipped) {
 			check.keys(flow, `${path}.data`, ['skip']);

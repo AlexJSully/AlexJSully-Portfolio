@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { escapeHtml } from '../../render/page.mjs';
+import { escapeHtml } from '../../render/html.mjs';
 import { openTestBrowser } from '../../test-support/browser.mjs';
 import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { openPage } from './browser.mjs';

@@ -4,7 +4,7 @@ import { GOOD, SERVICE, problemsOf } from '../../../test-support/forms.mjs';
 
 const CASE = GOOD.network.cases[0];
 const problemsWith = async (item, services = [SERVICE]) =>
-	(await problemsOf({ network: { summary: 'x', services, cases: [item] } })).join('\n');
+	(await problemsOf({ network: { summary: 'It asks again.[^run]', services, cases: [item] } })).join('\n');
 
 describe('a recorded situation', () => {
 	it('is played by a command, by requests, or on a page', async () => {
@@ -29,7 +29,9 @@ describe('a recorded situation', () => {
 	it('shows a behaviour, or says why it shows none', async () => {
 		const { covers, ...asked } = CASE;
 		const control = { ...asked, control: 'The service answers at once.' };
-		const both = await problemsOf({ network: { summary: 'x', services: [SERVICE], cases: [CASE, control] } });
+		const both = await problemsOf({
+			network: { summary: 'It asks again.[^run]', services: [SERVICE], cases: [CASE, control] },
+		});
 
 		assert.deepEqual(both, []);
 		assert.match(await problemsWith(control), /cases: show no behaviour of `change`/);

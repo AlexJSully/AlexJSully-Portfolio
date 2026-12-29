@@ -2,59 +2,30 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
-import { MADE_UP, escapeHtml, fileUrl, inlineCode, plural, renderMadeUp, renderPage } from './page.mjs';
+import { AUDIT, MAKING, PULL, SOURCES, mainOf } from '../test-support/pull-request.mjs';
+import { DIAGRAM_STYLE } from './diagram.mjs';
+import { renderPage } from './page.mjs';
 
-const PR = {
-	repo: 'octo/app',
-	number: 7,
-	title: 'Add search',
-	baseRef: 'main',
-	madeWith: { model: 'Model <1>', effort: 'high' },
-	baseSha: 'a'.repeat(40),
-	headSha: 'b'.repeat(40),
+const CONTENT = {
+	kind: 'Code tour',
+	heading: 'x',
+	summary: 'x',
+	style: '',
+	body: '',
+	making: MAKING,
 };
-
-describe('escapeHtml and inlineCode', () => {
-	it('escapes markup and quotes, and marks code', () => {
-		assert.equal(escapeHtml(`<b a="1">'&`), '&lt;b a=&quot;1&quot;&gt;&#39;&amp;');
-		assert.equal(inlineCode('Use `<Banner>` here'), 'Use <code translate="no">&lt;Banner&gt;</code> here');
-	});
-});
-
-describe('plural', () => {
-	it('adds an s for any count but one', () => {
-		assert.equal(plural(1, 'file'), '1 file');
-		assert.equal(plural(1200, 'file'), '1,200 files');
-	});
-});
-
-describe('fileUrl', () => {
-	it('links to lines at a commit and encodes the path', () => {
-		assert.equal(
-			fileUrl('octo/app', 'abc', 'src/[id]/a b.ts', [3, 9]),
-			'https://github.com/octo/app/blob/abc/src/%5Bid%5D/a%20b.ts#L3-L9',
-		);
-	});
-});
-
-describe('renderMadeUp', () => {
-	it('puts the same mark before what is made up, and sets code as code', () => {
-		assert.equal(
-			renderMadeUp('The answers of `rates`.'),
-			`<p class="made-up">${MADE_UP} <span>The answers of <code translate="no">rates</code>.</span></p>`,
-		);
-	});
-});
+const render = (content = {}, pr = {}) => renderPage({ ...PULL, ...pr }, { ...CONTENT, ...content });
 
 describe('renderPage', () => {
-	const html = renderPage(PR, {
-		kind: 'Code tour',
-		heading: 'Search <fast>',
-		summary: 'Adds `find`.',
-		style: '',
-		body: '<section class="card">Body</section>',
-		notes: ['One thing was `skipped`.'],
-	});
+	const html = render(
+		{
+			heading: 'Search <fast>',
+			summary: 'Adds `find`.',
+			body: '<section class="card">Body</section>',
+			notes: ['One thing was `skipped`.'],
+		},
+		{ madeWith: { model: 'Model <1>', effort: 'high' } },
+	);
 
 	it('publishes without a problem and escapes what it is given', () => {
 		assert.deepEqual(pageProblems(html), []);
@@ -62,35 +33,70 @@ describe('renderPage', () => {
 	});
 
 	it('gives more under the summary only where there is some', () => {
-		const more = renderPage(PR, {
-			kind: 'Demo',
-			heading: 'x',
-			summary: 'x',
-			detail: 'It `could`.',
-			style: '',
-			body: '',
-		});
-
-		assert.match(more, /<p class="lede muted">It <code translate="no">could<\/code>\.<\/p>/);
+		assert.match(
+			render({ detail: 'It `could`.' }),
+			/<p class="lede muted">It <code translate="no">could<\/code>\.<\/p>/,
+		);
 		assert.ok(!html.includes('lede muted'));
 	});
 
 	it('names the commits and the limits', () => {
-		assert.match(html, new RegExp(`compare/${PR.baseSha}\\.\\.\\.${PR.headSha}`));
-		assert.ok(html.includes(`main@${PR.baseSha.slice(0, 7)}`));
+		assert.match(html, new RegExp(`compare/${PULL.baseSha}\\.\\.\\.${PULL.headSha}`));
+		assert.ok(html.includes(`main@${PULL.baseSha.slice(0, 7)}`));
 		assert.match(html, /What this does not show[\s\S]*<code translate="no">skipped<\/code>/);
 	});
 
-	it('ends with how it was made', () => {
-		assert.match(html, /<footer><p>Made with AI by .* using Model &lt;1&gt; \(high thinking effort\)/);
+	it('ends with how it was made, for a page of any kind', () => {
+		assert.match(html, /Made with AI by .* using Model &lt;1&gt; \(high thinking effort\)/);
+		assert.match(mainOf(html), /<section class="card" id="how">(?:(?!<section)[\s\S])*<\/section>\s*$/);
+	});
+
+	it('says that it is a draft until somebody checked it', () => {
+		assert.match(html, /<span class="chip chip--red">Draft, not checked yet<\/span>/);
+		assert.doesNotMatch(render({}, { audit: AUDIT }), /Draft/);
+	});
+
+	it('says at the top that it holds made-up data, where there is some', () => {
+		const madeUp = render({ making: { ...MAKING, madeUp: ['The answers.'] } });
+
 		assert.match(
-			html,
-			new RegExp(`<p>Made for commit ${PR.headSha}\\. A later push needs a new one\\.</p></footer>`),
+			madeUp,
+			/<header[\s\S]*<a class="chip chip--amber" href="#how">Holds made-up data<\/a>[\s\S]*<\/header>/,
+		);
+		assert.doesNotMatch(html, /Holds made-up data/);
+	});
+
+	it('numbers its sources, lists them at the end, and has the box that shows one', () => {
+		const cited = render({ summary: 'It retries[^retry].' }, { sources: SOURCES });
+
+		assert.match(cited, /It retries<sup class="cite">/);
+		assert.match(mainOf(cited), /<ol class="sources">.*const LIMIT = 3;.*<\/ol><\/section>\s*$/);
+		assert.match(cited, /<div id="preview"/);
+	});
+
+	it('numbers what the definitions of its glossary rest on after the sources of its own text', () => {
+		const page = render({ summary: 'It retries[^retry]. A commit.' }, { sources: SOURCES });
+		const list = /<ol class="sources">(.*?)<\/ol>/s.exec(mainOf(page))[1];
+
+		assert.ok(list.indexOf('const LIMIT = 3;') < list.indexOf('gitglossary'));
+		assert.match(
+			page,
+			/<h4>Read more<\/h4><ul class="reads"><li><a class="link link--web"[^>]* href="https:\/\/git-scm\.com/,
 		);
 	});
 
+	it('has the style of a diagram in its glossary once, and before its own', () => {
+		const summary = 'From the merge base.';
+		const own = `${DIAGRAM_STYLE}.own{color:red}`;
+		const page = render({ summary, style: own });
+
+		assert.equal(render({ summary }).split(DIAGRAM_STYLE).length, 2);
+		assert.equal(page.split(DIAGRAM_STYLE).length, 2);
+		assert.ok(page.includes(own));
+		assert.ok(!render().includes(DIAGRAM_STYLE));
+	});
+
 	it('takes the look of a project, after every other style, and has no trace of one otherwise', () => {
-		const content = { kind: 'Demo', heading: 'x', summary: 'x', style: '.own{color:red}', body: '' };
 		const colours = { page: '#101418', fg: '#eceef1', accent: '#f4b555' };
 		const look = {
 			light: null,
@@ -100,7 +106,7 @@ describe('renderPage', () => {
 			icon: 'data:image/png;base64,iVBO',
 			name: 'The <Shop>',
 		};
-		const own = renderPage({ ...PR, look }, content);
+		const own = render({ kind: 'Demo', style: '.own{color:red}' }, { look });
 
 		assert.match(own, /\.own\{color:red\}\n:root\{color-scheme:dark;--page:#101418;/);
 		assert.match(
@@ -108,26 +114,18 @@ describe('renderPage', () => {
 			/<p class="kicker"><img class="brand" src="data:image\/png;base64,iVBO" alt="">The &lt;Shop&gt; · Demo/,
 		);
 		assert.deepEqual(pageProblems(own), []);
-		assert.equal(renderPage({ ...PR, look: null }, content), renderPage(PR, content));
-		assert.doesNotMatch(renderPage(PR, content), /brand|on-accent/);
+		assert.equal(render({}, { look: null }), render());
+		assert.doesNotMatch(render(), /brand|on-accent/);
 	});
 
-	it('draws no text under 12 px, small text and code included', async (t) => {
+	it('draws no text under 12 px but the numbers of sources, small text and code included', async (t) => {
 		const browser = await openTestBrowser();
 
 		t.after(() => browser.close());
 
 		const page = await browser.newPage();
 
-		await page.setContent(
-			renderPage(PR, {
-				kind: 'Demo',
-				heading: 'x',
-				summary: 'x',
-				style: '',
-				body: '<p>Body <small>small</small> <code>code</code></p>',
-			}),
-		);
+		await page.setContent(render({ body: '<p>Body <small>small</small> <code>code</code></p>' }));
 
 		for (const tag of ['small', 'code']) {
 			const size = await page
@@ -139,11 +137,56 @@ describe('renderPage', () => {
 		}
 	});
 
+	it('marks what is chosen, and fades the rest less, where the system sets the colours', async (t) => {
+		const browser = await openTestBrowser();
+
+		t.after(() => browser.close());
+
+		const page = await browser.newPage({ forcedColors: 'active' });
+		const choices = ['On', 'Off'].map((name) => {
+			const isOn = name === 'On';
+
+			return `<button aria-pressed="${isOn}">${name}</button><a href="#x"${isOn ? ' aria-current="true"' : ''}>${name}</a><label><input type="radio" name="pick"${isOn ? ' checked' : ''}>${name}</label>`;
+		});
+
+		await page.setContent(render({ body: `<p class="picked">${choices.join('')}</p>` }));
+
+		const outlines = await page
+			.locator('.picked > *')
+			.evaluateAll((items) => items.map((item) => getComputedStyle(item).outlineStyle));
+		const faded = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--faded'));
+
+		assert.deepEqual(outlines, ['solid', 'solid', 'solid', 'none', 'none', 'none']);
+		assert.ok(Number(faded) >= 0.5);
+	});
+
 	it('leaves the limits out when there are none', () => {
-		assert.ok(
-			!renderPage(PR, { kind: 'Demo', heading: 'x', summary: 'x', style: '', body: '' }).includes(
-				'does not show',
-			),
+		assert.ok(!render().includes('does not show'));
+	});
+
+	it('reaches nothing in a browser, whatever a handler would try', async (t) => {
+		const browser = await openTestBrowser();
+
+		t.after(() => browser.close());
+
+		const page = await browser.newPage();
+		const asked = [];
+		const refused = [];
+
+		page.on('console', (message) => refused.push(message.text()));
+		await page.route('**/*', (route) => {
+			asked.push(route.request().url());
+
+			return route.fulfill({ body: 'x' });
+		});
+		await page.setContent(
+			render({
+				body: `<button onclick="fetch('https://a.example/').catch(()=>{});new Image().src='https://a.example/b.png'">Try</button>`,
+			}),
 		);
+		await page.getByRole('button', { name: 'Try' }).click();
+		await page.waitForTimeout(200);
+		assert.deepEqual(asked, []);
+		assert.ok(refused.some((text) => /Content Security Policy/.test(text)));
 	});
 });

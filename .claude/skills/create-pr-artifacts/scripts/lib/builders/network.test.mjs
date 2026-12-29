@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { startExample } from '../../test-support/example-site.mjs';
 import { SERVICE } from '../../test-support/forms.mjs';
-import { buildNetwork } from './network.mjs';
+import { makePage } from '../../test-support/recorded.mjs';
+import { measureNetwork } from './network.mjs';
 
 const program = (tries) => `(async () => {
 	for (let turn = 0; turn < ${tries} && !process.argv[2]; turn += 1) {
@@ -13,7 +14,7 @@ const program = (tries) => `(async () => {
 	console.log('no rate');
 })();`;
 
-describe('buildNetwork', () => {
+describe('measureNetwork', () => {
 	let example;
 
 	before(async () => {
@@ -25,11 +26,15 @@ describe('buildNetwork', () => {
 
 	const command = 'node a.cjs';
 	const answersAtOnce = { answers: [{ service: 'Rates', call: 'GET /rates', body: {} }] };
-	const make = (cases) =>
-		buildNetwork({ ...example.live, mayContinue: () => false }, { summary: 'x', services: [SERVICE], cases });
+	const make = (cases) => {
+		const form = { summary: 'x', services: [SERVICE], cases };
+		const live = { ...example.live, mayContinue: () => false };
+
+		return makePage('network', live.run, form, measureNetwork(live, form));
+	};
 
 	it('draws what differs, keeps a control, and leaves out a situation that shows nothing', async () => {
-		const { html, summary, covers } = await make([
+		const { text, summary, covers } = await make([
 			{ covers: ['a'], title: 'Fails once', command },
 			{ covers: ['b'], title: 'Works', command, ...answersAtOnce },
 			{ control: 'One call is enough.', title: 'Still one', command, ...answersAtOnce },
@@ -40,8 +45,8 @@ describe('buildNetwork', () => {
 			summary,
 			/"Fails once": 2 calls instead of 1; .*left out "Works": both commits make the same calls/,
 		);
-		assert.match(html, /One call is enough\./);
-		assert.doesNotMatch(html, /<h2>Works/);
+		assert.match(text, /One call is enough\./);
+		assert.doesNotMatch(text, /<h2>Works/);
 	});
 
 	it('refuses a page without a difference, and a situation that calls nothing', async () => {

@@ -2,8 +2,10 @@
 // The command line of the skill. Results go to stdout and progress to stderr.
 import { parseArgs } from 'node:util';
 import { installBrowser } from './lib/browser/browser.mjs';
-import { build, describeResults } from './lib/commands/build.mjs';
+import { audit } from './lib/commands/audit.mjs';
+import { build } from './lib/commands/build.mjs';
 import { collect, startPreparing } from './lib/commands/collect.mjs';
+import { describeResults } from './lib/commands/describe-results.mjs';
 import { forms } from './lib/commands/forms.mjs';
 import { publish } from './lib/commands/publish.mjs';
 import { CliError, EXIT, describeError } from './lib/core/cli-error.mjs';
@@ -27,8 +29,12 @@ Commands
       Checks what <folder>/data.json says about the change, then prints the form of each
       artifact.
   build --run <folder> [--continue]
-      Checks <folder>/data.json, then makes the artifacts. Run it again after a fix:
-      whatever is done stays done. --continue goes on after the pause at ten minutes.
+      Checks <folder>/data.json, then makes a draft of each artifact, and writes what their
+      audit asks. Run it again after a fix: whatever is done stays done. --continue goes on
+      after the pause at ten minutes.
+  audit --run <folder>
+      Checks the answers to the audit, and finishes each artifact of which every statement
+      was approved. Only then may anybody see it.
   publish --run <folder> --yes [--only name,name]
       Publishes to the pull request. --yes means the user has seen the files and agreed.
   setup --yes
@@ -47,6 +53,7 @@ Exit codes
   6  the pull request has a new commit, so start again with collect
   7  another build is running, so wait until it ends
   8  too little memory is free, so ask the user to close other programs
+  9  drafts wait for their audit, and the message says how to do it
 
 The browser library is in ${cacheDir()}.
 The browser itself is in the folder that every Playwright on this computer shares. Set
@@ -102,9 +109,22 @@ const COMMANDS = {
 				process.exitCode = EXIT.lowMemory;
 			} else if (has('failed')) {
 				process.exitCode = EXIT.failed;
+			} else if (has('draft')) {
+				process.exitCode = EXIT.needsAudit;
 			}
 
 			return describeResults(run);
+		}),
+
+	audit: ({ run: folder }) =>
+		withRun(folder, async (run) => {
+			const { text, isDone } = await audit(run);
+
+			if (!isDone) {
+				process.exitCode = EXIT.needsAudit;
+			}
+
+			return text;
 		}),
 
 	publish: async ({ run: folder, yes, only }) => {

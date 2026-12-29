@@ -2,7 +2,10 @@
 import { quoteNames } from '../lib/pull-request/code-names.mjs';
 import { DIAGRAM_STYLE, renderDiagram } from './diagram.mjs';
 import { renderShapes } from './diagram/shapes.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural, renderPage } from './page.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural } from './html.mjs';
+import { renderLink } from './link.mjs';
+import { readBoth } from './methods.mjs';
+import { renderPage } from './page.mjs';
 import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from './viewer.mjs';
 
 /**
@@ -86,7 +89,7 @@ function renderStop(pr, stop, index, count) {
 	const hidden = stop.excerpt.hidden;
 	const shown = stop.excerpt.rows.map(({ text }) => text).join('\n');
 
-	return `<details class="stop" id="stop-${number}"${index === 0 ? ' open' : ''}><summary><span class="step">${number}</span><h3>${inlineCode(quoteNames(stop.title, shown))}</h3></summary><div class="stop-body"><p>${inlineCode(quoteNames(stop.note, shown))}</p><p><a href="${url}"><code translate="no">${escapeHtml(where)}</code></a>${stop.side === 'base' ? ' <span class="chip chip--red">Code this PR removes</span>' : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code translate="no">${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted"><a href="${url}">${plural(hidden, 'more line')} on GitHub</a></p>` : ''}<div class="row stop-end"><label class="done"><input type="checkbox" id="done-${number}">Reviewed</label>${number < count ? goButton(number + 1, 'Next stop') : ''}</div></div></details>`;
+	return `<details class="stop" id="stop-${number}"${index === 0 ? ' open' : ''}><summary><span class="step">${number}</span><h3>${inlineCode(quoteNames(stop.title, shown))}</h3></summary><div class="stop-body"><p>${inlineCode(quoteNames(stop.note, shown))}</p><p>${renderLink(pr, url, `<code translate="no">${escapeHtml(where)}</code>`)}${stop.side === 'base' ? ' <span class="chip chip--red">Code this PR removes</span>' : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code translate="no">${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted">${renderLink(pr, url, `${plural(hidden, 'more line')} on GitHub`)}</p>` : ''}<div class="row stop-end"><label class="done"><input type="checkbox" id="done-${number}">Reviewed</label>${number < count ? goButton(number + 1, 'Next stop') : ''}</div></div></details>`;
 }
 
 /**
@@ -112,7 +115,7 @@ export function renderCodeTour(pr, { summary, verify, flow, stops }, reviewable)
 	const rest = others.map(({ path, additions, deletions, status }) => {
 		const url = fileUrl(pr.repo, status === 'removed' ? pr.baseSha : pr.headSha, path);
 
-		return `<li><a href="${url}"><code translate="no">${escapeHtml(path)}</code></a> <span class="added">+${additions}</span> <span class="removed">−${deletions}</span></li>`;
+		return `<li>${renderLink(pr, url, `<code translate="no">${escapeHtml(path)}</code>`)} <span class="added">+${additions}</span> <span class="removed">−${deletions}</span></li>`;
 	});
 	const sections = [
 		checks.length > 0
@@ -137,5 +140,6 @@ export function renderCodeTour(pr, { summary, verify, flow, stops }, reviewable)
 		chips: [`<span class="chip">${covered} of ${plural(reviewable.length, 'file')} on the tour</span>`],
 		style: DIAGRAM_STYLE + VIEWER_STYLE + STYLE + progressStyle(stops.length),
 		body: sections.join('\n'),
+		making: readBoth(pr, 'Nothing was run. Scripts copied the code at each stop from its commit at GitHub.'),
 	});
 }

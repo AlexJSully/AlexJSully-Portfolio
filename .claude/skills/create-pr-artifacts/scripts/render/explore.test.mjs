@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { PULL } from '../test-support/pull-request.mjs';
 import { explainParts, renderChanges } from './explore.mjs';
-
-const PR = { repo: 'o/r', baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40) };
 
 const MERGED = {
 	nodes: [
@@ -57,14 +56,14 @@ const MERGED = {
 };
 
 describe('explainParts', () => {
-	const [api, send, log] = explainParts(PR, MERGED);
+	const [api, send, log] = explainParts(PULL, MERGED);
 
 	it('says why a part changes, what it does before and after, and where its code is', () => {
 		assert.match(api.html, /Changed by this PR[\s\S]*It was slow\.[\s\S]*Waits\.[\s\S]*Queues\./);
-		assert.match(api.html, new RegExp(`blob/${PR.headSha}/a\\.py#L1-L9"><code translate="no">a\\.py:1-9`));
+		assert.match(api.html, new RegExp(`blob/${PULL.headSha}/a\\.py#L1-L9"[^>]*><code translate="no">a\\.py:1-9`));
 		assert.match(
 			send.html,
-			new RegExp(`blob/${PR.baseSha}/old\\.py"><code translate="no">old\\.py</code></a> \\(before\\)`),
+			new RegExp(`blob/${PULL.baseSha}/old\\.py"[^>]*><code translate="no">old\\.py</code></a> \\(before\\)`),
 		);
 	});
 

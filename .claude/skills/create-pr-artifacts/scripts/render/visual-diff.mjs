@@ -1,13 +1,16 @@
 // Renders every visual state of a pull request on one page, each with its screenshots, the pins on what
 // changed, and what the pages printed and requested.
-import { describeStored } from '../lib/browser/capture.mjs';
+import { describeStored, describeTyped, isStored, isTyped } from '../lib/browser/capture.mjs';
 import { choosePins } from '../lib/browser/compare-images.mjs';
 import { sayStep } from '../lib/browser/say-step.mjs';
 import { describeSetup } from '../lib/browser/scene-setup.mjs';
 import { shortSha } from '../lib/core/short-sha.mjs';
 import { kindOf } from '../lib/pull-request/applicability.mjs';
 import { compareStyle, renderChoices, renderComparison, renderModes } from './compare.mjs';
-import { escapeHtml, inlineCode, plural, renderPage } from './page.mjs';
+import { escapeHtml, inlineCode, plural, renderMadeUp, scrollable } from './html.mjs';
+import { PORT, serveCommands, setUp } from './methods.mjs';
+import { renderPage } from './page.mjs';
+import { RECORDED } from './sources.mjs';
 import { renderViewer } from './viewer.mjs';
 
 /** Limits that keep a page with many requests readable. */
@@ -233,7 +236,7 @@ function renderLogTable(caption, headings, rows) {
 	const cells = (row) => row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('');
 	const rest = rows.length > MAX_LOG_ROWS ? `, first ${MAX_LOG_ROWS} of ${rows.length}` : '';
 
-	return `<div class="scroll"><table><caption class="muted">${caption}${rest}</caption><thead><tr>${headings.map((heading) => `<th>${heading}</th>`).join('')}</tr></thead><tbody>${rows
+	return `<div class="scroll"${scrollable(caption)}><table><caption class="muted">${caption}${rest}</caption><thead><tr>${headings.map((heading) => `<th>${heading}</th>`).join('')}</tr></thead><tbody>${rows
 		.slice(0, MAX_LOG_ROWS)
 		.map((row) => `<tr>${cells(row)}</tr>`)
 		.join('')}</tbody></table></div>`;
@@ -243,9 +246,12 @@ function renderLogTable(caption, headings, rows) {
 function renderState(pr, { title, summary, steps: followed, setup, views }, number, isOnly) {
 	const { messages, requests, errors, failed } = collectLogs(views);
 	const steps = ['Open the page', ...followed.map((step) => sayStep(step, step.on === 'mobile'))];
-	const start = [describeSetup(setup), describeStored(followed)].filter(Boolean).join(' ');
+	const isReal = setup?.madeUp === false;
+	const start = [isReal ? '' : describeSetup(setup), describeStored(followed), describeTyped(followed)]
+		.filter(Boolean)
+		.join(' ');
 
-	return `<div class="state state--${number}">${isOnly ? '' : `<h2 class="sr">${escapeHtml(title)}</h2><p>${inlineCode(summary)}</p>`}${start && `<p class="muted">${inlineCode(start)}</p>`}${views.map((view) => renderView(pr, title, view, views)).join('')}
+	return `<div class="state state--${number}">${isOnly ? '' : `<h2 class="sr">${escapeHtml(title)}</h2><p>${inlineCode(summary)}</p>`}${isReal ? `<p class="muted">${inlineCode(describeSetup(setup))}</p>` : ''}${start && renderMadeUp(start)}${views.map((view) => renderView(pr, title, view, views)).join('')}
 <details><summary>Steps to this state (${steps.length})</summary><ol class="steps">${steps.map((step) => `<li>${inlineCode(step)}</li>`).join('')}</ol></details>
 <details><summary>Console and network: ${plural(errors.head, 'console error')} and ${plural(failed.head, 'failed request')} after, ${errors.base} and ${failed.base} before</summary>${renderLogTable(
 		'Console errors and warnings',
@@ -377,6 +383,34 @@ function renderSizeChoice(states, preferred) {
 	};
 }
 
+/** Says how the pictures were taken, and how to see the same. */
+function describeMaking(pr, states) {
+	const sizes = states[0].views.map(({ width, height }) => `${width}×${height}`).join(' and ');
+	const all = states.flatMap(({ steps }) => steps);
+	const scene = states[0].setup;
+
+	return {
+		ran: [
+			`Scripts opened ${states.length === 1 ? 'the page' : `the page in ${states.length} states`} twice on each commit in a headless browser, at ${sizes} pixels, and compared the pictures pixel by pixel. The second picture tells a change from what moves by itself.`,
+		],
+		versions: pr.versions,
+		madeUp: [
+			...(scene && scene.madeUp !== false ? [`The scene that both commits start from: ${scene.about}`] : []),
+			...(all.some(isStored) ? ['The saved data that the page starts from.'] : []),
+			...(all.some(isTyped) ? ['The text that is typed in.'] : []),
+		],
+		commands: [
+			...setUp(pr, pr.app),
+			...serveCommands(pr.app, pr.served ?? null),
+			'',
+			...states.map(
+				({ title, path }) =>
+					`# ${title.replaceAll('`', '')}: open http://localhost:${PORT}${path}, and follow the steps to this state.`,
+			),
+		],
+	};
+}
+
 /**
  * Renders the visual states of a pull request.
  *
@@ -419,7 +453,8 @@ export function renderVisualDiff(pr, states, preferred = 'desktop') {
 				: 'Choose a state, and look at its numbered pins, which mark what differs.',
 		chips: [chip('console error', errors), chip('failed request', failed)],
 		style: [compareStyle(), STYLE, style, sizeStyle].join('\n'),
-		body: `<section class="card">${choice}${renderViewer(`${renderModes('states', states.some(isApart) ? 'split' : undefined)}${sizes}<label class="pins-toggle end"><input type="checkbox" id="pins" autocomplete="off" checked><span><span class="wide">Show </span>pins</span></label>`, states.map((state, index) => renderState(pr, state, index + 1, states.length === 1)).join(''))}</section>${fileList}`,
+		body: `<section class="card" id="${RECORDED}">${choice}${renderViewer(`${renderModes('states', states.some(isApart) ? 'split' : undefined)}${sizes}<label class="pins-toggle end"><input type="checkbox" id="pins" autocomplete="off" checked><span><span class="wide">Show </span>pins</span></label>`, states.map((state, index) => renderState(pr, state, index + 1, states.length === 1)).join(''))}</section>${fileList}`,
 		notes: [...new Set(states.flatMap(limitsOf))],
+		making: describeMaking(pr, states),
 	});
 }

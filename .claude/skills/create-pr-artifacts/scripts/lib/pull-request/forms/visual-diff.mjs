@@ -33,7 +33,7 @@ export const visualDiff = {
 			check.keys(state, at, ['covers', 'title', 'summary', 'path', 'steps', 'colorScheme']);
 			checkCovers(check, state.covers, `${at}.covers`, context);
 			check.prose(state.title, `${at}.title`, 90);
-			check.prose(state.summary, `${at}.summary`, 400);
+			check.statement(state.summary, `${at}.summary`, 400, { about: state.title });
 			checkPage(check, state, at, { fields: ['on'], things: context.things });
 		});
 	},

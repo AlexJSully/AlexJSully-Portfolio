@@ -1,9 +1,9 @@
 // Draws a box of a diagram: its shape, its text, and the data in it.
-import { escapeHtml } from '../page.mjs';
+import { escapeHtml } from '../html.mjs';
 import { markSamples, signLine } from './sample.mjs';
 import { LINE, drawShape, round, sizeOfShape, textAreaOf } from './shapes.mjs';
 
-/** Width of the text in a box, and in one that holds a sample, whose lines are longer, in pixels. */
+/** Width of the text in a box, and the most that the lines of a sample give it, in pixels. */
 const TEXT_WIDTH = 156;
 const SAMPLE_WIDTH = 280;
 
@@ -82,8 +82,13 @@ export function wrap(text, width) {
 	return lines;
 }
 
-/** Returns the width of the text of a box. Every version of the box has the same one. */
-const textWidthOf = (faces) => (faces.some((face) => face?.sample) ? SAMPLE_WIDTH : TEXT_WIDTH);
+/** Returns the width of the text of a box, in which its longest line of a sample fits. Every version has the same one. */
+function textWidthOf(faces) {
+	const lines = faces.flatMap((face) => face?.sample ?? []);
+	const widest = Math.max(0, ...lines.map((text) => Math.ceil(signLine({ text }).length * CHAR_WIDTH.data)));
+
+	return Math.max(TEXT_WIDTH, Math.min(SAMPLE_WIDTH, widest));
+}
 
 /**
  * Returns the lines of text in one version of a box, each with its style, and with its change in a sample. A sample

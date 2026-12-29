@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { compareRuns } from '../lib/runs/compare-runs.mjs';
 import { readCalls } from '../lib/runs/read-calls.mjs';
-import { PULL, madeCall } from '../test-support/calls.mjs';
+import { madeCall } from '../test-support/calls.mjs';
 import { SERVICE } from '../test-support/forms.mjs';
+import { PULL, mainOf } from '../test-support/pull-request.mjs';
 import { renderBugFix } from './bug-fix.mjs';
 
 const side = (text, isMet, wrong, rest = {}) => ({
@@ -95,7 +96,7 @@ describe('renderBugFix', () => {
 
 		assert.ok(html.indexOf('Who answered the calls') < html.indexOf('An order with a gift card'));
 		assert.match(html, /Made-up data<\/span> <span>What comes out depends on made-up answers of Rates\./);
-		assert.doesNotMatch(page(), /Made-up data/);
+		assert.doesNotMatch(mainOf(page()), /Made-up data/);
 	});
 
 	it('shows pictures of a page, with words for whoever cannot see them, and where it stopped', () => {

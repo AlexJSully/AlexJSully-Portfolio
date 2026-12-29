@@ -1,11 +1,14 @@
 // Renders what was measured on the base and head commits: sizes, speed, memory, and counts.
 import { posix } from 'node:path';
 import { median } from '../../lib/measure/series.mjs';
-import { escapeHtml, inlineCode, plural, renderPage } from '../page.mjs';
+import { escapeHtml, inlineCode, plural } from '../html.mjs';
+import { renderPage } from '../page.mjs';
+import { RECORDED } from '../sources.mjs';
 import {
 	FORMATS,
 	TONE_STYLE,
 	formatBytes,
+	formatRange,
 	isClear,
 	isUnchanged,
 	renderBadge,
@@ -13,8 +16,9 @@ import {
 	renderRunsBadge,
 	sayName,
 	sayRuns,
+	sayRunsShare,
 } from './figures.mjs';
-import { METHOD_STYLE, renderMethods, renderRepeat } from './method.mjs';
+import { METHOD_STYLE, renderMethods, repeatMeasurement } from './method.mjs';
 import { RUNS_STYLE, renderFigures, renderTable } from './runs.mjs';
 import { SIZES_STYLE, changedFiles, renderFiles, renderSizes, total } from './sizes.mjs';
 import { describeVerdict } from './verdict.mjs';
@@ -39,8 +43,8 @@ const MOST_IN_COLUMN = 3;
 const LEGEND = [
 	['', 'Before'],
 	['tone--better', 'After, better'],
-	['tone--worse', 'up to 10% worse'],
-	['tone--bad', 'worse by more'],
+	['tone--worse', 'After, worse'],
+	['tone--bad', 'worse by more than 10% even between the closest runs'],
 	['tone--same', 'no clear difference, or neither better nor worse'],
 ]
 	.map(([tone, text]) => `<span><i class="key ${tone}"></i>${text}</span>`)
@@ -81,7 +85,7 @@ function describeSource(figures, target, added) {
 	const { own = [], outside = [] } = Object.groupBy(figures, ({ isOwn }) => (isOwn ? 'own' : 'outside'));
 	const names = (list) => new Intl.ListFormat('en-CA').format(list.map(({ name }) => inlineCode(name)));
 	const program = runsAdded(target, added)
-		? 'a benchmark written for this comparison, whose source is below'
+		? 'a benchmark written for this comparison, whose source is at the end of the page'
 		: "the project's own command";
 
 	if (own.length === 0) {
@@ -96,12 +100,13 @@ function describeSource(figures, target, added) {
 /** Renders the card of one measurement: each figure now and before. Empty when it has only those of the whole program. */
 function renderSummary(group, list, { methods, added }) {
 	const figures = list.filter(({ around }) => !around);
-	const target = methods.find(({ name }) => name === group)?.target ?? '';
+	const { target = '', madeUp } = methods.find(({ name }) => name === group) ?? {};
+	const mark = madeUp ? '<span class="chip chip--amber">Made-up input</span> ' : '';
 	const stats = figures.map((series) =>
 		renderStat(renderName(series), sayRuns(series, 'head'), sayRuns(series, 'base'), renderRunsBadge(series)),
 	);
 
-	return stats.length > 0 ? renderCard(inlineCode(group), stats, describeSource(figures, target, added)) : '';
+	return stats.length > 0 ? renderCard(inlineCode(group), stats, mark + describeSource(figures, target, added)) : '';
 }
 
 /** Says how many runs are behind the figures. */
@@ -109,7 +114,7 @@ function describeSample(runs) {
 	const counts = runs.map(({ head }) => head.length);
 	const [low, high] = [Math.min(...counts), Math.max(...counts)];
 
-	return `Each dot is one run, and the line is the median of the ${low === high ? low : `${low} to ${high}`} on each commit. Every scale starts at zero. Where the difference is not clear, the range stands in place of the median.`;
+	return `Each dot is one run, and the line is the median of the ${low === high ? low : `${low} to ${high}`} on each commit. Every scale starts at zero. A share such as "10% to 30% less" goes from the two runs that are closest to each other to the two that are farthest apart. Where the difference is not clear, the range stands in place of the median.`;
 }
 
 /**
@@ -187,7 +192,7 @@ export function describeMeasurement({ built, pageLoad, pageRuns, timings }) {
 				return `${sayName(series)} stays ${after}`;
 			}
 
-			return `${sayName(series)} ${isClear(series) ? `${before} → ${after}` : 'shows no clear difference'}`;
+			return `${sayName(series)} ${isClear(series) ? `${before} → ${after} (${sayRunsShare(series)})` : 'shows no clear difference'}`;
 		});
 
 		return `${group}: ${described.join(', ')}`;
@@ -197,7 +202,7 @@ export function describeMeasurement({ built, pageLoad, pageRuns, timings }) {
 }
 
 /** Returns the conditions that hold for the whole page, with their descriptions as HTML. */
-function conditionsOf({ built, pageLoad, pageRuns, timings, app, machine }) {
+function conditionsOf({ built, pageLoad, pageRuns, timings, app }) {
 	const conditions = [];
 	const command = app.build && `<code translate="no">${escapeHtml(app.build)}</code>`;
 
@@ -237,7 +242,36 @@ function conditionsOf({ built, pageLoad, pageRuns, timings, app, machine }) {
 		]);
 	}
 
-	return [...conditions, ['Computer and tools', escapeHtml(machine)]];
+	return conditions;
+}
+
+/** Says what the scripts did on both commits. */
+function describeRuns({ built, pageLoad, methods }) {
+	const counts = methods.flatMap(({ runs }) => [runs.base, runs.head]);
+
+	return [
+		...(built ? ['Scripts built both commits, and added up the size of each built file.'] : []),
+		...(pageLoad ? [`Scripts opened \`${pageLoad.path}\` on both commits, and added up what it downloads.`] : []),
+		...(methods.length > 0
+			? [
+					`Scripts took ${plural(methods.length, 'measurement')} on both commits in turns, ${formatRange(counts, String)} times on each after one uncounted run.`,
+				]
+			: []),
+	];
+}
+
+/** Says which of the data that was measured is made up. */
+function describeMadeUp({ methods, added }) {
+	const isMadeUp = methods.filter(({ madeUp }) => madeUp);
+
+	return [
+		...isMadeUp.map(({ name, input }) => `The input of ${name.includes('`') ? name : `"${name}"`}: ${input}`),
+		...(added.length > 0
+			? [
+					`${added.map(({ path }) => `\`${path}\``).join(', ')}: written for this measurement and not part of the pull request.`,
+				]
+			: []),
+	];
 }
 
 /** Renders the card with the total sizes. */
@@ -285,17 +319,15 @@ function renderSizeCharts({ built, pageLoad }) {
  * @returns {string} HTML.
  */
 export function renderPerformance(pr, note, measurement) {
-	const { built, pageRuns, timings, methods, added, app, served, notes } = measurement;
+	const { built, pageRuns, timings, methods, added, app, served, machine, notes } = measurement;
 	const runs = [...timings, ...pageRuns];
 	const groups = Object.entries(Object.groupBy(runs, ({ group }) => group));
 	const sample = runs.length > 0 ? `<p>${describeSample(runs)}</p>` : '';
 	const body = [
-		`<div class="summary">${groups.map(([group, figures]) => renderSummary(group, figures, measurement)).join('')}${renderSizeCard(measurement)}</div>`,
+		`<div class="summary" id="${RECORDED}">${groups.map(([group, figures]) => renderSummary(group, figures, measurement)).join('')}${renderSizeCard(measurement)}</div>`,
 		...groups.map(([group, figures]) => renderFigures(group, figures)),
 		`<div class="legend muted"><div class="row">${LEGEND}</div>${sample}${renderTable(runs)}</div>`,
 		renderSizeCharts(measurement),
-		renderMethods(pr, methods, added, runs, conditionsOf(measurement)),
-		renderRepeat(pr, app, methods, added, { built: built?.folder ?? null, served }),
 	];
 
 	return renderPage(pr, {
@@ -306,5 +338,13 @@ export function renderPerformance(pr, note, measurement) {
 		style: STYLE,
 		body: body.join(''),
 		notes,
+		making: {
+			ran: describeRuns(measurement),
+			versions: machine,
+			madeUp: describeMadeUp(measurement),
+			details: renderMethods(pr, methods, added, runs, conditionsOf(measurement)),
+			commands: repeatMeasurement(pr, app, methods, added, { built: built?.folder ?? null, served }),
+			compare: 'Your times differ with your computer, so compare before with after, not with the figures here.',
+		},
 	});
 }

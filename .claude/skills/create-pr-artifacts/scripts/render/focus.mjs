@@ -1,7 +1,7 @@
 // Lets a reader pick one part or one step of a comparison, which lights it in both diagrams, dims the rest, and shows
 // what there is to know about it. One set of radio buttons holds the choice, so that it works from a keyboard.
 import { NAMES_HEIGHT } from './compare.mjs';
-import { LEAST_TOUCH, escapeHtml, inlineCode, plural } from './page.mjs';
+import { LEAST_TOUCH, escapeHtml, inlineCode, plural } from './html.mjs';
 import { BAR_HEIGHT } from './viewer.mjs';
 
 /**
@@ -41,7 +41,7 @@ export const FOCUS_STYLE = `
 .focus .compare-view{max-height:max(240px,calc(100vh - ${BAR_HEIGHT + ROOM_BELOW}px));overflow:auto}
 .focus .box[onclick]{cursor:pointer}
 .focus .box[onclick]:hover .outline{stroke-width:2.5}
-.focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:.2}
+.focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:var(--faded,.2)}
 .focus .drawing :is(.box,.link,.words){transition:opacity .15s}
 .moves{position:sticky;right:0;display:flex;gap:6px;align-items:center;margin-left:auto;padding-left:8px;background:var(--card)}
 .at{min-width:8ch;font-size:13px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
@@ -62,7 +62,7 @@ export const FOCUS_STYLE = `
 .about h4{margin:0 0 2px;font-size:12px;color:var(--muted)}
 @keyframes flow{to{stroke-dashoffset:-24}}
 @media (prefers-reduced-motion:no-preference){html,.focus .compare-view{scroll-behavior:smooth}}
-@media (max-width:600px){.moves{gap:2px;padding-left:4px}.move .word{display:none}.at{min-width:6ch}}
+@media (max-width:600px){.moves{gap:2px;padding-left:4px}.move .word{display:none}.at{min-width:6ch}.tools:has(.moves):has(.zooms){display:grid;grid-template:${BAR_HEIGHT}px 1fr/auto 1fr;row-gap:0;top:-${BAR_HEIGHT}px;height:${2 * BAR_HEIGHT}px}.tools:has(.moves) .zooms{grid-area:1/1/auto/-1;justify-self:start}}
 @media (pointer:coarse){.picks label{display:inline-flex;align-items:center;min-height:${LEAST_TOUCH}px}.move{min-width:${LEAST_TOUCH}px}}
 @media print{.focus{grid-template-columns:minmax(0,1fr)!important}.abouts{contain:none!important}.focus .compare-view{max-height:none}.lists,.about--none{display:none!important}.about{display:grid;margin-bottom:12px;break-inside:avoid}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:1!important}}
 `;
@@ -105,7 +105,7 @@ function placeStyle(view, picks) {
 	return [
 		`.viewer:has([name=${view}]) .at::before{content:"${plural(steps.length, 'step')}"}`,
 		...steps.map((index, place) => `${inViewer(index)} .at::before{content:"${place + 1} of ${steps.length}"}`),
-		`${inViewer('none')} .move--back,${inViewer(steps.at(-1))} .move--next{opacity:.45}`,
+		`${inViewer('none')} .move--back,${inViewer(steps.at(-1))} .move--next{opacity:.65}`,
 	];
 }
 

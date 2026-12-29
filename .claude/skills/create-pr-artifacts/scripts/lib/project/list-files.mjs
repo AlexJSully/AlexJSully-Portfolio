@@ -9,6 +9,19 @@ export const MAX_FILES = 6000;
 const SKIPPED = /^(?:node_modules|vendor|dist|build|out|target|coverage|venv|__pycache__)$|^\./;
 
 /**
+ * Returns whether a file is in none of the folders that hold no code of the project's own.
+ *
+ * @param {string} path Its path in the project.
+ * @param {string[]} [hidden] Names of hidden folders whose files count as well.
+ * @returns {boolean} Whether it is.
+ */
+export const isOwn = (path, hidden = []) =>
+	path
+		.split('/')
+		.slice(0, -1)
+		.every((name) => hidden.includes(name) || !SKIPPED.test(name));
+
+/**
  * Lists the files under a folder that may hold code of the project's own.
  *
  * @param {string} root The folder.

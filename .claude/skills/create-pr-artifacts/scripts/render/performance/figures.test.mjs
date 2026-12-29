@@ -137,7 +137,7 @@ describe('renderBadge and renderRunsBadge', () => {
 
 	it('stays grey without a change to report', () => {
 		assert.equal(renderBadge(5, 5, words), '<span class="chip">no change</span>');
-		assert.equal(renderBadge(100_000, 100_010, words), '<span class="chip">less than 0.1% change</span>');
+		assert.equal(renderBadge(100_000, 100_010, words), '<span class="chip">under 0.1% change</span>');
 		assert.equal(renderRunsBadge(series([1, 3], [2, 4])), '<span class="chip">no clear difference</span>');
 	});
 });

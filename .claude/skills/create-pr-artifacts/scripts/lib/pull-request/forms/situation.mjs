@@ -48,7 +48,7 @@ export const BLANK_FILE = { path: 'demo/run.mjs', text: '' };
 export const PLAY_RULES = [
 	COMMAND_RULE,
 	...STEP_RULES,
-	`A situation has one of three ways to play it, best first: a \`page\` with its \`path\` and \`steps\` where a person meets it, or up to ${MAX_REQUESTS} \`requests\` to the project's own server, such as \`{"call":"POST /orders","body":{"id":1}}\`, or a \`command\`. Each runs at least three times on both commits, from the same start. Where no command of the project reaches the changed code, run a small program from \`files\`, up to ${MAX_FILES}, that calls it on either commit and prints what it returns, without a copy of the project's code.`,
+	`A situation has one of three ways to play it, best first: a \`page\` with its \`path\` and \`steps\` where a person meets it, or up to ${MAX_REQUESTS} \`requests\` to the project's own server, such as \`{"call":"POST /orders","body":{"id":1}}\`, or a \`command\`. Each runs two or three times on both commits, from the same start, after one run that is not counted. Where no command of the project reaches the changed code, run a small program from \`files\`, up to ${MAX_FILES}, that calls it on either commit and prints what it returns, without a copy of the project's code.`,
 ];
 export const SERVICE_RULES = [
 	`\`services\` are what the project calls over HTTP and does not hold: a cloud store, an API of another company (\`third-party\`), or another service of the same people (\`internal\`). A local stand-in plays each. \`env\` holds the variables from which the project, or its cloud library, takes the address, such as \`AWS_ENDPOINT_URL\`, with \`{url}\` for that of the stand-in, and fake values for a key. When the address is a parameter, a program in \`files\` passes it on. When it is fixed in the code, that program first leads the project's HTTP client to the stand-in, such as by an interceptor. For what a page itself calls, give \`hosts\` in place of \`env\`, or the kind \`own\` for the project's own server, where a call without an answer reaches the real code.`,
@@ -258,7 +258,7 @@ export const checkFiles = (check, files, path) => checkAddedFiles(check, files, 
  */
 export async function checkExplained(check, place, side, path, context, most) {
 	check.keys(place, path, ['text', 'file', 'lines']);
-	check.prose(place?.text, `${path}.text`, most);
+	check.statement(place?.text, `${path}.text`, most, { beside: [{ file: place?.file, side, lines: place?.lines }] });
 	await checkPlace(
 		check,
 		{ ...place, side },

@@ -15,11 +15,11 @@ import {
 	listOf,
 } from './checker.mjs';
 import { findClaim } from './claims.mjs';
+import { MAX_INPUT_FILES, checkInput } from './made-up.mjs';
 
-/** Limits of the form: the most measurements, input, output, and added files, and the most characters that describe a method. */
+/** Limits of the form: the most measurements, output files, and added files, and the most characters that describe a method. */
 const MAX_TIMINGS = 4;
 const MAX_METHOD = 300;
-const MAX_INPUT_FILES = 5;
 const MAX_OUTPUT_FILES = 3;
 const MAX_FILES = 2;
 
@@ -48,43 +48,52 @@ function checkHonest(check, text, path) {
 }
 
 /** Checks what a measurement says about how it was made. */
-async function checkMethod(check, item, path, fields, getFile) {
+async function checkMethod(check, item, path, fields, { getFile, added, before = [] }) {
+	const { command, request, steps, name, path: address, inputFiles, madeUp } = item ?? {};
+	const beside = [{ form: { command, request, path: address, steps, inputFiles, files: added } }, ...before];
+
 	for (const field of fields) {
-		if (check.text(item?.[field], `${path}.${field}`, MAX_METHOD) && findClaim(item[field])) {
+		if (typeof item?.[field] === 'string' && findClaim(item[field])) {
 			check.add(
 				`${path}.${field}`,
 				'must not state a measured size or time; list the file in inputFiles, or let the command print it, and the page shows it',
 			);
+		} else {
+			check.statement(item?.[field], `${path}.${field}`, MAX_METHOD, { beside, about: name });
 		}
 	}
 
-	const inputs = check.list(item?.inputFiles ?? [], `${path}.inputFiles`, 0, MAX_INPUT_FILES);
-
-	await Promise.all(
-		inputs.map(async (file, index) => {
-			const at = `${path}.inputFiles[${index}]`;
-
-			if (!isInside(file)) {
-				check.add(at, "must be a path from the repository's root");
-			} else if ((await getFile('head', file)) === null) {
-				check.add(at, `${file} is not in the head commit`);
-			}
-		}),
+	await checkInput(
+		check,
+		{ madeUp, files: inputFiles },
+		{ madeUp: `${path}.madeUp`, files: `${path}.inputFiles` },
+		getFile,
 	);
 }
 
 /** Checks one command or request to measure. */
 async function checkTiming(check, timing, path, context) {
-	const { getFile } = context;
 	const isRequest = timing.request !== undefined;
 	const said = isRequest ? ['calls', 'input', 'leavesOut'] : ['calls', 'input', 'perRun', 'leavesOut'];
 
 	checkScope(check, timing, path, context, 'a measurement');
-	check.keys(timing, path, ['covers', 'control', 'name', 'command', 'request', 'inputFiles', 'outputFiles', ...said]);
-	await checkMethod(check, timing, path, said, getFile);
+	check.keys(timing, path, [
+		'covers',
+		'control',
+		'name',
+		'command',
+		'request',
+		'madeUp',
+		'inputFiles',
+		'outputFiles',
+		...said,
+	]);
+	await checkMethod(check, timing, path, said, context);
 
-	if (check.text(timing.name, `${path}.name`, 60) && findClaim(timing.name)) {
+	if (typeof timing.name === 'string' && findClaim(timing.name)) {
 		check.add(`${path}.name`, 'must not state a measured value; the page shows every figure beside it');
+	} else {
+		check.prose(timing.name, `${path}.name`, 60);
 	}
 
 	if (timing.command !== undefined && isRequest) {
@@ -123,7 +132,7 @@ export const performance = {
 	form: {
 		note: '',
 		files: [{ path: 'bench/main.go', text: '' }],
-		page: { covers: [''], path: '/', steps: [], input: '', leavesOut: '' },
+		page: { covers: [''], path: '/', steps: [], input: '', madeUp: true, inputFiles: [], leavesOut: '' },
 		timing: [
 			{
 				covers: [''],
@@ -131,12 +140,13 @@ export const performance = {
 				command: '',
 				calls: '',
 				input: '',
+				madeUp: true,
 				inputFiles: [],
 				outputFiles: [],
 				perRun: '',
 				leavesOut: '',
 			},
-			{ covers: [''], name: '', request: '/api/', calls: '', input: '', leavesOut: '' },
+			{ covers: [''], name: '', request: '/api/', calls: '', input: '', madeUp: true, leavesOut: '' },
 		],
 	},
 	rules: [
@@ -146,26 +156,28 @@ export const performance = {
 		`The input of a measurement puts the changed code in the \`situation\` that it covers. Input that the change leaves alone shows nothing about it: where a reader needs to see that this costs the same as before, give \`control\`, with the reason in up to ${MAX_CONTROL} characters, in place of \`covers\`. At least one measurement has to cover a behaviour.`,
 		'A command reports figures of its own, which the page shows first, by printing one line for each on both commits: `measure Queries: 14 count`, `measure One call: 1.84 ms` or `measure Sent to the API: 52000 bytes`. Less is better, unless the line ends with `, more is better`, such as for cache hits, or with `, neutral`, such as for rows written. Let the changed code do the counting, through a local stand-in or a wrapper around the real client.',
 		'Every figure has to be real, because a reader takes it for a fact. `build` refuses a benchmark that prints a typed number, that waits for a fixed time, such as with `sleep` or a timer, or that prints a time in `ms` longer than it ran. So a stand-in for a service answers at once: count its calls, and never time them. Time that passes only inside a game or a simulation ends with `simulated ms`, and the page marks it.',
-		`\`calls\`, \`input\`, \`perRun\` and \`leavesOut\`, of up to ${MAX_METHOD} characters each, say which functions or commands run, on what data, what one run does, and what of the change is not measured. None may hold a size or a time: let the command print it. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files that it reads, by their path from the repository's root. The page also shows the first lines a command prints.`,
+		`\`calls\`, \`input\`, \`perRun\` and \`leavesOut\`, of up to ${MAX_METHOD} characters each, say which functions or commands run, on what data, what one run does, and what of the change is not measured. None may hold a size or a time: let the command print it. \`madeUp\` says what the input is: true when it is invented, which the page then says beside the figures, false when it is real, or null when nothing is read. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files that it reads, by their path from the repository's root, and real input has to name one. The page also shows the first lines a command prints.`,
 		`\`files\` holds up to ${MAX_FILES} benchmark sources of ${MAX_FILE_TEXT} characters, for a \`command\` that is too long for one line. They are added to both commits before the build, inside \`app.dir\`, and the page shows them.`,
 	],
 	/** Returns the behaviours it shows. */
 	covers: ({ timing = [], page }) => [...timing, page ?? {}].flatMap(({ covers }) => covers ?? []),
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
-		const { getFile } = context;
+		const own = { ...context, added: data.files };
 
 		check.keys(data, path, ['note', 'files', 'page', 'timing']);
 
-		if (check.text(data.note, `${path}.note`, 400) && findClaim(data.note)) {
+		if (typeof data.note === 'string' && findClaim(data.note)) {
 			check.add(`${path}.note`, 'must not state a measured value; the script measures and adds every number');
+		} else {
+			check.statement(data.note, `${path}.note`, 400);
 		}
 
 		checkAddedFiles(check, data.files, `${path}.files`, MAX_FILES);
 		listOf(data.files).forEach((file, index) => checkHonest(check, file?.text, `${path}.files[${index}].text`));
 
 		for (const [index, timing] of check.list(data.timing ?? [], `${path}.timing`, 0, MAX_TIMINGS).entries()) {
-			await checkTiming(check, timing, `${path}.timing[${index}]`, context);
+			await checkTiming(check, timing, `${path}.timing[${index}]`, own);
 		}
 
 		if (data.page !== undefined) {
@@ -176,6 +188,7 @@ export const performance = {
 				'path',
 				'steps',
 				'input',
+				'madeUp',
 				'inputFiles',
 				'leavesOut',
 				'figures',
@@ -185,7 +198,10 @@ export const performance = {
 				checkFigures(check, data.page, `${path}.page.figures`);
 			}
 
-			await checkMethod(check, data.page, `${path}.page`, ['input', 'leavesOut'], getFile);
+			await checkMethod(check, data.page, `${path}.page`, ['input', 'leavesOut'], {
+				...own,
+				before: context.setup,
+			});
 			checkPage(check, { ...data.page, steps: data.page?.steps ?? [] }, `${path}.page`, {
 				things: context.things,
 			});

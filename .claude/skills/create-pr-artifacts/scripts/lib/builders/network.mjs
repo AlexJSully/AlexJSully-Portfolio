@@ -1,25 +1,25 @@
-// Builds the comparison of the network calls that both commits make in the same situations.
+// Records the network calls that both commits make in the same situations, and draws them beside each other.
 import { renderNetwork } from '../../render/network/network.mjs';
 import { describeCalls } from '../../render/network/say-calls.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { compareRuns } from '../runs/compare-runs.mjs';
-import { runCase } from '../runs/run-case.mjs';
+import { runCase, withoutPictures } from '../runs/run-case.mjs';
 
 /**
- * Plays each situation on both commits, and draws the calls. A situation in which both make the same calls is left out,
- * unless it is there to show just that.
+ * Plays each situation on both commits. One in which both make the same calls is left out, unless it is there to show just
+ * that.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {{ summary: string, files?: { path: string, text: string }[], services?: import('../runs/stand-in.mjs').Service[], cases: (import('../runs/run-case.mjs').Case & { covers?: string[], control?: string })[] }} data
- *     What to say, the files that both commits got, the services that stand-ins play, and the situations.
- * @returns {Promise<{ html: string, summary: string, covers: string[] }>} The page, what it comes to, and the behaviours that
- *     it shows.
+ * @param {{ services?: import('../runs/stand-in.mjs').Service[], cases: (import('../runs/run-case.mjs').Case & { covers?: string[], control?: string })[] }} form
+ *     The filled-in form.
+ * @returns {Promise<{ measured: { cases: ({ index: number, title: string } & ReturnType<typeof compareRuns>)[] }, summary: string, covers: string[] }>}
+ *     The situations that are shown, by their place in the form, what they come to, and the behaviours that they show.
  */
-export async function buildNetwork(live, { summary, files = [], services = [], cases }) {
+export async function measureNetwork(live, { services = [], cases }) {
 	const shown = [];
 	const notes = [];
 
-	for (const item of cases) {
+	for (const [index, item] of cases.entries()) {
 		const compared = compareRuns(await runCase(live, item, services));
 		const isTelling = compared.differences.some((name) => name !== 'outcome');
 
@@ -38,18 +38,32 @@ export async function buildNetwork(live, { summary, files = [], services = [], c
 			continue;
 		}
 
-		shown.push({ ...item, ...compared });
+		shown.push({ index, title: item.title, ...withoutPictures(compared) });
 	}
 
-	const covers = shown.flatMap((item) => item.covers ?? []);
+	const covers = shown.flatMap(({ index }) => cases[index].covers ?? []);
 
 	if (covers.length === 0) {
 		throw new CliError(notes.join('; '));
 	}
 
 	return {
-		html: renderNetwork(live.run, { summary, files, services, cases: shown }),
+		measured: { cases: shown },
 		summary: [...shown.map((item) => `"${item.title}": ${describeCalls(item)}`), ...notes].join('; '),
 		covers: [...new Set(covers)],
 	};
+}
+
+/**
+ * Draws the calls.
+ *
+ * @param {Record<string, any>} pr What the page needs to know about the pull request.
+ * @param {Record<string, any>} form The filled-in form.
+ * @param {Awaited<ReturnType<typeof measureNetwork>>['measured']} measured What the record kept.
+ * @returns {string} HTML.
+ */
+export function drawNetwork(pr, { summary, files = [], services = [], cases }, measured) {
+	const shown = measured.cases.map(({ index, ...compared }) => ({ ...cases[index], ...compared }));
+
+	return renderNetwork(pr, { summary, files, services, cases: shown });
 }

@@ -21,6 +21,8 @@ const NEXT = /\s*>\s*/;
  *
  * @typedef {object} Setup
  * @property {string} about What is put in place, in words.
+ * @property {boolean} [madeUp] Whether its data is made up, which it is unless this is `false`.
+ * @property {string[]} [files] The files of the project that its data is from, when it is not made up.
  * @property {Record<string, string>} [store] Values for its local storage.
  * @property {string} [set] A script that puts the state in place.
  * @property {string} [ready] An expression that is true once nothing moves any more.
@@ -251,7 +253,12 @@ export async function arrange(page, { set, ready, things = {}, side }) {
  * @returns {string} One sentence, or an empty string without a scene.
  */
 export function describeSetup(setup) {
-	return setup
-		? `Both commits start from the same made-up scene, which is put in place before the first step: ${setup.about.replace(/\.$/, '')}.`
-		: '';
+	if (!setup) {
+		return '';
+	}
+
+	const { about, madeUp, files = [] } = setup;
+	const from = madeUp === false ? ` from ${files.map((file) => `\`${file}\``).join(', ')}` : '';
+
+	return `Both commits start from the same ${from ? '' : 'made-up '}scene${from}, which is put in place before the first step: ${about.replace(/\.$/, '')}.`;
 }

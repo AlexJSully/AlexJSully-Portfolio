@@ -1,7 +1,7 @@
 // Draws the map of a contract: what callers have in their code, what goes there instead, and how they notice a use that
 // they miss. Each row leads to its edit.
 import { searchFor } from '../lib/pull-request/find-callers.mjs';
-import { LEAST_TOUCH, escapeHtml, inlineCode, plural } from './page.mjs';
+import { LEAST_TOUCH, escapeHtml, inlineCode, plural } from './html.mjs';
 
 /** How a caller who changes nothing notices it, the one that is easiest to miss first. */
 export const NOTICES = {

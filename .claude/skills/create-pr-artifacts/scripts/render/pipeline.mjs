@@ -1,8 +1,10 @@
 // Renders the way of real records through the stages of the changed code: a lane for each record on both commits, then what
 // happens to each record that the two treat differently.
 import { stageIds } from '../lib/runs/read-stages.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp } from './page.mjs';
-import { SITUATION_STYLE, renderAdded, renderServices } from './situation.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp } from './html.mjs';
+import { renderLink } from './link.mjs';
+import { SITUATION_STYLE, makingOf, renderAdded, renderServices } from './situation.mjs';
+import { RECORDED } from './sources.mjs';
 
 /** What each role is called. */
 const ROLES = {
@@ -134,7 +136,7 @@ function renderStages(run, { stages, records, ids }) {
 		const { role, label, note, file, lines, only } = stage;
 		const sha = only === 'base' ? run.baseSha : run.headSha;
 
-		return `<li class="stage"><div class="what"><p><strong>${inlineCode(label)}</strong><span class="role">${ROLES[role]}</span></p>${note ? `<p>${inlineCode(note)}</p>` : ''}<a class="where" href="${fileUrl(run.repo, sha, file, lines)}">${escapeHtml(file)}</a></div>${renderLanes('base', stage, { records, ids })}${renderLanes('head', stage, { records, ids })}</li>`;
+		return `<li class="stage"><div class="what"><p><strong>${inlineCode(label)}</strong><span class="role">${ROLES[role]}</span></p>${note ? `<p>${inlineCode(note)}</p>` : ''}${renderLink(run, fileUrl(run.repo, sha, file, lines), escapeHtml(file), 'where')}</div>${renderLanes('base', stage, { records, ids })}${renderLanes('head', stage, { records, ids })}</li>`;
 	});
 	const legend = Object.entries(STEPS)
 		.filter(([is]) =>
@@ -233,12 +235,12 @@ export function describeFlow(records) {
  * Renders the way of recorded records, as a part of a page.
  *
  * @param {Record<string, any>} run The run, which holds the pull request.
- * @param {{ input: string, command: string, stages: ReturnType<typeof import('../lib/pull-request/forms/recorded.mjs').stagesOf>, records: ReturnType<typeof import('../lib/runs/read-stages.mjs').followRecords>, services: object[], files: { path: string, text: string }[] }} content
+ * @param {{ input: string, command: string, stages: ReturnType<typeof import('../lib/pull-request/forms/recorded.mjs').stagesOf>, records: ReturnType<typeof import('../lib/runs/read-stages.mjs').followRecords>, runs: string, services: object[], files: { path: string, text: string }[] }} content
  *     How the records were made, and each record as both commits treat it.
- * @returns {{ html: string, added: string, style: string, notes: string[] }} The section, what was added to both commits to
- *     record it, its CSS, and what a reader must know.
+ * @returns {{ html: string, added: string, style: string, notes: string[], making: import('./methods.mjs').Making }} The
+ *     section, what was added to both commits to record it, its CSS, what a reader must know, and how it was made.
  */
-export function renderPipeline(run, { input, command, stages, records, services, files }) {
+export function renderPipeline(run, { input, command, stages, records, runs, services, files }) {
 	const ids = { base: stageIds(stages, 'base'), head: stageIds(stages, 'head') };
 	const numbered = records.map((record, index) => ({ ...record, number: index + 1 }));
 	const { parted = [], alike = [] } = Object.groupBy(numbered, ({ isAlike }) => (isAlike ? 'alike' : 'parted'));
@@ -249,12 +251,17 @@ export function renderPipeline(run, { input, command, stages, records, services,
 			: '';
 
 	return {
-		html: `<section class="card"><h2>What happens to each record</h2><p class="lede">${escapeHtml(describeFlow(records))}. ${inlineCode(input)}</p>${renderMadeUp('What each commit does with these records was recorded from a run of its code.')}${renderStages(run, { stages, records, ids })}<div class="told"><p class="muted">A stage that passes a record on as it is has no row. The marked ones let it out in another way than before.</p>${show(parted)}</div>${rest}</section>`,
+		html: `<section class="card" id="${RECORDED}"><h2>What happens to each record</h2><p class="lede">${escapeHtml(describeFlow(records))}. ${inlineCode(input)}</p>${renderMadeUp('What each commit does with these records was recorded from a run of its code.')}${renderStages(run, { stages, records, ids })}<div class="told"><p class="muted">A stage that passes a record on as it is has no row. The marked ones let it out in another way than before.</p>${show(parted)}</div>${rest}</section>`,
 		added: renderServices(services, []) + renderAdded(files),
 		style: STYLE,
 		notes: [
 			`What happens to each record was recorded from \`${command}\` on both commits. The model made up the records and chose the stages. Other records can go another way.`,
 			'A stage shows what comes out of it, not everything that the code does inside it. A field that neither commit prints after a stage does not count as altered there.',
 		],
+		making: makingOf(
+			run,
+			{ services, files, cases: [{ title: 'What happens to each record', command }] },
+			`Scripts ran \`${command}\` on both commits in turns, ${runs} on each, and read each record after each stage. Every run of a commit gave the same.`,
+		),
 	};
 }

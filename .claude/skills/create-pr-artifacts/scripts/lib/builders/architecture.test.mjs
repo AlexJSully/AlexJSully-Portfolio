@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { startExample } from '../../test-support/example-site.mjs';
 import { ARCHITECTURE, RECORDED, SERVICE } from '../../test-support/forms.mjs';
+import { makePage } from '../../test-support/recorded.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { buildArchitecture } from './architecture.mjs';
+import { measureArchitecture } from './architecture.mjs';
 
 const program = (saved) => `const mode = process.argv[2];
 console.log('stage a: [{"id":"x"},{"id":"y"}]');
@@ -16,7 +17,7 @@ if (mode === 'ask') fetch(process.env.RATES_URL);`;
 /** The architecture form with something in place of its recorded records. */
 const withRecorded = (recorded) => ({ ...ARCHITECTURE, data: { ...ARCHITECTURE.data, recorded } });
 
-describe('buildArchitecture', () => {
+describe('measureArchitecture', () => {
 	let example;
 
 	before(async () => {
@@ -27,18 +28,24 @@ describe('buildArchitecture', () => {
 	after(() => example.stop());
 
 	const never = () => assert.fail('this must not run');
-	const make = (command, services) =>
-		buildArchitecture(example.live.run, withRecorded({ ...RECORDED, files: [], command, services }), async () => ({
-			...example.live,
-			mayContinue: () => false,
-		}));
+	const make = (command, services) => {
+		const form = withRecorded({ ...RECORDED, files: [], command, services });
+		const live = { ...example.live, mayContinue: () => false };
+
+		return makePage(
+			'architecture',
+			live.run,
+			form,
+			measureArchitecture(form, async () => live),
+		);
+	};
 
 	it('adds what happens to each record on both commits', async () => {
-		const { html, summary, isPartial } = await make('node a.cjs');
+		const { text, summary, isPartial } = await make('node a.cjs');
 
 		assert.equal(summary, '1 of 2 records is treated differently; 2 reach the end, and 1 did before');
 		assert.equal(isPartial, false);
-		assert.match(html, /<h2>How the data flows<\/h2>[\s\S]*<h2>What happens to each record<\/h2>/);
+		assert.match(text, /<h2>How the data flows<\/h2>[\s\S]*<h2>What happens to each record<\/h2>/);
 	});
 
 	it('makes the page without the records when they cannot be recorded, and says why', async () => {
@@ -47,12 +54,12 @@ describe('buildArchitecture', () => {
 			['node a.cjs random', /prints other records in every run on base/],
 			['node a.cjs same', /both commits treat every record alike/],
 		]) {
-			const { html, summary, isPartial } = await make(command);
+			const { text, summary, isPartial } = await make(command);
 
 			assert.match(summary, reason);
 			assert.equal(isPartial, true);
-			assert.match(html, /How the data flows/);
-			assert.doesNotMatch(html, /What happens to each record/);
+			assert.match(text, /How the data flows/);
+			assert.doesNotMatch(text, /What happens to each record/);
 		}
 	});
 
@@ -65,23 +72,19 @@ describe('buildArchitecture', () => {
 	});
 
 	it('does the same when the code may not run, and hides no other error', async () => {
-		const refuse = (error) => buildArchitecture(example.live.run, ARCHITECTURE, () => Promise.reject(error));
+		const refuse = (error) => measureArchitecture(ARCHITECTURE, () => Promise.reject(error));
 
 		assert.match((await refuse(new CliError('not approved'))).summary, /^without recorded records: not approved$/);
 		await assert.rejects(refuse(new TypeError('a fault')), /a fault/);
 	});
 
 	it('runs nothing when there is nothing to record', async () => {
-		const { run } = example.live;
 		const renamed = { ...ARCHITECTURE, data: { skip: 'It only renames.' } };
 
+		assert.equal((await measureArchitecture(renamed, never)).summary, 'without a data diagram: It only renames.');
+		assert.equal((await measureArchitecture(withRecorded(undefined), never)).summary, null);
 		assert.equal(
-			(await buildArchitecture(run, renamed, never)).summary,
-			'without a data diagram: It only renames.',
-		);
-		assert.equal((await buildArchitecture(run, withRecorded(undefined), never)).summary, null);
-		assert.equal(
-			(await buildArchitecture(run, withRecorded({ skip: 'No code runs here.' }), never)).summary,
+			(await measureArchitecture(withRecorded({ skip: 'No code runs here.' }), never)).summary,
 			'without recorded records: No code runs here.',
 		);
 	});

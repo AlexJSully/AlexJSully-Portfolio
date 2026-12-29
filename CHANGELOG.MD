@@ -16,10 +16,15 @@ AI tooling:
 - `create-pr-artifacts` pages now take the colours, font and icon of the project they show, and keep their controls in view while you scroll
 - `create-pr-artifacts` now starts both sides of a demo, visual diff or page measurement from the same view and touches the same thing on both, and refuses a comparison that does not line up
 - `create-pr-artifacts` contract pages now open with a map from what callers have to what goes there instead, then show each edit as code before and after
-- `create-pr-artifacts` can now draw the network calls of both commits and show a bug beside its fix, and architecture pages can follow records through the code that reads, checks, alters or stores them
+- `create-pr-artifacts` can now draw the network calls of both commits, with a label on each retry or repeated call, and show a bug beside its fix, and architecture pages can follow records through the code that reads, checks, alters or stores them
 - `create-pr-artifacts` architecture pages now open with what is different, and scroll a wide diagram sideways instead of shrinking it
 - `create-pr-artifacts` performance pages now draw every run below the summary, and frames and memory over time
-- `create-pr-artifacts` now refuses figures that nothing measured, says who took each figure on a performance page, and marks made-up data wherever a page shows it
+- `create-pr-artifacts` now refuses figures that nothing measured, gives times as the range that the runs support, says who took each figure on a performance page, and marks made-up data wherever a page shows it
+- `create-pr-artifacts` now names a source for every statement, checks that each quote is in the code, and audits every artifact before you see it
+- `create-pr-artifacts` artifacts now end with how they were made, what was checked and the commands to repeat them
+- `create-pr-artifacts` pages now have a glossary you can search, which links the documentation behind each definition and can explain an idea with a diagram you go through step by step
+- `create-pr-artifacts` pages now have diagrams that zoom, icons on links, and a warning before a link leaves the repository
+- `create-pr-artifacts` pages now block every network connection
 - `create-pr-artifacts` demos now show what a command works on before they run it, and show the pages it makes at a size you can read
 - `create-pr-artifacts` now opens fewer pages at once, runs one build at a time, and stops before your computer runs out of memory
 

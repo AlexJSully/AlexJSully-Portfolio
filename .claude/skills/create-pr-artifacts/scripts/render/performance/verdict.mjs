@@ -1,7 +1,6 @@
 // Counts in one sentence what a performance comparison found, above the cards that name each figure.
-import { median } from '../../lib/measure/series.mjs';
-import { plural } from '../page.mjs';
-import { SMALLEST_SHARE, isClear, isUnchanged, shareOf, toneOfRuns } from './figures.mjs';
+import { plural } from '../html.mjs';
+import { SMALLEST_SHARE, isClear, isUnchanged, limitsOf, shareOf, toneOfRuns } from './figures.mjs';
 import { total } from './sizes.mjs';
 
 /** What is said about each number of figures, in the order in which it is said. */
@@ -23,7 +22,7 @@ function findingOf(series) {
 		return 'unclear';
 	}
 
-	if (shareOf(median(series.base), median(series.head)) < SMALLEST_SHARE) {
+	if (shareOf(...limitsOf(series).closest) < SMALLEST_SHARE) {
 		return 'same';
 	}
 

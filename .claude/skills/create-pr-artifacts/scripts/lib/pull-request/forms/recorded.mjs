@@ -126,7 +126,9 @@ export async function checkRecorded(check, data, path, context) {
 		check.text(form.skip, `${path}.skip`, MAX_SKIP);
 	} else {
 		check.keys(form, path, Object.keys(FORM));
-		check.text(form.input, `${path}.input`, 200);
+		check.statement(form.input, `${path}.input`, 200, {
+			beside: [{ form: { command: form.command, files: form.files } }],
+		});
 		check.text(form.key, `${path}.key`, 60);
 		checkCommand(check, form.command, `${path}.command`);
 		checkFiles(check, form.files, `${path}.files`);

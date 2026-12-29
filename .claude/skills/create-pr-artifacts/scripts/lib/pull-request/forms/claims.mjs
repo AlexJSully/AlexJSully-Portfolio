@@ -42,6 +42,15 @@ const numberOf = (text) => Number(text.replace(/[,_](?=\d{3}(?!\d))/g, '').repla
 const keyOf = (value) => value.toPrecision(9);
 
 /**
+ * Returns the numbers in a piece of code.
+ *
+ * @param {string} code The code.
+ * @returns {Set<string>} The numbers, in the form that {@link findClaim} looks for.
+ */
+export const numbersIn = (code) =>
+	new Set([...code.matchAll(/\d+(?:[._]\d+)*/g)].map(([number]) => keyOf(numberOf(number))));
+
+/**
  * Returns the numbers in the code that a pull request touches, which are settings that a text may name.
  *
  * @param {{ path: string, patch?: string }[]} files The changed files.
@@ -51,9 +60,7 @@ export function numbersInCode(files) {
 	const code = files.filter(({ path }) => !NO_SETTINGS.includes(kindOf(path))).map(({ patch = '' }) => patch);
 	const rows = code.flatMap((patch) => patch.split('\n').filter((line) => !line.startsWith('@@')));
 
-	return new Set(
-		rows.flatMap((row) => [...row.matchAll(/\d+(?:[._]\d+)*/g)].map(([number]) => keyOf(numberOf(number)))),
-	);
+	return numbersIn(rows.join('\n'));
 }
 
 /**

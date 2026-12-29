@@ -7,7 +7,7 @@ import { OPEN, USE, startExample } from '../../test-support/example-site.mjs';
 import { DRAG, DRAG_BY_SHARE, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { withFiles } from '../project/workspace.mjs';
-import { buildDemo } from './demo.mjs';
+import { measureDemo } from './demo.mjs';
 import { filmDemo } from './film-demo.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
 import { proveScenes } from './prove-scenes.mjs';
@@ -376,8 +376,8 @@ describe('proveScenes', () => {
 	});
 });
 
-describe('buildDemo, against base', () => {
-	const demoOf = (scenes, more) => buildDemo(live, { title: 'Menu', summary: 'It opens.', scenes, ...more });
+describe('measureDemo, against base', () => {
+	const demoOf = (scenes, more) => measureDemo(live, { title: 'Menu', summary: 'It opens.', scenes, ...more });
 	const used = (scene) => ({ ...scene, steps: USE });
 
 	it('refuses a demo with a scene that the change has nothing to do with', async () => {
@@ -392,9 +392,9 @@ describe('buildDemo, against base', () => {
 	});
 
 	it('makes the demo of a scene that differs, and prints where', async () => {
-		const { markdown, motion } = await demoOf([used(menu)]);
+		const { measured, summary } = await demoOf([used(menu)]);
 
-		assert.match(motion, /longest pause [\d.]+ s; scene 1 \("Menu"\) first differs: when it opens/);
-		assert.match(markdown, /also played on the code before the pull request/);
+		assert.match(summary, /longest pause [\d.]+ s; scene 1 \("Menu"\) first differs: when it opens/);
+		assert.match(measured.notes.join(' '), /also played on the code before the pull request/);
 	});
 });

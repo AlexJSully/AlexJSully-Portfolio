@@ -74,7 +74,9 @@ function checkFirstCommand(check, scenes, noInput, path) {
 	if (noInput !== undefined && kinds.includes('input')) {
 		check.add(`${path}.noInput`, 'says why no input is shown, and a scene shows some; leave it out');
 	} else if (noInput !== undefined) {
-		check.text(noInput, `${path}.noInput`, MAX_REASON);
+		const commands = scenes.filter(({ kind }) => kind === 'cli').map(({ command }) => command);
+
+		check.statement(noInput, `${path}.noInput`, MAX_REASON, { beside: [{ form: { commands } }] });
 	} else if (first !== -1 && !kinds.slice(0, first).some((kind) => SHOWS_INPUT.includes(kind))) {
 		check.add(
 			`${path}.scenes[${first}]`,

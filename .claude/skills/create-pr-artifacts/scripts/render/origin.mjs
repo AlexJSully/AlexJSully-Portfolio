@@ -1,8 +1,8 @@
 // Says how an artifact was made: by which skill, with which AI model, and from what.
 import { shortSha } from '../lib/core/short-sha.mjs';
 
-const SOURCE = 'https://github.com/AlexJSully/AlexJSully-Portfolio';
-const SKILL = `${SOURCE}/tree/main/.claude/skills/create-pr-artifacts`;
+/** Where the skill is published. */
+const SKILL = 'https://github.com/AlexJSully/AlexJSully-Portfolio/tree/main/.claude/skills/create-pr-artifacts';
 
 /** What each kind of artifact is called in a sentence, and what the model and the scripts each did. */
 const KINDS = {
@@ -28,11 +28,11 @@ const KINDS = {
 	},
 	'Network calls': {
 		noun: 'network comparison',
-		shares: 'The model chose the situations, made up the answers of the services and wrote the text. Scripts ran the code and recorded every call.',
+		shares: 'The model chose the situations, and wrote the text and any made-up data. Scripts ran the code and recorded every call.',
 	},
 	'Bug fix': {
 		noun: 'bug fix',
-		shares: 'The model chose the situations, said what is right and wrote the text. Scripts ran both commits and checked what came out.',
+		shares: 'The model chose the situations, said what is right, and wrote the text and any made-up data. Scripts ran both commits and checked what came out.',
 	},
 	Demo: {
 		noun: 'demo',
@@ -47,7 +47,7 @@ const KINDS = {
  * @param {keyof typeof KINDS} kind What the artifact is.
  * @param {{ link: (text: string, url: string) => string, text: (value: string) => string }} format Writes a link and
  *     escapes a value, in the language of the artifact.
- * @returns {string[]} Two paragraphs: how it was made, and the commit it is for.
+ * @returns {string} Two or three sentences.
  */
 export function describeOrigin(pr, kind, { link, text }) {
 	const { model = 'unknown', tool, effort } = pr.madeWith ?? {};
@@ -56,12 +56,8 @@ export function describeOrigin(pr, kind, { link, text }) {
 	const { noun, shares } = KINDS[kind];
 
 	return [
-		[
-			`Made with AI by the ${link('create-pr-artifacts', SKILL)} skill from ${link('AlexJSully/AlexJSully-Portfolio', SOURCE)}, using ${named}${tool ? ` in ${text(tool)}` : ''}${effort ? ` (${text(effort)} thinking effort)` : ''}.`,
-			`This ${noun} covers pull request ${link(`${text(pr.repo)} #${pr.number}`, `https://github.com/${pr.repo}/pull/${pr.number}`)}, from commit ${link(`${shortSha(pr.baseSha)} to ${shortSha(pr.headSha)}`, compare)}.`,
-			shares,
-			'The text can hold mistakes, so check it against the code.',
-		].join(' '),
-		`Made for commit ${pr.headSha}. A later push needs a new one.`,
-	];
+		`Made with AI by the ${link('create-pr-artifacts', SKILL)} skill, using ${named}${tool ? ` in ${text(tool)}` : ''}${effort ? ` (${text(effort)} thinking effort)` : ''}.`,
+		`This ${noun} covers pull request ${link(`${text(pr.repo)} #${pr.number}`, `https://github.com/${pr.repo}/pull/${pr.number}`)}, from commit ${link(`${shortSha(pr.baseSha)} to ${shortSha(pr.headSha)}`, compare)}.`,
+		shares,
+	].join(' ');
 }

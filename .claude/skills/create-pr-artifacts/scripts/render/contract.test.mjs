@@ -2,17 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
+import { PULL, mainOf } from '../test-support/pull-request.mjs';
 import { describeContract, renderContract } from './contract.mjs';
-
-const PR = {
-	repo: 'o/r',
-	number: 7,
-	title: 'Trim the API',
-	baseRef: 'main',
-	baseSha: 'a'.repeat(40),
-	headSha: 'b'.repeat(40),
-	madeWith: { model: 'Model 1' },
-};
 
 const at = (name, signature = name) => ({ name, signature, file: 'src/api.ts', lines: [3, 5] });
 
@@ -53,7 +44,7 @@ const RESULT = {
 const NEW = { notice: 'safe', where: 'Reading a `guide`', what: 'Closes the file.', after: at('close()') };
 const ALL = [NEW, RESULT, RENAMED, REMOVED];
 
-const render = (entries) => renderContract(PR, { summary: 'Fewer names.', entries });
+const render = (entries) => renderContract(PULL, { summary: 'Fewer names.', entries });
 
 /** Returns the text between the tags of each match. */
 const textsOf = (html, pattern) => [...html.matchAll(pattern)].map(([, text]) => text.replace(/<[^>]+>/g, ''));
@@ -94,16 +85,20 @@ describe('renderContract', () => {
 		assert.match(html, /<mark>loadGuide<\/mark>\(&#39;&lt;a&gt;&#39;\)/);
 		assert.match(
 			html,
-			/If you change nothing:<\/strong> The import fails\.<\/p><p class="links"><a href="[^"]*b{40}\/src\/api\.ts#L3-L5">New definition: /,
+			/If you change nothing:<\/strong> The import fails\.<\/p><p class="links"><a class="link link--github" href="[^"]*b{40}\/src\/api\.ts#L3-L5"[^>]*>New definition: /,
 		);
 	});
 
-	it('marks the results of a call as an example, and leaves the code of a caller without a mark', () => {
+	it('marks the code of a caller and the results of a call as made up, unless a file holds them', () => {
 		assert.match(
 			render([RESULT]),
 			/<div class="own"><p class="made-up"><span class="chip chip--amber">Made-up data</,
 		);
-		assert.doesNotMatch(render([RENAMED]), /Made-up data<\/span>/);
+		assert.match(render([RENAMED]), /Made-up data<\/span>/);
+		assert.doesNotMatch(
+			mainOf(render([{ ...RENAMED, calls: { ...RENAMED.calls, file: 'src/use.ts' } }])),
+			/Made-up data<\/span>|Holds made-up data/,
+		);
 	});
 
 	it('proves each change with both definitions, their lines, and where the old name still is', () => {
@@ -111,13 +106,13 @@ describe('renderContract', () => {
 		const html = render([{ ...RENAMED, left }, REMOVED]);
 
 		assert.match(html, /<mark>loadGuide<\/mark>\(path: string\)/);
-		assert.ok(html.includes(`https://github.com/o/r/blob/${PR.baseSha}/src/api.ts#L3-L5`));
-		assert.ok(html.includes(`https://github.com/o/r/blob/${PR.headSha}/src/api.ts#L3-L5`));
+		assert.ok(html.includes(`https://github.com/octo/app/blob/${PULL.baseSha}/src/api.ts#L3-L5`));
+		assert.ok(html.includes(`https://github.com/octo/app/blob/${PULL.headSha}/src/api.ts#L3-L5`));
 		assert.match(
 			html,
 			/The word also stands in <code [^>]*>src\/api\.ts<\/code> for something else: A local value\./,
 		);
-		assert.match(html, /the old name is still in <a [^>]*\/src\/0\.ts#L1-L1">.*, and 2 more files\.</);
+		assert.match(html, /the old name is still in <a [^>]*\/src\/0\.ts#L1-L1"[^>]*>.*, and 2 more files\.</);
 		assert.match(render([{ ...RENAMED, left: [] }]), /The old name is nowhere else in this repository/);
 		assert.doesNotMatch(render([RENAMED]), /old name/);
 	});

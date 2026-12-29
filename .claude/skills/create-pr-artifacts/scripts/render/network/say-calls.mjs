@@ -1,6 +1,9 @@
 // Says in words how the calls of both commits compare.
-import { plural } from '../page.mjs';
+import { plural } from '../html.mjs';
 import { formatMs } from '../performance/figures.mjs';
+
+/** Writes a number of retries. */
+const sayRetries = (count) => (count === 1 ? '1 retry' : `${count} retries`);
 
 /** What each difference is called, in the order in which a reader wants to know it. */
 const SAY = {
@@ -10,14 +13,14 @@ const SAY = {
 			: `${plural(head.calls, 'call')} instead of ${base.calls || 'none'}`,
 	retries: ({ base, head }) =>
 		head.retries === 0
-			? 'no new attempt after a failure any more'
-			: `${plural(head.retries, 'new attempt')} after a failure, ${base.retries === 0 ? 'and none before' : `was ${base.retries}`}`,
+			? 'no retry after a failure any more'
+			: `${sayRetries(head.retries)} after a failure, ${base.retries === 0 ? 'and none before' : `was ${base.retries}`}`,
 	again: ({ base, head }) =>
 		head.again === 0
 			? `no call is repeated any more, was ${base.again}`
 			: `${plural(head.again, 'call')} repeated without a failure, was ${base.again}`,
 	waitedMs: ({ base, head }) =>
-		`${head.waitedMs > 0 ? `a pause of ${formatMs(head.waitedMs)}` : 'no pause'} before new attempts${base.waitedMs > 0 ? `, was ${formatMs(base.waitedMs)}` : ''}`,
+		`${head.waitedMs > 0 ? `a pause of ${formatMs(head.waitedMs)}` : 'no pause'} before retries${base.waitedMs > 0 ? `, was ${formatMs(base.waitedMs)}` : ''}`,
 	atOnce: ({ base, head }) => `up to ${head.atOnce} at the same time, was ${base.atOnce}`,
 	failed: ({ base, head }) => `${plural(head.failed, 'failed call')}, was ${base.failed}`,
 	sent: () => 'something else is sent',
@@ -30,7 +33,7 @@ const MOST_NAMED = 3;
  * Says what differs between the calls of both commits.
  *
  * @param {ReturnType<typeof import('../../lib/runs/compare-runs.mjs').compareRuns>} compared Both commits.
- * @returns {string} A sentence without its end, such as `3 calls instead of 1; 2 new attempts after a failure, and none before`.
+ * @returns {string} A sentence without its end, such as `3 calls instead of 1; 2 retries after a failure, and none before`.
  */
 export function describeCalls({ base, head, differences }) {
 	const figures = { base: base.figures, head: head.figures };
@@ -77,11 +80,11 @@ export function sayEnd({ status, ended, isFailed }) {
  */
 const FIGURES = {
 	calls: ['Calls', String],
-	retries: ['New attempts after a failure', String],
+	retries: ['Retries after a failure', String],
 	again: ['Repeated without a failure', String],
 	failed: ['Failed calls', String],
 	atOnce: ['Most at the same time', String],
-	waitedMs: ['Pause before new attempts', (ms) => (ms > 0 ? formatMs(ms) : 'none')],
+	waitedMs: ['Pause before retries', (ms) => (ms > 0 ? formatMs(ms) : 'none')],
 };
 
 /**

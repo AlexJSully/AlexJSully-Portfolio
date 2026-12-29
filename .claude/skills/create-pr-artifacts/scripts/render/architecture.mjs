@@ -8,10 +8,13 @@ import { SAMPLE_STYLE } from './diagram/sample.mjs';
 import { renderShapes } from './diagram/shapes.mjs';
 import { EXPLORE_STYLE, explainParts, renderChanges } from './explore.mjs';
 import { FOCUS_STYLE, besideStyle, focusStyle, pickOnClick, renderFocus, renderMoves } from './focus.mjs';
-import { escapeHtml, inlineCode, renderMadeUp, renderPage } from './page.mjs';
+import { escapeHtml, inlineCode, renderMadeUp } from './html.mjs';
+import { readBoth } from './methods.mjs';
+import { renderPage } from './page.mjs';
 import { ENDS_STYLE, renderStartToEnd } from './start-to-end.mjs';
 import { renderViewer } from './viewer.mjs';
 import { explainWalk } from './walk.mjs';
+import { ZOOMABLE, ZOOM_BUTTONS } from './zoom.mjs';
 
 /** Space around and between two diagrams side by side, in pixels. */
 const SPLIT_SPACE = 60;
@@ -35,9 +38,6 @@ main{max-width:1480px}
 .key--arrow{height:0;border-width:2px 0 0;border-radius:0}
 .key--added{border-color:var(--green)}
 .key--dropped{border-color:var(--red);border-top-style:dashed}
-.terms{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0}
-.terms dt{font-weight:600}.terms dd{margin:0}
-@media (max-width:600px){.terms{grid-template-columns:1fr}.terms dd{margin-bottom:6px}}
 `;
 
 /**
@@ -108,7 +108,7 @@ function compareGraphs(pr, { view, label, before, after, walk, explain, follower
 		...marked,
 		merged: pictures,
 		style: focusStyle(view, picks) + stackStyle(splitWidth, `:has([name=${view}])`) + besideStyle(view, splitWidth),
-		html: `${renderViewer(renderModes(view, 'split') + renderMoves(), renderFocus(view, picks, comparison, { follower, start: renderChanges(view, pictures, walk.length) }))}${shapes}`,
+		html: `${renderViewer(renderModes(view, 'split') + ZOOM_BUTTONS + renderMoves(), renderFocus(view, picks, comparison, { follower, start: renderChanges(view, pictures, walk.length) }), ZOOMABLE)}${shapes}`,
 	};
 }
 
@@ -129,15 +129,6 @@ function renderLegend(graphs) {
 			.filter(([change]) => changes.has(change))
 			.map(([change, name]) => chip(`arrow key--${change === 'added' ? 'added' : 'dropped'}`, name)),
 	];
-}
-
-/** Explains the words that a reader may not know. */
-function renderTerms(terms) {
-	const items = terms.map(({ term, meaning }) => `<dt>${inlineCode(term)}</dt><dd>${inlineCode(meaning)}</dd>`);
-
-	return items.length > 0
-		? `<section class="card"><h2>Terms</h2><dl class="terms">${items.join('')}</dl></section>`
-		: '';
 }
 
 /** Returns the graph with a mark on the boxes where the data starts and ends, if the flow has them. */
@@ -180,16 +171,33 @@ function compareParts(pr, { title, before, after, walk }, data, flow) {
 	});
 }
 
+/** Says how the page was made: from the code of both commits, and where records were followed, from runs of it. */
+function describeMaking(pr, hasSamples, recorded) {
+	const drawn =
+		'Nothing was run for the diagrams. The model read the code of both commits, and scripts drew the boxes and arrows that it wrote down.';
+	const samples = hasSamples ? ['The data in the boxes of the data diagram.'] : [];
+
+	if (!recorded) {
+		return { ...readBoth(pr, drawn), madeUp: samples };
+	}
+
+	return {
+		...recorded,
+		ran: [drawn, ...recorded.ran],
+		madeUp: [...samples, 'The records that both commits were given.', ...recorded.madeUp],
+	};
+}
+
 /**
  * Renders the architecture comparison.
  *
  * @param {import('./page.mjs').PullRequest} pr The pull request.
- * @param {{ title: string, summary: string, before: ArchitectureSide, after: ArchitectureSide, walk: import('./walk.mjs').Step[], terms?: { term: string, meaning: string }[], data?: DataFlow }} content
- *     Both sides, the walk through them, the terms they use, and how data flows, or why that is not shown.
+ * @param {{ title: string, summary: string, before: ArchitectureSide, after: ArchitectureSide, walk: import('./walk.mjs').Step[], data?: DataFlow }} content
+ *     Both sides, the walk through them, and how data flows, or why that is not shown.
  * @param {ReturnType<typeof import('./pipeline.mjs').renderPipeline>} [recorded] What happens to recorded records.
  * @returns {string} HTML.
  */
-export function renderArchitecture(pr, { title, summary, before, after, walk, terms = [], data }, recorded) {
+export function renderArchitecture(pr, { title, summary, before, after, walk, data }, recorded) {
 	const flow = data && !data.skip ? compareData(pr, data) : null;
 	const parts = compareParts(pr, { title, before, after, walk }, data, flow);
 	const shown = [parts, ...(flow ? [flow] : [])];
@@ -214,7 +222,8 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, te
 			...shown.map(({ style }) => style),
 			recorded?.style ?? '',
 		].join(''),
-		body: `${renderPoints({ before, after })}${renderTerms(terms)}<section class="card"><h2>How the parts connect</h2><p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}${renderSidesAsText(parts)}</section>${flowCards}`,
+		body: `${renderPoints({ before, after })}<section class="card"><h2>How the parts connect</h2><p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}${renderSidesAsText(parts)}</section>${flowCards}`,
 		notes: recorded?.notes,
+		making: describeMaking(pr, Boolean(flow), recorded?.making),
 	});
 }

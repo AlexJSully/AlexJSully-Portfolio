@@ -16,13 +16,3 @@ export const madeCall = (path, start, rest = {}) => ({
 	isUnknown: false,
 	...rest,
 });
-
-/** A pull request for a page. */
-export const PULL = {
-	repo: 'o/r',
-	number: 7,
-	title: 'x',
-	baseRef: 'main',
-	baseSha: 'a'.repeat(40),
-	headSha: 'b'.repeat(40),
-};

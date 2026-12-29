@@ -3,11 +3,12 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { startExample } from '../../test-support/example-site.mjs';
-import { buildBugFix } from './bug-fix.mjs';
+import { makePage } from '../../test-support/recorded.mjs';
+import { measureBugFix } from './bug-fix.mjs';
 
 const PLACE = { text: 'x', file: 'a.js', lines: [1, 1] };
 
-describe('buildBugFix', () => {
+describe('measureBugFix', () => {
 	let example;
 
 	before(async () => {
@@ -18,15 +19,20 @@ describe('buildBugFix', () => {
 	after(() => example.stop());
 
 	const command = 'node a.cjs';
-	const make = (cases) =>
-		buildBugFix(
-			{ ...example.live, mayContinue: () => false },
-			{ title: 'Wrong total', reported: 'x', cause: PLACE, fix: PLACE, guard: PLACE, cases },
-			async (side) => `line of ${side}\n`,
+	const make = (cases) => {
+		const form = { title: 'Wrong total', reported: 'x', cause: PLACE, fix: PLACE, guard: PLACE, cases };
+		const live = { ...example.live, mayContinue: () => false };
+
+		return makePage(
+			'bug-fix',
+			live.run,
+			form,
+			measureBugFix(live, form, async (side) => `line of ${side}\n`),
 		);
+	};
 
 	it('proves the fault on the base commit and its repair on the head commit', async () => {
-		const { html, summary, review } = await make([
+		const { text, summary, review } = await make([
 			{ covers: ['a'], title: 'Pay', command, expect: { has: 'total 15' } },
 			{ control: 'It stays.', title: 'Name', command, expect: { has: 'name Sam' } },
 		]);
@@ -35,7 +41,7 @@ describe('buildBugFix', () => {
 			summary,
 			'"Pay": wrong in 2 of 2 runs before, right in all 2 after; "Name": right on both commits',
 		);
-		assert.match(html, /line of <mark>base<\/mark>.*line of <mark>head<\/mark>/s);
+		assert.match(text, /line of <mark>base<\/mark>.*line of <mark>head<\/mark>/s);
 		assert.deepEqual(review, []);
 	});
 
@@ -79,9 +85,9 @@ describe('buildBugFix', () => {
 
 	it('shows a page as two pictures, with one of both for a person to review', async () => {
 		const page = { path: '/', steps: [{ action: 'click', selector: 'button' }] };
-		const { html, review } = await make([{ covers: ['a'], title: 'Open', page, expect: { shows: '#new' } }]);
+		const { text, review } = await make([{ covers: ['a'], title: 'Open', page, expect: { shows: '#new' } }]);
 
-		assert.equal(html.match(/src="data:image\/webp/g).length, 2);
+		assert.equal(text.match(/src="data:image\/webp/g).length, 2);
 		assert.ok(existsSync(review[0]));
 	});
 });

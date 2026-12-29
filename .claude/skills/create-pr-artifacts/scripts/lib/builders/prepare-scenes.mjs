@@ -8,6 +8,7 @@ import { CliError } from '../core/cli-error.mjs';
 import { code } from '../core/code-span.mjs';
 import { cleanOutput, privateValueProblems } from '../core/guard.mjs';
 import { insideThis } from '../core/heavy-work.mjs';
+import { withoutMarkers } from '../core/markers.mjs';
 import {
 	appDir,
 	isFileInside,
@@ -259,7 +260,7 @@ export async function prepareScenes(live, scenes, side, { removeLater, sites, of
 		try {
 			const shown = await prepare(scene);
 
-			ready.push(scene.shows ? { ...shown, change: scene.shows.change } : shown);
+			ready.push(scene.shows ? { ...shown, change: withoutMarkers(scene.shows.change) } : shown);
 		} catch (error) {
 			if (!orElse || scene.kind !== 'file' || !(error instanceof CliError)) {
 				throw error;

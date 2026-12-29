@@ -17,8 +17,9 @@ export const VIEWER_STYLE = `
  *
  * @param {string} tools The controls, as HTML.
  * @param {string} content What they act on, as HTML.
+ * @param {string} [attributes] More attributes, with a space before them.
  * @returns {string} HTML.
  */
-export function renderViewer(tools, content) {
-	return `<div class="viewer"><div class="tools">${tools}</div>${content}</div>`;
+export function renderViewer(tools, content, attributes = '') {
+	return `<div class="viewer"${attributes}><div class="tools">${tools}</div>${content}</div>`;
 }

@@ -1,9 +1,11 @@
 // Renders what every page of recorded situations has: how a situation was played, who played the services, and what the
 // model wrote for it.
+import { isStored, isTyped } from '../lib/browser/capture.mjs';
 import { sayStep } from '../lib/browser/say-step.mjs';
 import { nameThings } from '../lib/browser/scene-setup.mjs';
 import { markSamples } from './diagram/sample.mjs';
-import { MADE_UP, escapeHtml, inlineCode, plural, renderMadeUp } from './page.mjs';
+import { MADE_UP, escapeHtml, inlineCode, plural, renderMadeUp } from './html.mjs';
+import { PORT, quote, serveCommands, setUp } from './methods.mjs';
 
 /** Who runs a service, in the words of a reader. */
 const KINDS = {
@@ -13,14 +15,17 @@ const KINDS = {
 	own: "the project's own server",
 };
 
+/** Port of the first stand-in in the commands that repeat a page. */
+const STAND_IN_PORT = 4010;
+
 /** The most lines of what came out that a page shows. */
 const MOST_LINES = 24;
 
 /** Style of these parts. */
 export const SITUATION_STYLE = `
 .way{margin:4px 0 12px;color:var(--muted)}
-.source{margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--inset);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}
-.source{max-height:420px;overflow:auto}
+.listing{margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--inset);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}
+.listing{max-height:420px;overflow:auto}
 .played{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .fold{margin-top:10px}
 .fold>*+*{margin-top:8px}
@@ -52,22 +57,121 @@ export function renderWay(item, run) {
 	return `<p class="way">${inlineCode(`${describeWay(item, run)}.`)}</p>`;
 }
 
+/** Names what was made up for a situation and can decide what comes out of it. */
+function listMadeUp({ services, files, scene }, { requests = [], page }) {
+	const steps = page?.steps ?? [];
+
+	return [
+		...services.map(({ name }) => `made-up answers of ${name}`),
+		...(files.length > 0 ? ['files that were written for this page'] : []),
+		...(requests.some(({ body }) => body !== undefined) ? ['made-up content of its requests'] : []),
+		...(page && scene && scene.madeUp !== false ? ['a made-up scene'] : []),
+		...(steps.some(isStored) ? ['made-up saved data'] : []),
+		...(steps.some(isTyped) ? ['made-up text that is typed in'] : []),
+	];
+}
+
 /**
  * Marks what comes out of a situation when it depends on something that was made up for the page.
  *
- * @param {import('../lib/runs/stand-in.mjs').Service[]} services The services that stand-ins play.
- * @param {{ path: string }[]} files The files that were added to both commits.
+ * @param {{ services: import('../lib/runs/stand-in.mjs').Service[], files: { path: string }[], scene?: { madeUp?: boolean } }} given
+ *     The services that stand-ins play, the files that were added to both commits, and the scene of the pages.
+ * @param {import('../lib/runs/run-case.mjs').Case} item The situation.
  * @returns {string} HTML, empty when nothing was made up.
  */
-export function markMadeUp(services, files) {
-	const sources = [
-		...services.map(({ name }) => `made-up answers of ${name}`),
-		...(files.length > 0 ? ['files that were written for this page'] : []),
-	];
+export function markMadeUp(given, item) {
+	const sources = listMadeUp(given, item);
 
 	return sources.length > 0
 		? renderMadeUp(`What comes out depends on ${new Intl.ListFormat('en-CA').format(sources)}.`)
 		: '';
+}
+
+/** Returns the commands that play one situation. */
+function repeatCase({ title, command, requests, page }) {
+	const about = `# ${title.replaceAll('`', '')}`;
+
+	if (command) {
+		return [about, command];
+	}
+
+	if (requests) {
+		return [
+			about,
+			...requests.map(({ call, body }) => {
+				const [method, path] = call.split(' ');
+				const isText = typeof body === 'string';
+				const sent =
+					body === undefined
+						? ''
+						: ` -H 'content-type: ${isText ? 'text/plain' : 'application/json'}' -d ${quote(isText ? body : JSON.stringify(body))}`;
+
+				return `curl -i -X ${method}${sent} ${quote(`http://localhost:${PORT}${path}`)}`;
+			}),
+		];
+	}
+
+	return [`${about}: open http://localhost:${PORT}${page.path}, and follow its steps above.`];
+}
+
+/** Returns the commands that put stand-ins in the place of services. */
+function repeatServices(services) {
+	return services.flatMap(({ name, env = {}, hosts = [] }, index) => {
+		const address = `http://localhost:${STAND_IN_PORT + index}`;
+		const variables = Object.entries(env).map(
+			([variable, value]) => `export ${variable}=${quote(value.replaceAll('{url}', address))}`,
+		);
+
+		return [
+			...(variables.length > 0
+				? [`# Start a server at ${address} that gives the answers of ${name}, shown above.`, ...variables]
+				: []),
+			...(hosts.length > 0
+				? [`# In the browser, give calls to ${hosts.join(', ')} the answers of ${name}, shown above.`]
+				: []),
+		];
+	});
+}
+
+/**
+ * Returns how a page of recorded situations was made.
+ *
+ * @param {Record<string, any>} run The run, which holds the pull request, how it was built and served, and the `versions` of
+ *     the programs that ran.
+ * @param {{ services: import('../lib/runs/stand-in.mjs').Service[], files: { path: string }[], cases: import('../lib/runs/run-case.mjs').Case[] }} given
+ *     What the page played.
+ * @param {string} ran What the scripts did, in a sentence.
+ * @returns {import('./methods.mjs').Making} How it was made.
+ */
+export function makingOf(run, { services, files, cases }, ran) {
+	const madeUp = new Set(cases.flatMap((item) => listMadeUp({ services, files, scene: run.scene }, item)));
+	const isServed = cases.some(({ requests, page }) => requests || page);
+	const paths = files.map(({ path }) => path);
+
+	return {
+		ran: [ran],
+		versions: run.versions,
+		madeUp: [...madeUp].map((text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`),
+		commands: [
+			...setUp(run, run.app, paths),
+			...repeatServices(services),
+			...(isServed ? serveCommands(run.app, run.served ?? null) : []),
+			'',
+			...cases.flatMap(repeatCase),
+		],
+	};
+}
+
+/** Says how often each of several commits was played, such as `once`, `3 times` or `2 to 3 times`. */
+export function countRuns(sides) {
+	const counts = sides.map(({ runs }) => runs);
+	const [fewest, most] = [Math.min(...counts), Math.max(...counts)];
+
+	if (most === 1) {
+		return 'once';
+	}
+
+	return `${fewest === most ? '' : `${fewest} to `}${most} times`;
 }
 
 /** Writes an answer of a stand-in as JSON. Says only that a late one is late, because how late is made up as well. */
@@ -112,7 +216,7 @@ export function renderServices(services, cases) {
 		...own.map(({ title, answers }) => `// First, in "${title}"\n${answers.map(writeAnswer).join('\n')}`),
 	].join('\n\n');
 
-	return `<section class="card"><h2>Who answered the calls ${MADE_UP}</h2><ul class="played">${rows.join('')}</ul><p class="muted">${limits.join(' ')}</p><details class="fold"><summary>Show the made-up answers</summary><pre class="source" tabindex="0" translate="no">${escapeHtml(text)}</pre></details></section>`;
+	return `<section class="card"><h2>Who answered the calls ${MADE_UP}</h2><ul class="played">${rows.join('')}</ul><p class="muted">${limits.join(' ')}</p><details class="fold"><summary>Show the made-up answers</summary><pre class="listing" tabindex="0" translate="no">${escapeHtml(text)}</pre></details></section>`;
 }
 
 /**
@@ -123,7 +227,7 @@ export function renderServices(services, cases) {
  */
 export function renderAdded(files) {
 	return files.length > 0
-		? `<section class="card"><details><summary>Show ${files.length === 1 ? 'the file' : plural(files.length, 'file')} added to both commits to record this</summary>${files.map(({ path, text }) => `<p><code translate="no">${escapeHtml(path)}</code></p><pre class="source" tabindex="0" translate="no">${escapeHtml(text)}</pre>`).join('')}</details></section>`
+		? `<section class="card"><details><summary>Show ${files.length === 1 ? 'the file' : plural(files.length, 'file')} added to both commits to record this</summary>${files.map(({ path, text }) => `<p><code translate="no">${escapeHtml(path)}</code></p><pre class="listing" tabindex="0" translate="no">${escapeHtml(text)}</pre>`).join('')}</details></section>`
 		: '';
 }
 

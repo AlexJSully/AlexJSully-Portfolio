@@ -305,6 +305,12 @@ export function describeStep({ action, selector, value, on }) {
 	return [action, selector, value === undefined ? '' : JSON.stringify(value), only].filter(Boolean).join(' ');
 }
 
+/** Returns whether a step puts a value into what a page has saved. */
+export const isStored = ({ action }) => action === 'store';
+
+/** Returns whether a step types a text, which whoever wrote the step made up. */
+export const isTyped = ({ action }) => action === 'fill' || action === 'type';
+
 /**
  * Says that a page started from values the data file put in its local storage, so that no reader takes them for real.
  *
@@ -312,11 +318,21 @@ export function describeStep({ action, selector, value, on }) {
  * @returns {string} The sentence, with each key in backticks, or an empty string when no step stores a value.
  */
 export function describeStored(steps) {
-	const keys = steps.filter(({ action }) => action === 'store').map(({ value }) => `\`${value.split('=')[0]}\``);
+	const keys = steps.filter(isStored).map(({ value }) => `\`${value.split('=')[0]}\``);
 
 	return keys.length > 0
 		? `The page starts from made-up saved data (${keys.join(', ')}), so names and numbers from it are not real. The page that shows them is.`
 		: '';
+}
+
+/**
+ * Says that the text which the steps type in is made up.
+ *
+ * @param {Step[]} steps The steps.
+ * @returns {string} The sentence, or an empty string when no step types anything.
+ */
+export function describeTyped(steps) {
+	return steps.some(isTyped) ? 'The text that is typed in is made up.' : '';
 }
 
 /**

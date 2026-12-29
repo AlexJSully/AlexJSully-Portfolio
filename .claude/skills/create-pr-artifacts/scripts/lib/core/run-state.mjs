@@ -50,7 +50,7 @@ export function createRun(state) {
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
 	const run = { ...state, dir, workedMs: 0, lastActiveAt: Date.now() };
 
-	for (const folder of ['logs', 'media', 'out', 'review']) {
+	for (const folder of ['draft', 'logs', 'media', 'out', 'records', 'review']) {
 		mkdirSync(join(dir, folder));
 	}
 

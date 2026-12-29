@@ -63,7 +63,7 @@ const SCENES = {
 	text: {
 		fields: ['text', 'note'],
 		check: (check, scene, path) => {
-			check.prose(scene.text, `${path}.text`, MAX_CARD);
+			check.words(scene.text, `${path}.text`, MAX_CARD);
 
 			if (scene.note) {
 				check.prose(scene.note, `${path}.note`, 200);
@@ -110,7 +110,7 @@ function onlyHelps(command) {
 }
 
 /** Checks which part of the change a scene shows. */
-function checkScope(check, { kind, shows, sameBefore }, path, context) {
+function checkScope(check, { kind, title, shows, sameBefore }, path, context) {
 	const { files } = context;
 
 	if (shows === undefined) {
@@ -126,10 +126,13 @@ function checkScope(check, { kind, shows, sameBefore }, path, context) {
 
 	checkCovers(check, shows?.covers, `${path}.shows.covers`, context);
 	check.keys(shows, `${path}.shows`, ['covers', 'change', 'files']);
-	check.prose(shows?.change, `${path}.shows.change`, MAX_CHANGE);
+
+	const proof = { beside: listOf(shows?.files).map((file) => ({ patch: file })), about: title };
+
+	check.statement(shows?.change, `${path}.shows.change`, MAX_CHANGE, proof);
 
 	if (sameBefore !== undefined) {
-		check.prose(sameBefore, `${path}.sameBefore`, MAX_REASON);
+		check.statement(sameBefore, `${path}.sameBefore`, MAX_REASON, proof);
 	}
 
 	check.list(shows?.files, `${path}.shows.files`, 1, MAX_CHANGED_FILES).forEach((file, index) => {
@@ -221,7 +224,7 @@ function checkPreparation(check, { files, prepare = [], env, start, madeUp, scen
 			'is missing: say which data in the video is not real, as in "The patient is made up"',
 		);
 	} else if (madeUp) {
-		check.text(madeUp, `${path}.madeUp`, MAX_MADE_UP);
+		check.statement(madeUp, `${path}.madeUp`, MAX_MADE_UP, { beside: [{ form: { files, prepare, env, start } }] });
 	}
 }
 
@@ -280,7 +283,7 @@ export const demo = {
 
 		check.keys(data, path, FIELDS);
 		check.prose(data.title, `${path}.title`, 90);
-		check.prose(data.summary, `${path}.summary`, 400);
+		check.statement(data.summary, `${path}.summary`, 400);
 		checkAddedFiles(check, data.files, `${path}.files`, MAX_FILES);
 
 		const scenes = check.list(data.scenes, `${path}.scenes`, 1, MAX_SCENES);

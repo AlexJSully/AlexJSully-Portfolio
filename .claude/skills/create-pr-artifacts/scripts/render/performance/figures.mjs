@@ -1,6 +1,6 @@
 // Formats measured figures and says whether a change is better or worse.
 import { median } from '../../lib/measure/series.mjs';
-import { inlineCode } from '../page.mjs';
+import { inlineCode } from '../html.mjs';
 
 /** The largest share of a change for the worse, in percent, that counts as slightly worse. */
 const SLIGHT_CHANGE = 10;
@@ -132,9 +132,27 @@ export function toneOf(before, after, better = 'less') {
 	return shareOf(before, after) <= SLIGHT_CHANGE ? 'worse' : 'bad';
 }
 
-/** Judges repeated runs, which are the same unless every run of one commit is above every run of the other. */
+/**
+ * Returns the two runs, one of each commit, that are closest to each other and the two that are farthest apart. Every pair
+ * of runs lies between them, so these are the limits of what the runs support.
+ *
+ * @param {import('../../lib/measure/series.mjs').Series} series Runs that do not overlap.
+ * @returns {{ closest: [number, number], farthest: [number, number] }} The figure before and the one after of each pair.
+ */
+export function limitsOf({ base, head }) {
+	const [low, high] = [Math.min, Math.max].map((pick) => ({ base: pick(...base), head: pick(...head) }));
+
+	return low.head > high.base
+		? { closest: [high.base, low.head], farthest: [low.base, high.head] }
+		: { closest: [low.base, high.head], farthest: [high.base, low.head] };
+}
+
+/**
+ * Judges repeated runs by the two that are closest to each other. They are the same unless every run of one commit is above
+ * every run of the other.
+ */
 export function toneOfRuns(series) {
-	return isClear(series) ? toneOf(median(series.base), median(series.head), series.better) : 'same';
+	return isClear(series) ? toneOf(...limitsOf(series).closest, series.better) : 'same';
 }
 
 /**
@@ -154,7 +172,7 @@ export function sayShare(before, after, [less, more]) {
 	const word = after < before ? less : more;
 
 	if (share < SMALLEST_SHARE) {
-		return `less than 0.1% ${word}`;
+		return `under 0.1% ${word}`;
 	}
 
 	if (after > 0 && after < before && Math.round(share) === 100) {
@@ -164,6 +182,29 @@ export function sayShare(before, after, [less, more]) {
 	return `${share < 10 ? share.toFixed(1) : Math.round(share)}% ${word}`;
 }
 
+/**
+ * Says how much runs that do not overlap differ, from the two that are closest to each other to the two that are farthest
+ * apart, because one share would read as more exact than the runs are.
+ *
+ * @param {import('../../lib/measure/series.mjs').Series} series The runs.
+ * @returns {string} For example `40% to 190% more`, or one share when every run of a commit gave the same figure.
+ */
+export function sayRunsShare(series) {
+	const words = ['less', 'more'];
+	const { closest, farthest } = limitsOf(series);
+	const [least, most] = [closest, farthest].map(([before, after]) => sayShare(before, after, words));
+
+	if (least === most || least.startsWith('more than')) {
+		return least;
+	}
+
+	if (farthest[0] === 0) {
+		return `at least ${least}`;
+	}
+
+	return shareOf(...closest) < SMALLEST_SHARE ? `up to ${most}` : `${least.replace(/ \w+$/, '')} to ${most}`;
+}
+
 /** Says how much a figure changed, with an arrow, for example `▼ 35% less`. */
 function describeShare(before, after, words) {
 	if (before === after) {
@@ -171,7 +212,7 @@ function describeShare(before, after, words) {
 	}
 
 	return shareOf(before, after) < SMALLEST_SHARE
-		? 'less than 0.1% change'
+		? 'under 0.1% change'
 		: `${after < before ? '▼' : '▲'} ${sayShare(before, after, words)}`;
 }
 
@@ -196,7 +237,15 @@ export function renderBadge(before, after, words, better) {
 
 /** Renders the change between repeated runs as a chip, which is grey when they support no difference. */
 export function renderRunsBadge(series) {
-	return isClear(series) || isUnchanged(series)
-		? renderBadge(median(series.base), median(series.head), ['less', 'more'], series.better)
-		: '<span class="chip">no clear difference</span>';
+	if (isUnchanged(series)) {
+		return '<span class="chip">no change</span>';
+	}
+
+	if (!isClear(series)) {
+		return '<span class="chip">no clear difference</span>';
+	}
+
+	const [before, after] = limitsOf(series).closest;
+
+	return `<span class="chip${CHIPS[toneOfRuns(series)]}">${after < before ? '▼' : '▲'} ${sayRunsShare(series)}</span>`;
 }

@@ -1,4 +1,4 @@
-// Builds the visual comparison: every state captured on both commits, with what changed marked.
+// Captures every state on both commits, marks what changed, and draws the visual comparison.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderVisualDiff } from '../../render/visual-diff.mjs';
@@ -15,6 +15,9 @@ import { inScene } from './live.mjs';
 
 /** Image qualities tried in turn until a page fits its limit. */
 const QUALITIES = [0.9, 0.75, 0.6, 0.45];
+
+/** What a page may still get after its pictures were chosen: its sources, its glossary, and who checked it, in bytes. */
+const ROOM_FOR_TEXT = 100_000;
 
 /** The farthest that a thing of a picture may be from a change that is named after it, in pixels. */
 const BESIDE_PX = 160;
@@ -162,40 +165,36 @@ async function captureViews(shared, state, number) {
 
 	writeFileSync(review, sheet);
 
-	const { scene } = live.run;
-
-	return { views, review, steps: nameThings(state.steps, scene?.things), setup: scene };
+	return { views, review };
 }
 
-/** Renders the states with the best image quality that fits the page's limit. */
-async function renderToFit({ run, browser }, states) {
+/** Encodes the pictures with the best quality that leaves the page within its limit, or returns `null`. */
+async function encodeToFit({ run, browser }, form, states) {
 	const canvas = await browser.newPage();
-	const encodeState = async (state, quality) => {
-		const views = [];
+	const encodeState = async ({ views, ...state }, quality) => {
+		const encoded = [];
 
-		for (const view of state.views) {
-			views.push({
+		for (const { png, ...view } of views) {
+			encoded.push({
 				...view,
-				base: await toWebp(canvas, view.png.base, quality),
-				head: await toWebp(canvas, view.png.head, quality),
+				base: await toWebp(canvas, png.base, quality),
+				head: await toWebp(canvas, png.head, quality),
 			});
 		}
 
-		return { ...state, views };
+		return { ...state, views: encoded };
 	};
 
 	try {
 		for (const quality of QUALITIES) {
-			const encoded = [];
+			const measured = { states: [] };
 
 			for (const state of states) {
-				encoded.push(await encodeState(state, quality));
+				measured.states.push(await encodeState(state, quality));
 			}
 
-			const html = renderVisualDiff(run, encoded, sizeOf(run.screen));
-
-			if (Buffer.byteLength(html) <= MAX_HTML_BYTES) {
-				return html;
+			if (Buffer.byteLength(drawVisualDiff(run, form, measured)) <= MAX_HTML_BYTES - ROOM_FOR_TEXT) {
+				return measured;
 			}
 		}
 	} finally {
@@ -206,15 +205,17 @@ async function renderToFit({ run, browser }, states) {
 }
 
 /**
- * Builds the visual comparison. A state that cannot be shown, or in which no pixel changed, is left out with its reason.
+ * Captures the states. One that cannot be shown, or in which no pixel changed, is left out with its reason.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {{ states: { covers: string[], title: string, summary: string, path: string, steps: import('../browser/capture.mjs').Step[] }[] }} data The states.
- * @returns {Promise<{ html: string, review: string[], summary: string, covers: string[] }>} The page, a picture per state
- *     for a person to review, which states are on the page, and the behaviours that these show.
+ * @param {{ states: { covers: string[], title: string, summary: string, path: string, steps: import('../browser/capture.mjs').Step[] }[] }} form The filled-in form.
+ * @returns {Promise<{ measured: { states: { index: number, title: string, views: object[] }[] }, review: string[], summary: string, covers: string[] }>}
+ *     The states that are shown, by their place in the form, a picture of each for a person to review, which ones these are,
+ *     and the behaviours that they show.
  * @throws {CliError} When no state is left, or the screenshots do not fit on a page.
  */
-export async function buildVisualDiff(live, { states }) {
+export async function measureVisualDiff(live, form) {
+	const { states } = form;
 	const shown = [];
 	const review = [];
 	const leftOut = [];
@@ -226,7 +227,7 @@ export async function buildVisualDiff(live, { states }) {
 			review.push(captured.review);
 
 			if (captured.views.some(({ regions }) => regions.length > 0)) {
-				shown.push({ ...state, ...captured });
+				shown.push({ index, title: state.title, views: captured.views });
 			} else {
 				leftOut.push(
 					`"${state.title}": no pixel changed on ${sizesOf(live.run.screen).join(' or ')}, unless its picture shows that the steps missed the state`,
@@ -245,9 +246,9 @@ export async function buildVisualDiff(live, { states }) {
 		throw Object.assign(new CliError(leftOut.join('; ')), { review });
 	}
 
-	const html = await renderToFit(live, shown);
+	const measured = await encodeToFit(live, form, shown);
 
-	if (!html) {
+	if (!measured) {
 		throw Object.assign(new CliError(`the screenshots do not fit in ${MAX_HTML_BYTES} bytes`), { review });
 	}
 
@@ -256,5 +257,25 @@ export async function buildVisualDiff(live, { states }) {
 		...leftOut.map((reason) => `left out ${reason}`),
 	].join('; ');
 
-	return { html, review, summary, covers: [...new Set(shown.flatMap(({ covers }) => covers))] };
+	return { measured, review, summary, covers: [...new Set(shown.flatMap(({ index }) => states[index].covers))] };
+}
+
+/**
+ * Draws the visual comparison.
+ *
+ * @param {Record<string, any>} pr What the page needs to know about the pull request, with the scene and the screen.
+ * @param {Parameters<typeof measureVisualDiff>[1]} form The filled-in form.
+ * @param {Awaited<ReturnType<typeof measureVisualDiff>>['measured']} measured What the record kept.
+ * @returns {string} HTML.
+ */
+export function drawVisualDiff(pr, { states }, measured) {
+	const { scene, screen } = pr;
+	const shown = measured.states.map(({ index, views }) => ({
+		...states[index],
+		steps: nameThings(states[index].steps, scene?.things),
+		setup: scene,
+		views,
+	}));
+
+	return renderVisualDiff(pr, shown, sizeOf(screen));
 }

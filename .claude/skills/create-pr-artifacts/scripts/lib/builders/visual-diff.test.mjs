@@ -5,8 +5,9 @@ import { after, before, describe, it } from 'node:test';
 import { countPages, serve } from '../../test-support/browser.mjs';
 import { OPEN, startExample } from '../../test-support/example-site.mjs';
 import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
+import { makePage } from '../../test-support/recorded.mjs';
 import { pageProblems } from '../core/guard.mjs';
-import { buildVisualDiff } from './visual-diff.mjs';
+import { measureVisualDiff } from './visual-diff.mjs';
 
 const STATE = { covers: ['menu'], title: 'Open menu', summary: 'Turns green.', path: '/', steps: OPEN };
 
@@ -20,31 +21,34 @@ before(async () => {
 
 after(() => stop());
 
-describe('buildVisualDiff', () => {
-	it('pins what the change did and ignores what moves by itself', async () => {
-		const { html, review } = await buildVisualDiff(live, { states: [STATE] });
+/** Captures some states, and draws the page. */
+const make = (used, form) => makePage('visual-diff', used.run, form, measureVisualDiff(used, form));
 
-		assert.deepEqual(pageProblems(html), []);
-		assert.match(html, /title="button &quot;Menu&quot;"/);
+describe('measureVisualDiff', () => {
+	it('pins what the change did and ignores what moves by itself', async () => {
+		const { text, review } = await make(live, { states: [STATE] });
+
+		assert.deepEqual(pageProblems(text), []);
+		assert.match(text, /title="button &quot;Menu&quot;"/);
 		assert.ok(existsSync(review[0]));
-		assert.match(html, /change by themselves/);
-		assert.doesNotMatch(html, /title="canvas#noise"/);
+		assert.match(text, /change by themselves/);
+		assert.doesNotMatch(text, /title="canvas#noise"/);
 	});
 
 	it('makes no page when head cannot reach the state', async () => {
 		const steps = [{ action: 'waitFor', selector: '#never' }];
 
 		await assert.rejects(
-			buildVisualDiff(live, { states: [{ ...STATE, steps }] }),
+			make(live, { states: [{ ...STATE, steps }] }),
 			/"Open menu": head could not do `waitFor #never`/,
 		);
 	});
 
 	it('leaves out a state that cannot be shown, and says so', async () => {
 		const lost = { ...STATE, covers: ['lost'], title: 'Lost', steps: [{ action: 'waitFor', selector: '#never' }] };
-		const { html, review, summary, covers } = await buildVisualDiff(live, { states: [lost, STATE] });
+		const { text, review, summary, covers } = await make(live, { states: [lost, STATE] });
 
-		assert.ok(html.includes('Open menu') && !html.includes('Lost'));
+		assert.ok(text.includes('Open menu') && !text.includes('Lost'));
 		assert.equal(review.length, 1);
 		assert.deepEqual(covers, ['menu']);
 		assert.match(summary, /^shows "Open menu"; left out "Lost": head could not do/);
@@ -54,7 +58,7 @@ describe('buildVisualDiff', () => {
 		const pages = countPages(live.browser);
 
 		try {
-			await buildVisualDiff(live, { states: [STATE] });
+			await make(live, { states: [STATE] });
 
 			assert.equal(pages.most(), 3);
 			assert.equal(pages.open(), 0);
@@ -72,7 +76,7 @@ describe('buildVisualDiff', () => {
 		};
 
 		try {
-			await assert.rejects(buildVisualDiff(halfGone, { states: [STATE] }), /did not load/);
+			await assert.rejects(make(halfGone, { states: [STATE] }), /did not load/);
 			assert.equal(pages.open(), 0);
 		} finally {
 			pages.stop();
@@ -82,9 +86,9 @@ describe('buildVisualDiff', () => {
 	it('shows a page that only head has, and says how base answered', async () => {
 		writeFileSync(join(live.run.dir, 'head', 'new.html'), '<h1>New</h1>');
 
-		const { html } = await buildVisualDiff(live, { states: [{ ...STATE, path: '/new.html', steps: [] }] });
+		const { text } = await make(live, { states: [{ ...STATE, path: '/new.html', steps: [] }] });
 
-		assert.match(html, /Open menu: the page answered with status 404 on base/);
+		assert.match(text, /Open menu: the page answered with status 404 on base/);
 	});
 
 	it('makes no page of a server error on head', async () => {
@@ -93,7 +97,7 @@ describe('buildVisualDiff', () => {
 
 		try {
 			await assert.rejects(
-				buildVisualDiff(failing, { states: [{ ...STATE, steps: [] }] }),
+				make(failing, { states: [{ ...STATE, steps: [] }] }),
 				/"Open menu": head answered with status 500 on (?:desktop|mobile)/,
 			);
 		} finally {
@@ -103,9 +107,9 @@ describe('buildVisualDiff', () => {
 
 	it('captures a mobile app on a phone alone', async () => {
 		const run = { ...live.run, screen: { show: 'phone', reason: 'x', isOnly: true } };
-		const { html } = await buildVisualDiff({ ...live, run }, { states: [STATE] });
+		const { text } = await make({ ...live, run }, { states: [STATE] });
 
-		assert.ok(html.includes('class="size size--mobile"') && !html.includes('class="size size--desktop"'));
+		assert.ok(text.includes('class="size size--mobile"') && !text.includes('class="size size--desktop"'));
 	});
 
 	it('starts both commits from one scene, and names a change in a picture after what it is beside', async () => {
@@ -118,22 +122,22 @@ describe('buildVisualDiff', () => {
 		writeFileSync(join(live.run.dir, 'base', 'map.html'), mapPage());
 		writeFileSync(join(live.run.dir, 'head', 'map.html'), mapPage({ camera: 60, builds: true }));
 
-		await assert.rejects(buildVisualDiff(withScene({}), { states: [map] }), /"Road": .*the depot/s);
+		await assert.rejects(make(withScene({}), { states: [map] }), /"Road": .*the depot/s);
 
-		const { html } = await buildVisualDiff(withScene({ set: 'game.look(30)' }), { states: [map] });
+		const { text } = await make(withScene({ set: 'game.look(30)' }), { states: [map] });
 
-		assert.match(html, /title="(?:At|Beside) the (?:depot|home)"/);
-		assert.match(html, /Drag from the depot to the home/);
+		assert.match(text, /title="(?:At|Beside) the (?:depot|home)"/);
+		assert.match(text, /Drag from the depot to the home/);
 		// The drag moves the map on base, and builds a road on head.
-		assert.match(html, /the view at different places: the (?:depot|home) is \d+ pixels away/);
-		assert.match(html, /one map/);
+		assert.match(text, /the view at different places: the (?:depot|home) is \d+ pixels away/);
+		assert.match(text, /one map/);
 	});
 
 	it('makes no page when nothing changed', async () => {
 		const same = { ...live, urlOf: async () => sites.head.url };
 
 		await assert.rejects(
-			buildVisualDiff(same, { states: [STATE] }),
+			make(same, { states: [STATE] }),
 			(error) => /no pixel changed/.test(error.message) && existsSync(error.review[0]),
 		);
 	});

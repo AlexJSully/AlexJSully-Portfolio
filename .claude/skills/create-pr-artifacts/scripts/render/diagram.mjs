@@ -7,7 +7,9 @@ import { BOX_STYLE, drawBox, markOf, sizeOfBox, wrap } from './diagram/box.mjs';
 import { layOut } from './diagram/layout.mjs';
 import { markSamples, renderLines } from './diagram/sample.mjs';
 import { SHAPE_STYLE, insetOf, round } from './diagram/shapes.mjs';
-import { escapeHtml, inlineCode } from './page.mjs';
+import { escapeHtml, inlineCode } from './html.mjs';
+import { renderViewer } from './viewer.mjs';
+import { ZOOMABLE, ZOOM_BUTTONS, ZOOM_STYLE } from './zoom.mjs';
 
 /**
  * A box of a diagram.
@@ -73,8 +75,8 @@ export const shownFace = ({ faces: [before, after] }) => after ?? before;
 export const labelOf = (nodes, id) => shownFace(nodes.find((node) => node.id === id)).label;
 
 /** Style of the diagram and of its description as text. A page that is narrower than a diagram scrolls it. */
-export const DIAGRAM_STYLE = `${SHAPE_STYLE}${BOX_STYLE}
-.diagram{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--inset);padding:12px}
+export const DIAGRAM_STYLE = `${SHAPE_STYLE}${BOX_STYLE}${ZOOM_STYLE}
+.diagram{overflow:auto;max-height:82vh;border:1px solid var(--line);border-radius:8px;background:var(--inset);padding:12px}
 .drawing{display:block;margin:auto;font:13px system-ui,sans-serif}
 .link{fill:none;stroke:var(--muted);stroke-width:1.5}
 .link--added{stroke:var(--green);stroke-width:2}
@@ -349,26 +351,31 @@ function draw(versions, direction, attributesOf = () => '') {
 			faces[version]?.label ? drawWords(faces[version].label, places[index], index) : '',
 		);
 
-		return `<svg class="drawing" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(title)}. The same content follows as text."><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${outlines.join('')}${arrows.join('')}${labels.join('')}${drawn.join('')}${words.join('')}</svg>`;
+		return `<svg class="drawing" style="--w:${width}" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(title)}. The same content follows as text."><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${outlines.join('')}${arrows.join('')}${labels.join('')}${drawn.join('')}${words.join('')}</svg>`;
 	});
 
 	return { pictures, width, nodes, edges };
 }
 
 /**
- * Renders a graph as a picture followed by the same content as text.
+ * Renders a graph as a picture that zooms, followed by the same content as text.
  *
  * @param {Graph} graph The graph.
  * @param {object} options
  * @param {string} options.id Prefix that keeps names unique on the page.
  * @param {string} options.title What the diagram shows, for a screen reader.
- * @param {'right' | 'down'} [options.direction] Where arrows lead. By default, right when that fits the page.
+ * @param {boolean} [options.isNarrow] Whether arrows lead where the picture is the narrowest. By default, they lead right
+ *     when that fits the page.
  * @returns {string} HTML.
  */
-export function renderDiagram(graph, { id, title, direction }) {
-	const { pictures } = draw([{ graph, id, title }], direction);
+export function renderDiagram(graph, { id, title, isNarrow = false }) {
+	const directions = isNarrow ? ['right', 'down'] : [undefined];
+	const drawings = directions.map((direction) => draw([{ graph, id, title }], direction));
+	const [{ pictures }] = drawings.toSorted((one, other) => one.width - other.width);
 
-	return `<div class="diagram" tabindex="0" role="group" aria-label="${escapeHtml(title)}">${pictures[0]}</div>${renderAsText([graph])}`;
+	const picture = `<div class="diagram" tabindex="0" role="group" aria-label="${escapeHtml(title)}">${pictures[0]}</div>`;
+
+	return `${renderViewer(ZOOM_BUTTONS, picture, ZOOMABLE)}${renderAsText([graph])}`;
 }
 
 /**
@@ -463,7 +470,7 @@ export function renderAsText(graphs, version = 0) {
 			SHAPES[node.shape].name.toLowerCase(),
 			...(node.end ? [`the ${node.end}`] : []),
 			...(node.group ? [`in ${boundary.get(node.group)}`] : []),
-			lowerFirst(markOf(node)),
+			...(markOf(node) ? [lowerFirst(markOf(node))] : []),
 		];
 		const faces = graphs.map((graph) => graph.nodes.find(({ id }) => id === node.id) ?? null);
 		const sample = node.sample ? renderLines(markSamples(faces)[version]) : '';

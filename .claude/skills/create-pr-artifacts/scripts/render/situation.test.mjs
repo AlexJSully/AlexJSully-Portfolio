@@ -66,10 +66,10 @@ describe('renderServices', () => {
 describe('markMadeUp', () => {
 	it('names what the output depends on, and is empty when nothing was made up', () => {
 		assert.match(
-			markMadeUp([SERVICE], [{ path: 'demo/day.csv' }]),
+			markMadeUp({ services: [SERVICE], files: [{ path: 'demo/day.csv' }] }, { command: 'node a.js' }),
 			/Made-up data<\/span> <span>What comes out depends on made-up answers of Rates and files that were written/,
 		);
-		assert.equal(markMadeUp([], []), '');
+		assert.equal(markMadeUp({ services: [], files: [] }, { command: 'node a.js' }), '');
 	});
 });
 

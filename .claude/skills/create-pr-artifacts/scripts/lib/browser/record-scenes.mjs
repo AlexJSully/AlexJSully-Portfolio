@@ -1,6 +1,6 @@
 // Films the scenes of a demo, each as a clip of its own: prompts and commands that are typed, output that arrives, and
 // pages that are used. The stage makes one video of the clips.
-import { escapeHtml } from '../../render/page.mjs';
+import { escapeHtml } from '../../render/html.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { closeAll, openAll } from '../core/open-all.mjs';
 import { BROWSER_STYLE, browseInput, drawInput } from './browse-input.mjs';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { READABLE, contrast, parseColour } from '../lib/core/colour.mjs';
-import { pageProblems } from '../lib/core/guard.mjs';
+import { POLICY, pageProblems } from '../lib/core/guard.mjs';
 import { brandOf, fontsOf, lookStyle, paletteOf, stageColours } from './look.mjs';
 
 const theme = (page, fg, accent, more) => ({ page, fg, accent, card: null, muted: null, line: null, ...more });
@@ -84,7 +84,10 @@ describe('lookStyle', () => {
 		});
 
 		assert.doesNotMatch(style, /script|url|example/);
-		assert.deepEqual(pageProblems(`<style>${style}</style>`), []);
+		assert.deepEqual(
+			pageProblems(`<meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${style}</style>`),
+			[],
+		);
 	});
 });
 

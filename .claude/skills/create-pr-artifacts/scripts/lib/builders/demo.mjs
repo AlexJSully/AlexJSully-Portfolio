@@ -1,4 +1,4 @@
-// Builds the demo: one video that shows how to use what the pull request changes, with the text beside it.
+// Films the demo, one video that shows how to use what the pull request changes, and writes the text beside it.
 import { copyFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderDemo } from '../../render/demo.mjs';
@@ -7,6 +7,7 @@ import { slideshowProblem } from '../browser/measure-motion.mjs';
 import { MAX_SECONDS, MAX_VIDEO_BYTES, drawFrames, toPublishedVideo } from '../browser/record-demo.mjs';
 import { makeVideo } from '../browser/stage.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { withoutMarkers } from '../core/markers.mjs';
 import { filmDemo } from './film-demo.mjs';
 
 /** The fewest frames to review, of a whole demo and of each scene, where two can miss what happens between them. */
@@ -57,35 +58,36 @@ export function frameTimes(ends) {
 }
 
 /**
- * Builds the demo.
+ * Films the demo, and puts its video beside the draft.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {import('./film-demo.mjs').DemoData & { title: string, summary: string, madeUp?: string }} data What to show, and
+ * @param {import('./film-demo.mjs').DemoData & { title: string, summary: string, madeUp?: string }} form What to show, and
  *     which of its data is made up.
- * @returns {Promise<{ markdown: string, video: string, review: string, note: string | null, motion: string }>} The text,
- *     the video's path, a picture of its frames for a person to review, why it is not an MP4, and how much of it moves
- *     and where each scene differs from base.
+ * @returns {Promise<{ measured: { compared: boolean, steps: string[], notes: string[], video: string }, video: string, review: string, note: string | null, summary: string }>}
+ *     What the text says of the video, the video's path, a picture of its frames for a person to review, why it is not an
+ *     MP4, and how much of it moves and where each scene differs from base.
  */
-export async function buildDemo(live, data) {
+export async function measureDemo(live, form) {
 	const recording = join(live.run.dir, 'media', 'demo.webm');
-	const { clips, compared, steps, notes, proof } = await filmDemo(live, data);
-	const options = { madeUp: data.madeUp, colours: stageColours(live.run.look) ?? undefined };
+	const { clips, compared, steps, notes, proof } = await filmDemo(live, form);
+	const madeUp = form.madeUp && withoutMarkers(form.madeUp);
+	const options = { madeUp, colours: stageColours(live.run.look) ?? undefined };
 	const made = await makeVideo(live.browser, clips, options);
 	const { seconds, ends, cut, stillness } = made;
 
 	requireDemo(made);
 	writeFileSync(recording, made.webm);
 
-	const out = join(live.run.dir, 'out');
+	const folder = join(live.run.dir, 'draft');
 	const review = join(live.run.dir, 'review', 'demo.jpg');
 	const shrink = async () => {
 		const bitrate = Math.floor((FITTING_SHARE * MAX_VIDEO_BYTES * 8) / seconds);
 
 		writeFileSync(recording, (await makeVideo(live.browser, clips, { ...options, bitrate })).webm);
 	};
-	const { file, note } = await toPublishedVideo(recording, out, shrink);
+	const { file, note } = await toPublishedVideo(recording, folder, shrink);
 	const name = note ? 'demo.webm' : 'demo.mp4';
-	const video = join(out, name);
+	const video = join(folder, name);
 
 	writeFileSync(review, await drawFrames(live.browser, recording, frameTimes(ends)));
 
@@ -93,30 +95,48 @@ export async function buildDemo(live, data) {
 		copyFileSync(file, video);
 	}
 
-	if (cut) {
-		notes.push('Pauses in which nothing moved are shortened.');
-	}
-
-	notes.push(
-		...proof.notes,
-		`The video is ${Math.round(seconds)} seconds long, silent, and ${Math.ceil(statSync(video).size / 1000)} kB.`,
-	);
-
-	const markdown = renderDemo(live.run, {
-		title: data.title,
-		summary: data.summary,
-		compared,
-		steps,
-		notes,
-		madeUp: data.madeUp,
-		files: data.files,
-		prepare: data.prepare,
-		env: data.env,
-		start: data.start,
-		video: name,
-	});
-
 	const motion = `${Math.round(seconds)} s long, something on the page changes in ${Math.round(100 * (1 - stillness.share))}% of it, longest pause ${(stillness.longest / 1000).toFixed(1)} s`;
 
-	return { markdown, video, review, note, motion: `${motion}; ${proof.summary}` };
+	return {
+		measured: {
+			compared,
+			steps,
+			notes: [
+				...notes,
+				...(cut ? ['Pauses in which nothing moved are shortened.'] : []),
+				...proof.notes,
+				`The video is ${Math.round(seconds)} seconds long, silent, and ${Math.ceil(statSync(video).size / 1000)} kB.`,
+			],
+			video: name,
+		},
+		video,
+		review,
+		note,
+		summary: `${motion}; ${proof.summary}`,
+	};
+}
+
+/**
+ * Writes the text of the demo.
+ *
+ * @param {Record<string, any>} pr What the text needs to know about the pull request, with how its application was built and
+ *     served.
+ * @param {Parameters<typeof measureDemo>[1]} form The filled-in form.
+ * @param {Awaited<ReturnType<typeof measureDemo>>['measured']} measured What the record kept.
+ * @returns {string} Markdown.
+ */
+export function drawDemo(pr, form, measured) {
+	const { title, summary, madeUp, files, prepare, env, start, scenes } = form;
+
+	return renderDemo(pr, {
+		title,
+		summary,
+		madeUp,
+		files,
+		prepare,
+		env,
+		start,
+		hasPages: scenes.some(({ kind }) => kind === 'ui'),
+		...measured,
+	});
 }

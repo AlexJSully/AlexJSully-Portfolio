@@ -121,7 +121,7 @@ const OTHER_KINDS = [
 async function problemsOf(entries, more = {}) {
 	const check = new Checker();
 
-	await contract.check(check, { summary: 'x', entries }, 'contract', {
+	await contract.check(check, { summary: 'It is renamed.[^code]', entries }, 'contract', {
 		files: [{ path: 'api.ts', status: 'modified', patch: PATCH }],
 		getFile: async (side, path) => FILES[`${side}:${path}`] ?? null,
 		behaviours: ['read'],

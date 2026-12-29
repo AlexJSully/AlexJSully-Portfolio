@@ -1,7 +1,7 @@
 // Shows two pictures of the same size in one place, with a curtain to drag, side by side, or faded over each
 // other. The curtain, the fade, and their inline handlers are adapted from GitHub's visual-diff-report recipe,
 // whose source and licence are in ../vendor/visual-diff-report.
-import { escapeHtml } from './page.mjs';
+import { escapeHtml } from './html.mjs';
 import { VIEWER_STYLE } from './viewer.mjs';
 
 /** Half the width in which the curtain's line can be grabbed, in pixels. */

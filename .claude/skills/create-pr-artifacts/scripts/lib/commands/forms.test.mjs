@@ -50,7 +50,7 @@ describe('forms', () => {
 			/^Behaviours to show:\n- menu: A visitor presses Menu\. Before: Nothing happens\. After: The menu opens\.\n/,
 		);
 		assert.match(text, /Seen by: A visitor of the site\./);
-		assert.match(text, /\{"madeWith":\{"model":""[^}]*\},"scene":\{.*"performance":\{/);
+		assert.match(text, /\{"madeWith":\{"model":""[^}]*\},"sources":\{.*"terms":\[.*"scene":\{.*"performance":\{/);
 		assert.match(text, /`covers` names, by `id`[\s\S]*Demo: 1 to/);
 		assert.ok(!text.includes('"states":[{'));
 	});

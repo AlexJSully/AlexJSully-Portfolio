@@ -13,13 +13,16 @@ describe('renderFigures', () => {
 		assert.match(html, /--x:100\.0%" title="100 ms"/);
 		assert.match(html, /--x:50\.0%" title="50 ms"/);
 		assert.match(html, /class="figure tone--bad"/);
-		assert.match(html, /<h2>Every run of Parse <code translate="no">a &lt;b&gt;<\/code><\/h2>/);
+		assert.match(html, /<h2>Every run: Parse <code translate="no">a &lt;b&gt;<\/code><\/h2>/);
 	});
 
 	it('puts the verdict and the values beside the dots, and a range where the runs support no difference', () => {
 		const html = renderFigures(GROUP, [series([20, 22], [10, 12]), series([5, 9], [6, 8], { name: 'Wait' })]);
 
-		assert.match(html, /<h3>Time<\/h3><span class="chip chip--green">▼ 48% less<.*<span>21 ms<.*<strong>11 ms</);
+		assert.match(
+			html,
+			/<h3>Time<\/h3><span class="chip chip--green">▼ 40% to 55% less<.*<span>21 ms<.*<strong>11 ms</,
+		);
 		assert.match(html, /<h3>Wait<\/h3><span class="chip">no clear.*<span>5 ms to 9 ms<.*<strong>6 ms to 8 ms</);
 	});
 

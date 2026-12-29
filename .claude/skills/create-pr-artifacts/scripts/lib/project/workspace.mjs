@@ -291,8 +291,14 @@ export async function prepareSide(state, side, download = downloadArchive) {
 	return status;
 }
 
-/** Unpacks an archive without the folder that GitHub wraps around the files. */
-async function extract(archive, target) {
+/**
+ * Unpacks an archive into an empty folder, without the folder that GitHub wraps around the files.
+ *
+ * @param {string} archive The archive.
+ * @param {string} target The folder, whose files are replaced.
+ * @throws {CliError} When it does not unpack.
+ */
+export async function extract(archive, target) {
 	rmSync(target, { recursive: true, force: true });
 	mkdirSync(target);
 

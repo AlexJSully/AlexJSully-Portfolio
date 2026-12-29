@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { METHOD, problemsOf } from '../../../test-support/forms.mjs';
+import { METHOD, NOTE, problemsOf } from '../../../test-support/forms.mjs';
 
 const { perRun: _, ...ASKED } = METHOD;
 
-const problemsWith = (...timing) => problemsOf({ performance: { note: 'x', timing } });
+const problemsWith = (...timing) => problemsOf({ performance: { note: NOTE, timing } });
 
 describe('the performance form', () => {
 	it('takes the files that a command writes', async () => {
@@ -35,8 +35,15 @@ describe('the performance form', () => {
 		const withPage = (more) =>
 			problemsOf({
 				performance: {
-					note: 'x',
-					page: { covers: ['menu'], path: '/', input: 'One level.', leavesOut: 'Sound.', ...more },
+					note: NOTE,
+					page: {
+						covers: ['menu'],
+						path: '/',
+						input: 'One level.',
+						madeUp: true,
+						leavesOut: 'Sound.',
+						...more,
+					},
 				},
 			});
 		const steps = [{ action: 'wait', value: '2000' }];
@@ -51,7 +58,7 @@ describe('the performance form', () => {
 	it('refuses a figure that nothing measured, in a benchmark and in a command', async () => {
 		const timing = { name: 'Menu', command: 'node bench/run.mjs', ...METHOD };
 		const problemsOfFile = async (text) =>
-			problemsOf({ performance: { note: 'x', files: [{ path: 'bench/run.mjs', text }], timing: [timing] } });
+			problemsOf({ performance: { note: NOTE, files: [{ path: 'bench/run.mjs', text }], timing: [timing] } });
 
 		assert.deepEqual(await problemsOfFile('console.log(`measure Calls: ${count} count`);'), []);
 		assert.match(

@@ -3,7 +3,7 @@ import { compareRecord } from '../lib/pull-request/record-changes.mjs';
 import { labelOf, shownFace } from './diagram.mjs';
 import { renderSample } from './diagram/sample.mjs';
 import { renderJump, renderVersions } from './focus.mjs';
-import { escapeHtml, inlineCode, renderMadeUp } from './page.mjs';
+import { escapeHtml, inlineCode, renderMadeUp, scrollable } from './html.mjs';
 
 /** The sign, the word and the colour of each way in which a field changes. */
 const STATUS = {
@@ -59,7 +59,7 @@ function renderRecord(record) {
 		return `<tr class="is-${status}"><th scope="row" class="${tone}">${sign ? `${sign} ` : ''}${word}${alsoRetyped}</th>${renderField(before)}${renderField(after)}</tr>`;
 	});
 
-	return `<div class="scroll"><table class="fields"><caption>${describeRecord(record)}</caption><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+	return `<div class="scroll"${scrollable('Fields')}><table class="fields"><caption>${describeRecord(record)}</caption><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
 /** Says that the examples are not real, when there are any. */

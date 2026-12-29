@@ -172,8 +172,8 @@ describe('checkOnCamera', () => {
 			/\.command: runs code that is not in the project/,
 		);
 		await assertOnly(
-			problemsWith([cli(call, { calls: 'one' })]),
-			/\.calls: names `one`, which the command does not/,
+			problemsWith([cli(call, { calls: 'main' })]),
+			/\.calls: names `main`, which the command does not/,
 		);
 		await assertOnly(
 			problemsWith([cli(`node -p "three()"`, { calls: 'three' })]),

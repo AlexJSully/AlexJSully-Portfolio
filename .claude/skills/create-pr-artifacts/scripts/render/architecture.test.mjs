@@ -3,16 +3,8 @@ import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
 import { ARCHITECTURE } from '../test-support/forms.mjs';
+import { PULL } from '../test-support/pull-request.mjs';
 import { renderArchitecture } from './architecture.mjs';
-
-const PR = {
-	repo: 'octo/app',
-	number: 7,
-	title: 'x',
-	baseRef: 'main',
-	baseSha: 'a'.repeat(40),
-	headSha: 'b'.repeat(40),
-};
 
 const DATA = {
 	title: 'Search moves to a worker',
@@ -41,7 +33,7 @@ const DATA = {
 };
 
 describe('renderArchitecture', () => {
-	const html = renderArchitecture(PR, DATA);
+	const html = renderArchitecture(PULL, DATA);
 
 	it('can be published', () => assert.deepEqual(pageProblems(html), []));
 
@@ -71,8 +63,8 @@ describe('renderArchitecture', () => {
 
 	it('marks where the data starts and ends, and shows both above the diagram, only where the form names them', () => {
 		const withEnds = { ...ARCHITECTURE, data: { ...ARCHITECTURE.data, ends: { start: 'a', end: 'b' } } };
-		const page = renderArchitecture(PR, withEnds);
-		const without = renderArchitecture(PR, ARCHITECTURE);
+		const page = renderArchitecture(PULL, withEnds);
+		const without = renderArchitecture(PULL, ARCHITECTURE);
 
 		assert.deepEqual(pageProblems(page), []);
 		assert.match(page, /class="end"[^>]*>▶ Start<[\s\S]*class="end"[^>]*>■ End</);
@@ -91,7 +83,7 @@ describe('renderArchitecture', () => {
 			after: { edges, nodes: [first, { ...second, sample: ['saved: no'] }] },
 			records: undefined,
 		};
-		const page = renderArchitecture(PR, { ...ARCHITECTURE, data: changed });
+		const page = renderArchitecture(PULL, { ...ARCHITECTURE, data: changed });
 		const [, before, after] = page.split(/id="data-(?:before|after)-tip"/);
 
 		assert.deepEqual(pageProblems(page), []);
@@ -105,7 +97,7 @@ describe('renderArchitecture', () => {
 		const { data } = ARCHITECTURE;
 		const [first, second] = data.after.nodes;
 		const nodes = [first, { ...second, sample: ['saved: no'] }];
-		const page = renderArchitecture(PR, { ...ARCHITECTURE, data: { ...data, after: { ...data.after, nodes } } });
+		const page = renderArchitecture(PULL, { ...ARCHITECTURE, data: { ...data, after: { ...data.after, nodes } } });
 		const [, card] = page.split('<h2>How the data flows</h2>');
 		const [before, after] = card.split('</section>')[0].split('<details class="as-text">').slice(1);
 
@@ -115,7 +107,7 @@ describe('renderArchitecture', () => {
 	});
 
 	it('says what the signs mean for a line that moved too', () => {
-		const page = renderArchitecture(PR, ARCHITECTURE);
+		const page = renderArchitecture(PULL, ARCHITECTURE);
 
 		assert.match(page, /A line with − is gone or moved, and one with \+ is new or moved\./);
 	});
@@ -127,7 +119,7 @@ describe('renderArchitecture', () => {
 			style: '.lane{}',
 			notes: ['A note.'],
 		};
-		const page = renderArchitecture(PR, ARCHITECTURE, recorded);
+		const page = renderArchitecture(PULL, ARCHITECTURE, recorded);
 
 		assert.match(
 			page,
@@ -136,13 +128,12 @@ describe('renderArchitecture', () => {
 		assert.match(page, /\.lane\{\}/);
 	});
 
-	it('explains terms and shows how data flows only when there are any', () => {
-		const full = renderArchitecture(PR, ARCHITECTURE);
+	it('shows how data flows only when there is any', () => {
+		const full = renderArchitecture(PULL, ARCHITECTURE);
 
 		assert.deepEqual(pageProblems(full), []);
-		assert.match(full, /<dt>Parser<\/dt><dd>Turns text into data\./);
 		assert.match(full, /How the data flows[\s\S]*id="data-before-tip"[\s\S]*~ Renamed/);
-		assert.ok(!html.includes('<h2>Terms') && !html.includes('How the data flows'));
+		assert.ok(!html.includes('How the data flows'));
 	});
 });
 
@@ -154,7 +145,7 @@ describe('the page in use', () => {
 		browser = await openTestBrowser();
 		// Without motion, the page is at its place as soon as it scrolls.
 		page = await browser.newPage({ reducedMotion: 'reduce' });
-		await page.setContent(renderArchitecture(PR, ARCHITECTURE));
+		await page.setContent(renderArchitecture(PULL, ARCHITECTURE));
 	});
 
 	after(() => browser.close());
@@ -297,7 +288,7 @@ describe('the page in use', () => {
 	]) {
 		it(`never moves the page or the bar when something is picked, and shows what was picked, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PR, TALL));
+			await page.setContent(renderArchitecture(PULL, TALL));
 
 			for (const view of ['parts', 'data']) {
 				const viewer = page.locator(`.viewer:has([name=${view}])`);
@@ -340,7 +331,7 @@ describe('the page in use', () => {
 
 		it(`keeps only the bar in view, which covers nothing that is picked, and shows the start of its text, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PR, TALL));
+			await page.setContent(renderArchitecture(PULL, TALL));
 
 			const viewer = page.locator('.viewer').first();
 
@@ -349,13 +340,15 @@ describe('the page in use', () => {
 
 			const { sticky, bar, frame, text } = await viewer.evaluate((element) => {
 				const boxOf = (selector) => element.querySelector(selector).getBoundingClientRect();
+				const tools = element.querySelector('.tools');
 
 				return {
 					sticky: [...element.querySelectorAll('*')]
 						.filter((item) => getComputedStyle(item).position === 'sticky')
 						.filter((item) => !item.closest('.tools, .compare'))
 						.map(({ className }) => className),
-					bar: boxOf('.tools').height,
+					// What stays in view once the page has scrolled past the start of the bar.
+					bar: tools.offsetHeight + Number.parseFloat(getComputedStyle(tools).top),
 					frame: boxOf('.compare-view'),
 					text: boxOf('.about--0 h3'),
 				};
@@ -373,7 +366,7 @@ describe('the page in use', () => {
 
 		it(`gives a text only the room that it needs, unless it is beside the diagram, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PR, TALL));
+			await page.setContent(renderArchitecture(PULL, TALL));
 
 			const focus = page.locator('.focus').first();
 			const measure = () =>
@@ -400,7 +393,7 @@ describe('the page in use', () => {
 
 		it(`keeps the ways to compare in view at the end of each diagram, and changes that one alone, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PR, TALL));
+			await page.setContent(renderArchitecture(PULL, TALL));
 
 			const [parts, data] = await page.locator('.viewer').all();
 			const areasOf = (viewer) =>
@@ -452,7 +445,7 @@ describe('the page in use', () => {
 			);
 
 		await page.setViewportSize({ width: 1280, height: 720 });
-		await page.setContent(renderArchitecture(PR, WIDE));
+		await page.setContent(renderArchitecture(PULL, WIDE));
 
 		const [parts, data] = [await tops('parts'), await tops('data')];
 
@@ -460,9 +453,37 @@ describe('the page in use', () => {
 		assert.equal(data[0], data[1]);
 	});
 
+	it('covers no button of the bar on a phone, and keeps one row of it in view', async () => {
+		await page.setViewportSize({ width: 390, height: 700 });
+		await page.setContent(renderArchitecture(PULL, WIDE));
+
+		const viewer = page.locator('.viewer:has([name=parts])');
+		const covered = () =>
+			viewer.locator('.tools :is(button, label)').evaluateAll((all) =>
+				all
+					.filter((button) => {
+						const { left, top, width, height } = button.getBoundingClientRect();
+						const hit = document.elementFromPoint(left + width - 3, top + height / 2);
+
+						return !button.contains(hit);
+					})
+					.map((button) => button.textContent),
+			);
+
+		await viewer.evaluate((element) => scrollTo(0, scrollY + element.getBoundingClientRect().top - 20));
+		assert.deepEqual(await covered(), []);
+
+		await viewer.evaluate((element) => scrollTo(0, scrollY + element.getBoundingClientRect().top + 200));
+		const bottom = (selector) =>
+			viewer.locator(selector).evaluate((element) => Math.round(element.getBoundingClientRect().bottom));
+
+		assert.ok((await bottom('.tools')) <= 50, `the bar ends at ${await bottom('.tools')}`);
+		assert.ok((await bottom('.moves')) > 20, 'the steps stay in view');
+	});
+
 	it('draws a diagram at its full size on a narrow page, where its frame scrolls and the page does not', async () => {
 		await page.setViewportSize({ width: 320, height: 700 });
-		await page.setContent(renderArchitecture(PR, WIDE));
+		await page.setContent(renderArchitecture(PULL, WIDE));
 
 		const drawings = await page
 			.locator('.drawing:visible')
@@ -546,7 +567,7 @@ describe('the page in use', () => {
 			const walk = ARCHITECTURE.data.walk.map((step) => ({ ...step, from: 'Form', to: 'Import' }));
 			const data = { ...ARCHITECTURE.data, before: side, after: side, records: [], walk };
 
-			await page.setContent(renderArchitecture(PR, { ...ARCHITECTURE, data }));
+			await page.setContent(renderArchitecture(PULL, { ...ARCHITECTURE, data }));
 
 			assert.deepEqual(
 				await page.locator('.focus:has([name=data]) .drawing').evaluateAll(countFaults),

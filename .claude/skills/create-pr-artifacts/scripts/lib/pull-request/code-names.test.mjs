@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { holdsName, lettersOf, namesNotShown, quoteNames } from './code-names.mjs';
+import { describeMissing, holdsName, lettersOf, namesNotShown, quoteNames } from './code-names.mjs';
 
 const LINES = 'if (hasFolder) {\n\tkeep(entry);\n}';
 const FILE = `${LINES}\nfunction restart() {}\nconst max_size = 1;`;
@@ -46,4 +46,16 @@ describe('quoteNames', () => {
 	]) {
 		it(`writes ${expected}`, () => assert.equal(quoteNames(text, LINES), expected));
 	}
+});
+
+describe('describeMissing', () => {
+	const content = 'load();\nsave();\n';
+
+	it('says where in the file the names are that the lines do not hold', () => {
+		assert.equal(
+			describeMissing('It calls `load`, `save` and `drop`.', { file: 'a.js', lines: [1, 1], content }),
+			'names save (first in line 2), drop, which lines 1 to 1 of a.js do not hold; point to the lines that do, or say it in words',
+		);
+		assert.equal(describeMissing('It calls `load`.', { file: 'a.js', lines: [1, 1], content }), null);
+	});
 });

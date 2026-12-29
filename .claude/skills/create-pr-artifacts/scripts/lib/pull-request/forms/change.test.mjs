@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ARCHITECTURE, CHANGE, GOOD, problemsOf } from '../../../test-support/forms.mjs';
+import { ARTIFACTS } from '../validate-data.mjs';
 
 const [BEHAVIOUR] = CHANGE.behaviours;
 
@@ -14,7 +15,7 @@ describe('the change form', () => {
 			problemsOf({
 				...Object.fromEntries(
 					Object.keys(GOOD)
-						.filter((name) => !['madeWith', 'change'].includes(name))
+						.filter((name) => ARTIFACTS.includes(name))
 						.map((name) => [name, { skip: 'x' }]),
 				),
 				change: { ...CHANGE, behaviours },

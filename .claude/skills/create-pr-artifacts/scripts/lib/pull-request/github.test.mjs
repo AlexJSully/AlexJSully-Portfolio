@@ -110,7 +110,7 @@ describe('fetchPullRequest', () => {
 				]),
 			},
 		],
-		['repo view', { stdout: '{"viewerPermission":"WRITE"}' }],
+		['repo view', { stdout: '{"viewerPermission":"WRITE","homepageUrl":""}' }],
 		['compare/tip...head', { stdout: 'fork-point\n' }],
 	];
 
@@ -127,6 +127,17 @@ describe('fetchPullRequest', () => {
 				['logo.png', ''],
 			],
 		);
+	});
+
+	it('knows the site that the repository names, if it names one', async () => {
+		const homepageOf = async (homepageUrl) => {
+			const about = ['repo view', { stdout: JSON.stringify({ viewerPermission: 'READ', homepageUrl }) }];
+
+			return (await fetchPullRequest('octo/app', 12, fakeGh([['api user', {}], about, ...rules]))).homepage;
+		};
+
+		assert.equal(await homepageOf('https://app.example.com'), 'https://app.example.com');
+		assert.equal(await homepageOf(''), null);
 	});
 
 	it('hides private values in the title and the description', async () => {

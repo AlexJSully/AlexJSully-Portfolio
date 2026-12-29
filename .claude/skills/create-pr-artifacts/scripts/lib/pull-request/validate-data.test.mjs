@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
-import { CONTEXT, GOOD, GRAPH, METHOD, STATE, STOP, demoOf, problemsOf } from '../../test-support/forms.mjs';
+import { GOOD, GRAPH, METHOD, NOTE, PLACES, STATE, STOP, demoOf, problemsOf } from '../../test-support/forms.mjs';
 import { ARTIFACTS, blankForms, rulesFor, validateData } from './validate-data.mjs';
 
 const { perRun: _, ...ASKED } = METHOD;
@@ -30,7 +30,7 @@ describe('validateData', () => {
 	});
 
 	it('reports every blank of the blank forms at once', async () => {
-		const problems = await validateData(blankForms(ARTIFACTS), { ...CONTEXT, applies: ARTIFACTS, ruledOut: [] });
+		const problems = await validateData(blankForms(ARTIFACTS), PLACES);
 
 		for (const path of [
 			'visual-diff.states[0].title',
@@ -51,7 +51,7 @@ describe('validateData', () => {
 	it('asks for the form of an artifact that applies, and only that one', async () => {
 		const problems = await validateData(
 			{ madeWith: GOOD.madeWith, change: GOOD.change },
-			{ ...CONTEXT, applies: ['performance'], ruledOut: [] },
+			{ ...PLACES, applies: ['performance'] },
 		);
 
 		assert.equal(problems.length, 1);
@@ -75,12 +75,12 @@ describe('validateData', () => {
 	it('accepts a command that checks whether something is publishable', async () => {
 		const timing = [{ name: 'Check', command: 'node check-publishability.mjs', ...METHOD }];
 
-		assert.deepEqual(await problemsOf({ performance: { note: 'x', timing } }), []);
+		assert.deepEqual(await problemsOf({ performance: { note: NOTE, timing } }), []);
 	});
 
 	it('accepts a count and a benchmark source', async () => {
 		const performance = {
-			note: 'Loads 300 profiles 30 times through the public API.',
+			note: 'Loads 300 profiles 30 times through the public API.[^menu]',
 			files: [{ path: 'bench/main.go', text: 'package main' }],
 			timing: [{ name: 'Load', command: './bench/run', ...METHOD }],
 		};
@@ -94,8 +94,8 @@ describe('validateData', () => {
 		assert.deepEqual(
 			await problemsOf({
 				performance: {
-					note: 'x',
-					page: { covers: ['menu'], path: '/list', input: 'Two items.', leavesOut: 'Saving.' },
+					note: NOTE,
+					page: { covers: ['menu'], path: '/list', input: 'Two items.', madeUp: true, leavesOut: 'Saving.' },
 					timing,
 				},
 			}),
@@ -106,17 +106,17 @@ describe('validateData', () => {
 	for (const [what, changes, expected] of [
 		[
 			'a request to another site',
-			{ performance: { note: 'x', timing: [{ name: 'x', request: '//evil.test', ...ASKED }] } },
+			{ performance: { note: NOTE, timing: [{ name: 'x', request: '//evil.test', ...ASKED }] } },
 			/timing\[0\]\.request: must start with a single \//,
 		],
 		[
 			'a command and a request together',
-			{ performance: { note: 'x', timing: [{ name: 'x', command: 'a', request: '/', ...ASKED }] } },
+			{ performance: { note: NOTE, timing: [{ name: 'x', command: 'a', request: '/', ...ASKED }] } },
 			/give one of them/,
 		],
 		[
 			'a page to measure without an address',
-			{ performance: { note: 'x', page: { steps: [], input: 'x', leavesOut: 'x' } } },
+			{ performance: { note: NOTE, page: { steps: [], input: 'x', leavesOut: 'x' } } },
 			/performance\.page\.path: must start with a single \//,
 		],
 		[
@@ -181,7 +181,7 @@ describe('validateData', () => {
 		],
 		[
 			'a benchmark outside the repository',
-			{ performance: { note: 'x', files: [{ path: '../a.go', text: 'x' }] } },
+			{ performance: { note: NOTE, files: [{ path: '../a.go', text: 'x' }] } },
 			/files\[0\]\.path: must be inside the repository/,
 		],
 		[
@@ -191,17 +191,17 @@ describe('validateData', () => {
 		],
 		[
 			'a measurement that does not say what data it uses',
-			{ performance: { note: 'x', timing: [{ name: 'x', command: 'a', ...METHOD, input: '' }] } },
+			{ performance: { note: NOTE, timing: [{ name: 'x', command: 'a', ...METHOD, input: '' }] } },
 			/timing\[0\]\.input: needs text/,
 		],
 		[
 			'an input size that the script did not measure',
-			{ performance: { note: 'x', timing: [{ name: 'x', command: 'a', ...METHOD, input: 'A 2 MB file.' }] } },
+			{ performance: { note: NOTE, timing: [{ name: 'x', command: 'a', ...METHOD, input: 'A 2 MB file.' }] } },
 			/timing\[0\]\.input: must not state a measured size or time; list the file in inputFiles/,
 		],
 		[
 			'an input file that is not in the commit',
-			{ performance: { note: 'x', timing: [{ name: 'x', command: 'a', ...METHOD, inputFiles: ['gone.ts'] }] } },
+			{ performance: { note: NOTE, timing: [{ name: 'x', command: 'a', ...METHOD, inputFiles: ['gone.ts'] }] } },
 			/inputFiles\[0\]: gone\.ts is not in the head commit/,
 		],
 		[
@@ -211,12 +211,12 @@ describe('validateData', () => {
 		],
 		[
 			'a command that leaves this computer',
-			{ performance: { note: 'x', timing: [{ name: 'x', command: 'npm run deploy', ...METHOD }] } },
+			{ performance: { note: NOTE, timing: [{ name: 'x', command: 'npm run deploy', ...METHOD }] } },
 			/may only install, build, serve or run/,
 		],
 		[
 			'a command that deletes',
-			{ performance: { note: 'x', timing: [{ name: 'x', command: 'rm -rf dist', ...METHOD }] } },
+			{ performance: { note: NOTE, timing: [{ name: 'x', command: 'rm -rf dist', ...METHOD }] } },
 			/may only install, build, serve or run/,
 		],
 		[
@@ -226,7 +226,7 @@ describe('validateData', () => {
 		],
 		[
 			'a command whose name starts with publish',
-			{ performance: { note: 'x', timing: [{ name: 'x', command: 'npm run publishAll', ...METHOD }] } },
+			{ performance: { note: NOTE, timing: [{ name: 'x', command: 'npm run publishAll', ...METHOD }] } },
 			/may only install, build, serve or run/,
 		],
 		[

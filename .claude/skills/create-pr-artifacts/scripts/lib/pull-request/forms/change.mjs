@@ -125,13 +125,16 @@ export function behaviourIds(data) {
  * @param {{ behaviours: unknown[] }} context The ids that the change has.
  * @param {string} kind What the part is, such as `a measurement`.
  */
-export function checkScope(check, { covers, control }, path, context, kind) {
+export function checkScope(check, { covers, control, ...part }, path, context, kind) {
 	if (control === undefined) {
 		checkCovers(check, covers, `${path}.covers`, context);
 	} else if (covers !== undefined) {
 		check.add(`${path}.control`, `is for ${kind} that shows no behaviour; leave out \`covers\` or \`control\``);
 	} else {
-		check.prose(control, `${path}.control`, MAX_CONTROL);
+		check.statement(control, `${path}.control`, MAX_CONTROL, {
+			beside: [{ form: part }],
+			about: part.title ?? part.name,
+		});
 	}
 }
 

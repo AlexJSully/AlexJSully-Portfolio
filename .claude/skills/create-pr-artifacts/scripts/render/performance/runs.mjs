@@ -1,6 +1,6 @@
 // Draws figures that were measured repeatedly on both commits: one dot for each run, beside what they come to.
 import { median } from '../../lib/measure/series.mjs';
-import { escapeHtml, inlineCode } from '../page.mjs';
+import { escapeHtml, inlineCode, scrollable } from '../html.mjs';
 import { FORMATS, renderName, renderRunsBadge, sayName, sayRuns, toneOfRuns } from './figures.mjs';
 import { TIMELINE_STYLE, renderTimeline } from './timeline.mjs';
 
@@ -52,7 +52,7 @@ export function renderFigures(group, list) {
 			? `<details class="fold"><summary>Show the whole program, with its start and the reading of its input</summary>${draw(around)}</details>`
 			: '';
 
-	return `<section class="card stat"><h2>Every run of ${inlineCode(group)}</h2>${main.length > 0 ? draw(main) : ''}${whole}</section>`;
+	return `<section class="card stat"><h2>Every run: ${inlineCode(group)}</h2>${main.length > 0 ? draw(main) : ''}${whole}</section>`;
 }
 
 /**
@@ -73,5 +73,5 @@ export function renderTable(list) {
 		return `<tr><th scope="row">${inlineCode(group)}</th><td>${renderName(series)}</td>${cell(base)}${cell(head)}</tr>`;
 	});
 
-	return `<details><summary>Show every run as a table</summary><div class="scroll"><table><thead><tr><th>Measurement</th><th>Figure</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details>`;
+	return `<details><summary>Show every run as a table</summary><div class="scroll"${scrollable('Every run')}><table><thead><tr><th>Measurement</th><th>Figure</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details>`;
 }

@@ -1,7 +1,7 @@
 // Shows lines of code before and after as one short edit, with a sign on each line that goes or comes and a mark on the
 // words that differ.
 import { markSamples } from './diagram/sample.mjs';
-import { escapeHtml } from './page.mjs';
+import { escapeHtml } from './html.mjs';
 
 /** Style of an edit. The signs are not selected with the lines, so that a reader copies code alone. */
 export const LINES_STYLE = `

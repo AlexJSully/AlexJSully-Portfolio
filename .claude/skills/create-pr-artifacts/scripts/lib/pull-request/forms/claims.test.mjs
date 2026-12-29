@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { findClaim, numbersInCode } from './claims.mjs';
+import { findClaim, numbersIn, numbersInCode } from './claims.mjs';
 
 const file = (path, ...lines) => ({ path, patch: ['@@ -70,2 +77,3 @@', ...lines].join('\n') });
 const wordsOf = (text, known) => findClaim(text, known)?.words ?? null;
@@ -94,5 +94,15 @@ describe('numbersInCode', () => {
 		for (const text of ['77 ms', '99 ms', '98 ms']) {
 			assert.equal(wordsOf(text, known), text);
 		}
+	});
+});
+
+describe('numbersIn', () => {
+	it('holds the numbers of a quote, and no other', () => {
+		const known = numbersIn('const WAIT = 5_000; // 1.5 as long as FADE');
+
+		assert.equal(findClaim('Waits 5 s.', known), null);
+		assert.equal(findClaim('Waits 1.5 seconds.', known), null);
+		assert.equal(findClaim('Waits 20 ms.', known).words, '20 ms');
 	});
 });

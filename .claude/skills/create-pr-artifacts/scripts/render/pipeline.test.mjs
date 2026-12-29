@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { followRecords, readStages } from '../lib/runs/read-stages.mjs';
-import { PULL } from '../test-support/calls.mjs';
+import { PULL } from '../test-support/pull-request.mjs';
 import { describeFlow, renderPipeline } from './pipeline.mjs';
 
 const STAGE = { id: 'read', role: 'source', label: 'Read', note: 'Reads a line.', file: 'a.ts', lines: [1, 2] };

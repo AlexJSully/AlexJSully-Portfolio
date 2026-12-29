@@ -3,16 +3,8 @@ import { describe, it } from 'node:test';
 import { openPage } from '../lib/browser/browser.mjs';
 import { pageProblems } from '../lib/core/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
+import { PULL } from '../test-support/pull-request.mjs';
 import { renderCodeTour } from './code-tour.mjs';
-
-const PR = {
-	repo: 'octo/app',
-	number: 7,
-	title: 'Add search',
-	baseRef: 'main',
-	baseSha: 'a'.repeat(40),
-	headSha: 'b'.repeat(40),
-};
 
 const STOP = {
 	title: 'Query parser',
@@ -49,7 +41,7 @@ const TOUR = {
 };
 
 describe('renderCodeTour', () => {
-	const html = renderCodeTour(PR, TOUR, FILES);
+	const html = renderCodeTour(PULL, TOUR, FILES);
 
 	it('can be published', () => assert.deepEqual(pageProblems(html), []));
 
@@ -58,26 +50,30 @@ describe('renderCodeTour', () => {
 	});
 
 	it('links a stop to its lines at the head commit and escapes the code', () => {
-		assert.ok(html.includes(`href="https://github.com/octo/app/blob/${PR.headSha}/src/parse.ts#L4-L5"`));
+		assert.ok(html.includes(`href="https://github.com/octo/app/blob/${PULL.headSha}/src/parse.ts#L4-L5"`));
 		assert.ok(html.includes('<span class="changed" data-line="4">if (a &lt; b) {</span>'));
 	});
 
 	it('sets the names of the shown code as code', () => {
 		const excerpt = { rows: [{ number: 4, text: 'hasTerms(query)', changed: true }], hidden: 0 };
-		const named = renderCodeTour(PR, { ...TOUR, stops: [{ ...STOP, note: 'hasTerms refuses.', excerpt }] }, FILES);
+		const named = renderCodeTour(
+			PULL,
+			{ ...TOUR, stops: [{ ...STOP, note: 'hasTerms refuses.', excerpt }] },
+			FILES,
+		);
 
 		assert.ok(named.includes('<p><code translate="no">hasTerms</code> refuses.</p>'));
 	});
 
 	it('links removed code to the base commit', () => {
-		const removed = renderCodeTour(PR, { ...TOUR, stops: [{ ...STOP, side: 'base' }] }, FILES);
+		const removed = renderCodeTour(PULL, { ...TOUR, stops: [{ ...STOP, side: 'base' }] }, FILES);
 
-		assert.ok(removed.includes(`blob/${PR.baseSha}/src/parse.ts#L4-L5`));
+		assert.ok(removed.includes(`blob/${PULL.baseSha}/src/parse.ts#L4-L5`));
 		assert.match(removed, /Code this PR removes/);
 	});
 
 	it('says how long the tour is, and opens only its first stop, with the diagram folded', () => {
-		const long = renderCodeTour(PR, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES);
+		const long = renderCodeTour(PULL, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES);
 
 		assert.match(html, /<h1>Read this change in 1 stop<\/h1>/);
 		assert.match(long, /<h1>Read this change in 3 stops<\/h1>/);
@@ -93,7 +89,7 @@ describe('renderCodeTour', () => {
 			const page = await browser.newPage();
 			const open = () => page.locator('.stop[open]').count();
 
-			await page.setContent(renderCodeTour(PR, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES));
+			await page.setContent(renderCodeTour(PULL, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES));
 			assert.equal(await open(), 1);
 			await page.locator('#stop-1').getByRole('button', { name: 'Next stop' }).click();
 			assert.equal(await page.evaluate(() => document.activeElement.parentElement.id), 'stop-2');
@@ -164,17 +160,19 @@ describe('renderCodeTour', () => {
 		}));
 
 		try {
-			await page.setContent(renderCodeTour(PR, { ...TOUR, stops }, FILES));
+			await page.setContent(renderCodeTour(PULL, { ...TOUR, stops }, FILES));
 			await page.locator('#stop-3').evaluate((stop) => stop.scrollIntoView());
 
 			for (const number of [4, 2]) {
 				await page
-					.locator('.tools')
+					.locator('.viewer:has(.stop) .tools')
 					.getByRole('button', { name: `Go to stop ${number}` })
 					.click();
 
 				const [bar, stop] = await Promise.all(
-					['.tools', `#stop-${number}`].map((selector) => page.locator(selector).boundingBox()),
+					['.viewer:has(.stop) .tools', `#stop-${number}`].map((selector) =>
+						page.locator(selector).boundingBox(),
+					),
 				);
 
 				assert.ok(bar.y >= 0 && bar.y < 2, 'the bar is not at the top');
@@ -187,11 +185,11 @@ describe('renderCodeTour', () => {
 
 	it('says what the tour leaves out', () => {
 		assert.match(html, /1 of 2 files on the tour/);
-		assert.match(html, new RegExp(`1 changed file not on the tour[\\s\\S]*blob/${PR.baseSha}/src/old.ts`));
+		assert.match(html, new RegExp(`1 changed file not on the tour[\\s\\S]*blob/${PULL.baseSha}/src/old.ts`));
 	});
 
 	it('leaves out the parts that were not given', () => {
-		const bare = renderCodeTour(PR, { ...TOUR, verify: [], flow: null }, [FILES[0]]);
+		const bare = renderCodeTour(PULL, { ...TOUR, verify: [], flow: null }, [FILES[0]]);
 
 		assert.ok(!bare.includes('<h2>Verify'));
 		assert.ok(!bare.includes('<svg'));

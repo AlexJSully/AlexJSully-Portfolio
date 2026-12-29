@@ -1,5 +1,5 @@
-// Builds the page of a bug fix: plays the fault on both commits, and refuses to call it repaired unless the base commit
-// has it and the head commit does not.
+// Plays a fault on both commits, refuses to call it repaired unless the base commit has it and the head commit does not,
+// and draws the page.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderBugFix } from '../../render/bug-fix.mjs';
@@ -10,7 +10,7 @@ import { excerptOf } from '../pull-request/excerpts.mjs';
 import { sizeOf } from '../pull-request/screen.mjs';
 import { compareRuns } from '../runs/compare-runs.mjs';
 import { judgeRuns, selectorsOf } from '../runs/judge-run.mjs';
-import { runCase } from '../runs/run-case.mjs';
+import { runCase, withoutPictures } from '../runs/run-case.mjs';
 
 /** Quality of the pictures, of which there are at most two in each situation. */
 const QUALITY = 0.8;
@@ -46,7 +46,7 @@ function requireProof({ title, control }, { base, head }) {
 	}
 }
 
-/** Plays one situation, and returns it with what both commits did. */
+/** Plays one situation, and returns what both commits did. */
 async function playCase(live, item, services) {
 	const outcomes = await runCase(live, item, services, selectorsOf(item.expect));
 	const sides = {
@@ -56,13 +56,13 @@ async function playCase(live, item, services) {
 
 	requireProof(item, sides);
 
-	return { ...item, ...sides, compared: services.length > 0 ? compareRuns(outcomes) : null };
+	return { ...sides, compared: services.length > 0 ? withoutPictures(compareRuns(outcomes)) : null };
 }
 
 /** Turns the screenshots of a situation into pictures for the page, and saves one of both for a person to review. */
-async function drawPictures({ run, browser }, item, number) {
+async function drawPictures({ run, browser }, title, sides, number) {
 	const size = sizeOf(run.screen);
-	const [base, head] = [item.base.outcome.png, item.head.outcome.png];
+	const [base, head] = [sides.base.outcome.png, sides.head.outcome.png];
 	const review = join(run.dir, 'review', `bug-fix-${number}.jpg`);
 	const canvas = await browser.newPage();
 
@@ -71,9 +71,7 @@ async function drawPictures({ run, browser }, item, number) {
 
 		writeFileSync(
 			review,
-			await drawContactSheet(browser, item.title, [
-				{ size, base, head, regions: [], width: VIEWPORTS[size].width },
-			]),
+			await drawContactSheet(browser, title, [{ size, base, head, regions: [], width: VIEWPORTS[size].width }]),
 		);
 
 		return { pictures: { ...pictures, width: VIEWPORTS[size].width }, review };
@@ -83,52 +81,69 @@ async function drawPictures({ run, browser }, item, number) {
 }
 
 /**
- * Builds the page.
+ * Plays every situation, and reads the code of the cause, the fix and the test.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {Record<string, any>} data The filled-in form.
+ * @param {Record<string, any>} form The filled-in form.
  * @param {(side: string, path: string) => Promise<string>} getFile Reads a file of a commit.
- * @returns {Promise<{ html: string, review: string[], summary: string }>} The page, the pictures for a person to review, and
- *     what was proved.
+ * @returns {Promise<{ measured: { code: Record<'cause' | 'fix' | 'guard', string | null>, cases: object[] }, review: string[], summary: string }>}
+ *     What a record keeps, the pictures for a person to review, and what was proved.
  * @throws {CliError} When a situation cannot be played, or does not prove what it is there for.
  */
-export async function buildBugFix(live, { files = [], services = [], cases, cause, fix, guard, ...texts }, getFile) {
-	const { run } = live;
-	const quote = async (place, side) => {
-		const { rows } = excerptOf(await getFile(side, place.file), place.lines, new Set());
-
-		return { ...place, side, code: rows.map(({ text }) => text).join('\n') };
-	};
+export async function measureBugFix(live, { services = [], cases, cause, fix, guard }, getFile) {
+	const quote = async (place, side) =>
+		excerptOf(await getFile(side, place.file), place.lines, new Set())
+			.rows.map(({ text }) => text)
+			.join('\n');
 	const code = {
 		cause: await quote(cause, 'base'),
 		fix: await quote(fix, 'head'),
-		guard: guard && (await quote(guard, 'head')),
+		guard: guard ? await quote(guard, 'head') : null,
 	};
 	const played = [];
 	const review = [];
 
 	for (const [index, item] of cases.entries()) {
-		const shown = await playCase(live, item, services);
+		const { title } = item;
+		const sides = await playCase(live, item, services);
+		const drawn = sides.head.outcome.png ? await drawPictures(live, title, sides, index + 1) : null;
 
-		if (shown.head.outcome.png) {
-			const drawn = await drawPictures(live, shown, index + 1);
-
+		if (drawn) {
 			review.push(drawn.review);
-			shown.pictures = drawn.pictures;
 		}
 
-		played.push(shown);
+		played.push({ title, ...withoutPictures(sides), pictures: drawn?.pictures ?? null });
 	}
 
 	return {
-		html: renderBugFix(run, { ...texts, ...code, files, services, cases: played }),
+		measured: { code, cases: played },
 		review,
 		summary: played
-			.map(({ title, control, base, head }) =>
-				control
+			.map(({ title, base, head }, index) =>
+				cases[index].control
 					? `"${title}": right on both commits`
 					: `"${title}": wrong in ${base.wrong} of ${base.runs} runs before, right in all ${head.runs} after`,
 			)
 			.join('; '),
 	};
+}
+
+/**
+ * Draws the page.
+ *
+ * @param {Record<string, any>} pr What the page needs to know about the pull request.
+ * @param {Record<string, any>} form The filled-in form.
+ * @param {Awaited<ReturnType<typeof measureBugFix>>['measured']} measured What the record kept.
+ * @returns {string} HTML.
+ */
+export function drawBugFix(pr, { files = [], services = [], cause, fix, guard, ...form }, { code, cases }) {
+	return renderBugFix(pr, {
+		...form,
+		files,
+		services,
+		cause: { ...cause, side: 'base', code: code.cause },
+		fix: { ...fix, side: 'head', code: code.fix },
+		guard: guard && { ...guard, side: 'head', code: code.guard },
+		cases: form.cases.map((item, index) => ({ ...item, ...cases[index] })),
+	});
 }

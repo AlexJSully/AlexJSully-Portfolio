@@ -29,7 +29,7 @@ export const network = {
 	/** Checks the filled-in form. */
 	check(check, data, path, context) {
 		check.keys(data, path, Object.keys(network.form));
-		check.prose(data.summary, `${path}.summary`, 300);
+		check.statement(data.summary, `${path}.summary`, 300);
 		checkFiles(check, data.files, `${path}.files`);
 		checkServices(check, data.services, `${path}.services`);
 		checkCases(check, data, path, context);

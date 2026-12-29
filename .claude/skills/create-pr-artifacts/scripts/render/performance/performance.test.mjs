@@ -1,16 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { pageProblems } from '../../lib/core/guard.mjs';
+import { PULL, textOf } from '../../test-support/pull-request.mjs';
 import { describeMeasurement, hasDifference, renderPerformance, sizesDiffer } from './performance.mjs';
-
-const PR = {
-	repo: 'octo/app',
-	number: 7,
-	title: 'x',
-	baseRef: 'main',
-	baseSha: 'a'.repeat(40),
-	headSha: 'b'.repeat(40),
-};
 
 const side = (raw, gzip) => ({
 	groups: { JavaScript: { raw, gzip }, CSS: { raw: 200, gzip: 100 } },
@@ -67,7 +59,7 @@ describe('describeMeasurement', () => {
 	it('says which figures show no clear difference', () => {
 		assert.equal(
 			describeMeasurement(MEASUREMENT),
-			'Start: Time 110 ms → 55 ms; The page `/`: JavaScript memory shows no clear difference; compressed built files 1.1 kB → 1.6 kB; compressed first load 1.1 kB → 1.6 kB',
+			'Start: Time 110 ms → 55 ms (40% to 58% less); The page `/`: JavaScript memory shows no clear difference; compressed built files 1.1 kB → 1.6 kB; compressed first load 1.1 kB → 1.6 kB',
 		);
 	});
 
@@ -91,7 +83,7 @@ describe('sizesDiffer', () => {
 });
 
 describe('renderPerformance', () => {
-	const html = renderPerformance(PR, 'Adds a parser.', MEASUREMENT);
+	const html = renderPerformance(PULL, 'Adds a parser.', MEASUREMENT);
 
 	it('can be published', () => assert.deepEqual(pageProblems(html), []));
 
@@ -103,11 +95,11 @@ describe('renderPerformance', () => {
 	});
 
 	it('sums up each measurement in a card, now and before, ahead of every chart', () => {
-		const [summary] = html.slice(html.indexOf('<div class="summary">')).split('Every run of');
+		const [summary] = html.slice(html.indexOf('<div class="summary"')).split('Every run:');
 
 		assert.match(
 			summary,
-			/<h2>Start<\/h2>.*<p class="muted">Time<\/p><div class="row"><strong>55 ms<\/strong><span class="muted">was 110 ms<\/span><span class="chip chip--green">▼ 50% less</,
+			/<h2>Start<\/h2>.*<p class="muted">Time<\/p><div class="row"><strong>55 ms<\/strong><span class="muted">was 110 ms<\/span><span class="chip chip--green">▼ 40% to 58% less</,
 		);
 		assert.match(
 			summary,
@@ -120,7 +112,7 @@ describe('renderPerformance', () => {
 	it('gives a card with many figures the whole width, so that a short card beside it is not stretched', () => {
 		const figures = (count) =>
 			Array.from({ length: count }, (_, index) => ({ ...MEASUREMENT.timings[0], name: `Figure ${index}` }));
-		const draw = (count) => renderPerformance(PR, 'x', { ...MEASUREMENT, timings: figures(count) });
+		const draw = (count) => renderPerformance(PULL, 'x', { ...MEASUREMENT, timings: figures(count) });
 
 		assert.match(draw(4), /<section class="card stat stat--wide"><h2>Start</);
 		assert.match(draw(3), /<section class="card stat"><h2>Start</);
@@ -135,11 +127,11 @@ describe('renderPerformance', () => {
 			isOwn: true,
 		};
 		const whole = { ...MEASUREMENT.timings[0], group: 'A day', name: 'Whole run', around: true };
-		const draw = (more) => renderPerformance(PR, 'x', { ...MEASUREMENT, timings: [opens, whole], ...more });
+		const draw = (more) => renderPerformance(PULL, 'x', { ...MEASUREMENT, timings: [opens, whole], ...more });
 		const methods = [
 			{ kind: 'command', name: 'A day', target: 'node bench/day.mjs', calls: 'x', input: 'x', perRun: 'x' },
 		].map((method) => ({ ...method, leavesOut: 'x', inputFiles: [], output: null, runs: { base: 3, head: 3 } }));
-		const [card] = draw({ methods }).split('Every run of');
+		const [card] = draw({ methods }).split('Every run:');
 		const added = [{ path: 'bench/day.mjs', text: 'x' }];
 
 		assert.match(html, /Measured from outside, while the code ran\./);
@@ -148,7 +140,7 @@ describe('renderPerformance', () => {
 		assert.doesNotMatch(card, /Whole run/);
 		assert.match(
 			draw({ methods, added }),
-			/Printed by a benchmark written for this comparison, whose source is below/,
+			/Printed by a benchmark written for this comparison, whose source is at the end of the page/,
 		);
 		assert.match(
 			describeMeasurement({ ...MEASUREMENT, timings: [opens] }),
@@ -173,7 +165,7 @@ describe('renderPerformance', () => {
 	it('states a change in speed or memory only when the runs support it', () => {
 		assert.match(
 			html,
-			/<h3>Time<\/h3><span class="chip chip--green">▼ 50% less<.*<span>110 ms<\/span>.*<strong>55 ms</,
+			/<h3>Time<\/h3><span class="chip chip--green">▼ 40% to 58% less<.*<span>110 ms<\/span>.*<strong>55 ms</,
 		);
 		assert.match(
 			html,
@@ -194,14 +186,14 @@ describe('renderPerformance', () => {
 			output: null,
 			runs: { base: 3, head: 3 },
 		};
-		const page = renderPerformance(PR, 'x', { ...MEASUREMENT, methods: [method] });
+		const page = renderPerformance(PULL, 'x', { ...MEASUREMENT, methods: [method] });
 		const places = [
 			'<h2>Start',
 			'<h2>Size',
-			'<h2>Every run of Start',
+			'<h2>Every run: Start',
 			'<h2>Built files by kind',
-			'<h2>How it was measured',
-			'<h2>Repeat it yourself',
+			'<h2>How this was made, and how to repeat it',
+			'<h3>Repeat it yourself',
 		].map((heading) => page.indexOf(heading));
 
 		assert.deepEqual(pageProblems(page), []);
@@ -213,7 +205,7 @@ describe('renderPerformance', () => {
 
 	it('shows how both commits were built', () => {
 		const app = { ...MEASUREMENT.app, build: 'go build' };
-		const page = renderPerformance(PR, 'x', { ...MEASUREMENT, built: null, app });
+		const page = renderPerformance(PULL, 'x', { ...MEASUREMENT, built: null, app });
 
 		assert.match(page, /Built with<\/dt><dd><code translate="no">go build<\/code>/);
 	});
@@ -226,10 +218,10 @@ describe('renderPerformance', () => {
 	it('says how many runs are behind the figures, and how many files a page downloads only when that changed', () => {
 		const more = { ...MEASUREMENT.pageLoad, head: { ...side(6000, 1500), requests: 5 } };
 
-		assert.match(html, /the line is the median of the 3 on each commit/);
+		assert.match(textOf(html), /the line is the median of the 3 on each commit/);
 		assert.match(html, /First load of <code translate="no">\/<\/code><\/p>/);
 		assert.match(
-			renderPerformance(PR, 'x', { ...MEASUREMENT, pageLoad: more }),
+			renderPerformance(PULL, 'x', { ...MEASUREMENT, pageLoad: more }),
 			/First load of <code translate="no">\/<\/code>, 5 files \(was 4\)/,
 		);
 	});
@@ -243,7 +235,7 @@ describe('renderPerformance', () => {
 			base: [1400, 1400],
 			head: [2, 2],
 		};
-		const page = renderPerformance(PR, 'x', { ...MEASUREMENT, timings: [queries] });
+		const page = renderPerformance(PULL, 'x', { ...MEASUREMENT, timings: [queries] });
 
 		assert.match(page, /<h3>Queries<\/h3><span class="chip chip--green">.*<span>1,400<\/span>.*<strong>2</);
 		assert.ok(page.indexOf('<h2>Report') < page.indexOf('<h2>The page'));
@@ -251,7 +243,7 @@ describe('renderPerformance', () => {
 	});
 
 	it('leaves out what was not measured', () => {
-		const sizes = renderPerformance(PR, 'x', {
+		const sizes = renderPerformance(PULL, 'x', {
 			...MEASUREMENT,
 			built: null,
 			pageRuns: [],

@@ -3,10 +3,22 @@
 import { sentOf } from '../../lib/runs/compare-runs.mjs';
 import { placeCalls } from '../../lib/runs/place-calls.mjs';
 import { MAX_SENT } from '../../lib/runs/stand-in.mjs';
+import { escapeHtml, inlineCode, plural } from '../html.mjs';
 import { LINES_STYLE, renderEdit } from '../marked-lines.mjs';
-import { escapeHtml, inlineCode, plural, renderPage } from '../page.mjs';
-import { SITUATION_STYLE, cutOutputs, markMadeUp, renderAdded, renderServices, renderWay } from '../situation.mjs';
+import { renderPage } from '../page.mjs';
+import {
+	SITUATION_STYLE,
+	countRuns,
+	cutOutputs,
+	makingOf,
+	markMadeUp,
+	renderAdded,
+	renderServices,
+	renderWay,
+} from '../situation.mjs';
+import { RECORDED } from '../sources.mjs';
 import { nameAddresses } from './address.mjs';
+import { explainBehaviours } from './behaviour.mjs';
 import { describeCalls, listFigures } from './say-calls.mjs';
 import { WATERFALL_STYLE, renderWaterfall } from './waterfall.mjs';
 
@@ -129,14 +141,15 @@ function renderSigns({ base, head }) {
 	const signs = [
 		'Lengths show order, not time. Calls on the same step were open together.',
 		...(isMarked ? ['− only before, + only after, ↕ at another place.'] : []),
-		...(hasPause ? ['A dotted line is a pause before a new attempt.'] : []),
+		...(hasPause ? ['A dotted line is a pause before a retry.'] : []),
+		...explainBehaviours([...base.calls, ...head.calls]),
 	];
 
 	return `<p class="signs">${signs.join(' ')}</p>`;
 }
 
 /** Renders one situation. */
-function renderCase(run, item, { hasNames, madeUp }) {
+function renderCase(run, item, { hasNames, given }, isFirst) {
 	const { base, head, control } = item;
 	const nameOf = nameAddresses([...base.calls, ...head.calls]);
 	const scale = {
@@ -144,9 +157,9 @@ function renderCase(run, item, { hasNames, madeUp }) {
 		steps: Math.max(1, ...[base, head].map(({ calls }) => placeCalls(calls).steps)),
 		names: hasNames,
 	};
-	const calls = `${renderFigures(item)}<div class="falls">${renderWaterfall('base', base, scale)}${renderWaterfall('head', head, scale)}</div>${renderSigns(item)}${renderAddresses(item, nameOf)}${renderSent(item, nameOf)}${renderResult(item, madeUp)}`;
+	const calls = `${renderFigures(item)}<div class="falls">${renderWaterfall('base', base, scale)}${renderWaterfall('head', head, scale)}</div>${renderSigns(item)}${renderAddresses(item, nameOf)}${renderSent(item, nameOf)}${renderResult(item, markMadeUp(given, item))}`;
 
-	return `<section class="card case"><h2>${inlineCode(item.title)}</h2><p class="said"><strong>${escapeHtml(capitalize(describeCalls(item)))}.</strong>${control ? ` ${inlineCode(control)}` : ''}</p>${renderWay(item, run)}${control ? `<details><summary>Show the calls</summary><div class="fold">${calls}</div></details>` : calls}</section>`;
+	return `<section class="card case"${isFirst ? ` id="${RECORDED}"` : ''}><h2>${inlineCode(item.title)}</h2><p class="said"><strong>${escapeHtml(capitalize(describeCalls(item)))}.</strong>${control ? ` ${inlineCode(control)}` : ''}</p>${renderWay(item, run)}${control ? `<details><summary>Show the calls</summary><div class="fold">${calls}</div></details>` : calls}</section>`;
 }
 
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -165,7 +178,7 @@ export function renderNetwork(run, { summary, files, services, cases }) {
 	const blocked = [...new Set(sides.flatMap(({ outcome }) => outcome.blocked ?? []))];
 	const first = cases.find(({ control }) => !control);
 	const varying = cases.filter(({ base, head }) => base.varies || head.varies);
-	const shown = { hasNames: names.size > 1, madeUp: markMadeUp(services, files) };
+	const shown = { hasNames: names.size > 1, given: { services, files, scene: run.scene } };
 
 	return renderPage(run, {
 		kind: 'Network calls',
@@ -176,7 +189,7 @@ export function renderNetwork(run, { summary, files, services, cases }) {
 		style: STYLE,
 		body: [
 			renderServices(services, cases),
-			...cases.map((item) => renderCase(run, item, shown)),
+			...cases.map((item, index) => renderCase(run, item, shown, index === 0)),
 			renderAdded(files),
 		].join('\n'),
 		notes: [
@@ -192,5 +205,10 @@ export function renderNetwork(run, { summary, files, services, cases }) {
 					]
 				: []),
 		],
+		making: makingOf(
+			run,
+			{ services, files, cases },
+			`Scripts played ${plural(cases.length, 'situation')} on both commits in turns, ${countRuns(sides)} on each, and recorded every call over HTTP.`,
+		),
 	});
 }

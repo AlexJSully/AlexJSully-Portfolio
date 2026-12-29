@@ -24,15 +24,15 @@ describe('describeCalls', () => {
 					'calls',
 				]),
 			),
-			'3 calls instead of 1; 2 new attempts after a failure, and none before; a pause of 300 ms before new attempts',
+			'3 calls instead of 1; 2 retries after a failure, and none before; a pause of 300 ms before retries',
 		));
 
-	it('says when the pause before new attempts is another, or gone', () => {
+	it('says when the pause before retries is another, or gone', () => {
 		const paused = (before, after) =>
 			describeCalls(compared({ waitedMs: before }, { waitedMs: after }, ['waitedMs']));
 
-		assert.equal(paused(100, 200), 'a pause of 200 ms before new attempts, was 100 ms');
-		assert.equal(paused(100, 0), 'no pause before new attempts, was 100 ms');
+		assert.equal(paused(100, 200), 'a pause of 200 ms before retries, was 100 ms');
+		assert.equal(paused(100, 0), 'no pause before retries, was 100 ms');
 	});
 
 	it('says when nothing is called any more, or nothing was', () => {
@@ -62,9 +62,7 @@ describe('listFigures', () => {
 	it('sets the figures that differ apart', () => {
 		const differing = listFigures(compared({}, { waitedMs: 1500 }, ['waitedMs'])).filter(({ differs }) => differs);
 
-		assert.deepEqual(differing, [
-			{ name: 'Pause before new attempts', before: 'none', after: '1.50 s', differs: true },
-		]);
+		assert.deepEqual(differing, [{ name: 'Pause before retries', before: 'none', after: '1.50 s', differs: true }]);
 	});
 
 	it('names no time but the pause that the code itself makes', () => {
@@ -72,7 +70,7 @@ describe('listFigures', () => {
 
 		assert.deepEqual(
 			figures.filter(({ after }) => /\d m?s$/.test(after)).map(({ name }) => name),
-			['Pause before new attempts'],
+			['Pause before retries'],
 		);
 	});
 });

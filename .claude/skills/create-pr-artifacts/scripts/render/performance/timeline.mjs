@@ -1,5 +1,5 @@
 // Draws a figure over the time of one run, for each commit, so that a stutter or a leak shows as a shape.
-import { escapeHtml } from '../page.mjs';
+import { escapeHtml } from '../html.mjs';
 import { FORMATS } from './figures.mjs';
 
 /** Size of one drawing in its own units, which stretch to the width of the page. */

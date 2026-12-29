@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { lock } from './lib/core/lock.mjs';
 import { run as runProcess } from './lib/core/processes.mjs';
 import { createRun, loadRun } from './lib/core/run-state.mjs';
+import { DATA as PAGES, newRun } from './test-support/build-run.mjs';
 import { CHANGE } from './test-support/forms.mjs';
 
 const DATA = {
@@ -27,6 +28,10 @@ async function cliApart(cache, args, env = {}) {
 const saved = createRun({
 	repo: 'o/r',
 	number: 7,
+	title: 'x',
+	body: '',
+	commits: [],
+	issues: [],
 	author: 'robin',
 	trusted: false,
 	results: {},
@@ -39,8 +44,8 @@ const saved = createRun({
 
 const WITHOUT_SCRIPTS = process.platform === 'win32' && 'Windows does not run a shell script as `gh`';
 
-/** Runs `collect` with a `gh` that is signed in and answers with these cases of a shell script. */
-async function collectWith(cases) {
+/** Runs a command with a `gh` that is signed in and answers with these cases of a shell script. */
+async function cliWith(cases, args, env = {}) {
 	const bin = mkdtempSync(join(tmpdir(), 'gh-'));
 
 	writeFileSync(
@@ -50,14 +55,17 @@ async function collectWith(cases) {
 	);
 
 	try {
-		return await runProcess(process.execPath, [CLI, 'collect', '7', '--repo', 'o/r'], {
-			env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` },
+		return await runProcess(process.execPath, [CLI, ...args], {
+			env: { ...process.env, ...env, PATH: `${bin}${delimiter}${process.env.PATH}` },
 			timeoutMs: 30_000,
 		});
 	} finally {
 		rmSync(bin, { recursive: true, force: true });
 	}
 }
+
+/** Runs `collect` that way. */
+const collectWith = (cases) => cliWith(cases, ['collect', '7', '--repo', 'o/r']);
 
 /** The cache folder of the commands whose exit codes are checked. */
 const apart = mkdtempSync(join(tmpdir(), 'cache-'));
@@ -73,7 +81,10 @@ describe('create-pr-artifacts', () => {
 		const { status, stdout } = await cli('--help');
 
 		assert.equal(status, 0);
-		assert.match(stdout, /Exit codes\n {2}0 {2}done[\s\S]*6 {2}the pull request has a new commit/);
+		assert.match(
+			stdout,
+			/Exit codes\n {2}0 {2}done[\s\S]*6 {2}the pull request has a new commit[\s\S]*9 {2}drafts wait for their audit/,
+		);
 	});
 
 	for (const [args, exitCode, message] of [
@@ -86,6 +97,8 @@ describe('create-pr-artifacts', () => {
 		[['collect', '7', '--with', 'video'], 2, /The artifacts are visual-diff, code-tour, /],
 		[['setup'], 5, /Ask the user whether to download/],
 		[['prepare', '--run', saved.dir], 5, /Ask the user whether to run code by robin/],
+		[['audit'], 2, /--run is required/],
+		[['audit', '--run', saved.dir], 2, /No page waits for an audit/],
 		[['publish', '--run', saved.dir, '--yes'], 2, /Nothing is ready/],
 	]) {
 		it(`exits with ${exitCode} for ${args[0]} ${args
@@ -188,6 +201,46 @@ describe('create-pr-artifacts', () => {
 			assert.equal(loadRun(saved.dir).results.demo.status, 'skipped');
 		} finally {
 			rmSync(cache, { recursive: true, force: true });
+		}
+	});
+
+	it('ends with exit code 9 until the audit of the drafts is done', { skip: WITHOUT_SCRIPTS }, async () => {
+		const run = newRun();
+		const { madeWith, change, sources, 'code-tour': tour } = PAGES;
+		const step = (name) => cliWith('*trees*) ;;', [name, '--run', run.dir], { CREATE_PR_ARTIFACTS_CACHE: apart });
+
+		writeFileSync(join(run.dir, 'data.json'), JSON.stringify({ madeWith, change, sources, 'code-tour': tour }));
+
+		try {
+			const built = await step('build');
+
+			assert.equal(built.status, 9, built.stderr);
+			assert.match(built.stdout, /^Drafts \(1\), which nobody may see before their audit/);
+
+			const early = await step('audit');
+
+			assert.equal(early.status, 9);
+			assert.match(early.stderr, /Answer .*audit\.md first/);
+			assert.equal((await step('publish')).status, 2);
+
+			const questions = readFileSync(join(run.dir, 'audit.md'), 'utf8');
+			const [, id] = /"audit": "(\w+)"/.exec(questions);
+			const isWrong = (number) => /invoices/.test(questions.split(/^### /m)[number]);
+			const count = questions.split(/^### /m).length - 1;
+			const numbers = Array.from({ length: count }, (_, index) => index + 1);
+			const answers = numbers.map((number) => [number, isWrong(number) ? 'no: that sends invoices' : 'yes']);
+
+			writeFileSync(
+				join(run.dir, 'audit.json'),
+				JSON.stringify({ audit: id, by: 'unknown', context: 'same', answers: Object.fromEntries(answers) }),
+			);
+
+			const done = await step('audit');
+
+			assert.equal(done.status, 0, done.stderr);
+			assert.match(done.stdout, /Ready \(1\):\n- code-tour: /);
+		} finally {
+			rmSync(run.dir, { recursive: true, force: true });
 		}
 	});
 

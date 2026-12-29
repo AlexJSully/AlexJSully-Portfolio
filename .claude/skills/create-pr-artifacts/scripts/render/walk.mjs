@@ -1,7 +1,7 @@
 // Describes each step of a walk through a comparison, and finds the arrows it goes along on each side.
 import { labelOf } from './diagram.mjs';
 import { renderVersions } from './focus.mjs';
-import { escapeHtml, inlineCode } from './page.mjs';
+import { escapeHtml, inlineCode } from './html.mjs';
 
 /**
  * One step of a walk, which goes along an arrow in either direction.

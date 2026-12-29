@@ -60,6 +60,19 @@ const MAX_TEXT = 100_000;
  * @property {string[]} [blocked] Hosts that the page tried to reach and that nothing plays.
  */
 
+/**
+ * Leaves the screenshots out of what both commits did, because a record holds no picture that no page shows.
+ *
+ * @template {{ base: { outcome: Outcome }, head: { outcome: Outcome } }} Sides
+ * @param {Sides} sides What both commits did.
+ * @returns {Sides} The same without the screenshots.
+ */
+export function withoutPictures({ base, head, ...rest }) {
+	const strip = ({ outcome: { png: _png, ...outcome }, ...side }) => ({ ...side, outcome });
+
+	return { ...rest, base: strip(base), head: strip(head) };
+}
+
 /** Runs a command, and undoes what it did to the files. */
 async function playCommand({ run, tidy }, { command }, side) {
 	const cwd = appDir(run, side);

@@ -61,15 +61,17 @@ function checkGroups(check, graph, path) {
  * @param {import('./checker.mjs').Checker} check Collects the problems.
  * @param {{ nodes: object[], edges: object[], groups?: object[] } | undefined} graph The diagram.
  * @param {string} path Its path in the data.
- * @param {{ node?: string[], edge?: string[] }} [more] Fields of a box and of an arrow beside the usual ones.
+ * @param {{ node?: string[], edge?: string[], hasKinds?: boolean }} [more] Fields of a box and of an arrow beside the
+ *     usual ones, and whether a box says how the pull request affects it.
  */
-export function checkGraph(check, graph, path, { node: nodeFields = [], edge: edgeFields = [] } = {}) {
+export function checkGraph(check, graph, path, { node: nodeFields = [], edge: edgeFields = [], hasKinds = true } = {}) {
 	const ids = new Set();
+	const fields = ['id', 'label', 'detail', 'shape', ...(hasKinds ? ['kind'] : []), 'group', ...nodeFields];
 
 	check.list(graph?.nodes, `${path}.nodes`, 1, MAX_NODES).forEach((node, index) => {
 		const at = `${path}.nodes[${index}]`;
 
-		check.keys(node, at, ['id', 'label', 'detail', 'shape', 'kind', 'group', ...nodeFields]);
+		check.keys(node, at, fields);
 		check.prose(node.label, `${at}.label`, 48);
 
 		if (node.detail) {
@@ -84,7 +86,7 @@ export function checkGraph(check, graph, path, { node: nodeFields = [], edge: ed
 			check.add(`${at}.shape`, `must be one of ${Object.keys(SHAPES).join(', ')}`);
 		}
 
-		if (!KINDS.includes(node.kind)) {
+		if (hasKinds && !KINDS.includes(node.kind)) {
 			check.add(`${at}.kind`, `must be one of ${KINDS.join(', ')}`);
 		}
 

@@ -1,9 +1,9 @@
 // Draws the calls of one commit in the order in which they were made, each as a bar on numbered steps that both commits
 // share. The steps show which calls were open together, and no time.
 import { placeCalls } from '../../lib/runs/place-calls.mjs';
-import { escapeHtml, inlineCode, plural } from '../page.mjs';
-import { formatMs } from '../performance/figures.mjs';
+import { escapeHtml, inlineCode, plural } from '../html.mjs';
 import { shapeOf } from './address.mjs';
+import { nameBehaviour, renderBehaviour } from './behaviour.mjs';
 import { sayEnd } from './say-calls.mjs';
 
 /** The most rows that are shown before the rest is folded. */
@@ -25,6 +25,7 @@ export const WATERFALL_STYLE = `
 .call .sign{font:700 14px/1 ui-monospace,monospace;color:var(--mark);text-align:center}
 .call .what{min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .call .what small{display:block;color:var(--muted);font-size:12px}
+.call .did{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin-top:3px;font-size:12px}
 .call .end{font-weight:600;font-variant-numeric:tabular-nums}
 .call .end.bad{color:var(--red)}.call .end.worse{color:var(--amber)}
 .before-side{--mark:var(--red);--mark-bg:var(--red-bg)}
@@ -71,7 +72,7 @@ export function groupCalls(calls, marks, nameOf) {
 			shapeOf(nameOf(call)),
 			change,
 			sayEnd(call).tone,
-			call.retry > 0,
+			nameBehaviour(call)?.label,
 		]);
 		const last = runs.at(-1);
 
@@ -94,19 +95,8 @@ const share = (value, steps) => `${((value / steps) * 100).toFixed(2)}%`;
 /** Says on which steps something is, from the lines between steps where it starts and ends. */
 const saySteps = (from, to) => (to - from === 1 ? `step ${to}` : `steps ${from + 1} to ${to}`);
 
-/** Says what a row is beside its address: its service, its attempt, and whether it repeats a call that had not failed. */
-function describeRow({ calls }, names) {
-	const [call] = calls;
-	const pause = call.waitedMs > 0 ? `, after a pause of ${formatMs(call.waitedMs)}` : '';
-
-	return [
-		names ? escapeHtml(call.service) : '',
-		call.retry > 0 ? `attempt ${call.retry + 1}${pause}` : '',
-		calls.every(({ isAgain }) => isAgain) ? 'asked again without a failure' : '',
-	]
-		.filter(Boolean)
-		.join(' · ');
-}
+/** Returns an address as HTML that may break before each of its parts. */
+const breakable = (address) => escapeHtml(address).replace(/(?<=[^\s/])\//g, '<wbr>/');
 
 /** Draws one row. */
 function renderRow(row, side, places, { steps, names }) {
@@ -123,11 +113,11 @@ function renderRow(row, side, places, { steps, names }) {
 
 		return `${pause}<i class="${sayEnd(call).tone}" ${at(from, to)} title="${escapeHtml(title)}"></i>`;
 	});
-	const about = describeRow(row, names);
+	const about = `${names ? `<small>${escapeHtml(calls[0].service)}</small>` : ''}${renderBehaviour(calls)}`;
 	const lastStep = Math.max(...calls.map((call) => placeOf(call).to));
 	const order = `<span class="sr"> on ${saySteps(placeOf(calls[0]).from, lastStep)}, </span>`;
 
-	return `<li class="call call--${change}"><span class="sign" aria-hidden="true">${sign}</span><span class="what"><span class="sr">${said}</span>${count}<code translate="no">${escapeHtml(`${calls[0].method} ${path}`)}</code>${about ? `<small>${about}</small>` : ''}</span><span class="steps" aria-hidden="true">${bars.join('')}</span>${order}<span class="end ${tone}">${text}</span></li>`;
+	return `<li class="call call--${change}"><span class="sign" aria-hidden="true">${sign}</span><span class="what"><span class="sr">${said}</span>${count}<code translate="no">${breakable(`${calls[0].method} ${path}`)}</code>${about}</span><span class="steps" aria-hidden="true">${bars.join('')}</span>${order}<span class="end ${tone}">${text}</span></li>`;
 }
 
 /**

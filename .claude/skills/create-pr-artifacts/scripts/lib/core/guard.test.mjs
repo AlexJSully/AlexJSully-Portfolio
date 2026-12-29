@@ -4,7 +4,15 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { FAKE_CREDENTIALS, FAKE_SECRET, PRINTED_SECRETS, fakePrivateKey } from '../../test-support/fake-secret.mjs';
-import { MAX_HTML_BYTES, cleanOutput, pageProblems, privateValueProblems, redact, withoutPort } from './guard.mjs';
+import {
+	MAX_HTML_BYTES,
+	POLICY,
+	cleanOutput,
+	pageProblems,
+	privateValueProblems,
+	redact,
+	withoutPort,
+} from './guard.mjs';
 
 describe('redact', () => {
 	for (const [kind, value] of Object.entries(FAKE_CREDENTIALS)) {
@@ -218,19 +226,19 @@ describe('withoutPort', () => {
 });
 
 describe('pageProblems', () => {
+	const problemsOf = (html) => pageProblems(`<meta http-equiv="Content-Security-Policy" content="${POLICY}">${html}`);
+
 	it('accepts what GitHub renders: styles, data images, links and inline handlers', () => {
 		const html = `<style>a{color:red;background:url(data:image/png;base64,AAAA)}</style>
 			<img src="data:image/webp;base64,AAAA"><a href="https://github.com/o/r/blob/abc/f#L1">f</a>
-			<button onclick="this.hidden=true">x</button><svg><use href="#a"/></svg>`;
+			<style>b{background:url( "data:image/png;base64,AAAA" )}</style>
+			<button onclick="this.hidden=true; const action = 'a'; part.open=true">x</button><svg><use href="#a"/></svg>`;
 
-		assert.deepEqual(pageProblems(html), []);
+		assert.deepEqual(problemsOf(html), []);
 	});
 
 	it('accepts escaped code that mentions a script or an outside file', () => {
-		assert.deepEqual(
-			pageProblems('<pre>&lt;script src="https://cdn.example.com/a.js"&gt; url(https://x)</pre>'),
-			[],
-		);
+		assert.deepEqual(problemsOf('<pre>&lt;script src="https://cdn.example.com/a.js"&gt; url(https://x)</pre>'), []);
 	});
 
 	for (const [label, html, expected] of [
@@ -239,17 +247,30 @@ describe('pageProblems', () => {
 		['an outside image', '<img alt="" src="https://example.com/a.png">', /loads an outside file/],
 		['an outside font', '<style>@import "https://x.example/a.css";</style>', /from its styles/],
 		['an outside background', '<p style="background:url(//x.example/a.png)">', /from its styles/],
+		['a request in a handler', '<b onclick="fetch(\'/a\')">', /a handler that uses fetch/],
+		['an escaped request in a handler', '<b onclick="&#102;etch(&quot;/a&quot;)">', /a handler that uses fetch/],
+		['a cookie in a handler', '<b onfocus="x=document.cookie">', /a handler that uses cookie/],
+		['storage in a handler without quotes', '<b onblur=localStorage.clear()>', /a handler that uses localStorage/],
+		['another page in a handler', "<b onclick='open(&quot;//x.example&quot;)'>", /a handler that uses open\(\)/],
+		['code that is loaded', '<b onclick="import(\'a\')">', /a handler that uses import\(\)/],
 		['a private value', '<p>jo@company.io</p>', /contains an email address/],
 		['a secret in escaped quotes', `<p>apiKey = &quot;${FAKE_SECRET}&quot;</p>`, /contains a secret value/],
 		['too many bytes', 'x'.repeat(MAX_HTML_BYTES + 1), /over the limit/],
 	]) {
 		it(`reports ${label}`, () => {
-			const problems = pageProblems(html);
+			const problems = problemsOf(html);
 
 			assert.equal(problems.length, 1, problems.join('\n'));
 			assert.match(problems[0], expected);
 		});
 	}
+
+	it('reports a page without the rule that keeps it from the network, or with another one', () => {
+		const expected = ['has no rule that keeps it from the network'];
+
+		assert.deepEqual(pageProblems('<p>Text</p>'), expected);
+		assert.deepEqual(pageProblems('<meta http-equiv="Content-Security-Policy" content="default-src *">'), expected);
+	});
 });
 
 describe('privateValueProblems', () => {

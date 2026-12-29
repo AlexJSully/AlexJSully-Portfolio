@@ -10,8 +10,11 @@ import {
 	renderNotice,
 	renderSearch,
 } from './contract-map.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp } from './html.mjs';
+import { renderLink } from './link.mjs';
 import { LINES_STYLE, renderEdit } from './marked-lines.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp, renderPage } from './page.mjs';
+import { readBoth } from './methods.mjs';
+import { renderPage } from './page.mjs';
 import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from './viewer.mjs';
 
 /** The most places that are named where the repository still has an old name. */
@@ -55,7 +58,8 @@ const STYLE = `
  * @property {string} [find] What a caller has in their code.
  * @property {string} [use] What goes there instead. An edit without it leaves `find` out.
  * @property {string} [action] What a caller has to do.
- * @property {{ before?: string, after?: string }} [calls] The code of a caller before and after.
+ * @property {{ before?: string, after?: string, file?: string }} [calls] The code of a caller before and after, and the file
+ *     that both are from. Without one, the code is made up.
  * @property {string} [ifNothing] What happens to code that stays as it is.
  * @property {Definition} [before] Where base defines it. A new one has none.
  * @property {Definition} [after] Where head defines it. A removed one has none.
@@ -83,7 +87,11 @@ function sayFate({ before, after }) {
 
 /** Renders a link to lines of a file on one commit. */
 const linkTo = (pr, text, sha, { file, lines }) =>
-	`<a href="${fileUrl(pr.repo, sha, file, lines)}">${text}: <code translate="no">${escapeHtml(`${file}:${lines[0]}`)}</code></a>`;
+	renderLink(
+		pr,
+		fileUrl(pr.repo, sha, file, lines),
+		`${text}: <code translate="no">${escapeHtml(`${file}:${lines[0]}`)}</code>`,
+	);
 
 /** Renders the links to the lines that define a thing on each commit. */
 function renderLinks(pr, { before, after, stillWorks }) {
@@ -104,15 +112,31 @@ function renderLeft(pr, { left }) {
 
 	const places = left
 		.slice(0, MOST_LEFT)
-		.map(
-			({ path, line }) =>
-				`<a href="${fileUrl(pr.repo, pr.headSha, path, [line, line])}"><code translate="no">${escapeHtml(`${path}:${line}`)}</code></a>`,
+		.map(({ path, line }) =>
+			renderLink(
+				pr,
+				fileUrl(pr.repo, pr.headSha, path, [line, line]),
+				`<code translate="no">${escapeHtml(`${path}:${line}`)}</code>`,
+			),
 		);
 	const more = left.length > MOST_LEFT ? `, and ${plural(left.length - MOST_LEFT, 'more file')}` : '';
 
 	return left.length > 0
 		? `<p><strong>Check whether each belongs there:</strong> the old name is still in ${places.join(', ')}${more}.</p>`
 		: '<p>The old name is nowhere else in this repository. Not searched: changelogs, generated files, and folders with built, installed or hidden files other than <code translate="no">.github</code>.</p>';
+}
+
+/** Says where the code of a caller is from, or that it is made up. */
+function renderOrigin(pr, { notice, calls: { file } }) {
+	if (file) {
+		return `<p class="links">This code is from ${renderLink(pr, fileUrl(pr.repo, pr.headSha, file), `<code translate="no">${escapeHtml(file)}</code>`)}</p>`;
+	}
+
+	return renderMadeUp(
+		notice === 'result'
+			? 'This code of a caller is an example, and what comes out of it was not recorded from a run.'
+			: 'This code of a caller is an example, not from a real project.',
+	);
 }
 
 /** Renders one entry that asks something of a caller: the edit in their code, or the definitions behind it. */
@@ -122,11 +146,8 @@ function renderEntry(pr, entry, number) {
 		? `<p>The word also stands in <code translate="no">${escapeHtml(before.file)}</code> for something else: ${inlineCode(stillThere)}</p>`
 		: '';
 
-	const madeUp =
-		notice === 'result' ? renderMadeUp('What comes out is an example, and was not recorded from a run.') : '';
-
 	return `<article class="edit" id="edit-${number}" tabindex="-1"><div class="row"><h3>${inlineCode(action)}</h3>${renderNotice(notice)}</div>
-<div class="own">${madeUp}${renderEdit(calls.before, calls.after)}<p><strong>If you change nothing:</strong> ${inlineCode(ifNothing)}</p>${after ? `<p class="links">${linkTo(pr, 'New definition', pr.headSha, after)}</p>` : ''}</div>
+<div class="own">${renderOrigin(pr, entry)}${renderEdit(calls.before, calls.after)}<p><strong>If you change nothing:</strong> ${inlineCode(ifNothing)}</p>${after ? `<p class="links">${linkTo(pr, 'New definition', pr.headSha, after)}</p>` : ''}</div>
 <div class="proof"><p>${inlineCode(what)}</p>${renderEdit(before?.signature, after?.signature)}<p class="row links">${renderLinks(pr, entry)}</p>${still}${renderLeft(pr, entry)}</div></article>`;
 }
 
@@ -204,5 +225,17 @@ export function renderContract(pr, { summary, entries }) {
 		notes: [
 			'The AI model wrote this list from the code. It can miss a change, and nobody ran the code before and after.',
 		],
+		making: {
+			...readBoth(
+				pr,
+				'Nothing was run. Scripts looked up each name and signature in the lines of its commit.',
+				...(entries.some(({ left }) => left)
+					? ['Scripts searched the commit after the change for each name that is gone.']
+					: []),
+			),
+			madeUp: asking.some(({ calls }) => !calls.file)
+				? ['The code of callers, wherever this page does not name the file that it is from.']
+				: [],
+		},
 	});
 }
