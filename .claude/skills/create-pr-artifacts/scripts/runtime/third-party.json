@@ -6,7 +6,7 @@
 		"url": "https://github.com/highlightjs/highlight.js/tree/11.12.0",
 		"does": "Finds the words to colour in code, while a page is built",
 		"arrives": "npm, on `setup`",
-		"reaches": "The code to colour. It runs without the environment, the network, other programs, or the right to write",
+		"reaches": "The code to colour. It runs without the environment, other programs, or the right to write, and on Node.js 25 or later without the network",
 		"integrity": "sha512-nbfWpyRMcMrPMmDwJB+dhX/eiaPKtc2RB+0QZskqJ3WjRA/FDS0e9hZrx8EC/lbEv8gXy98FcDbNa/dspAaJMg==",
 		"scan": {
 			"date": "2026-12-29",
