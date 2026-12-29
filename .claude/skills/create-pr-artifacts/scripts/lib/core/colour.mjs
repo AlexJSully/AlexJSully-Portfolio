@@ -23,8 +23,11 @@ const clamp = (value, most) => Math.min(most, Math.max(0, value));
 /** Reads a number or a percentage of `whole`. */
 const numberOf = (text, whole = 1) => (text.endsWith('%') ? (Number.parseFloat(text) / 100) * whole : Number(text));
 
+/** How many degrees each other unit of an angle is. */
+const DEGREES = { turn: 360, rad: 180 / Math.PI, grad: 0.9 };
+
 /** Reads an angle, which is in degrees unless it says otherwise. */
-const degreesOf = (text) => Number.parseFloat(text) * (/turn$/.test(text) ? 360 : 1);
+const degreesOf = (text) => Number.parseFloat(text) * (DEGREES[/turn$|g?rad$/.exec(text)] ?? 1);
 
 function fromHsl([hue, saturation, lightness]) {
 	const [h, s, l] = [
@@ -109,7 +112,7 @@ export const hexOf = (colour) =>
 export const mix = (from, to, part) => from.map((channel, index) => channel + (to[index] - channel) * part);
 
 /** Returns how light a colour is, from 0 to 1, as contrast counts it. */
-export function luminance(colour) {
+function luminance(colour) {
 	const [red, green, blue] = colour.map((channel) => {
 		const share = channel / 255;
 
@@ -126,18 +129,24 @@ export function contrast(one, other) {
 	return (light + 0.05) / (dark + 0.05);
 }
 
-/** Returns whether a colour is clearly dark, so that light text belongs on it. */
+/** Returns whether a colour is dark, so that white text stands out from it more than black text does. */
 export const isDark = (colour) => contrast(colour, WHITE) > contrast(colour, BLACK);
+
+/** How far from grey a colour is that a reader takes for the colour of a brand. */
+export const BRAND_COLOUR = 0.15;
+
+/** The least contrast between a page and its text that shows both were read right and belong together. */
+export const LEAST_PAIR = 3;
 
 /** Returns how far a colour is from grey, from 0 to 1. */
 export const colourfulness = (colour) => (Math.max(...colour) - Math.min(...colour)) / 255;
 
 /**
- * Moves a colour towards black or white until it can be read on every background.
+ * Moves a colour towards black, or towards white when the first background is dark, until it can be read on every one.
  *
  * @param {Colour} colour The colour of the text.
  * @param {Colour[]} backgrounds What it is written on.
- * @returns {Colour | null} The nearest colour that can be read, or `null` when there is none.
+ * @returns {Colour | null} The first colour on the way that can be read, or `null` when there is none.
  */
 export function makeReadable(colour, backgrounds) {
 	const target = isDark(backgrounds[0]) ? WHITE : BLACK;

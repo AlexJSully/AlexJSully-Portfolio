@@ -125,6 +125,13 @@ describe('proveScenes', () => {
 			prove([input, menu]),
 			/scene 1 \("Hidden"\) shows files that are not the same on the base commit \(`a\.txt`, `base\.txt`, `head\.txt`\)/,
 		);
+
+		for (const side of ['base', 'head']) {
+			writeFileSync(join(live.run.dir, side, 'hidden', `y-${side}.txt`), 'x');
+			writeFileSync(join(live.run.dir, side, 'hidden', `z-${side}.txt`), 'x');
+		}
+
+		await assert.rejects(prove([input, menu]), /`head\.txt`, `y-base\.txt`, `y-head\.txt` and 2 more\)/);
 	});
 
 	it('says where a change does show, and refuses a scene on another screen while it shows on the chosen one', async () => {

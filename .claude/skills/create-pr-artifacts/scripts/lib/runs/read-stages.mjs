@@ -45,7 +45,7 @@ function flatten(record, before = '') {
  * @param {string} key The field that names a record.
  * @param {string[]} ids The stages that the commit has.
  * @returns {Record<string, Stage>} What comes out of each stage.
- * @throws {CliError} When a stage is missing or unknown, or a record has no name.
+ * @throws {CliError} When a stage is missing or unknown, a line cannot be read, or a record has no name.
  */
 export function readStages(text, key, ids) {
 	const found = {};
@@ -158,6 +158,15 @@ function follow(name, ids, stages, others) {
 }
 
 /**
+ * Returns the stages that a commit has.
+ *
+ * @param {{ id: string, only?: 'base' | 'head' }[]} stages The stages, in order.
+ * @param {'base' | 'head'} side The commit.
+ * @returns {string[]} Their ids, in order.
+ */
+export const stageIds = (stages, side) => stages.filter(({ only }) => !only || only === side).map(({ id }) => id);
+
+/**
  * Follows every record through both commits.
  *
  * @param {{ id: string, only?: 'base' | 'head' }[]} stages The stages, in order.
@@ -167,8 +176,7 @@ function follow(name, ids, stages, others) {
  * @throws {CliError} When there are more records than a page can show.
  */
 export function followRecords(stages, sides) {
-	const idsOf = (side) => stages.filter(({ only }) => !only || only === side).map(({ id }) => id);
-	const ids = { base: idsOf('base'), head: idsOf('head') };
+	const ids = { base: stageIds(stages, 'base'), head: stageIds(stages, 'head') };
 	const names = [
 		...new Set(
 			['base', 'head'].flatMap((side) =>

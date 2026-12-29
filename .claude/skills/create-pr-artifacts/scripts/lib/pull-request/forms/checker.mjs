@@ -1,5 +1,5 @@
 // Collects the mistakes of a data file, and holds the checks that several forms share.
-import { ACTION_NAMES } from '../../browser/capture.mjs';
+import { ACTION_NAMES, POINTING_ACTIONS } from '../../browser/capture.mjs';
 import { OUTWARD_COMMAND } from '../../core/guard.mjs';
 import { lineCount } from '../excerpts.mjs';
 
@@ -16,9 +16,8 @@ export const MAX_FILE_TEXT = 6000;
 const WITHOUT_SELECTOR = ['type', 'press', 'wait', 'store'];
 const WITH_VALUE = ['fill', 'type', 'select', 'press', 'drag', 'wait', 'hold', 'store'];
 
-/** Actions that take a thing of the scene, which is a place and no element, and a selector that only a name looks like. */
-const AT_THINGS = ['click', 'doubleClick', 'rightClick', 'hover', 'hold', 'drag'];
-const LIKE_A_NAME = /^(?:the|a|an|one|its) [\p{L}\d]/iu;
+/** A selector that only a name looks like. `a` is left out, because `a svg` is a selector as well. */
+const LIKE_A_NAME = /^(?:the|an|one|its) [\p{L}\d]/iu;
 
 /** A name that a shell can set, because a page prints it in a command for the reader to run. */
 const VARIABLE_NAME = /^[A-Za-z_]\w*$/;
@@ -38,6 +37,7 @@ export const COMMAND_RULE = `A command has up to ${MAX_COMMAND} characters, and 
 
 /** Collects problems, each with the path of the value it is about. */
 export class Checker {
+	/** What is wrong, each with the path of the value in the data. @type {string[]} */
 	problems = [];
 
 	/**
@@ -205,8 +205,11 @@ function checkThings(check, { action, selector, value }, at, things) {
 
 	if (!isNamed && LIKE_A_NAME.test(selector ?? '')) {
 		check.add(`${at}.selector`, `"${selector}" is not one of the \`things\` of \`scene\`, which are: ${known}`);
-	} else if (isNamed && !AT_THINGS.includes(action)) {
-		check.add(`${at}.action`, `works on an element, and "${selector}" is a place; use ${AT_THINGS.join(', ')}`);
+	} else if (isNamed && !POINTING_ACTIONS.includes(action)) {
+		check.add(
+			`${at}.action`,
+			`works on an element, and "${selector}" is a place; use ${POINTING_ACTIONS.join(', ')}`,
+		);
 	}
 
 	if (action === 'drag' && (isNamed || LIKE_A_NAME.test(value ?? ''))) {

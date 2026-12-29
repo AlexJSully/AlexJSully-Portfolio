@@ -66,6 +66,33 @@ export function runsCode(name, form) {
 	return Boolean(form) && !form.skip && (NEEDS_CODE.includes(name) || Boolean(recorded && !recorded.skip));
 }
 
+/**
+ * Returns whether an artifact opens a page of the application as its form is filled in.
+ *
+ * @param {string} name The artifact.
+ * @param {any} form Its form, or a reason to skip it.
+ * @returns {boolean} Whether it does.
+ */
+export function opensPage(name, form) {
+	if (!form || form.skip) {
+		return false;
+	}
+
+	switch (name) {
+		case 'visual-diff':
+			return true;
+		case 'performance':
+			return Boolean(form.page || !form.timing?.length);
+		case 'network':
+		case 'bug-fix':
+			return form.cases.some(({ page }) => page);
+		case 'demo':
+			return form.scenes.some(({ kind }) => kind === 'ui');
+		default:
+			return false;
+	}
+}
+
 /** Kinds a person does not review line by line. */
 export const NOT_REVIEWED = ['lockfile', 'generated', 'asset'];
 

@@ -4,12 +4,12 @@ import { describeFlow, renderPipeline } from '../../render/pipeline.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { SIDES } from '../project/workspace.mjs';
 import { stagesOf } from '../pull-request/forms/recorded.mjs';
-import { followRecords, readStages } from '../runs/read-stages.mjs';
+import { followRecords, readStages, stageIds } from '../runs/read-stages.mjs';
 import { runCase } from '../runs/run-case.mjs';
 
 /** Reads the stages of one commit, which have to be the same in every run. */
 function readSide(outcomes, { key, stages, command }, side) {
-	const ids = stages.filter(({ only }) => !only || only === side).map(({ id }) => id);
+	const ids = stageIds(stages, side);
 	const [first] = outcomes;
 	const failed = outcomes.find(({ exit }) => exit !== 0);
 

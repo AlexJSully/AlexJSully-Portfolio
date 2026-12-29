@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { openTestBrowser } from '../../test-support/browser.mjs';
 import { FAKE_SECRET, fakePrivateKey } from '../../test-support/fake-secret.mjs';
@@ -105,6 +105,36 @@ describe('toPublishedVideo', () => {
 			toPublishedVideo(webm, dir, async () => {}),
 			/the demo is 10000000 bytes, over the limit/,
 		);
+	});
+});
+
+describe('toPublishedVideo, when every MP4 is too large', () => {
+	const path = process.env.PATH;
+
+	// Stands in for `ffmpeg`, which would need minutes to write a video of this size.
+	before(() => {
+		const program = join(dir, 'ffmpeg');
+
+		writeFileSync(
+			program,
+			`#!${process.execPath}
+const file = process.argv.at(-1);
+if (file === '-encoders') console.log('libx264');
+else require('node:fs').writeFileSync(file, Buffer.alloc(${MAX_VIDEO_BYTES}));`,
+		);
+		chmodSync(program, 0o755);
+		process.env.PATH = `${dir}${delimiter}${path}`;
+	});
+
+	after(() => {
+		process.env.PATH = path;
+	});
+
+	it('keeps the WebM, and says that the MP4 was too large', async () => {
+		const webm = join(dir, 'small.webm');
+
+		writeFileSync(webm, 'x');
+		assert.deepEqual(await toPublishedVideo(webm, dir, NEVER), { file: webm, note: 'its MP4 was over 10 MB' });
 	});
 });
 

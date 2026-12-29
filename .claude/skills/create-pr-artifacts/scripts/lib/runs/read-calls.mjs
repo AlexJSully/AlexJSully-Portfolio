@@ -1,8 +1,13 @@
 // Reads what a list of calls says: which are repeated after a failure, which are asked twice, how many run at once, and
 // which only one commit makes.
 
-/** Returns whether a call got no answer, or one after which asking again can help. */
-const isFailed = ({ status }) => status === 0 || status === 408 || status === 429 || status >= 500;
+/**
+ * Returns whether a call got no answer, or one after which asking again can help.
+ *
+ * @param {Pick<import('./stand-in.mjs').Call, 'status'>} call The call.
+ * @returns {boolean} `true` for no answer, a timeout, too many requests, and an error of the server.
+ */
+export const isFailed = ({ status }) => status === 0 || status === 408 || status === 429 || status >= 500;
 
 /** The longest pause in milliseconds that is only the caller's own work, and no wait. */
 const NO_WAIT_MS = 5;
@@ -12,7 +17,7 @@ const NO_WAIT_MS = 5;
  *
  * @typedef {import('./stand-in.mjs').Call & { number: number, retry: number, waitedMs: number, isAgain: boolean, isFailed: boolean }} ReadCall
  *     `retry` counts the attempts before it that failed, `waitedMs` is how long the caller waited after the last of them, and
- *     `isAgain` says that the same call had already been answered.
+ *     `isAgain` says that the same call was made before, and had not failed by then.
  */
 
 /** What makes two calls the same one. */

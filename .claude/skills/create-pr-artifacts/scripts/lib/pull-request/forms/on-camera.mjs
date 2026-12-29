@@ -22,7 +22,7 @@ const PROJECT_TOOLS = new Set(
 const SET_UP =
 	/^(?:ci|i|install|add|sync|restore|build|compile|dev|develop|start|serve|preview|watch|up|test|t|lint|format|check|seed)(?::.*)?$/;
 
-/** Programs that only serve pages or install packages when they are given nothing else to do. */
+/** Programs that count as getting a project ready, whatever they are told to do. */
 const ALWAYS_SET_UP = ['vite', 'serve', 'http-server', 'live-server'];
 
 /** The files that hold the tasks of a program, and the option that names another folder to find them in. */
@@ -114,7 +114,7 @@ export function madeFileIn(command, files) {
 	return undefined;
 }
 
-/** Returns whether a command only gets the project ready, such as an install or a build. */
+/** Returns whether a part of a command gets the project ready, such as an install or a build. */
 function isSetUp(command) {
 	return readCommandLine(command).some(({ programs }) =>
 		programs.some(({ name, words }, index) => {

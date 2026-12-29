@@ -74,6 +74,23 @@ describe('renderPipeline', () => {
 
 	it('links a stage to its lines on the commit that has it', () =>
 		assert.match(html, new RegExp(`blob/${PULL.headSha}/a\\.ts#L1-L2`)));
+
+	it('links a stage that is gone to its lines on the base commit', () => {
+		const gone = { ...STAGE, id: 'old', role: 'check', label: 'Old', file: 'old.ts', only: 'base' };
+		const stages = [STAGE, gone, STAGES[2]];
+		const side = (ids) =>
+			readStages(ids.map((id) => `stage ${id}: [{"id":"a","total":"1"}]`).join('\n'), 'id', ids);
+		const { html: shown } = renderPipeline(PULL, {
+			input: 'x',
+			command: 'node a.js',
+			stages,
+			records: followRecords(stages, { base: side(['read', 'old', 'save']), head: side(['read', 'save']) }),
+			services: [],
+			files: [],
+		});
+
+		assert.match(shown, new RegExp(`blob/${PULL.baseSha}/old\\.ts#L1-L2`));
+	});
 });
 
 describe('describeFlow', () => {

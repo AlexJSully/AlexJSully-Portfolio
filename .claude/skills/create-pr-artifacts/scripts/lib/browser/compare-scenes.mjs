@@ -1,5 +1,6 @@
 // Finds where a scene of a demo first looks or prints different on the base and the head commit.
 import { CliError } from '../core/cli-error.mjs';
+import { withoutPort } from '../core/guard.mjs';
 import { describeRegions, describeStep, failedStep, followSteps, settle, takeShot, visit } from './capture.mjs';
 import { compareCaptures } from './compare-images.mjs';
 import { FILMED, openPages, showPicture } from './record-scenes.mjs';
@@ -26,9 +27,7 @@ function linesOf({ recording, text }) {
 		? `${recording.pieces.map((piece) => piece.text).join('')}\nexit code ${recording.status}`
 		: text;
 
-	return shown
-		.replace(/~\/(?:base|head)(?![\w-])/g, '~')
-		.replace(/\b(localhost|127\.0\.0\.1):\d+/g, '$1')
+	return withoutPort(shown.replace(/~\/(?:base|head)(?![\w-])/g, '~'))
 		.trimEnd()
 		.split('\n');
 }
@@ -263,18 +262,13 @@ async function playScene(canvas, everyPage, { compared = true, isChecked = false
 
 	const isRestyled = Boolean(differsAtStart && steps.length > 0 && pages.base && pages.head && !hasOwnEffect);
 
-	if (!found && atStart) {
-		return { where: atStart, isRestyled, isUnproven, isAtStart: true, isUnused: true };
+	if (found) {
+		const isAtStart = differsAtStart && steps.length > 0;
+
+		return { where: found, isRestyled, isUnproven, ...(isAtStart && { isAtStart }) };
 	}
 
-	return (
-		found && {
-			where: found,
-			isRestyled,
-			isUnproven,
-			...(differsAtStart && steps.length > 0 && { isAtStart: true }),
-		}
-	);
+	return atStart && { where: atStart, isRestyled, isUnproven, isAtStart: true, isUnused: true };
 }
 
 /**

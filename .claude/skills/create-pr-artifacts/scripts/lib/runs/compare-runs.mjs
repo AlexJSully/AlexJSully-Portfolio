@@ -31,26 +31,57 @@ export function sentOf({ sent, headers }) {
 	return [...Object.entries(headers).map(([name, value]) => `${name}: ${value}`), sent].filter(Boolean).join('\n');
 }
 
-/** Returns whether every run of a commit sends the same to the address of a call, however often. */
-function isSteady(outcomes, call) {
+/** Returns each value inside a value of JSON as text, by where it is. */
+const leavesOf = (value, at) =>
+	typeof value === 'object' && value !== null
+		? Object.entries(value).flatMap(([name, inner]) => leavesOf(inner, `${at}/${name}`))
+		: [[at, JSON.stringify(value)]];
+
+/** Returns the parts of a text: the values of JSON, or its lines and the fields of a form. */
+function splitText(text) {
+	try {
+		return leavesOf(JSON.parse(text), 'value');
+	} catch (error) {
+		if (!(error instanceof SyntaxError)) {
+			throw error;
+		}
+
+		return text.split(/[\n&]/).map((part, index) => [`part ${index}`, part]);
+	}
+}
+
+/** Returns what a call sends by parts, of which each can vary by itself, with what identifies all of it. */
+const partsOf = ({ headers, sent, content }) =>
+	Object.fromEntries([
+		...Object.entries(headers).map(([name, value]) => [`header ${name}`, value]),
+		...splitText(sent),
+		['all', content],
+	]);
+
+/** Returns whether every run of a commit sends the same in one part to the address of a call, however often. */
+function isSteady(outcomes, call, part) {
 	const address = addressOf(call);
 	const sent = outcomes.map(({ calls }) => {
-		const contents = calls.filter((other) => addressOf(other) === address).map(({ content }) => content);
+		const values = calls.filter((other) => addressOf(other) === address).map((other) => partsOf(other)[part]);
 
-		return JSON.stringify([...new Set(contents)].sort());
+		return JSON.stringify([...new Set(values)].sort());
 	});
 
 	return new Set(sent).size === 1;
 }
 
 /**
- * Returns whether a call sends something else than before. Content that differs only outside of the part that is kept
- * counts when it is the same in every run of its commit, because a time or a random value differs by itself.
+ * Returns whether a call sends something else than before. A part counts when it is the same in every run of its commit,
+ * because a time or a random value differs by itself.
  */
 function isSentElse(outcomes, before, after) {
-	return (
-		sentOf(before) !== sentOf(after) ||
-		(before.content !== after.content && isSteady(outcomes.base, before) && isSteady(outcomes.head, after))
+	const [older, newer] = [before, after].map(partsOf);
+
+	return Object.keys({ ...older, ...newer }).some(
+		(part) =>
+			older[part] !== newer[part] &&
+			isSteady(outcomes.base, before, part) &&
+			isSteady(outcomes.head, after, part),
 	);
 }
 

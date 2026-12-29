@@ -4,6 +4,7 @@ import { CliError } from '../core/cli-error.mjs';
 import { SIDES } from '../project/workspace.mjs';
 import { openPage } from './browser.mjs';
 import {
+	POINTING_ACTIONS,
 	describeStep,
 	dragPath,
 	failedStep,
@@ -15,7 +16,7 @@ import {
 	visit,
 } from './capture.mjs';
 import { countDifferences } from './compare-images.mjs';
-import { distance, placesOf } from './scene-setup.mjs';
+import { distance, placesOf, storeFirst } from './scene-setup.mjs';
 
 /** How far apart a thing may start on the two commits, in pixels. */
 const SAME_PLACE_PX = 8;
@@ -26,9 +27,6 @@ const SAME_PICTURE = 0.15;
 
 /** The shortest side of an element on which a point says nothing about what is there, as on a map. A slider is smaller. */
 const SURFACE_PX = 200;
-
-/** What a step may aim at a canvas with. */
-const AIMS = ['click', 'doubleClick', 'rightClick', 'hover', 'hold', 'drag'];
 
 /** @typedef {{ base: import('playwright-core').Page, head: import('playwright-core').Page }} Pages The page of each commit. */
 
@@ -46,6 +44,9 @@ function windowOf(page) {
 
 const round = ({ x, y }) => `${Math.round(x)}, ${Math.round(y)}`;
 
+/** Returns the names of the things that both commits show. */
+const seenOnBoth = (base, head) => Object.keys(head).filter((name) => !base[name].reason && !head[name].reason);
+
 /**
  * Returns which things are at another place on the two commits.
  *
@@ -54,8 +55,7 @@ const round = ({ x, y }) => `${Math.round(x)}, ${Math.round(y)}`;
  * @returns {{ name: string, away: number }[]} The things that both commits show, and how many pixels lie between.
  */
 export const thingsApart = (base, head) =>
-	Object.keys(head)
-		.filter((name) => !base[name].reason && !head[name].reason)
+	seenOnBoth(base, head)
 		.map((name) => ({ name, away: Math.round(distance(base[name], head[name])) }))
 		.filter(({ away }) => away > SAME_PLACE_PX);
 
@@ -68,11 +68,10 @@ const SAME_SHIFT_PX = 2;
  * @param {Record<string, Place>} base Where each thing is on base.
  * @param {Record<string, Place>} head Where each thing is on head.
  * @returns {{ x: number, y: number } | undefined} Whole pixels from base to head, or nothing when the view is at the same
- *     place or its things have moved apart from each other.
+ *     place, its things have moved apart from each other, or both commits show fewer than two of them.
  */
 export function shiftOfView(base, head) {
-	const names = Object.keys(head).filter((name) => !base[name].reason && !head[name].reason);
-	const [first, ...others] = names.map((name) => ({
+	const [first, ...others] = seenOnBoth(base, head).map((name) => ({
 		x: head[name].x - base[name].x,
 		y: head[name].y - base[name].y,
 	}));
@@ -117,7 +116,8 @@ export async function requireSameThings(pages, { things = {}, moved } = {}) {
 }
 
 /** Returns whether a step can press a bare point of a picture, as far as its text shows. */
-const mayAim = (step) => isDragByShare(step) || (AIMS.includes(step.action) && /canvas/i.test(step.selector ?? ''));
+const mayAim = (step) =>
+	isDragByShare(step) || (POINTING_ACTIONS.includes(step.action) && /canvas/i.test(step.selector ?? ''));
 
 /**
  * Returns whether what a scene's steps do depends on where things are in a picture.
@@ -187,7 +187,14 @@ export async function requireSameTouch(canvas, { base, head }, step) {
 		return;
 	}
 
-	const difference = await countDifferences(canvas, await takeShot(base), await takeShot(head));
+	const target = targetOf(base, step);
+
+	// Finding the points has scrolled to the element on head.
+	if (await target.isVisible()) {
+		await target.scrollIntoViewIfNeeded();
+	}
+
+	const difference = await countDifferences(canvas, ...(await Promise.all([base, head].map(takeShot))));
 	const other = points.find((point) => differenceAt(difference, point) > SAME_PICTURE);
 
 	if (other) {
@@ -199,7 +206,7 @@ export async function requireSameTouch(canvas, { base, head }, step) {
 
 /**
  * Plays the steps of a page on both commits once, and requires that they start from the same view and touch the same
- * things. A page whose steps name only elements is not opened.
+ * things. The pages are opened only when a step can press a bare point, or the scene names things.
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {Record<'base' | 'head', string>} urls Address of the page on each commit.
@@ -213,15 +220,16 @@ export async function requireSameScene(browser, urls, { steps, setups = {} }, op
 		return;
 	}
 
+	const { base, head } = Object.fromEntries(SIDES.map((side) => [side, storeFirst(steps, setups[side])]));
 	const canvas = await browser.newPage();
 	const opened = await Promise.all(SIDES.map(() => openPage(browser, opening)));
 	const pages = Object.fromEntries(SIDES.map((side, index) => [side, opened[index].page]));
 
 	try {
-		await Promise.all(SIDES.map((side) => visit(pages[side], urls[side], setups[side])));
-		await requireSameThings(pages, setups.head);
+		await Promise.all([visit(pages.base, urls.base, base.setup), visit(pages.head, urls.head, head.setup)]);
+		await requireSameThings(pages, head.setup);
 
-		for (const step of steps) {
+		for (const step of head.steps) {
 			await requireSameTouch(canvas, pages, step);
 
 			const results = await Promise.all(SIDES.map((side) => followSteps(pages[side], [step])));

@@ -16,7 +16,7 @@ const STYLE = `
 tbody th{font-weight:400}
 ${TONE_STYLE}${METHOD_STYLE}${RUNS_STYLE}${SIZES_STYLE}`;
 
-/** What each colour means, in the order from best to worst. */
+/** What each colour means. */
 const LEGEND = [
 	['', 'Before'],
 	['tone--better', 'After, better'],

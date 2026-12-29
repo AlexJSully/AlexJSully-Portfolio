@@ -1,4 +1,5 @@
 // Writes the Markdown of the demo. GitHub plays an attached video only in a Markdown artifact.
+import { code } from '../lib/core/code-span.mjs';
 import { redact } from '../lib/core/guard.mjs';
 import { shortSha } from '../lib/core/short-sha.mjs';
 import { describeOrigin } from './origin.mjs';
@@ -47,11 +48,11 @@ export function renderDemo(pr, { title, summary, compared, steps, notes, madeUp,
 
 /** Says what the demo needed off camera, so that a reader can do the same. Returns nothing when it needed nothing. */
 function renderRepeat({ files = [], prepare = [], env = {}, start }, list) {
-	const code = (text) => `\`${redact(text).text.replaceAll('`', "'")}\``;
+	const show = (text) => code(redact(text).text);
 	const needs = [
-		...Object.entries(env).map(([name, value]) => `Set ${code(`${name}=${value}`)}.`),
-		...prepare.map((command) => `Run ${code(command)} before the first scene.`),
-		...(start ? [`Serve the pages with ${code(start)}.`] : []),
+		...Object.entries(env).map(([name, value]) => `Set ${show(`${name}=${value}`)}.`),
+		...prepare.map((command) => `Run ${show(command)} before the first scene.`),
+		...(start ? [`Serve the pages with ${show(start)}.`] : []),
 	];
 
 	if (needs.length + files.length === 0) {

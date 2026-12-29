@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { APP, OPEN, startExample } from '../../test-support/example-site.mjs';
 import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
+import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { pageProblems } from '../core/guard.mjs';
 import { buildPerformance, describeDoubt } from './performance.mjs';
@@ -169,6 +170,39 @@ describe('buildPerformance', () => {
 		assert.match(html, /Both commits:<\/p><pre class="block" translate="no">\.<\/pre>/);
 		assert.ok(!html.includes('First load') && !html.includes('level 9'));
 		assert.match(html, /&quot;Ask&quot; was not measured, because the project started no server/);
+	});
+
+	it('measures a page that only the scene serves, and says when nothing serves the page it is asked for', async () => {
+		const page = { path: '/', input: 'One menu.', leavesOut: 'The canvas.' };
+		const own = {
+			...live,
+			urlOf: () => assert.fail('the application has no server'),
+			sceneUrlOf: live.urlOf,
+			run: { ...live.run, app: none, scene: { about: 'x', start: 'npm run hooks', set: '1' } },
+		};
+		const timing = [{ name: 'Count', command: 'node -e 0', ...METHOD }];
+		const unserved = { ...live, run: { ...live.run, app: none } };
+		const [measured, missed] = [
+			await buildPerformance(own, { note: 'x', page }),
+			await buildPerformance(unserved, { note: 'x', page, timing }),
+		];
+
+		assert.match(measured.summary, /The page `\/`: Largest contentful paint /);
+		assert.match(missed.summary, /The page `\/` was not measured, because the project starts no server\./);
+	});
+
+	it('makes no page when the commits start from other views, even beside a command that was measured', async () => {
+		writeFileSync(join(live.run.dir, 'base', 'map.html'), mapPage());
+		writeFileSync(join(live.run.dir, 'head', 'map.html'), mapPage({ camera: 60 }));
+
+		const run = { ...live.run, scene: { about: 'one map', things: THINGS } };
+		const page = { path: '/map.html', steps: [DRAG], input: 'One map.', leavesOut: 'The menu.' };
+		const timing = [{ name: 'Count', command: 'node -e 0', ...METHOD }];
+
+		await assert.rejects(
+			buildPerformance({ ...live, run }, { note: 'x', page, timing }),
+			/do not start from the same view/,
+		);
 	});
 
 	it('makes no page when nothing could be measured, and says why', async () => {

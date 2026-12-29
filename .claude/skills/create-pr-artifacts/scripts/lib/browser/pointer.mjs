@@ -9,7 +9,7 @@ import { usesTouch } from './browser.mjs';
  * @typedef {object} Pointer
  * @property {boolean} isFinger Whether it is a finger, which a page sees only while it touches the screen.
  * @property {(point: Point) => Promise<void>} down Presses at a point.
- * @property {(point: Point) => Promise<void>} move Moves to a point while it is pressed.
+ * @property {(point: Point) => Promise<void>} move Moves to a point. A finger has to be pressed for it.
  * @property {() => Promise<void>} up Lets go.
  */
 

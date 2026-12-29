@@ -85,6 +85,25 @@ describe('create-pr-artifacts', () => {
 		});
 	}
 
+	it('remembers that the user agreed to run the code', async () => {
+		const { dir } = createRun({ ...loadRun(saved.dir) });
+		// Without `gh` on the path, neither process can download a commit.
+		const prepare = (...rest) =>
+			runProcess(process.execPath, [CLI, 'prepare', '--run', dir, ...rest], { env: { PATH: '' } });
+
+		try {
+			const agreed = await prepare('--trust-code');
+
+			assert.equal(agreed.status, 0);
+			assert.match(agreed.stdout, /Preparing both commits in the background/);
+			assert.equal(loadRun(dir).trusted, true);
+			// This waits for the process in the background as well.
+			assert.match((await prepare()).stdout, /^base: failed, .*\nhead: failed, /);
+		} finally {
+			rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+		}
+	});
+
 	it('says what GitHub refused', { skip: WITHOUT_SCRIPTS }, async () => {
 		const { status, stderr, timedOut } = await collectWith('*) echo refused >&2; exit 1 ;;');
 

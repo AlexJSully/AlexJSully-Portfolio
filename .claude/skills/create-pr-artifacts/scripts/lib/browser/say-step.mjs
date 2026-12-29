@@ -1,10 +1,8 @@
 // Says in words what a step does, for the text of an artifact, which a reader follows without knowing selectors.
+import { code } from '../core/code-span.mjs';
 
 /** What the roles of a page are called. Any other role is its own name. */
 const ROLES = { textbox: 'field', searchbox: 'search field', combobox: 'list', switch: 'switch', img: 'picture' };
-
-/** Returns a text as code, on one line. */
-const code = (text) => `\`${text.replaceAll('`', "'")}\``;
 
 /** Names what a selector finds as a person would, or shows the selector itself. */
 function nameTarget({ selector, at }) {

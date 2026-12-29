@@ -7,7 +7,7 @@ const STAGES = { fewest: 2, most: 8 };
 const MAX_SKIP = 200;
 
 /** What a stage does to the data. */
-export const ROLES = ['source', 'transform', 'filter', 'check', 'join', 'store', 'sink'];
+const ROLES = ['source', 'transform', 'filter', 'check', 'join', 'store', 'sink'];
 
 /** The id of a box that a line of the command can name. */
 const STAGE_ID = /^[a-z][\w-]*$/i;

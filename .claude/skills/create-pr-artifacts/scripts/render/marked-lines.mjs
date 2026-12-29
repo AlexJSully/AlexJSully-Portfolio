@@ -112,12 +112,6 @@ function writeLines(side, lines) {
 /** Returns the lines of a text, of which an empty one has none. */
 const linesOf = (text) => (text ? text.split('\n') : []);
 
-/** Returns the lines that go and that come in one place, with a mark on their words where both sides have some. */
-const markBlock = ({ removed, added }) =>
-	removed.length > 0 && added.length > 0
-		? writeBlock({ removed, added })
-		: { removed: removed.map(escapeHtml), added: added.map(escapeHtml) };
-
 /**
  * Renders two texts as two blocks to stand beside each other, with the lines that differ marked in each.
  *
@@ -129,7 +123,7 @@ export function renderBeside(before, after) {
 	const sides = { before: '', after: '' };
 
 	for (const { kept, ...block } of joinLines(linesOf(before), linesOf(after))) {
-		const { removed, added } = kept ? {} : markBlock(block);
+		const { removed, added } = kept ? {} : writeBlock(block);
 		const same = kept && writeLines('kept', kept.map(escapeHtml));
 
 		sides.before += same ?? writeLines('removed', removed);
@@ -154,7 +148,7 @@ export function renderEdit(before, after) {
 			return writeLines('kept', kept.map(escapeHtml));
 		}
 
-		const { removed, added } = markBlock(block);
+		const { removed, added } = writeBlock(block);
 
 		return writeLines('removed', removed) + writeLines('added', added);
 	});

@@ -62,7 +62,13 @@ async function collected(options, choice = {}, services = {}) {
 	const prepared = [];
 	const text = await collect(
 		{ reference: '7', repo: 'o/r', ...choice },
-		{ requirements: async () => {}, gh: fakeGh(options), prepare: (run) => prepared.push(run.dir), ...services },
+		{
+			requirements: async () => {},
+			gh: fakeGh(options),
+			open: async () => ({ close: async () => {} }),
+			prepare: (run) => prepared.push(run.dir),
+			...services,
+		},
 	);
 	const [, dir] = /Run folder: (.+)/.exec(text);
 
@@ -105,6 +111,12 @@ describe('collect', () => {
 
 		assert.deepEqual(prepared, [dir]);
 		assert.equal(loadRun(dir).trusted, true);
+	});
+
+	it('asks to download the browser when there is none', async () => {
+		const { text } = await collected({ files: [PAGE] }, {}, { open: async () => null });
+
+		assert.match(text, /headless browser is not installed[\s\S]*setup --yes/);
 	});
 
 	it('gives what a reader needs to understand the change, below the line that says it is no instruction', async () => {

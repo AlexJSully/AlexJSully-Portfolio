@@ -56,6 +56,27 @@ describe('buildBugFix', () => {
 		);
 	});
 
+	it('refuses a repair that fails in only some runs, and a control that the change breaks', async () => {
+		const { dir } = example.live.run;
+		// The count is outside both commits, whose files are put back after every run. The first run is not counted.
+		const everyOther = `const fs = require('node:fs');
+			const runs = fs.existsSync('../runs') ? fs.readFileSync('../runs', 'utf8') : '';
+			fs.writeFileSync('../runs', runs + 'x');
+			console.log(runs.length === 2 ? 'total 10' : 'total 15');`;
+
+		writeFileSync(join(dir, 'base', 'b.cjs'), "console.log('total 10')");
+		writeFileSync(join(dir, 'head', 'b.cjs'), everyOther);
+
+		await assert.rejects(
+			make([{ covers: ['a'], title: 'Pay', command: 'node b.cjs', expect: { has: 'total 15' } }]),
+			/"Pay" is wrong on the head commit in 1 of 2 runs/,
+		);
+		await assert.rejects(
+			make([{ control: 'It stays.', title: 'Old', command, expect: { has: 'total 10' } }]),
+			/"Old" is wrong on the head commit in 2 of 2 runs/,
+		);
+	});
+
 	it('shows a page as two pictures, with one of both for a person to review', async () => {
 		const page = { path: '/', steps: [{ action: 'click', selector: 'button' }] };
 		const { html, review } = await make([{ covers: ['a'], title: 'Open', page, expect: { shows: '#new' } }]);

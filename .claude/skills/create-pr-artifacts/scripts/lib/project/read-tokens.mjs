@@ -1,5 +1,5 @@
 // Reads the colours, the corner radius and the font of a design system from the custom properties of its style sheets.
-import { colourfulness, contrast, hexOf, isDark, parseColour } from '../core/colour.mjs';
+import { BRAND_COLOUR, LEAST_PAIR, colourfulness, contrast, hexOf, isDark, parseColour } from '../core/colour.mjs';
 
 /** The names that design systems give each role, the most telling first, without the prefixes and endings of {@link plainName}. */
 const ROLES = {
@@ -93,12 +93,6 @@ const ROLES = {
 /** Roles without which a design system is not known well enough to copy. */
 const NEEDED = ['page', 'fg', 'accent'];
 
-/** How far from grey a colour is that a reader takes for the colour of a brand. */
-const BRAND_COLOUR = 0.15;
-
-/** The least contrast between the page and its text that shows both were found and belong together. */
-const LEAST_PAIR = 3;
-
 /** How deep one custom property may refer to others. */
 const MOST_REFERENCES = 8;
 
@@ -108,7 +102,7 @@ const WHOLE_PAGE =
 
 const SCHEME_QUERY = /^@media\s*\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)$/;
 
-/** Returns every innermost block of a style sheet, with the selectors and rules around it. */
+/** Returns every block of a style sheet, with the selectors and rules around it. */
 function blocksOf(css) {
 	const text = css
 		.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -223,7 +217,7 @@ function candidatesFor(role, properties, scheme) {
 	);
 }
 
-/** Returns the colours of one theme, or `null` when the needed ones are not all known. */
+/** Returns the colours of one theme, or `null` when the needed ones are not all known and agreed on, or are too alike. */
 function coloursOf(properties, scheme, disputed) {
 	const colours = {};
 

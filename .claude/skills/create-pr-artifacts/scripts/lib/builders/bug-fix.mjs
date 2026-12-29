@@ -90,7 +90,7 @@ async function drawPictures({ run, browser }, item, number) {
  * @param {(side: string, path: string) => Promise<string>} getFile Reads a file of a commit.
  * @returns {Promise<{ html: string, review: string[], summary: string }>} The page, the pictures for a person to review, and
  *     what was proved.
- * @throws {CliError} When the base commit does not have the fault, or the head commit still does.
+ * @throws {CliError} When a situation cannot be played, or does not prove what it is there for.
  */
 export async function buildBugFix(live, { files = [], services = [], cases, cause, fix, guard, ...texts }, getFile) {
 	const { run } = live;

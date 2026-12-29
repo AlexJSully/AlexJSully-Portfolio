@@ -25,6 +25,28 @@ describe('markSamples', () => {
 		}
 	});
 
+	it('matches a long text from its start and its end, without comparing every line with every other', () => {
+		const long = (word) => Array.from({ length: 30_000 }, (_, index) => `${word} ${index}`);
+		const [older, newer] = markSamples([
+			{ sample: ['first', ...long('was'), 'last'] },
+			{ sample: ['first', ...long('now'), 'last'] },
+		]);
+
+		for (const lines of [older, newer]) {
+			assert.deepEqual(
+				lines.filter(({ change }) => !change).map(({ text }) => text),
+				['first', 'last'],
+			);
+		}
+
+		const [, added] = markSamples([{ sample: long('x') }, { sample: long('x').toSpliced(9, 0, 'new') }]);
+
+		assert.deepEqual(
+			added.filter(({ change }) => change),
+			[{ text: 'new', change: 'added' }],
+		);
+	});
+
 	it('marks nothing where the box is on one side only', () => {
 		assert.deepEqual(markSamples([{ sample: ['x'] }, null]), [[{ text: 'x' }], []]);
 	});

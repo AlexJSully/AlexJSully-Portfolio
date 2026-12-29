@@ -2,13 +2,10 @@
 import { combineLooks, readPageLook } from '../browser/read-look.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { servesPage } from '../project/workspace.mjs';
-import { runsCode } from '../pull-request/applicability.mjs';
+import { opensPage, runsCode } from '../pull-request/applicability.mjs';
 
-/** Returns whether an artifact shows the running application, and not only its code or its figures. */
-const showsApp = (name, { page, timing = [], cases = [] }) =>
-	['visual-diff', 'demo'].includes(name) ||
-	(name === 'performance' && Boolean(page || timing.length === 0)) ||
-	cases.some((item) => item.page);
+/** Returns whether an artifact shows the running application, which every demo does, also one of only commands. */
+const showsApp = (name, form) => ['visual-diff', 'demo'].includes(name) || opensPage(name, form);
 
 /** Reads the look of the running application once, and keeps it on the run for a second build. */
 async function readOnce(run, settings, live, report) {
@@ -26,7 +23,7 @@ async function readOnce(run, settings, live, report) {
 	try {
 		const shared = await live.get(['head']);
 		const look = servesPage(settings)
-			? await readPageLook(shared.browser, new URL(app.path, await shared.urlOf('head')).href)
+			? await readPageLook(shared.browser, new URL(app.path, await shared.urlOf('head')).href, report)
 			: null;
 
 		run.looks.page = { from, look };

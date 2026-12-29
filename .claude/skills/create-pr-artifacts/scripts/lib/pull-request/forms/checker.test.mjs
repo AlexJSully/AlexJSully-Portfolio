@@ -70,6 +70,7 @@ describe('checkPage', () => {
 			{ action: 'store', value: 'seen=' },
 			{ action: 'press', value: 'Tab' },
 			{ action: 'click', selector: '#menu', on: 'mobile' },
+			{ action: 'click', selector: 'a svg' },
 		];
 
 		assert.deepEqual(await problemsOfPage({ steps, colorScheme: 'dark' }), []);

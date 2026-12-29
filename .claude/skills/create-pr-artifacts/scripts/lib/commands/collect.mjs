@@ -24,7 +24,7 @@ import {
 import { suggestSubjects } from '../pull-request/subjects.mjs';
 import { CHANGE } from '../pull-request/validate-data.mjs';
 
-/** The most characters printed, which keeps the output in one tool result, and the least of them for the diff. */
+/** How many characters are printed, which keeps the output in one tool result, and the fewest for the diff in any case. */
 const MAX_OUTPUT = 25_000;
 const MIN_DIFF = 6000;
 

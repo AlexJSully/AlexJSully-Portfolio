@@ -4,7 +4,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { FAKE_CREDENTIALS, FAKE_SECRET, PRINTED_SECRETS, fakePrivateKey } from '../../test-support/fake-secret.mjs';
-import { MAX_HTML_BYTES, cleanOutput, pageProblems, privateValueProblems, redact } from './guard.mjs';
+import { MAX_HTML_BYTES, cleanOutput, pageProblems, privateValueProblems, redact, withoutPort } from './guard.mjs';
 
 describe('redact', () => {
 	for (const [kind, value] of Object.entries(FAKE_CREDENTIALS)) {
@@ -205,6 +205,15 @@ describe('cleanOutput, around private values', () => {
 		for (const { address } of own) {
 			assert.equal(cleanOutput(`at ${address} now`, {}).text, 'at [REDACTED] now');
 		}
+	});
+});
+
+describe('withoutPort', () => {
+	it('leaves out the port of this computer, with or without a protocol, and keeps that of another', () => {
+		assert.equal(
+			withoutPort('http://localhost:4173/a, localhost:9, 127.0.0.1:80 and db.example.com:5432'),
+			'http://localhost/a, localhost, 127.0.0.1 and db.example.com:5432',
+		);
 	});
 });
 

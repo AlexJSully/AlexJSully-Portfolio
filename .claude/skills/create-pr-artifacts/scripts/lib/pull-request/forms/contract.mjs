@@ -2,7 +2,7 @@
 import { holdsName, lettersOf } from '../code-names.mjs';
 import { changedLines } from '../excerpts.mjs';
 import { checkCovers } from './change.mjs';
-import { checkPlace, listOf } from './checker.mjs';
+import { checkPlace, isInside, listOf } from './checker.mjs';
 
 /** The most of each thing that the form holds. */
 const MAX_ENTRIES = 20;
@@ -15,7 +15,7 @@ const MAX_WHERE = 80;
 const MAX_LINES = 40;
 
 /** How a caller who changes nothing notices it, the one that is easiest to miss first. */
-export const NOTICES = ['silent', 'run', 'build', 'result', 'safe'];
+const NOTICES = ['silent', 'run', 'build', 'result', 'safe'];
 
 /** The commits that an entry can point to, with the field for each. */
 const SIDES = { before: 'base', after: 'head' };
@@ -334,6 +334,12 @@ export const contract = {
 		check.text(data.summary, `${path}.summary`, 400);
 
 		const entries = check.list(data.entries, `${path}.entries`, 1, MAX_ENTRIES);
+		const places = Object.entries(SIDES).flatMap(([when, side]) =>
+			entries.map((entry) => [side, entry[when]?.file]).filter(([, file]) => file && isInside(file)),
+		);
+
+		// Reads the files together, because each is a call to GitHub, and the checks below take one after another.
+		await Promise.all(places.map(([side, file]) => context.getFile(side, file)));
 
 		for (const [index, entry] of entries.entries()) {
 			await checkEntry(check, entry, `${path}.entries[${index}]`, context);

@@ -48,6 +48,13 @@ require('node:http').createServer(async (request, response) => {
 	response.end('<title>x</title><p>' + kept + '</p>' + (process.argv[2] === 'hooks' ? '<script>globalThis.look = (text) => document.body.append(text);</script>' : ''));
 }).listen(process.env.PORT);`;
 
+/** A server that asks a service only after it has answered, and once more two seconds after a failure. */
+const LATE_SERVER = `const { setTimeout: sleep } = require('node:timers/promises');
+require('node:http').createServer(async (request, response) => {
+	response.end('<title>x</title>');
+	while (request.url === '/late' && !(await fetch(process.env.RATES_URL + '/rates')).ok) await sleep(2000);
+}).listen(process.env.PORT);`;
+
 describe('playing a situation', () => {
 	let example;
 
@@ -105,6 +112,29 @@ describe('playing a situation', () => {
 
 			assert.match(head[0].text, /"cad":1\.4.*set/s);
 		}
+	});
+
+	for (const item of [{ page: { path: '/late' } }, { requests: [{ call: 'GET /late' }] }]) {
+		it(`waits for the calls that a server makes after its answer, also a later retry: ${Object.keys(item)[0]}`, async () => {
+			for (const side of ['base', 'head']) {
+				writeFileSync(join(example.live.run.dir, side, 'late.cjs'), LATE_SERVER);
+			}
+
+			const live = liveWith({ kind: 'node', start: 'node late.cjs' });
+			const { base, head } = await runCase(live, { title: 'x', ...item }, [RATES]);
+
+			assert.deepEqual(
+				[...base, ...head].map(({ calls }) => calls.map(({ status }) => status)),
+				Array(4).fill([503, 200]),
+			);
+		});
+	}
+
+	it('leaves the port of a server out of what is printed', async () => {
+		const command = `node -p "'at localhost:' + process.pid + ' and http://127.0.0.1:' + process.pid + '/a'"`;
+		const { head } = await runCase(liveWith(), { title: 'x', command });
+
+		assert.equal(head[0].text, 'at localhost and http://127.0.0.1/a');
 	});
 
 	it('fails when a stand-in could not send its answer', async () => {

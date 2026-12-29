@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CliError } from '../core/cli-error.mjs';
+import { code } from '../core/code-span.mjs';
 import { run } from '../core/processes.mjs';
 import { ownSeries, readOwnFigures, withoutOwnFigures } from './own-figures.mjs';
 import { alternate, median, toSeries } from './series.mjs';
@@ -149,7 +150,7 @@ function isTelling({ name, base, head }) {
  */
 export async function measureCommand({ name, command, outputFiles = [] }, sides, mayContinue) {
 	const folder = mkdtempSync(join(tmpdir(), 'create-pr-artifacts-usage-'));
-	const shown = `\`${command.replaceAll('`', "'")}\``;
+	const shown = code(command);
 	const earlier = {
 		base: writeTimes(outputFiles, sides.base.cwd),
 		head: writeTimes(outputFiles, sides.head.cwd),

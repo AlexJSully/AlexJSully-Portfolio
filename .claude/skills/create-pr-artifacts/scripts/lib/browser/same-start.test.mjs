@@ -6,6 +6,12 @@ import { openingOf } from './capture.mjs';
 import { isAimed, requireSameScene, shiftOfView } from './same-start.mjs';
 import { nameThings } from './scene-setup.mjs';
 
+/** A page with a picture that its window shows only once it has scrolled. */
+const belowTheFold = (
+	text,
+) => `<!doctype html><meta name="viewport" content="width=device-width"><p style="height:2000px">${text}</p>
+	<div style="height:300px;background:linear-gradient(90deg,red,blue)"></div>`;
+
 /** The map on both commits, by address. Only the camera of `moved` differs at the start. */
 const PAGES = {
 	'/moved/base': mapPage({ camera: 0 }),
@@ -14,6 +20,8 @@ const PAGES = {
 	'/same/head': mapPage({ builds: true, label: 'New' }),
 	'/less/base': mapPage({ hasHome: false }),
 	'/less/head': mapPage(),
+	'/below/base': belowTheFold('A'),
+	'/below/head': belowTheFold('B'),
 	'/slider/base': '<input type="range" style="width:300px">',
 	'/slider/head': '<input type="range" style="width:300px;accent-color:red">',
 };
@@ -74,6 +82,12 @@ describe('requireSameScene', () => {
 		await check('same', [DRAG_BY_SHARE]);
 		await check('slider', [{ action: 'drag', selector: 'input', value: '50% > 90%' }]);
 	});
+
+	it('compares a picture that both pages have to scroll to', () =>
+		check('below', [{ action: 'drag', selector: 'div', value: '20% > 80%' }]));
+
+	it('keeps the view of the scene when a step stores a value', () =>
+		check('moved', [{ action: 'store', value: 'seen=1' }, DRAG_BY_SHARE], { ...scene, set: 'game.look(20)' }));
 
 	it('opens nothing for steps that name only elements', async () => {
 		opened = 0;

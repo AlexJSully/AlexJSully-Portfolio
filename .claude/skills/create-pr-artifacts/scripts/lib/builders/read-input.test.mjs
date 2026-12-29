@@ -123,6 +123,24 @@ describe('readInput', () => {
 		assert.deepEqual(base.contents, head.contents);
 	});
 
+	it('tells files apart that differ in one byte that is not text, or only in the folder that they name', async () => {
+		const web = join(run.dir, 'head', 'web');
+
+		mkdirSync(join(web, 'bytes'));
+		writeFileSync(join(web, 'bytes', 'a.txt'), 'here');
+		writeFileSync(join(web, 'bytes', 'one.bin'), Buffer.from([0xff]));
+		writeFileSync(join(web, 'bytes', 'other.bin'), Buffer.from([0xfe]));
+		writeFileSync(join(web, 'bytes', 'root.txt'), `at ${realpathSync(web)}`);
+		writeFileSync(join(web, 'bytes', 'web.txt'), 'at /web');
+		execFileSync('tar', ['-czf', 'bytes.tgz', '-C', 'bytes', '.'], { cwd: web });
+
+		for (const path of ['bytes', 'bytes.tgz']) {
+			const { contents } = await read('a.txt', 'here', path);
+
+			assert.equal(new Set(contents.values()).size, 5, path);
+		}
+	});
+
 	it('hides a secret value of the application', async () =>
 		assert.equal((await read('secret.txt', 'plain')).opened[0].lines[0], 'token [REDACTED]'));
 

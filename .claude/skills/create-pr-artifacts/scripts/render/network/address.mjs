@@ -72,7 +72,8 @@ function writeValue(value, others) {
 }
 
 /**
- * Names the address of each call. What all calls to one path have in common in their queries is left out.
+ * Names the address of each call. Of a query, only the fields that differ between the calls to one path are written, or all
+ * of it when none does.
  *
  * @param {{ service: string, method: string, path: string }[]} calls The calls of both commits.
  * @returns {(call: { service: string, method: string, path: string }) => string} Returns the name of a call's address.

@@ -238,7 +238,7 @@ export function toWebp(page, png, quality) {
 }
 
 /**
- * Draws base and head of both sizes on one picture, with the changed regions outlined, so that a whole
+ * Draws base and head of each size on one picture, with the changed regions outlined, so that a whole
  * state is reviewed in a single look.
  *
  * @param {import('playwright-core').Browser} browser The browser.

@@ -25,7 +25,7 @@ export const SITUATION_STYLE = `
 .fold>*+*{margin-top:8px}
 `;
 
-/** Says which requests or steps play a situation. */
+/** Says which command, requests or steps play a situation. */
 function describeWay({ command, requests, page }, { scene, screen }) {
 	if (command) {
 		return `Run \`${command}\``;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { openTestBrowser, serve } from '../../test-support/browser.mjs';
 import { openPage } from '../browser/browser.mjs';
 import { StandIns } from './stand-in.mjs';
@@ -17,6 +18,23 @@ const RATES = {
 		{ call: 'GET /v1/gone', drops: true },
 	],
 };
+
+/** Two texts of one length that differ only after what is kept of them. */
+const LONG_TEXTS = [`${'x'.repeat(700)}1`, `${'x'.repeat(700)}2`];
+
+/** Checks that two calls are told apart by the end of what they send, which is not kept. */
+function assertToldApart([one, other]) {
+	assert.equal(one.sent, other.sent);
+	assert.equal(one.bytesSent, other.bytesSent);
+	assert.notEqual(one.content, other.content);
+}
+
+/** Waits until something is so. */
+async function until(isSo) {
+	while (!isSo()) {
+		await sleep(5);
+	}
+}
 
 /** Starts the stand-ins of some services, and stops them after the work. */
 async function withStandIns(services, work) {
@@ -92,11 +110,27 @@ describe('the stand-in of a service', () => {
 			);
 		}));
 
-	it('tells a dropped connection from a caller that stopped waiting', () =>
+	it('tells calls apart by the end of a long text that they send', () =>
 		withStandIns([RATES], async (standIns, url) => {
+			for (const body of LONG_TEXTS) {
+				await fetch(`${url}/orders`, { method: 'POST', body });
+			}
+
+			assertToldApart(standIns.calls);
+		}));
+
+	it('tells a dropped connection from a caller that stopped waiting', { timeout: 20_000 }, () =>
+		withStandIns([RATES], async (standIns, url) => {
+			const caller = new AbortController();
+
 			await assert.rejects(fetch(`${url}/gone`));
-			await assert.rejects(fetch(`${url}/slow`, { signal: AbortSignal.timeout(50) }));
-			await new Promise((done) => setTimeout(done, 50));
+
+			const waiting = assert.rejects(fetch(`${url}/slow`, { signal: caller.signal }));
+
+			await until(() => standIns.calls.length === 2);
+			caller.abort();
+			await waiting;
+			await until(() => !Number.isNaN(standIns.calls[1].end));
 			assert.deepEqual(
 				standIns.calls.map(({ status, ended }) => [status, ended]),
 				[
@@ -105,17 +139,18 @@ describe('the stand-in of a service', () => {
 				],
 			);
 			assert.ok(standIns.calls[1].end - standIns.calls[1].start < 1000);
-		}));
+		}),
+	);
 
 	it('keeps the reason when it cannot send an answer, and leaves no caller waiting', () => {
 		const answers = [{ call: 'GET /v1/bad', headers: { 'x-note': 'a\nb' } }];
 
 		return withStandIns([{ ...RATES, answers }], async (standIns, url) => {
 			await assert.rejects(fetch(`${url}/bad`, { signal: AbortSignal.timeout(2000) }), { name: 'TypeError' });
-			assert.throws(
-				() => standIns.requireNoFailure(),
-				/the stand-in of "Rates" could not answer `GET \/v1\/bad`: .*x-note/,
-			);
+			assert.throws(() => standIns.requireNoFailure(), {
+				name: 'CliError',
+				message: /the stand-in of "Rates" could not answer `GET \/v1\/bad`: .*x-note/,
+			});
 		});
 	});
 
@@ -158,6 +193,16 @@ describe('the stand-ins of a page', () => {
 		}
 	}
 
+	it('tells calls of a page apart by the end of a long text that they send', async () => {
+		const send = `(async () => {
+			for (const body of ${JSON.stringify(LONG_TEXTS)}) {
+				await fetch('https://rates.example.com/v1/orders', { method: 'POST', body });
+			}
+		})()`;
+
+		assertToldApart((await inPage([RATES], send)).calls);
+	});
+
 	it('plays a service on another host, which the page never reaches', async () => {
 		const { result, calls } = await inPage([RATES], async () => {
 			const first = await fetch('https://rates.example.com/v1/rates');
@@ -192,6 +237,14 @@ describe('the stand-ins of a page', () => {
 				['API', '/api/other', 200, 'answered'],
 			],
 		);
+	});
+
+	it('tells data apart whose addresses differ only in what looks like a hash', async () => {
+		const { calls } = await inPage([], () =>
+			Promise.all([fetch('/report-20240101.json'), fetch('/report-20240201.json')]).then(() => null),
+		);
+
+		assert.deepEqual(calls.map(({ path }) => path).toSorted(), ['/report-20240101.json', '/report-20240201.json']);
 	});
 
 	it('counts other files only when asked, and without the hash of their build', async () => {

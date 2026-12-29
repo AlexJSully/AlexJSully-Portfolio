@@ -275,6 +275,25 @@ describe('captureState', () => {
 		await capture.close();
 	});
 
+	it('puts the scene in place after a step has stored its value', async () => {
+		const capture = await captureState(
+			browser,
+			origin,
+			{
+				path: '/',
+				steps: [{ action: 'store', value: 'seen=yes' }],
+				setup: { about: 'x', set: "document.querySelector('output').append(' set')" },
+			},
+			'desktop',
+		);
+
+		try {
+			assert.equal(await capture.page.locator('output').textContent(), 'yes set');
+		} finally {
+			await capture.close();
+		}
+	});
+
 	it('waits for a smooth scroll to end', async () => {
 		const steps = [{ action: 'click', selector: '#slow' }];
 		const { describe: name, close } = await captureState(browser, origin, { path: '/', steps }, 'desktop');

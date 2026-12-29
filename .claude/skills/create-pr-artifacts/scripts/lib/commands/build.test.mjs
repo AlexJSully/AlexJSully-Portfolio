@@ -52,6 +52,25 @@ const DATA = {
 
 const NEVER = () => assert.fail('this must not run');
 
+/** Settings of a project that has only commands. */
+const NODE_APP = {
+	kind: 'node',
+	dir: '',
+	installDir: '',
+	install: null,
+	build: null,
+	start: null,
+	path: '/',
+	env: {},
+};
+
+/** What `build` uses to run the code of both commits. */
+const RUNNING = {
+	openBrowser: async () => ({ close: async () => {} }),
+	ensurePrepared: async () => ({ base: { state: 'ready' }, head: { state: 'ready' } }),
+	readFile: async () => 'one\n',
+};
+
 let run;
 
 beforeEach(() => {
@@ -148,16 +167,7 @@ describe('build', () => {
 
 		run.verdicts = Object.fromEntries(names.map((name) => [name, { applies: true, reason: 'x' }]));
 		run.trusted = true;
-		run.app = {
-			kind: 'node',
-			dir: '',
-			installDir: '',
-			install: null,
-			build: null,
-			start: null,
-			path: '/',
-			env: {},
-		};
+		run.app = NODE_APP;
 
 		const { madeWith, change } = DATA;
 		const place = { file: 'a.ts', lines: [1, 1] };
@@ -203,11 +213,7 @@ describe('build', () => {
 				},
 			},
 			{},
-			{
-				openBrowser: async () => ({ close: async () => {} }),
-				ensurePrepared: async () => ({ base: { state: 'ready' }, head: { state: 'ready' } }),
-				readFile: async () => 'one\n',
-			},
+			RUNNING,
 		);
 
 		assert.deepEqual(
@@ -218,6 +224,54 @@ describe('build', () => {
 				['ready', '1 of 2 records is treated differently; 1 reach the end, and 2 did before', ['close']],
 			],
 		);
+	});
+
+	it('goes on to the next page when a service got a call that nothing says how to answer', async () => {
+		const program = (tries) => `(async () => {
+			await fetch(process.env.RATES_URL + process.argv[2]);
+			if (${tries} > 1) await fetch(process.env.RATES_URL + process.argv[2]);
+		})();`;
+
+		for (const [side, tries] of [
+			['base', 1],
+			['head', 2],
+		]) {
+			mkdirSync(join(run.dir, side), { recursive: true });
+			writeFileSync(join(run.dir, side, 'a.cjs'), program(tries));
+		}
+
+		run.verdicts = Object.fromEntries(['network', 'bug-fix'].map((name) => [name, { applies: true, reason: 'x' }]));
+		run.trusted = true;
+		run.app = NODE_APP;
+
+		const place = { file: 'a.ts', lines: [1, 1] };
+		const situation = { covers: ['menu'], title: 'It fails' };
+		const results = await buildWith(
+			{
+				madeWith: DATA.madeWith,
+				change: { ...DATA.change, calls: ['Rates'], fixes: 'No rate was found.' },
+				network: {
+					summary: 'x',
+					services: [SERVICE],
+					cases: [{ ...situation, command: 'node a.cjs /rates' }],
+				},
+				'bug-fix': {
+					title: 'No rate',
+					reported: 'x',
+					cause: { text: 'x', ...place },
+					fix: { text: 'x', ...place },
+					guard: null,
+					services: [SERVICE],
+					cases: [{ ...situation, command: 'node a.cjs /other', expect: { exit: 0 } }],
+				},
+			},
+			{},
+			RUNNING,
+		);
+
+		assert.equal(results['bug-fix'].status, 'skipped');
+		assert.match(results['bug-fix'].reason, /nothing answers `GET \/other` of "Rates"/);
+		assert.equal(results.network.status, 'ready');
 	});
 
 	it('lists every mistake of the data file and builds nothing', async () => {

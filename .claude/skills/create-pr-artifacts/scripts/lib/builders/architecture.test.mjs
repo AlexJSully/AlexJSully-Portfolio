@@ -3,14 +3,15 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { startExample } from '../../test-support/example-site.mjs';
-import { ARCHITECTURE, RECORDED } from '../../test-support/forms.mjs';
+import { ARCHITECTURE, RECORDED, SERVICE } from '../../test-support/forms.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { buildArchitecture } from './architecture.mjs';
 
 const program = (saved) => `const mode = process.argv[2];
 console.log('stage a: [{"id":"x"},{"id":"y"}]');
 console.log('stage b: ' + (mode === 'same' ? '[]' : mode === 'random' ? '[{"id":"' + Math.random() + '"}]' : '${saved}'));
-process.exitCode = mode === 'fail' ? 3 : 0;`;
+process.exitCode = mode === 'fail' ? 3 : 0;
+if (mode === 'ask') fetch(process.env.RATES_URL);`;
 
 /** The architecture form with something in place of its recorded records. */
 const withRecorded = (recorded) => ({ ...ARCHITECTURE, data: { ...ARCHITECTURE.data, recorded } });
@@ -26,8 +27,8 @@ describe('buildArchitecture', () => {
 	after(() => example.stop());
 
 	const never = () => assert.fail('this must not run');
-	const make = (command) =>
-		buildArchitecture(example.live.run, withRecorded({ ...RECORDED, files: [], command }), async () => ({
+	const make = (command, services) =>
+		buildArchitecture(example.live.run, withRecorded({ ...RECORDED, files: [], command, services }), async () => ({
 			...example.live,
 			mayContinue: () => false,
 		}));
@@ -53,6 +54,14 @@ describe('buildArchitecture', () => {
 			assert.match(html, /How the data flows/);
 			assert.doesNotMatch(html, /What happens to each record/);
 		}
+	});
+
+	it('makes the page without the records when a stand-in could not answer', async () => {
+		const answers = [{ call: 'GET /*', headers: { 'x-note': 'a\nb' } }];
+		const { summary, isPartial } = await make('node a.cjs ask', [{ ...SERVICE, answers }]);
+
+		assert.match(summary, /^without recorded records: the stand-in of "Rates" could not answer `GET \//);
+		assert.equal(isPartial, true);
 	});
 
 	it('does the same when the code may not run, and hides no other error', async () => {

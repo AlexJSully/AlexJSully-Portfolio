@@ -4,7 +4,7 @@ import { NOT_REVIEWED, kindOf } from './applicability.mjs';
 /** The most subjects that one change has. */
 const MAX_SUBJECTS = 2;
 
-/** The least share of the changed lines that a subject needs to be suggested beside the first. */
+/** The least share of the changed lines that a subject needs to be suggested. */
 const LEAST_SHARE = 0.3;
 
 /** What to consider for each subject, by the artifact it is for. */

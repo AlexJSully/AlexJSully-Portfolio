@@ -13,7 +13,7 @@ const MAX_HEADER = 160;
 /** The most characters that are kept of what a call sends. */
 export const MAX_SENT = 600;
 
-/** Headers that every client sends, which say nothing about a change. */
+/** Headers that clients send by themselves, which are left out of a comparison. */
 const USUAL_HEADERS =
 	/^(?:host|connection|content-length|content-type|accept|accept-encoding|accept-language|user-agent|keep-alive|transfer-encoding|origin|referer|cache-control|pragma|cookie|sec-.*|upgrade-insecure-requests)$/;
 
@@ -97,6 +97,13 @@ function tellingHeaders(headers) {
 	);
 }
 
+/** Describes what a call sends: the start of it, a mark of the whole, and its size. */
+const describeSent = (sent) => ({
+	sent: redact(sent.toString('utf8')).text.slice(0, MAX_SENT),
+	content: createHash('sha256').update(sent).digest('hex').slice(0, 12),
+	bytesSent: sent.length,
+});
+
 /**
  * Describes a call before it has ended.
  *
@@ -104,19 +111,17 @@ function tellingHeaders(headers) {
  * @param {{ method: string, path: string, headers?: Record<string, string>, sent?: Buffer }} request What was asked.
  * @returns {Call} The call, which counts as left by its caller until something ends it.
  */
-export function beginCall(service, { method, path, headers = {}, sent = Buffer.alloc(0) }) {
+function beginCall(service, { method, path, headers = {}, sent = Buffer.alloc(0) }) {
 	return {
 		service,
 		method,
 		path: redact(path).text.slice(0, MAX_PATH),
-		sent: redact(sent.toString('utf8')).text.slice(0, MAX_SENT),
-		content: createHash('sha256').update(sent).digest('hex').slice(0, 12),
+		...describeSent(sent),
 		headers: tellingHeaders(headers),
 		start: performance.now(),
 		end: NaN,
 		status: 0,
 		ended: 'left',
-		bytesSent: sent.length,
 		bytesReceived: 0,
 		isUnknown: false,
 	};
@@ -128,7 +133,7 @@ export function beginCall(service, { method, path, headers = {}, sent = Buffer.a
  * @param {Call} call The call.
  * @param {Partial<Call>} [result] Its status, what it got, and how it ended.
  */
-export function endCall(call, result = {}) {
+function endCall(call, result = {}) {
 	if (Number.isNaN(call.end)) {
 		Object.assign(call, { end: performance.now(), ...result });
 	}
@@ -136,7 +141,7 @@ export function endCall(call, result = {}) {
 
 /** The stand-ins of a project, which answer over HTTP and to the browser. */
 export class StandIns {
-	/** @type {Call[]} */
+	/** The calls since the last {@link begin}, in the order in which they came in. @type {Call[]} */
 	calls = [];
 
 	#services;
@@ -224,7 +229,11 @@ export class StandIns {
 		}
 	}
 
-	/** @throws {CliError} When a stand-in could not answer a call. */
+	/**
+	 * Requires that every call since the start was answered as the data says.
+	 *
+	 * @throws {CliError} When a stand-in could not answer a call.
+	 */
 	requireNoFailure() {
 		if (this.#failure) {
 			throw this.#failure;
@@ -248,6 +257,11 @@ export class StandIns {
 	 */
 	nameAddresses(text) {
 		return [...this.#urls].reduce((named, [name, url]) => named.replaceAll(url, `[${name}]`), text);
+	}
+
+	/** The calls of the services that are found by a variable, which a program can still make after it has answered. */
+	get served() {
+		return this.calls.filter(({ service }) => this.#urls.has(service));
 	}
 
 	/** Stops every server, also while a caller holds a connection open. */
@@ -285,13 +299,7 @@ export class StandIns {
 			return;
 		}
 
-		const { sent, content, bytesSent } = beginCall(service, {
-			method: request.method,
-			path: request.url,
-			sent: Buffer.concat(chunks),
-		});
-
-		Object.assign(call, { sent, content, bytesSent });
+		Object.assign(call, describeSent(Buffer.concat(chunks)));
 
 		const answer = this.take(service, request.method, request.url);
 
@@ -343,7 +351,10 @@ export class StandIns {
 			if (isCounted(request) && request.url().startsWith(`${origin}/`)) {
 				const call = beginCall(own?.name ?? OWN_SERVER, describe(request));
 
-				call.path = withoutHash(call.path);
+				// In the address of data, the same signs can be a date or an id that tells two calls apart.
+				if (!DATA.includes(request.resourceType())) {
+					call.path = withoutHash(call.path);
+				}
 
 				open.set(request, call);
 				this.calls.push(call);
@@ -411,7 +422,7 @@ export class StandIns {
 }
 
 /** What the project's own server is called when the data gives it no name. */
-export const OWN_SERVER = "The project's own server";
+const OWN_SERVER = "The project's own server";
 
 /** What a browser calls a request for data, and what else of a page can be written down. */
 const DATA = ['fetch', 'xhr', 'eventsource'];

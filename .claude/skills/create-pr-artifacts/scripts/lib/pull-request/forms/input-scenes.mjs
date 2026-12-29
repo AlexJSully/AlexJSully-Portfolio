@@ -3,7 +3,7 @@ import { posix } from 'node:path';
 import { isInside } from './checker.mjs';
 import { madeFileIn, standInsIn } from './on-camera.mjs';
 
-/** The most files that one scene opens, and the most characters of the line that it points at. */
+/** The most files that one scene opens, and the most characters of the text that it points at and of a reason. */
 export const MAX_OPENED = 3;
 const MAX_LOOK = 120;
 const MAX_REASON = 200;

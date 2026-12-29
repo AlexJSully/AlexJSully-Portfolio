@@ -1,6 +1,6 @@
 // Finds what a project looks like, from its own files: its colours, corner radius, font, icon and name. Doubt means no look.
 import { posix } from 'node:path';
-import { colourfulness, hexOf, isDark, parseColour } from '../core/colour.mjs';
+import { BRAND_COLOUR, colourfulness, hexOf, isDark, parseColour } from '../core/colour.mjs';
 import { kindOf } from '../pull-request/applicability.mjs';
 import { PROJECT_FILE, folderOf, foldersAbove, parseManifest } from './detect-app.mjs';
 import { readTokens } from './read-tokens.mjs';
@@ -37,9 +37,6 @@ const LEAST_ICON = 48;
 
 /** The longest name shown. */
 const MAX_NAME = 40;
-
-/** How far from grey the colour of a manifest has to be to stand for a brand. */
-const BRAND_COLOUR = 0.15;
 
 /** Kinds of file that say nothing about what a project looks like. */
 const NOT_SHOWN = ['test', 'generated', 'tooling'];
@@ -184,7 +181,7 @@ function coloursOfManifest({ background_color: background, theme_color: theme })
  * @param {string[]} repository.paths Every file of the commit.
  * @param {(path: string) => Promise<string | null>} repository.readText Reads a text file.
  * @param {(path: string) => Promise<Buffer | null>} repository.readBytes Reads any file.
- * @returns {Promise<Look | null>} Its look, with only an icon or a name where it has no colours, or `null` without any.
+ * @returns {Promise<Look | null>} Its look, without colours where it has only an icon, or `null` when it has neither.
  */
 export async function findLook(dir, { paths, readText, readBytes }) {
 	const roots = rootsOf(paths).add(dir);
@@ -251,7 +248,7 @@ export async function findLooks({ paths, changed, appDir, ...readers }) {
 	const roots = rootsOf(paths);
 	const code = changed.filter((path) => ![...NOT_SHOWN, 'docs', 'lockfile'].includes(kindOf(path)));
 	const parts = code.filter((path) => kindOf(path) !== 'manifest');
-	// A manifest at the root changes along with a package below it, so it counts only where nothing else changes.
+	// A manifest can change along with a package below it, so one counts only where nothing else changes.
 	const telling = parts.length > 0 ? parts : code;
 	const projects = [...new Set(telling.map((path) => projectOf(path, roots)))];
 	const looks = new Map();

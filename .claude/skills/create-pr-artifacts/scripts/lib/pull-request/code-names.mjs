@@ -1,4 +1,5 @@
 // Finds the names of code in a text, so that a page can check them against the lines it shows and set them as code.
+import { escapePattern } from '../core/guard.mjs';
 
 /** A name in backticks on its own. A path, a command or a value in backticks is none. */
 const QUOTED = /`([A-Za-z_$][\w$]*)(?:\(\))?`/g;
@@ -18,11 +19,10 @@ const VALUES = new Set(['true', 'false', 'null', 'nil', 'None', 'True', 'False',
  * @returns {boolean} Whether it does.
  */
 export function holdsName(text, name) {
-	const literal = name.replace(/[.*+?^${}()|[\]\\/-]/g, String.raw`\$&`);
 	const starts = /^\w/.test(name) ? String.raw`(?<!\w)` : '';
 	const ends = /\w$/.test(name) ? String.raw`(?!\w)` : '';
 
-	return new RegExp(`${starts}${literal}${ends}`).test(text);
+	return new RegExp(`${starts}${escapePattern(name)}${ends}`).test(text);
 }
 
 /**

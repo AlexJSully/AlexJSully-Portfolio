@@ -23,6 +23,16 @@ describe('describeVerdict', () => {
 		],
 		['a figure that was 0', { timings: [{ ...QUERIES, base: [0, 0], head: [2, 2] }] }, 'Queries is up from 0.'],
 		[
+			'a figure that is almost gone, and one that barely moved',
+			{
+				timings: [
+					{ ...QUERIES, base: [2000, 2000], head: [1, 1] },
+					{ ...QUERIES, name: 'Rows', base: [100_000, 100_000], head: [100_010, 100_010] },
+				],
+			},
+			'Queries is more than 99% lower and Rows is less than 0.1% higher.',
+		],
+		[
 			'sizes, and no time around the measured part',
 			{
 				timings: [{ ...TIME, around: true }],

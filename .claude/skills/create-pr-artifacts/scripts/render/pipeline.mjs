@@ -1,5 +1,6 @@
 // Renders the way of real records through the stages of the changed code: a lane for each record on both commits, then what
 // happens to each record that the two treat differently.
+import { stageIds } from '../lib/runs/read-stages.mjs';
 import { escapeHtml, fileUrl, inlineCode, plural } from './page.mjs';
 import { SITUATION_STYLE, renderAdded, renderServices } from './situation.mjs';
 
@@ -146,7 +147,7 @@ function renderStages(run, { stages, records, ids }) {
 	return `<div style="--lanes:${records.length}"><p class="legend">${legend.join('')}<span>Each number is a record. The underlined ones end up different.</span></p>${head}<ol class="stages">${rows.join('')}</ol></div>`;
 }
 
-/** Writes a field and its value. */
+/** Writes a text as code. */
 const code = (text) => `<code translate="no">${escapeHtml(text)}</code>`;
 
 /** Shortens a value to the part that starts at a place. */
@@ -238,8 +239,7 @@ export function describeFlow(records) {
  *     record it, its CSS, and what a reader must know.
  */
 export function renderPipeline(run, { input, command, stages, records, services, files }) {
-	const idsOf = (side) => stages.filter(({ only }) => !only || only === side).map(({ id }) => id);
-	const ids = { base: idsOf('base'), head: idsOf('head') };
+	const ids = { base: stageIds(stages, 'base'), head: stageIds(stages, 'head') };
 	const numbered = records.map((record, index) => ({ ...record, number: index + 1 }));
 	const { parted = [], alike = [] } = Object.groupBy(numbered, ({ isAlike }) => (isAlike ? 'alike' : 'parted'));
 	const show = (list) => list.map((record) => renderRecord(record, stages, record.number)).join('');

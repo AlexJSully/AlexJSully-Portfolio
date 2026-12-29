@@ -2,7 +2,9 @@
 import { openPage } from '../browser/browser.mjs';
 import { failedStep, followSteps, openingOf, putInPlace, settle, visit } from '../browser/capture.mjs';
 import { requireSameScene } from '../browser/same-start.mjs';
+import { storeFirst } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { SIDES } from '../project/workspace.mjs';
 import { alternate, toSeries } from './series.mjs';
 import { layoutShift, longestAnswer, playFrames, watchUse } from './watch-use.mjs';
 
@@ -263,8 +265,10 @@ const FIGURES = [
 	},
 ];
 
-/** Names of the groups of figures, of which a page is measured by the last four unless it is asked for others. */
+/** Names of the groups of figures. */
 export const PAGE_FIGURES = [...new Set(FIGURES.map(({ group }) => group))];
+
+/** The groups that a page is measured by unless it is asked for others, which are the last four. */
 export const USUAL_FIGURES = PAGE_FIGURES.slice(-4);
 
 /** The groups that need steps, because they are measured while the page is used. */
@@ -285,6 +289,7 @@ export const USE_FIGURES = ['frames', 'response'];
 export async function measurePage(browser, origins, target) {
 	const wanted = target.figures ?? USUAL_FIGURES;
 	const { path, setups } = target;
+	const starts = Object.fromEntries(SIDES.map((side) => [side, storeFirst(target.steps, setups?.[side])]));
 
 	await requireSameScene(
 		browser,
@@ -296,13 +301,13 @@ export async function measurePage(browser, origins, target) {
 	const samples = await alternate(
 		RUNS,
 		() => true,
-		(side) => samplePage(browser, origins[side], { ...target, setup: setups?.[side] }, wanted),
+		(side) => samplePage(browser, origins[side], { ...target, ...starts[side] }, wanted),
 	);
 	const all = [...samples.base, ...samples.head];
 	const shown = FIGURES.filter(
 		({ key, group, stepsOnly, ifAny }) =>
 			wanted.includes(group) &&
-			!(stepsOnly && target.steps.length === 0) &&
+			!(stepsOnly && starts.head.steps.length === 0) &&
 			!(ifAny && all.every((sample) => sample[key] === 0)),
 	);
 

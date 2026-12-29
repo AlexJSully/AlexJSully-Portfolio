@@ -1,6 +1,6 @@
 // The form of the performance comparison, and its checks.
 import { PAGE_FIGURES, USE_FIGURES, USUAL_FIGURES } from '../../measure/measure-page.mjs';
-import { checkCovers } from './change.mjs';
+import { MAX_CONTROL, checkScope } from './change.mjs';
 import {
 	COMMAND_RULE,
 	MAX_FILE_TEXT,
@@ -16,7 +16,6 @@ import {
 /** Limits of the form: the most measurements, input, output, and added files, and the most characters that describe a method. */
 const MAX_TIMINGS = 4;
 const MAX_METHOD = 300;
-const MAX_CONTROL = 200;
 const MAX_INPUT_FILES = 5;
 const MAX_OUTPUT_FILES = 3;
 const MAX_FILES = 2;
@@ -51,24 +50,13 @@ async function checkMethod(check, item, path, fields, getFile) {
 	);
 }
 
-/** Checks which behaviours a measurement shows, or why it shows none. */
-function checkScope(check, { covers, control }, path, context) {
-	if (control === undefined) {
-		checkCovers(check, covers, `${path}.covers`, context);
-	} else if (covers !== undefined) {
-		check.add(`${path}.control`, 'is for a measurement that shows no behaviour; leave out `covers` or `control`');
-	} else {
-		check.text(control, `${path}.control`, MAX_CONTROL);
-	}
-}
-
 /** Checks one command or request to measure. */
 async function checkTiming(check, timing, path, context) {
 	const { getFile } = context;
 	const isRequest = timing.request !== undefined;
 	const said = isRequest ? ['calls', 'input', 'leavesOut'] : ['calls', 'input', 'perRun', 'leavesOut'];
 
-	checkScope(check, timing, path, context);
+	checkScope(check, timing, path, context, 'a measurement');
 	check.keys(timing, path, ['covers', 'control', 'name', 'command', 'request', 'inputFiles', 'outputFiles', ...said]);
 	await checkMethod(check, timing, path, said, getFile);
 	check.text(timing.name, `${path}.name`, 60);
@@ -152,7 +140,7 @@ export const performance = {
 		}
 
 		if (data.page !== undefined) {
-			checkScope(check, data.page ?? {}, `${path}.page`, context);
+			checkScope(check, data.page ?? {}, `${path}.page`, context, 'a measurement');
 			check.keys(data.page, `${path}.page`, [
 				'covers',
 				'control',

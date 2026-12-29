@@ -10,7 +10,7 @@ import {
 } from '../../render/performance/performance.mjs';
 import { VIEWPORTS, nameSize } from '../browser/capture.mjs';
 import { sayStep } from '../browser/say-step.mjs';
-import { describeSetup, nameThings } from '../browser/scene-setup.mjs';
+import { describeSetup, nameThings, setupsOf } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { cleanOutput } from '../core/guard.mjs';
 import { measurePage } from '../measure/measure-page.mjs';
@@ -23,9 +23,9 @@ import {
 	measurePageLoad,
 } from '../measure/measure-sizes.mjs';
 import { onCommit } from '../measure/series.mjs';
-import { SIDES, appDir, isolatedEnv, requireLocal, servedFolder, servesPage, sideDir } from '../project/workspace.mjs';
+import { SIDES, appDir, isolatedEnv, requireLocal, servedFolder, sideDir } from '../project/workspace.mjs';
 import { sizeOf } from '../pull-request/screen.mjs';
-import { inScene } from './live.mjs';
+import { inScene, pagesOf } from './live.mjs';
 
 /** The most lines and characters of a command's output on a page. */
 const MAX_OUTPUT_LINES = 12;
@@ -80,7 +80,7 @@ async function measureWebsite(live, origins, { path, steps = [], figures, size }
 						steps: nameThings(steps, scene?.things),
 						figures,
 						size,
-						setups: scene && { base: { ...scene, side: 'base' }, head: { ...scene, side: 'head' } },
+						setups: setupsOf(scene),
 					},
 				);
 			})
@@ -252,9 +252,15 @@ export async function buildPerformance(live, { note, files = [], page, timing = 
 		notes.push('No folder of built files was found, so the size of the whole build is not here.');
 	}
 
-	const wantsPage = servesPage(run) && (page !== undefined || timing.length === 0);
-	const wantsServer = wantsPage || (servesPage(run) && timing.some(({ request }) => request));
-	const origins = wantsServer ? await serveBoth(live, notes) : null;
+	const pages = pagesOf(live);
+	const wantsPage = Boolean(pages) && (page !== undefined || timing.length === 0);
+	const wantsServer = wantsPage || (pages && timing.some(({ request }) => request));
+	const origins = wantsServer ? await serveBoth(pages, notes) : null;
+
+	if (page && !pages) {
+		notes.push(`The page \`${page.path}\` was not measured, because the project starts no server.`);
+	}
+
 	const website =
 		wantsPage && origins ? await measureWebsite(live, origins, target, notes) : { pageLoad: null, pageRuns: [] };
 	const { timings, methods, measured } = await measureTimings(live, timing, origins, notes);

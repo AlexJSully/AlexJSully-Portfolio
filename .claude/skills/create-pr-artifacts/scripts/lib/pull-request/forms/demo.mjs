@@ -29,7 +29,7 @@ const MAX_MADE_UP = 80;
 /** A command that only says how to use a program. */
 const HELP_COMMAND = /(?:^|\s)(?:--?help|-h|--?version|help|version)\s*$|^\s*\S+\s+-v\s*$/i;
 
-/** Actions with which a person uses a page, and how many different ones a page needs whose maker is new. */
+/** Actions with which a person uses a page, and how many different steps with one a demo of a new page needs. */
 const USES = [
 	'click',
 	'drag',

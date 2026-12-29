@@ -1,15 +1,16 @@
 // Plays one situation on both commits, by a command, by requests to the project's server, or on a page, and writes down what
 // comes out and which calls were made. Stand-ins play the services that the project calls.
+import { setTimeout as sleep } from 'node:timers/promises';
 import { captureState, failedStep, locate } from '../browser/capture.mjs';
 import { nameThings } from '../browser/scene-setup.mjs';
-import { inScene, startedWith } from '../builders/live.mjs';
+import { inScene, pagesOf, startedWith } from '../builders/live.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { cleanOutput } from '../core/guard.mjs';
+import { cleanOutput, withoutPort } from '../core/guard.mjs';
 import { run as runProgram } from '../core/processes.mjs';
 import { alternate } from '../measure/series.mjs';
 import { SIDES, appDir, isolatedEnv, requireLocal, servesPage, withFiles } from '../project/workspace.mjs';
 import { sizeOf } from '../pull-request/screen.mjs';
-import { readCalls } from './read-calls.mjs';
+import { isFailed, readCalls } from './read-calls.mjs';
 import { StandIns } from './stand-in.mjs';
 
 /** Counted runs of each commit: the fewest, and the most when the budget allows. */
@@ -19,15 +20,19 @@ const RUNS = { fewest: 2, most: 3 };
 const COMMAND_LIMIT_MS = 30_000;
 const ANSWER_LIMIT_MS = 15_000;
 
-/** How long no call may come in before a server is done, and the longest to wait for that. */
+/**
+ * How long no call may come in before a server is done, also after one that failed, which a program can wait to repeat. The
+ * last is the longest to wait for that.
+ */
 const QUIET_MS = 300;
-const QUIET_LIMIT_MS = 5000;
+const QUIET_AFTER_FAILURE_MS = 3000;
+const QUIET_LIMIT_MS = 10_000;
+
+/** How long to wait before looking at the calls again. */
+const LOOK_MS = 50;
 
 /** The most characters of what comes out that are kept. */
 const MAX_TEXT = 100_000;
-
-/** The address of a server on this computer, whose port is another one in every run. */
-const LOCAL_ADDRESS = /(https?:\/\/(?:localhost|127\.0\.0\.1)):\d+/g;
 
 /**
  * One situation to play. It has one of `command`, `requests` and `page`.
@@ -123,17 +128,19 @@ async function send(url, { call, body }) {
 /** Waits until a server makes no more calls. */
 async function untilQuiet(standIns) {
 	const started = performance.now();
-	let seen = -1;
+	const isQuiet = () => {
+		const calls = standIns.served;
+		const last = calls.toSorted((one, other) => one.end - other.end).at(-1);
+		const quietMs = last && isFailed(last) ? QUIET_AFTER_FAILURE_MS : QUIET_MS;
 
-	while (performance.now() - started < QUIET_LIMIT_MS) {
-		const isOpen = standIns.calls.some(({ end }) => Number.isNaN(end));
+		return (
+			!calls.some(({ end }) => Number.isNaN(end)) &&
+			performance.now() - Math.max(started, last?.end ?? 0) >= quietMs
+		);
+	};
 
-		if (!isOpen && standIns.calls.length === seen) {
-			return;
-		}
-
-		seen = standIns.calls.length;
-		await new Promise((done) => setTimeout(done, QUIET_MS));
+	while (!isQuiet() && performance.now() - started < QUIET_LIMIT_MS) {
+		await sleep(LOOK_MS);
 	}
 }
 
@@ -184,9 +191,13 @@ async function playPage(context, item, side, selectors) {
 
 	// A server that calls no stand-in is the same one for every artifact.
 	return Object.keys(standIns.env).length > 0
-		? withServer(context, start ? startedWith(run, start) : run, side, (url) =>
-				usePage(context, item, side, selectors, url),
-			)
+		? withServer(context, start ? startedWith(run, start) : run, side, async (url) => {
+				const outcome = await usePage(context, item, side, selectors, url);
+
+				await untilQuiet(standIns);
+
+				return outcome;
+			})
 		: usePage(context, item, side, selectors, await inScene(live).urlOf(side));
 }
 
@@ -253,7 +264,7 @@ function refuseUnknown(calls) {
  */
 export async function runCase(live, item, services = [], selectors = []) {
 	const standIns = new StandIns(services);
-	const isServed = servesPage(live.run) || Boolean(item.page && live.run.scene?.start);
+	const isServed = item.page ? pagesOf(live) : servesPage(live.run);
 
 	if (!item.command && !isServed) {
 		throw new CliError('the project starts no server; give a `command`, or `app.start`');
@@ -285,7 +296,7 @@ export async function runCase(live, item, services = [], selectors = []) {
 				standIns.requireNoFailure();
 				refuseUnknown(calls);
 
-				const shown = standIns.nameAddresses(text).replace(LOCAL_ADDRESS, '$1');
+				const shown = withoutPort(standIns.nameAddresses(text));
 
 				return {
 					...outcome,

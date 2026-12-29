@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createLive, inScene, stopSites, withOwn } from './live.mjs';
+import { createLive, inScene, pagesOf, stopSites, withOwn } from './live.mjs';
 
 const RUN = { trusted: true, author: 'sam', workedMs: 0, lastActiveAt: Date.now() };
 const READY = { base: { state: 'ready' }, head: { state: 'ready' } };
@@ -110,6 +110,21 @@ describe('createLive', () => {
 		await stopSites(sites);
 		await live.stop();
 		assert.equal(events.filter((event) => event === 'head stopped').length, 3);
+	});
+
+	it('finds what serves a page: the application, else the scene, else nothing', async () => {
+		const liveWith = (start, scene) => {
+			const run = { ...RUN, dir: '/nowhere', app: { kind: 'node', dir: '', start, env: {} }, scene };
+
+			return createLive(run, fakeServices([])).get();
+		};
+		const scene = { about: 'x', start: 'serve --hooks' };
+		const both = await liveWith('serve', scene);
+		const sceneOnly = await liveWith(null, scene);
+
+		assert.equal(pagesOf(both), both);
+		assert.equal(pagesOf(sceneOnly).urlOf, sceneOnly.sceneUrlOf);
+		assert.equal(pagesOf(await liveWith(null, { about: 'x' })), null);
 	});
 
 	it('needs only the commits that an artifact shows', async () => {

@@ -4,7 +4,7 @@ import { openTestBrowser, serve } from '../../test-support/browser.mjs';
 import { DRAG, DRAG_BY_SHARE, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { openPage } from './browser.mjs';
 import { followSteps, openingOf, visit } from './capture.mjs';
-import { describeSetup, nameThings, placesOf } from './scene-setup.mjs';
+import { describeSetup, nameThings, placesOf, storeFirst } from './scene-setup.mjs';
 
 let browser;
 let server;
@@ -46,6 +46,19 @@ describe('nameThings', () => {
 			"game.at('depot')",
 		]);
 		assert.deepEqual(nameThings([DRAG]), [DRAG]);
+	});
+});
+
+describe('storeFirst', () => {
+	const click = { action: 'click', selector: 'button' };
+	const store = { action: 'store', value: 'save={"a":"b=c"}' };
+
+	it('moves what steps store into the scene, and leaves steps without a scene alone', () => {
+		assert.deepEqual(storeFirst([click, store], { about: 'x', store: { seen: '1', save: 'old' } }), {
+			steps: [click],
+			setup: { about: 'x', store: { seen: '1', save: '{"a":"b=c"}' } },
+		});
+		assert.deepEqual(storeFirst([store, click]), { steps: [store, click], setup: undefined });
 	});
 });
 
@@ -108,6 +121,26 @@ describe('a scene that is put in place', () => {
 			}),
 			/its things still moved after 5 seconds/,
 		);
+	});
+
+	it('stops waiting for a script that never ends, and says which', async () => {
+		const never = 'new Promise(() => {})';
+
+		await Promise.all([
+			assert.rejects(onMap({ about: 'x', set: 'while (true) {}', side: 'head' }), {
+				isSetup: true,
+				message: /on the head commit: `set` failed with "it did not end within 10 seconds"/,
+			}),
+			assert.rejects(
+				onMap({ about: 'x', ready: never }),
+				/`ready` failed with "it did not end within 10 seconds"/,
+			),
+			onMap({ about: 'x', things: { 'the shop': never } }, async (page) => {
+				const places = await placesOf(page, { 'the shop': never });
+
+				assert.match(places['the shop'].reason, /did not end within 2 seconds/);
+			}),
+		]);
 	});
 
 	it('lets a finger on a phone and a mouse on a desktop drag from one thing to another', async () => {

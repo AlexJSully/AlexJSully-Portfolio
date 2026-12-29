@@ -4,7 +4,7 @@ import { redact } from '../core/guard.mjs';
 import { openPage, usesTouch } from './browser.mjs';
 import { coverEmails } from './cover-emails.mjs';
 import { pointerOf } from './pointer.mjs';
-import { arrange, placeOf, placesOf } from './scene-setup.mjs';
+import { arrange, placeOf, placesOf, readStored, storeFirst } from './scene-setup.mjs';
 
 /** The two sizes every visual state is captured at, which match GitHub's own example. */
 export const VIEWPORTS = {
@@ -96,12 +96,8 @@ async function storeValues(page, values) {
 	await settle(page);
 }
 
-/** Stores the one value of a step, written as `key=value`. */
-function store(page, { value }) {
-	const split = value.indexOf('=');
-
-	return storeValues(page, [[value.slice(0, split), value.slice(split + 1)]]);
-}
+/** Stores the one value of a step. */
+const store = (page, step) => storeValues(page, [readStored(step)]);
 
 /** Points of a drag inside its element, such as `20% > 80%` or `10%,50% > 90%,20%`. */
 const DRAG_POINTS =
@@ -294,6 +290,9 @@ const ACTIONS = {
 
 /** Names of the actions a step may use. */
 export const ACTION_NAMES = Object.keys(ACTIONS);
+
+/** Actions that press or point at a place, so that they can take a thing of the scene or a point of a canvas. */
+export const POINTING_ACTIONS = ['click', 'doubleClick', 'rightClick', 'hover', 'hold', 'drag'];
 
 /** Describes a step for a person, for example `click role=button[name="Send"]`. */
 export function describeStep({ action, selector, value, on }) {
@@ -545,12 +544,12 @@ export async function captureState(browser, origin, state, size) {
 	try {
 		await state.onOpen?.(page);
 
-		const status = await visit(page, `${origin}${state.path}`, state.setup);
-
-		const steps = await followSteps(
-			page,
+		const { steps: played, setup } = storeFirst(
 			state.steps.filter(({ on }) => !on || on === size),
+			state.setup,
 		);
+		const status = await visit(page, `${origin}${state.path}`, setup);
+		const steps = await followSteps(page, played);
 
 		await settle(page);
 
@@ -559,7 +558,7 @@ export async function captureState(browser, origin, state, size) {
 		await page.waitForTimeout(PAINT_MS);
 
 		const png = await takeShot(page);
-		const places = await placesOf(page, state.setup?.things);
+		const places = await placesOf(page, setup?.things);
 
 		return {
 			page,

@@ -1,18 +1,18 @@
 // The form of a bug fix, which plays the fault on both commits, and its checks.
-import { listOf } from './checker.mjs';
 import {
 	BLANK_FILE,
 	BLANK_SERVICE,
+	MAX_CASES,
 	PLAY_RULES,
 	SERVICE_RULES,
+	checkCases,
 	checkExplained,
 	checkFiles,
 	checkServices,
-	checkSituation,
+	coversOfCases,
 } from './situation.mjs';
 
-/** The most situations, and the most characters of the texts. */
-const MAX_CASES = 3;
+/** The most characters of the texts. */
 const MAX_REPORTED = 300;
 const MAX_REASON = 300;
 
@@ -23,8 +23,9 @@ const EXPECTED = {
 	page: ['has', 'lacks', 'shows', 'hides'],
 };
 
-/** Checks what has to come out. */
-function checkExpected(check, item, path) {
+/** Checks what has to come out of a situation. */
+function checkExpected(check, item, at) {
+	const path = `${at}.expect`;
 	const way = Object.keys(EXPECTED).find((name) => item[name] !== undefined);
 	const allowed = EXPECTED[way] ?? [];
 	const { expect } = item;
@@ -69,7 +70,7 @@ export const bugFix = {
 		...SERVICE_RULES,
 	],
 	/** Returns the behaviours it shows. */
-	covers: ({ cases }) => cases.flatMap(({ covers }) => covers ?? []),
+	covers: coversOfCases,
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
 		check.keys(data, path, Object.keys(bugFix.form));
@@ -86,15 +87,6 @@ export const bugFix = {
 
 		checkFiles(check, data.files, `${path}.files`);
 		checkServices(check, data.services, `${path}.services`);
-		check.list(data.cases, `${path}.cases`, 1, MAX_CASES).forEach((item, index) => {
-			const at = `${path}.cases[${index}]`;
-
-			checkSituation(check, item, at, context, { services: data.services, fields: ['expect'] });
-			checkExpected(check, item, `${at}.expect`);
-		});
-
-		if (listOf(data.cases).length > 0 && data.cases.every((item) => item?.covers === undefined)) {
-			check.add(`${path}.cases`, 'show no behaviour of `change`; one of them needs `covers`');
-		}
+		checkCases(check, data, path, context, { fields: ['expect'], checkMore: checkExpected });
 	},
 };

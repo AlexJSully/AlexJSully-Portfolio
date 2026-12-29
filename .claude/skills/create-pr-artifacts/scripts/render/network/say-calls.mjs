@@ -15,7 +15,7 @@ const SAY = {
 	again: ({ base, head }) =>
 		head.again === 0
 			? `no call is repeated any more, was ${base.again}`
-			: `${plural(head.again, 'call')} repeated though already answered, was ${base.again}`,
+			: `${plural(head.again, 'call')} repeated without a failure, was ${base.again}`,
 	waitedMs: ({ base, head }) =>
 		`${formatMs(head.waitedMs)} of waiting between attempts${base.waitedMs > 0 ? `, was ${formatMs(base.waitedMs)}` : ''}`,
 	atOnce: ({ base, head }) => `up to ${head.atOnce} at the same time, was ${base.atOnce}`,
@@ -31,7 +31,7 @@ const MOST_NAMED = 3;
  * Says what differs between the calls of both commits.
  *
  * @param {ReturnType<typeof import('../../lib/runs/compare-runs.mjs').compareRuns>} compared Both commits.
- * @returns {string} A sentence without its end, such as `3 calls instead of 1, 2 new attempts after a failure, and none before`.
+ * @returns {string} A sentence without its end, such as `3 calls instead of 1; 2 new attempts after a failure, and none before`.
  */
 export function describeCalls({ base, head, differences }) {
 	const figures = { base: base.figures, head: head.figures };
@@ -76,7 +76,7 @@ export function sayEnd({ status, ended, isFailed }) {
 const FIGURES = {
 	calls: ['Calls', String],
 	retries: ['New attempts after a failure', String],
-	again: ['Repeated though answered', String],
+	again: ['Repeated without a failure', String],
 	failed: ['Failed calls', String],
 	atOnce: ['Most at the same time', String],
 	waitedMs: ['Waiting between attempts', formatMs],
@@ -84,7 +84,7 @@ const FIGURES = {
 };
 
 /**
- * Returns the figures of both commits, with those that differ apart from those that do not.
+ * Returns the figures of both commits, each with whether it differs.
  *
  * @param {ReturnType<typeof import('../../lib/runs/compare-runs.mjs').compareRuns>} compared Both commits.
  * @returns {{ name: string, before: string, after: string, differs: boolean }[]} The figures.

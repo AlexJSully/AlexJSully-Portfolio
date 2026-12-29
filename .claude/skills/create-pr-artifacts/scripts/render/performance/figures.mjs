@@ -121,27 +121,42 @@ export function toneOfRuns(series) {
 	return isClear(series) ? toneOf(median(series.base), median(series.head), series.better) : 'same';
 }
 
-/** Says how much a figure changed, for example `▼ 35% less`. */
-function describeShare(before, after, [less, more]) {
+/**
+ * Says how much a figure that differs has changed. A share that would round to nothing or to everything is given as a limit.
+ *
+ * @param {number} before Figure of the base commit.
+ * @param {number} after Figure of the head commit.
+ * @param {[string, string]} words What to call less and more.
+ * @returns {string} For example `35% less`.
+ */
+export function sayShare(before, after, [less, more]) {
+	if (before === 0) {
+		return 'up from 0';
+	}
+
+	const share = shareOf(before, after);
+	const word = after < before ? less : more;
+
+	if (share < SMALLEST_SHARE) {
+		return `less than 0.1% ${word}`;
+	}
+
+	if (after > 0 && after < before && Math.round(share) === 100) {
+		return `more than 99% ${word}`;
+	}
+
+	return `${share < 10 ? share.toFixed(1) : Math.round(share)}% ${word}`;
+}
+
+/** Says how much a figure changed, with an arrow, for example `▼ 35% less`. */
+function describeShare(before, after, words) {
 	if (before === after) {
 		return 'no change';
 	}
 
-	const share = shareOf(before, after);
-
-	if (share < SMALLEST_SHARE) {
-		return 'less than 0.1% change';
-	}
-
-	if (before === 0) {
-		return '▲ up from 0';
-	}
-
-	if (after > 0 && after < before && Math.round(share) === 100) {
-		return `▼ more than 99% ${less}`;
-	}
-
-	return `${after < before ? '▼' : '▲'} ${share < 10 ? share.toFixed(1) : Math.round(share)}% ${after < before ? less : more}`;
+	return shareOf(before, after) < SMALLEST_SHARE
+		? 'less than 0.1% change'
+		: `${after < before ? '▼' : '▲'} ${sayShare(before, after, words)}`;
 }
 
 /** Renders a change as a coloured chip, in words and with an arrow so that the colour is never alone. */

@@ -2,8 +2,9 @@
 // a commit still has the name.
 import { readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
+import { escapePattern } from '../core/guard.mjs';
 import { MAX_FILES, listFiles } from '../project/list-files.mjs';
-import { kindOf } from './applicability.mjs';
+import { NOT_REVIEWED, kindOf } from './applicability.mjs';
 import { holdsName } from './code-names.mjs';
 
 /** The most uses that are named for one name, and for all of them together. */
@@ -23,7 +24,7 @@ const SEARCHABLE = /^[\w \-./=:]+$/;
 /** A line of a document that is a sentence, a heading, a list or a row of a table, and no code. */
 const PROSE = /^\s*(?:[|#>*]|- |\d+\. )|(?:^|\s)[A-Za-z]+(?: [a-z]+){4}/;
 
-/** A file that tells the past, where an old name belongs. */
+/** A document that tells the past, where an old name belongs. */
 const HISTORY = /(?:^|\/)[^/]*(?:changelog|changes|history|release|migrat|upgrad)[^/]*$/i;
 
 /**
@@ -34,8 +35,7 @@ const HISTORY = /(?:^|\/)[^/]*(?:changelog|changes|history|release|migrat|upgrad
  * @returns {string} The source of an extended regular expression.
  */
 export function spellingsOf(name) {
-	return name
-		.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+	return escapePattern(name)
 		.replace(/(?<=\w)[-_](?=\w)/g, '[-_]?')
 		.replace(/(?<=[a-z\d])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])(?![A-Z]s(?![a-z]))/g, '[-_]?');
 }
@@ -81,7 +81,7 @@ function editsOf(patch) {
 	return edits;
 }
 
-/** Returns the line that takes the place of another, which is the one with the most words in common. */
+/** Returns the line that takes the place of another, which has the most words in common, or `null` when that is too few. */
 function replacementOf(line, added) {
 	const words = new Set(line.match(/\w+/g));
 	const shared = (other) => new Set((other.match(/\w+/g) ?? []).filter((word) => words.has(word))).size;
@@ -116,7 +116,7 @@ function spread(items, groupOf) {
  *
  * @param {import('./github.mjs').ChangedFile[]} files The changed files.
  * @param {string[]} names The names.
- * @returns {string[]} One line for each use, with the code before and after.
+ * @returns {string[]} One text for each use, with the code before and after, for the first few uses of each name.
  */
 export function findCallers(files, names) {
 	const ranked = files
@@ -153,23 +153,29 @@ export function findCallers(files, names) {
 }
 
 /**
- * Finds where a commit still has names that are gone, outside files that are made by a tool or tell the past.
+ * Finds where a commit still has names that are gone, outside files that are made by a tool, documents that tell the past,
+ * and folders with built, installed or hidden files other than `.github`.
  *
  * @param {string} root The folder with the code of the commit.
  * @param {string[]} names The names. An ordinary word is left out, because it stands everywhere.
  * @returns {{ left: Record<string, { path: string, line: number }[]>, isComplete: boolean }} The first line of each file, by
- *     name, and whether every file was searched.
+ *     name, and whether every other file was searched, of which one can be too large.
  */
 export function findLeft(root, names) {
 	const searched = [...new Set(names)].filter((name) => DISTINCT.test(name));
 	const left = Object.fromEntries(searched.map((name) => [name, []]));
-
-	const paths = searched.length > 0 ? listFiles(root) : [];
+	const paths = searched.length > 0 ? listFiles(root, ['.github']) : [];
+	let isComplete = paths.length < MAX_FILES;
 
 	for (const path of paths) {
-		const isSkipped = ['generated', 'lockfile', 'asset'].includes(kindOf(path)) || HISTORY.test(path);
+		const kind = kindOf(path);
 
-		if (isSkipped || statSync(join(root, path)).size > MAX_FILE_BYTES) {
+		if (NOT_REVIEWED.includes(kind) || (kind === 'docs' && HISTORY.test(path))) {
+			continue;
+		}
+
+		if (statSync(join(root, path)).size > MAX_FILE_BYTES) {
+			isComplete = false;
 			continue;
 		}
 
@@ -182,5 +188,5 @@ export function findLeft(root, names) {
 		}
 	}
 
-	return { left, isComplete: paths.length < MAX_FILES };
+	return { left, isComplete };
 }

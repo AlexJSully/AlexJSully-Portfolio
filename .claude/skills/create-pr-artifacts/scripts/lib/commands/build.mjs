@@ -1,7 +1,7 @@
 // Turns the filled-in data into finished artifacts. A problem with one never stops the others, and a second
 // call reuses whatever is already done with the same data.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { renderCodeTour } from '../../render/code-tour.mjs';
 import { describeContract, renderContract } from '../../render/contract.mjs';
@@ -19,7 +19,7 @@ import { pageProblems, privateValueProblems } from '../core/guard.mjs';
 import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
 import { completeApp } from '../project/detect-app.mjs';
 import { SIDES, ensurePrepared, serveSide, sideDir } from '../project/workspace.mjs';
-import { NOT_REVIEWED, kindOf, runsCode, settle } from '../pull-request/applicability.mjs';
+import { NOT_REVIEWED, kindOf, opensPage, runsCode, settle } from '../pull-request/applicability.mjs';
 import { changedLines, excerptOf } from '../pull-request/excerpts.mjs';
 import { findLeft } from '../pull-request/find-callers.mjs';
 import { readFileAt } from '../pull-request/github.mjs';
@@ -40,6 +40,7 @@ import { addedFiles, coversOf, validateData } from '../pull-request/validate-dat
  * @property {boolean} [chosen] Whether the data said to skip it.
  * @property {string} [reason] Why there is none, or what to know about it.
  * @property {string[]} [covers] The behaviours of the change that it shows.
+ * @property {boolean} [isPartial] Whether something is missing from it, so that the next build makes it again.
  */
 
 /** Reads the data file and checks it, reporting every mistake at once. */
@@ -154,14 +155,6 @@ function plan(settings, data, getFile, live, lookFor) {
 		});
 }
 
-/** Returns whether an artifact of the data opens a page of the application, so that its screen matters. */
-function opensPage({ 'visual-diff': visualDiff, demo, performance, network, 'bug-fix': bugFix }) {
-	const measuresPage = performance?.note && (performance.page || !performance.timing?.length);
-	const playsPage = [network, bugFix].some((form) => form?.cases?.some(({ page }) => page));
-
-	return Boolean(visualDiff?.states || demo?.scenes?.some(({ kind }) => kind === 'ui') || measuresPage || playsPage);
-}
-
 /** Writes an artifact after checking that it may be published. */
 function save(run, name, { html, markdown, video, review, note, motion, summary, covers, isPartial = false }) {
 	const file = join(run.dir, 'out', `${name}.${html ? 'html' : 'md'}`);
@@ -231,7 +224,8 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	const asked = run.asked ?? [];
 
 	run.change = data.change;
-	run.screen = opensPage(data) ? settings.screen : null;
+	// The screen matters only to an artifact that opens a page.
+	run.screen = Object.entries(data).some(([name, form]) => opensPage(name, form)) ? settings.screen : null;
 	run.questions = questionsAbout(data).filter((question) => !asked.includes(question));
 	run.asked = [...asked, ...run.questions];
 

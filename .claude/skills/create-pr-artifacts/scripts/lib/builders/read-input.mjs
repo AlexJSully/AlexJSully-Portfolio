@@ -9,11 +9,11 @@ import { cleanOutput } from '../core/guard.mjs';
 import { run as runProgram } from '../core/processes.mjs';
 import { isFileInside, sideDir } from '../project/workspace.mjs';
 
-/** The most rows of the list, and the most lines of a file, that a scene shows. */
+/** How many rows of the list a scene shows, unless the opened files need more, and the most lines of a file. */
 const MAX_ROWS = 14;
 const MAX_LINES = 16;
 
-/** How many lines stand above the one that matters, and the most characters of one line. */
+/** How many lines stand above the one that matters, unless the file ends soon after it, and the most characters of one. */
 const LINES_ABOVE = 5;
 const MAX_WIDTH = 110;
 
@@ -39,7 +39,7 @@ const PATTERN = /[*?[\]\\]/;
  * @property {number} look Which of these lines matters.
  */
 
-/** Lists the files in a folder, without what links lead to. */
+/** Lists the files in a folder, without those in {@link HIDDEN} folders and what links lead to. */
 function listFolder(folder) {
 	const list = (at) =>
 		readdirSync(join(folder, at), { withFileTypes: true }).flatMap((entry) => {
@@ -55,13 +55,16 @@ function listFolder(folder) {
 	return list('');
 }
 
+/** What stands for the folder of a commit in the content of a file, which is another one on each side. */
+const COMMIT_FOLDER = '<commit>';
+
 /** Identifies each file in a folder by all that it holds, where the path of its own commit counts as the same on both. */
 function identifyFiles(folder, files, root) {
 	const own = Buffer.from(root).toString('latin1');
 
 	return new Map(
 		files.map((file) => {
-			const content = readFileSync(join(folder, file), 'latin1').replaceAll(own, '');
+			const content = readFileSync(join(folder, file), 'latin1').replaceAll(own, COMMIT_FOLDER);
 
 			return [file, createHash('sha256').update(content, 'latin1').digest('hex')];
 		}),

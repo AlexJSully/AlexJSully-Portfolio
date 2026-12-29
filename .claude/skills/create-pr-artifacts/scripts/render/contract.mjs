@@ -61,7 +61,7 @@ const STYLE = `
  * @property {Definition} [after] Where head defines it. A removed one has none.
  * @property {string} [stillThere] What else has the old name in the same file.
  * @property {{ file: string, lines: [number, number] }} [stillWorks] Where head still takes the old name.
- * @property {{ path: string, line: number }[]} [left] Where head still has the old name, when all of it was searched.
+ * @property {{ path: string, line: number }[]} [left] Where head still has the old name. It is empty only when all of head was searched.
  */
 
 /** Says in a sentence what happened to a thing that asks nothing of a caller, as HTML. */
@@ -112,7 +112,7 @@ function renderLeft(pr, { left }) {
 
 	return left.length > 0
 		? `<p><strong>Check whether each belongs there:</strong> the old name is still in ${places.join(', ')}${more}.</p>`
-		: '<p>The old name is nowhere else in this repository, apart from changelogs and generated files.</p>';
+		: '<p>The old name is nowhere else in this repository. Not searched: changelogs, generated files, and folders with built, installed or hidden files other than <code translate="no">.github</code>.</p>';
 }
 
 /** Renders one entry that asks something of a caller: the edit in their code, or the definitions behind it. */

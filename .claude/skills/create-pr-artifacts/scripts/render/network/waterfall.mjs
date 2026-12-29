@@ -8,7 +8,7 @@ import { sayEnd } from './say-calls.mjs';
 /** The most rows that are shown before the rest is folded. */
 const MOST_ROWS = 12;
 
-/** How many calls of one kind in a row share a row. */
+/** The fewest calls of one kind, one after another, that share a row. */
 const LEAST_GROUP = 4;
 
 /** The narrowest bar, as a share of the scale in percent, and how many steps the scale has at most. */
@@ -105,7 +105,7 @@ export function chooseScale(longest) {
 
 const share = (value, end) => `${((value / end) * 100).toFixed(2)}%`;
 
-/** Says what a row is beside its address: its service, its attempt, and whether it was answered before. */
+/** Says what a row is beside its address: its service, its attempt, and whether it repeats a call that had not failed. */
 function describeRow({ calls }, names) {
 	const [call] = calls;
 	const wait = call.waitedMs >= 1 ? `, ${formatMs(call.waitedMs)} later` : '';
@@ -113,7 +113,7 @@ function describeRow({ calls }, names) {
 	return [
 		names ? escapeHtml(call.service) : '',
 		call.retry > 0 ? `attempt ${call.retry + 1}${wait}` : '',
-		calls.every(({ isAgain }) => isAgain) ? 'asked again, though answered' : '',
+		calls.every(({ isAgain }) => isAgain) ? 'asked again without a failure' : '',
 	]
 		.filter(Boolean)
 		.join(' · ');

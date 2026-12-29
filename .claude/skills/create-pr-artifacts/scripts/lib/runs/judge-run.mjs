@@ -22,7 +22,7 @@ const CHECKS = {
 	},
 };
 
-/** Says that a step could not be done, which no expectation can make right. */
+/** What every run on a page has to meet beside its expectations. */
 const STEPS = 'Every step can be done';
 
 /**

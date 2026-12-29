@@ -1,20 +1,16 @@
 // Reads what an application looks like from its running page, where every style sheet has already been combined.
-import { colourfulness, contrast, hexOf, isDark } from '../core/colour.mjs';
+import { code } from '../core/code-span.mjs';
+import { BRAND_COLOUR, LEAST_PAIR, colourfulness, contrast, hexOf, isDark } from '../core/colour.mjs';
 import { iconAddress, nameToShow } from '../project/find-look.mjs';
 import { openPage } from './browser.mjs';
 import { VIEWPORTS, visit } from './capture.mjs';
 
-/** How far from grey a colour is that a reader takes for the colour of a brand. */
-const BRAND_COLOUR = 0.15;
-
-/** The least contrast between a page and its text for both to be read right. */
-const LEAST_PAIR = 3;
-
 /** The most by which two readings of one colour differ, in any channel. */
 const SAME_COLOUR = 6;
 
-/** How long an icon may take to load. */
+/** How long an icon may take to load, and how much of its address a message shows. */
 const ICON_TIMEOUT_MS = 3000;
+const MAX_ADDRESS = 60;
 
 /** Collects the styles of what a visitor sees. Runs inside the page, so it uses nothing from this file. */
 function readStyles() {
@@ -159,27 +155,44 @@ function coloursOf({ page, text, accent, surface, line }) {
 	};
 }
 
-/** Loads the first icon of a page that is an image of a usable size. */
-async function loadIcon(page, icons) {
-	const { origin } = new URL(page.url());
+/** Returns the bytes of a text in which `%` and two digits stand for one, as a browser reads it, also beside a bare `%`. */
+const bytesOf = (text) =>
+	Buffer.from(
+		text.replace(/%([\da-f]{2})/gi, (_, digits) => String.fromCharCode(Number.parseInt(digits, 16))),
+		'latin1',
+	);
 
-	for (const address of [...icons, `${origin}/favicon.ico`]) {
-		if (address.startsWith('data:image/')) {
-			const [, encoding, data] = /^data:[^,]*?(;base64)?,(.*)$/s.exec(address) ?? [];
-			const icon = iconAddress(
-				Buffer.from(encoding ? data : decodeURIComponent(data), encoding ? 'base64' : 'utf8'),
+/** Reads one icon that is inline or from the page's own site. Returns `null` when it is not an image of a usable size. */
+async function readIcon(page, address) {
+	if (address.startsWith('data:image/')) {
+		const [, encoding, data] = /^data:[^,]*?(;base64)?,(.*)$/s.exec(address);
+
+		return iconAddress(encoding ? Buffer.from(data, 'base64') : bytesOf(data));
+	}
+
+	if (new URL(address).origin !== new URL(page.url()).origin) {
+		return null;
+	}
+
+	// A redirect can lead to another host, which this request reaches although the page itself cannot.
+	const answer = await page.context().request.get(address, { timeout: ICON_TIMEOUT_MS, maxRedirects: 0 });
+
+	return answer.ok() ? iconAddress(await answer.body()) : null;
+}
+
+/** Loads the first usable icon of a page, and reports each one before it that could not be read. */
+async function loadIcon(page, icons, report) {
+	for (const address of [...icons, new URL('/favicon.ico', page.url()).href]) {
+		try {
+			const icon = await readIcon(page, address);
+
+			if (icon) {
+				return icon;
+			}
+		} catch (error) {
+			report(
+				`An icon of the running page was left out, with ${address ? `the address ${code(address.slice(0, MAX_ADDRESS))}` : 'an empty address'}: ${error.message.split('\n')[0]}`,
 			);
-
-			if (icon) {
-				return icon;
-			}
-		} else if (new URL(address).origin === origin) {
-			const answer = await page.context().request.get(address, { timeout: ICON_TIMEOUT_MS });
-			const icon = answer.ok() ? iconAddress(await answer.body()) : null;
-
-			if (icon) {
-				return icon;
-			}
 		}
 	}
 
@@ -191,11 +204,12 @@ async function loadIcon(page, icons) {
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {string} url Address of the page.
+ * @param {(line: string) => void} report Receives why an icon could not be read.
  * @returns {Promise<Omit<import('../project/find-look.mjs').Look, 'dir' | 'source'> | null>} Its look, or `null` for a page
- *     without styles of its own.
+ *     that answers with an error, has no styles of its own, or shows no colours that can be read.
  * @throws {import('../core/cli-error.mjs').CliError} When the page does not load.
  */
-export async function readPageLook(browser, url) {
+export async function readPageLook(browser, url, report) {
 	const themes = { light: null, dark: null };
 	let first = null;
 
@@ -217,7 +231,7 @@ export async function readPageLook(browser, url) {
 			first ??= {
 				radius: styles.radius,
 				font: styles.font,
-				icon: await loadIcon(page, styles.icons),
+				icon: await loadIcon(page, styles.icons, report),
 				name: styles.names.map(nameToShow).find(Boolean) ?? null,
 			};
 		} finally {
@@ -237,7 +251,7 @@ function isSame(one, other) {
 
 /**
  * Combines what a running page shows with what the project's files say. The files name the role of each colour, so they
- * count where the page confirms them. Where the page shows another background, the page counts.
+ * count where the page confirms them.
  *
  * @param {Awaited<ReturnType<typeof readPageLook>>} page What the page shows.
  * @param {import('../project/find-look.mjs').Look | null} files What the files say.

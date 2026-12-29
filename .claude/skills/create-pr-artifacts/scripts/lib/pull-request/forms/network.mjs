@@ -2,15 +2,14 @@
 import {
 	BLANK_FILE,
 	BLANK_SERVICE,
+	MAX_CASES,
 	PLAY_RULES,
 	SERVICE_RULES,
+	checkCases,
 	checkFiles,
 	checkServices,
-	checkSituation,
+	coversOfCases,
 } from './situation.mjs';
-
-/** The most situations. */
-const MAX_CASES = 3;
 
 /** What to fill in, what the form does not show, and how it is checked. */
 export const network = {
@@ -26,22 +25,13 @@ export const network = {
 		...SERVICE_RULES,
 	],
 	/** Returns the behaviours it shows. */
-	covers: ({ cases }) => cases.flatMap(({ covers }) => covers ?? []),
+	covers: coversOfCases,
 	/** Checks the filled-in form. */
 	check(check, data, path, context) {
 		check.keys(data, path, Object.keys(network.form));
 		check.text(data.summary, `${path}.summary`, 300);
 		checkFiles(check, data.files, `${path}.files`);
 		checkServices(check, data.services, `${path}.services`);
-
-		const cases = check.list(data.cases, `${path}.cases`, 1, MAX_CASES);
-
-		cases.forEach((item, index) =>
-			checkSituation(check, item, `${path}.cases[${index}]`, context, { services: data.services }),
-		);
-
-		if (cases.length > 0 && cases.every(({ covers }) => covers === undefined)) {
-			check.add(`${path}.cases`, 'show no behaviour of `change`; one of them needs `covers`');
-		}
+		checkCases(check, data, path, context);
 	},
 };

@@ -2,7 +2,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** The most files that are listed. */
+/** How many files are listed before no further folder is opened. */
 export const MAX_FILES = 6000;
 
 /** Folders that hold no code of the project's own. */
@@ -12,9 +12,10 @@ const SKIPPED = /^(?:node_modules|vendor|dist|build|out|target|coverage|venv|__p
  * Lists the files under a folder that may hold code of the project's own.
  *
  * @param {string} root The folder.
+ * @param {string[]} [hidden] Names of hidden folders whose files are listed as well.
  * @returns {string[]} Their paths in it, the ones nearest to it first.
  */
-export function listFiles(root) {
+export function listFiles(root, hidden = []) {
 	const paths = [];
 	const waiting = [''];
 
@@ -24,7 +25,7 @@ export function listFiles(root) {
 		for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
 			const path = folder ? `${folder}/${entry.name}` : entry.name;
 
-			if (entry.isDirectory() && !SKIPPED.test(entry.name)) {
+			if (entry.isDirectory() && (hidden.includes(entry.name) || !SKIPPED.test(entry.name))) {
 				waiting.push(path);
 			} else if (entry.isFile()) {
 				paths.push(path);

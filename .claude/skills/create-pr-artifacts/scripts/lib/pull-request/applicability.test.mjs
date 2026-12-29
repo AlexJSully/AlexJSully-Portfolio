@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assess, kindOf, runsCode, settle } from './applicability.mjs';
+import { assess, kindOf, opensPage, runsCode, settle } from './applicability.mjs';
 import { ARTIFACTS } from './validate-data.mjs';
 
 const APP = { kind: 'node', start: 'npm run start' };
@@ -239,6 +239,26 @@ describe('assess', () => {
 			assert.equal(assess(files, { app: APP })[name].applies, true);
 			assert.deepEqual(ruledOut[name], { applies: false, reason: 'the user ruled it out', ruledOut: true });
 			assert.equal(Object.values(ruledOut).filter(({ applies }) => applies).length, ARTIFACTS.length - 1);
+		});
+	}
+});
+
+describe('opensPage', () => {
+	for (const [name, form, expected] of [
+		['visual-diff', { states: [{}] }, true],
+		['performance', { timing: [{}] }, false],
+		['performance', { timing: [{}], page: { path: '/' } }, true],
+		['performance', { note: 'The first page is measured.' }, true],
+		['network', { cases: [{ command: 'node run.mjs' }] }, false],
+		['bug-fix', { cases: [{ command: 'node run.mjs' }, { page: { path: '/' } }] }, true],
+		['demo', { scenes: [{ kind: 'terminal' }] }, false],
+		['demo', { scenes: [{ kind: 'terminal' }, { kind: 'ui' }] }, true],
+		['performance', { skip: 'nothing to measure' }, false],
+		['visual-diff', undefined, false],
+		['code-tour', { stops: [{}] }, false],
+	]) {
+		it(`is ${expected} for ${name} with ${JSON.stringify(form)}`, () => {
+			assert.equal(opensPage(name, form), expected);
 		});
 	}
 });

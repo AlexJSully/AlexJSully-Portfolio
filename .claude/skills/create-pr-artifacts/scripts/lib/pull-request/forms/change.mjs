@@ -13,6 +13,9 @@ const MAX_TEXT = 300;
 const MAX_NAMED = 20;
 const MAX_NAME = 120;
 
+/** The most characters of the reason why something is shown that shows no behaviour. */
+export const MAX_CONTROL = 200;
+
 /** What an artifact says about the behaviours it shows. Printed with the forms of the artifacts. */
 export const COVERS_RULE =
 	"`covers` names, by `id`, the behaviours of `change` that are shown there. Build that place from the behaviour's `situation`, and use the `example` of `change` wherever it fits, so that a reader meets the same case in every artifact. `build` says which behaviours nothing shows.";
@@ -111,6 +114,25 @@ export const change = {
  */
 export function behaviourIds(data) {
 	return listOf(data?.behaviours).map((behaviour) => behaviour?.id);
+}
+
+/**
+ * Checks which behaviours a part of an artifact shows, or why it shows none.
+ *
+ * @param {import('./checker.mjs').Checker} check Collects the problems.
+ * @param {{ covers?: unknown, control?: unknown }} part The part.
+ * @param {string} path Its path in the data.
+ * @param {{ behaviours: unknown[] }} context The ids that the change has.
+ * @param {string} kind What the part is, such as `a measurement`.
+ */
+export function checkScope(check, { covers, control }, path, context, kind) {
+	if (control === undefined) {
+		checkCovers(check, covers, `${path}.covers`, context);
+	} else if (covers !== undefined) {
+		check.add(`${path}.control`, `is for ${kind} that shows no behaviour; leave out \`covers\` or \`control\``);
+	} else {
+		check.text(control, `${path}.control`, MAX_CONTROL);
+	}
 }
 
 /**

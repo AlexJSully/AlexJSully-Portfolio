@@ -296,7 +296,7 @@ function describeRequest(request) {
 	return { method: request.method(), path: pathOf(request.url()) };
 }
 
-/** Returns an address without its origin. */
+/** Returns an address without its origin and private values, cut to 120 characters. */
 function pathOf(url) {
 	const { pathname, search } = new URL(url);
 

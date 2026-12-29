@@ -80,20 +80,38 @@ describe('findCallers', () => {
 });
 
 describe('findLeft', () => {
-	it('finds the first line in each file that still has the name, but not in one that tells the past', () => {
-		for (const [path, text] of Object.entries({
-			'src/a.ts': 'x\nhasPosition\nhasPosition\n',
-			'src/b.ts': 'hasPositions\n',
-			'CHANGELOG.md': 'hasPosition\n',
-			'package-lock.json': 'hasPosition\n',
-		})) {
-			mkdirSync(dirname(join(root, path)), { recursive: true });
-			writeFileSync(join(root, path), text);
+	/** Writes some files into a folder of their own. */
+	const write = (folder, files) => {
+		for (const [path, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(root, folder, path)), { recursive: true });
+			writeFileSync(join(root, folder, path), text);
 		}
 
-		assert.deepEqual(findLeft(root, ['hasPosition', 'severityEnum', 'x']), {
-			left: { hasPosition: [{ path: 'src/a.ts', line: 2 }], severityEnum: [] },
-			isComplete: true,
+		return join(root, folder);
+	};
+
+	it('finds the first line in each file that still has the name, but not in a document that tells the past', () => {
+		const folder = write('some', {
+			'src/a.ts': 'x\nhasPosition\nhasPosition\n',
+			'src/b.ts': 'hasPositions\n',
+			'src/history.ts': 'hasPosition\n',
+			'.github/workflows/qa.yml': 'run: hasPosition\n',
+			'CHANGELOG.md': 'hasPosition\n',
+			'package-lock.json': 'hasPosition\n',
 		});
+		const { left, isComplete } = findLeft(folder, ['hasPosition', 'severityEnum', 'x']);
+
+		assert.deepEqual(left.hasPosition.map(({ path, line }) => `${path}:${line}`).toSorted(), [
+			'.github/workflows/qa.yml:1',
+			'src/a.ts:2',
+			'src/history.ts:1',
+		]);
+		assert.deepEqual([left.severityEnum, left.x, isComplete], [[], undefined, true]);
+	});
+
+	it('does not claim to have searched everything when a file was too large', () => {
+		const folder = write('large', { 'data.json': `${' '.repeat(500_000)}hasPosition` });
+
+		assert.deepEqual(findLeft(folder, ['hasPosition']), { left: { hasPosition: [] }, isComplete: false });
 	});
 });

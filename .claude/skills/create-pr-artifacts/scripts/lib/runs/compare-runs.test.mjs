@@ -64,6 +64,24 @@ describe('comparing the runs of both commits', () => {
 		assert.deepEqual(compareRuns({ base: sends('1', '1'), head: sends('3', '4') }).differences, []);
 	});
 
+	it('takes an id that is new in every run for no difference, and still finds what else a call sends', () => {
+		let id = 0;
+		const sends = (days, write = JSON.stringify) =>
+			[1, 2].map(() => {
+				id += 1;
+
+				const sent = write({ id: `r${id}`, days: [days] });
+
+				return run([madeCall('/a', 0, { sent, content: sent, headers: { 'x-request': `r${id}` } })]);
+			});
+		const asForm = ({ id: name, days }) => `id=${name}&days=${days}`;
+
+		assert.deepEqual(compareRuns({ base: sends(1), head: sends(1) }).differences, []);
+		assert.deepEqual(compareRuns({ base: sends(1), head: sends(2) }).differences, ['sent']);
+		assert.deepEqual(compareRuns({ base: sends(1, asForm), head: sends(1, asForm) }).differences, []);
+		assert.deepEqual(compareRuns({ base: sends(1, asForm), head: sends(2, asForm) }).differences, ['sent']);
+	});
+
 	it('writes the headers of a call above its content', () => {
 		assert.equal(sentOf({ headers: { 'x-key': 'k' }, sent: '{}' }), 'x-key: k\n{}');
 	});

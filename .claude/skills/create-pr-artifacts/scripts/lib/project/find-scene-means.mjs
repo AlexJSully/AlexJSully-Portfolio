@@ -4,7 +4,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { listFiles } from './list-files.mjs';
 
-/** How much of a project is read. */
+/** The largest file of the pages' own code that is read. */
 const MAX_FILE_BYTES = 400_000;
 
 /** How much is named: the most lines, the most names in one, and the characters of a condition. */
@@ -56,7 +56,7 @@ function some(names) {
 	return `${each.slice(0, MOST_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 }
 
-/** Returns the condition around a line, such as the flag that turns a test hook on, or an empty text. */
+/** Returns the last condition in the few lines up to a place, when it names a flag such as `DEV`, or an empty text. */
 function conditionAt(text, index) {
 	const before = text.slice(0, index).split('\n').slice(-6);
 	const line = before.findLast((each) => /\bif\s*\(/.test(each));
@@ -65,7 +65,7 @@ function conditionAt(text, index) {
 	return condition && /\benv\b|DEV|MODE|debug|test|e2e/i.test(condition) ? condition.slice(0, MAX_CONDITION) : '';
 }
 
-/** Collects the first group of every match, in code that is no test. */
+/** Collects the first group of every match in the sources. */
 const collect = (sources, pattern) =>
 	sources.flatMap(({ text }) => [...text.matchAll(pattern)].map(([, name]) => name));
 
@@ -92,7 +92,7 @@ function findHooks(sources) {
 	];
 }
 
-/** Names the functions that tests share, those that set a scene first. */
+/** Names the functions that tests share and that set a scene, those that hold it still first. */
 function findHelpers(root, paths) {
 	return paths
 		.filter((path) => IS_TEST.test(path) && !IS_CASE.test(path) && CODE.test(path) && !FIXTURE.test(path))

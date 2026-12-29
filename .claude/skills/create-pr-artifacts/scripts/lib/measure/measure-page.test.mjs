@@ -116,6 +116,24 @@ describe('measurePage', () => {
 		await assert.rejects(measure({ ...setup, set: undefined }), ({ isUnfair }) => isUnfair);
 	});
 
+	it('keeps the scene when a step stores a value, and counts neither as use of the page', async () => {
+		const setup = { about: 'x', set: "document.body.insertAdjacentHTML('beforeend', '<i>made</i>')" };
+		const steps = [
+			{ action: 'store', value: 'seen=1' },
+			{ action: 'click', selector: 'i' },
+		];
+		const series = await measurePage(
+			browser,
+			{ base: origin, head: origin },
+			{ path: '/', steps, figures: ['network'], setups: { base: setup, head: setup } },
+		);
+
+		assert.deepEqual(
+			series.map(({ name }) => name),
+			['Network calls, loading'],
+		);
+	});
+
 	it('says which step failed', async () => {
 		const steps = [{ action: 'press', value: 'NoSuchKey' }];
 

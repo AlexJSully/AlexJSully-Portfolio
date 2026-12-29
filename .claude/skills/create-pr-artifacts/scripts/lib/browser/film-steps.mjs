@@ -1,5 +1,6 @@
 // Does the steps of a demo the way a person would, so that a viewer sees them: the pointer travels, text is typed letter
 // by letter, and scrolling glides. Notes when and where each thing happens, for the stage to point at.
+import { around, byCorner } from '../core/rectangles.mjs';
 import { clickOn, dragPath, followSteps, pointOf, targetOf } from './capture.mjs';
 import { pointerOf } from './pointer.mjs';
 
@@ -47,17 +48,8 @@ export const ease = (part) => (part < 0.5 ? 4 * part ** 3 : 1 - (-2 * part + 2) 
 const AROUND_POINT = 70;
 
 /** Returns the box that holds points, with some room around them. */
-function boxAround(points) {
-	const [left, right] = [Math.min, Math.max].map((most) => most(...points.map(({ x }) => x)));
-	const [top, bottom] = [Math.min, Math.max].map((most) => most(...points.map(({ y }) => y)));
-
-	return {
-		x: left - AROUND_POINT,
-		y: top - AROUND_POINT,
-		width: right - left + 2 * AROUND_POINT,
-		height: bottom - top + 2 * AROUND_POINT,
-	};
-}
+const boxAround = (points) =>
+	around(points.map(({ x, y }) => byCorner({ x, y, width: 2 * AROUND_POINT, height: 2 * AROUND_POINT })));
 
 /** Share of the window kept between an element and its edge when the page scrolls to it, for what is beside the element. */
 const SCROLL_MARGIN = 0.25;
@@ -200,7 +192,6 @@ export async function followVisibly(page, steps) {
 				y: from.y + (to.y - from.y) * ease(part),
 			};
 
-			// A page sees a finger only while it touches the screen.
 			if (down || !pointer.isFinger) {
 				await pointer.move(position);
 			}

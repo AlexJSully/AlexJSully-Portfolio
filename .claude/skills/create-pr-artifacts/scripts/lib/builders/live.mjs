@@ -1,7 +1,7 @@
 // Starts what the artifacts that run the application share: the browser, and a site for each commit.
 import { CliError } from '../core/cli-error.mjs';
 import { clock } from '../core/run-state.mjs';
-import { SIDES } from '../project/workspace.mjs';
+import { SIDES, servesPage } from '../project/workspace.mjs';
 
 /**
  * What the live artifacts share.
@@ -61,6 +61,20 @@ export const startedWith = (run, start) => ({ ...run, app: { ...run.app, start }
  * @returns {Live} The application, with the sites that every artifact which shows the scene shares.
  */
 export const inScene = (live) => (live.sceneUrlOf ? { ...live, urlOf: live.sceneUrlOf } : live);
+
+/**
+ * Returns the running application with an address that serves its pages, which can be that of the data's `scene` alone.
+ *
+ * @param {Live} live The running application.
+ * @returns {Live | null} The application, or `null` when nothing serves a page of it.
+ */
+export function pagesOf(live) {
+	if (servesPage(live.run)) {
+		return live;
+	}
+
+	return live.run.scene?.start ? inScene(live) : null;
+}
 
 /**
  * Returns the running application with the settings of a demo, and with sites of its own when the demo changes what a

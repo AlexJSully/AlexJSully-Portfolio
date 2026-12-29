@@ -1,7 +1,7 @@
 // The parts that the forms of recorded situations share: what is played, and the services that stand-ins play.
 import { validateHeaderName, validateHeaderValue } from 'node:http';
 import { CALL_PATTERN, LOADS } from '../../runs/stand-in.mjs';
-import { checkCovers } from './change.mjs';
+import { checkScope } from './change.mjs';
 import {
 	COMMAND_RULE,
 	STEP_RULES,
@@ -13,18 +13,21 @@ import {
 	listOf,
 } from './checker.mjs';
 
+/** The most situations that a form holds. */
+export const MAX_CASES = 3;
+
 /** The most of each thing that these parts hold. */
 const MAX_SERVICES = 4;
 const MAX_ANSWERS = 12;
 const MAX_REQUESTS = 5;
 const MAX_FILES = 3;
 const MAX_NAME = 60;
-const MAX_CONTROL = 200;
+
 const MAX_CODE_LINES = 20;
 const MAX_WAIT_MS = 5000;
 
-/** Who runs a service, with the words for a reader. */
-export const SERVICE_KINDS = ['cloud', 'third-party', 'internal', 'own'];
+/** Who can run a service. */
+const SERVICE_KINDS = ['cloud', 'third-party', 'internal', 'own'];
 
 const ANSWER_FIELDS = ['call', 'status', 'body', 'headers', 'afterMs', 'times', 'drops'];
 const WAYS = ['command', 'requests', 'page'];
@@ -168,14 +171,7 @@ export function checkSituation(check, item, path, context, { services, fields = 
 
 	check.keys(item, path, ['covers', 'control', 'title', ...WAYS, 'answers', ...fields]);
 	check.text(item.title, `${path}.title`, 90);
-
-	if (item.control === undefined) {
-		checkCovers(check, item.covers, `${path}.covers`, context);
-	} else if (item.covers !== undefined) {
-		check.add(`${path}.control`, 'is for a situation that shows no behaviour; leave out `covers` or `control`');
-	} else {
-		check.text(item.control, `${path}.control`, MAX_CONTROL);
-	}
+	checkScope(check, item, path, context, 'a situation');
 
 	if (ways.length !== 1) {
 		check.add(path, `needs one of ${WAYS.map((way) => `\`${way}\``).join(', ')}, and has ${ways.length}`);
@@ -201,6 +197,39 @@ export function checkSituation(check, item, path, context, { services, fields = 
 		`${path}.answers`,
 		listOf(services).map((service) => service?.name),
 	);
+}
+
+/**
+ * Returns the behaviours that the situations of a form show.
+ *
+ * @param {{ cases: { covers?: string[] }[] }} form The form.
+ * @returns {string[]} Their ids.
+ */
+export const coversOfCases = ({ cases }) => cases.flatMap(({ covers }) => covers ?? []);
+
+/**
+ * Checks the situations of a form, of which one or more have to show a behaviour.
+ *
+ * @param {import('./checker.mjs').Checker} check Collects the problems.
+ * @param {{ cases?: unknown, services?: unknown }} data The form.
+ * @param {string} path Its path in the data.
+ * @param {{ behaviours: unknown[], things: string[] }} context The pull request.
+ * @param {{ fields?: string[], checkMore?: (check: import('./checker.mjs').Checker, item: any, path: string) => void }} [form]
+ *     The fields that only the situations of this form have, and what checks them.
+ */
+export function checkCases(check, data, path, context, { fields = [], checkMore } = {}) {
+	const cases = check.list(data.cases, `${path}.cases`, 1, MAX_CASES);
+
+	cases.forEach((item, index) => {
+		const at = `${path}.cases[${index}]`;
+
+		checkSituation(check, item, at, context, { services: data.services, fields });
+		checkMore?.(check, item, at);
+	});
+
+	if (cases.length > 0 && cases.every(({ covers }) => covers === undefined)) {
+		check.add(`${path}.cases`, 'show no behaviour of `change`; one of them needs `covers`');
+	}
 }
 
 /**

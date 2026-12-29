@@ -108,7 +108,7 @@ export function focusStyle(view, picks) {
 
 /**
  * Runs in the page when something is picked: shows the place of the pick by scrolling the frame of its diagram alone, and
- * never the page. It does the same in the comparison that follows this one, where a screen reader announces nothing.
+ * never the page. A comparison that follows this one shows its own pick, which a screen reader does not announce.
  */
 function onPick(event) {
 	const radio = event.target;

@@ -13,7 +13,7 @@ const SLOWEST_OF = 100;
 /** How often the memory of a page is read while it is used. */
 const MEMORY_EVERY_MS = 200;
 
-/** The most points that are kept of a run, which is more than a page can draw apart. */
+/** The most points that are kept of a run. */
 const MOST_POINTS = 200;
 
 /** Notes frames, answers and moves. Runs inside the page, before its scripts. */
@@ -67,7 +67,7 @@ export async function watchUse(page, { frames }) {
  *
  * @param {import('playwright-core').Page} page The watched page.
  * @returns {Promise<number>} Milliseconds.
- * @throws {CliError} When no step was an action.
+ * @throws {CliError} When no step was an action on the page that is open at the end.
  */
 export async function longestAnswer(page) {
 	const answers = await page.evaluate((log) => globalThis[log].answers, LOG);
@@ -80,10 +80,10 @@ export async function longestAnswer(page) {
 }
 
 /**
- * Returns how far visible parts of a page moved without the user causing it, as browsers score it.
+ * Returns how far visible parts of a page moved without the user causing it.
  *
  * @param {import('playwright-core').Page} page The watched page.
- * @returns {Promise<number>} The score, which is 0 when nothing moved.
+ * @returns {Promise<number>} The sum of what the browser scores each move with, which is 0 when nothing moved.
  */
 export function layoutShift(page) {
 	return page.evaluate(
@@ -151,7 +151,7 @@ export function shortenTrace(points) {
  * @param {() => Promise<void>} play Uses the page.
  * @returns {Promise<{ frameRate: number, slowestFrames: number, frameWork: number, playMemory: number, traces: Record<string, [number, number][]> }>}
  *     The figures, and the course of the frames and the memory by the figure that they belong to.
- * @throws {CliError} When it is over too soon.
+ * @throws {CliError} When it is over too soon, or ends on another page.
  */
 export async function playFrames(page, read, play) {
 	const startedAt = Date.now();

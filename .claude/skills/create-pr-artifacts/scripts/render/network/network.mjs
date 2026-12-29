@@ -25,7 +25,7 @@ const STYLE = `
 .kept{margin:0 0 14px;font-size:12px;color:var(--muted)}
 ${WATERFALL_STYLE}${SITUATION_STYLE}${LINES_STYLE}`;
 
-/** Renders the figures that differ, and names the others on one line. */
+/** Renders the figures that differ, and names the others that are not 0 on one line. */
 function renderFigures(compared) {
 	const { differ = [], same = [] } = Object.groupBy(listFigures(compared), ({ differs }) =>
 		differs ? 'differ' : 'same',
@@ -42,7 +42,7 @@ function renderFigures(compared) {
 	return `${tiles.length > 0 ? `<ul class="tiles">${tiles.join('')}</ul>` : ''}${kept ? `<p class="kept">No clear difference: ${kept}.</p>` : ''}`;
 }
 
-/** Lists the addresses that are written shorter than they are, each once and in full. */
+/** Lists every address once and in full, when one of them is written shorter than it is. */
 function renderAddresses({ base, head }, nameOf) {
 	const calls = [...base.calls, ...head.calls];
 	const isShort = calls.some((call) => nameOf(call).includes('…'));

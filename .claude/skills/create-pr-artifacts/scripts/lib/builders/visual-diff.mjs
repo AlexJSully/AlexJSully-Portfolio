@@ -5,7 +5,7 @@ import { renderVisualDiff } from '../../render/visual-diff.mjs';
 import { VIEWPORTS, captureState, openingOf, requireSteps } from '../browser/capture.mjs';
 import { choosePins, compareCaptures, drawContactSheet, toWebp } from '../browser/compare-images.mjs';
 import { requireSameScene, shiftOfView, thingsApart } from '../browser/same-start.mjs';
-import { distance, nameThings } from '../browser/scene-setup.mjs';
+import { distance, nameThings, setupsOf } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { MAX_HTML_BYTES } from '../core/guard.mjs';
 import { SIDES } from '../project/workspace.mjs';
@@ -61,7 +61,7 @@ async function captureView({ run, browser, urlOf }, state, size) {
 		state.steps.filter(({ on }) => !on || on === size),
 		scene?.things,
 	);
-	const setups = scene && { base: { ...scene, side: 'base' }, head: { ...scene, side: 'head' } };
+	const setups = setupsOf(scene);
 
 	await requireSameScene(
 		browser,
@@ -181,13 +181,13 @@ async function renderToFit({ run, browser }, states) {
 }
 
 /**
- * Builds the visual comparison. A state that cannot be shown is left out with its reason, and only when none can
- * be shown is there no page.
+ * Builds the visual comparison. A state that cannot be shown, or in which no pixel changed, is left out with its reason.
  *
  * @param {import('./live.mjs').Live} live The running application.
  * @param {{ states: { covers: string[], title: string, summary: string, path: string, steps: import('../browser/capture.mjs').Step[] }[] }} data The states.
  * @returns {Promise<{ html: string, review: string[], summary: string, covers: string[] }>} The page, a picture per state
  *     for a person to review, which states are on the page, and the behaviours that these show.
+ * @throws {CliError} When no state is left, or the screenshots do not fit on a page.
  */
 export async function buildVisualDiff(live, { states }) {
 	const shown = [];

@@ -2,9 +2,12 @@
 // that it names are on the screen.
 import { CliError } from '../core/cli-error.mjs';
 
-/** The longest to wait until the scene is ready, and until its things stand still. */
+/** The longest that a script of the scene may run, or the scene take to be ready, and until its things stand still. */
 const READY_LIMIT_MS = 10_000;
 const STILL_LIMIT_MS = 5000;
+
+/** The longest that finding one thing may take. */
+const PLACE_LIMIT_MS = 2000;
 
 /** How long to wait before looking again, and how far a thing may move in that time to count as still, in pixels. */
 const LOOK_MS = 150;
@@ -49,6 +52,59 @@ export function nameThings(steps = [], things = {}) {
 }
 
 /**
+ * Splits what a step stores, written as `key=value`.
+ *
+ * @param {import('./capture.mjs').Step} step The step.
+ * @returns {[string, string]} The key and its value, which can hold more signs of that kind.
+ */
+export function readStored({ value }) {
+	const split = value.indexOf('=');
+
+	return [value.slice(0, split), value.slice(split + 1)];
+}
+
+/**
+ * Returns what the page of each commit starts from.
+ *
+ * @param {Setup} [scene] The scene that both share.
+ * @returns {Record<'base' | 'head', Setup> | undefined} The scene with its commit, or nothing without one.
+ */
+export const setupsOf = (scene) => scene && { base: { ...scene, side: 'base' }, head: { ...scene, side: 'head' } };
+
+/**
+ * Moves what the steps store into the scene that a page starts from, because storing loads the page again, which would
+ * undo the scene.
+ *
+ * @param {import('./capture.mjs').Step[]} steps The steps.
+ * @param {Setup} [setup] The scene. Without one, the steps stay as they are.
+ * @returns {{ steps: import('./capture.mjs').Step[], setup?: Setup }} The steps that are left, and the scene.
+ */
+export function storeFirst(steps, setup) {
+	const stored = setup ? steps.filter(({ action }) => action === 'store') : [];
+
+	return stored.length === 0
+		? { steps, setup }
+		: {
+				steps: steps.filter(({ action }) => action !== 'store'),
+				setup: { ...setup, store: { ...setup.store, ...Object.fromEntries(stored.map(readStored)) } },
+			};
+}
+
+/** Runs a script inside a page, and stops waiting for one that does not end. */
+async function runInTime(page, script, limitMs) {
+	let timer;
+	const late = new Promise((_, reject) => {
+		timer = setTimeout(reject, limitMs, new Error(`it did not end within ${limitMs / 1000} seconds`));
+	});
+
+	try {
+		return await Promise.race([page.evaluate(script), late]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
  * Finds where a thing is now.
  *
  * @param {import('playwright-core').Page} page The page.
@@ -57,11 +113,15 @@ export function nameThings(steps = [], things = {}) {
  * @throws {Error} When the page does not have it, or shows it outside its window.
  */
 export async function placeOf(page, code) {
-	const place = await page.evaluate(`(async () => {
+	const place = await runInTime(
+		page,
+		`(async () => {
 		const found = await (${code});
 		const { x, y, width = 0, height = 0 } = found instanceof Element ? found.getBoundingClientRect() : (found ?? {});
 		return { x: x + width / 2, y: y + height / 2 };
-	})()`);
+	})()`,
+		PLACE_LIMIT_MS,
+	);
 
 	if (!Number.isFinite(place.x) || !Number.isFinite(place.y)) {
 		throw new Error('the page does not have it now, so its expression returned no place');
@@ -170,10 +230,12 @@ export async function arrange(page, { set, ready, things = {}, side }) {
 	};
 
 	if (set) {
-		await attempt('set', () => page.evaluate(`(async () => { ${set}\n })()`));
+		await attempt('set', () => runInTime(page, `(async () => { ${set}\n })()`, READY_LIMIT_MS));
 	}
 
-	if (ready && !(await attempt('ready', () => waitUntil(page, READY_LIMIT_MS, () => page.evaluate(ready))))) {
+	const isReady = () => waitUntil(page, READY_LIMIT_MS, () => runInTime(page, ready, READY_LIMIT_MS));
+
+	if (ready && !(await attempt('ready', isReady))) {
 		fail(`\`ready\` was not true within ${READY_LIMIT_MS / 1000} seconds`);
 	}
 
