@@ -113,7 +113,7 @@ describe('measureVisualDiff', () => {
 
 		const { text } = await make(live, { states: [{ ...STATE, path: '/new.html', steps: [] }] });
 
-		assert.match(text, /Open menu: the page answered with status 404 on base/);
+		assert.match(text, /<li>The page answered with status 404 on base, and its screenshot shows that/);
 	});
 
 	it('makes no page of a server error on head', async () => {

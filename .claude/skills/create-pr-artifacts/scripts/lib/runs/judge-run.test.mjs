@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { judgeRun, judgeRuns, selectorsOf } from './judge-run.mjs';
+import { judgeRun, judgeRuns, sayOpposite, selectorsOf } from './judge-run.mjs';
 
 const met = (outcome, expect) => judgeRun(outcome, expect).map(({ isMet }) => isMet);
 
@@ -26,6 +26,24 @@ describe('holding a run to what is right', () => {
 		assert.deepEqual(selectorsOf(expect), ['nav', '#old']);
 		assert.deepEqual(met(page, expect), [true, true, false]);
 		assert.equal(met({ ...page, failed: { title: 'Click x' } }, { shows: 'nav' })[0], false);
+	});
+
+	it('says the opposite of every expectation that a run does not meet', () => {
+		const outcome = { text: '', png: Buffer.from('x'), visible: {}, statuses: [] };
+		const expect = { has: 'a', lacks: 'b', exit: 0, status: 200, shows: 'nav', hides: '#old' };
+
+		assert.deepEqual(
+			judgeRun(outcome, expect).map(({ say }) => sayOpposite(say)),
+			[
+				'Not every step can be done',
+				'Does not show `a`',
+				'Shows `b`',
+				'Does not end with exit code `0`',
+				'Does not answer with status `200`',
+				'Does not have `nav` in view',
+				'Has `#old` in view',
+			],
+		);
 	});
 
 	it('counts the wrong runs, and shows one of them when there is one', () => {

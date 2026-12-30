@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { followPrinted, recordedOf } from '../../test-support/flow.mjs';
 import { ORDERS, ORDER_FLOW } from '../../test-support/orders.mjs';
-import { PULL } from '../../test-support/pull-request.mjs';
 import { describeFlow } from './pipeline.mjs';
 
 const [GOOD] = ORDERS.map(({ text }) => JSON.parse(text));
@@ -24,59 +23,80 @@ function withStage(side, box) {
 }
 
 describe('renderPipeline', () => {
-	it('says what it comes to, which record the boxes follow, and what the records are', () => {
-		const { comes, follows, notes } = recordedOf(ORDER_FLOW, PRINTED);
+	it('says what it comes to, and what the records are', () => {
+		const { comes, notes } = recordedOf(ORDER_FLOW, PRINTED);
 
 		assert.equal(comes, '1 of 2 records is treated differently; 1 reaches the end, and 2 did before.');
-		assert.match(follows, /^The boxes follow record 2, `b2`\./);
 		assert.match(notes[0], /The records are synthetic\. Other records can go another way\./);
 	});
 
-	it('fills the boxes with the record that the commits treat differently, or with why it is not there', () => {
-		const { before, after } = recordedOf(ORDER_FLOW, PRINTED).fill(ORDER_FLOW);
-		const data = ['{', '  "id": "b2",', '  "total": 12', '}'];
+	it('has a way for each record, those that the commits treat differently first, and says how each ends', () => {
+		const { scenes, story } = recordedOf(ORDER_FLOW, PRINTED);
 
-		assert.deepEqual(
-			[...before.nodes, after.nodes[0]].map(({ sample }) => sample),
-			[data, data, data],
+		assert.match(scenes[0].label, /<b>1<\/b> <code translate="no">b2<\/code>.*got through before, refused after\./);
+		assert.match(scenes[0].label, /Treated differently/);
+		assert.match(
+			scenes[1].label,
+			/<b>2<\/b> <code translate="no">a1<\/code>.*got through before and after\..*The same/,
 		);
-		assert.deepEqual(after.nodes[1].sample, ['✕ Refused', 'no <address>']);
+		assert.match(scenes[0].start, /Not in this record:[\s\S]*All of it[\s\S]*&quot;b2&quot;/);
+		assert.ok(story.indexOf('b2') < story.indexOf('a1'));
 	});
 
-	it('fills the box of what is read beside the records with its file', () => {
+	it('fills the boxes with what happens to a record, and puts it on the arrows that it takes', () => {
+		const { before, after } = recordedOf(ORDER_FLOW, PRINTED).scenes[0].fill(ORDER_FLOW);
+		const textsOf = ({ nodes }) => nodes.map(({ marks }) => marks.map(({ text }) => text));
+		const data = ['{', '  "id": "b2",', '  "total": 12', '}'];
+
+		assert.deepEqual(textsOf(before), [data, ['● Gets through as it is']]);
+		assert.deepEqual(textsOf(after), [data, ['✕ Refused', 'no <address>']]);
+		assert.deepEqual(before.edges[0].token, { number: 1, is: 'passed', sign: '●' });
+		assert.deepEqual(after.edges[0].token, { number: 1, is: 'refused', sign: '✕' });
+	});
+
+	it('fills the box of what is read beside the records with its file, and shows it at each step from there', () => {
 		const data = {
 			...ORDER_FLOW,
 			after: {
 				...ORDER_FLOW.after,
 				nodes: [...ORDER_FLOW.after.nodes, { id: 'rules', label: 'Rules', shape: 'document', kind: 'new' }],
+				edges: [...ORDER_FLOW.after.edges, { from: 'rules', to: 'accepted' }],
 			},
 			recorded: {
 				...ORDER_FLOW.recorded,
 				reads: [{ box: 'rules', path: 'demo/rules.txt', text: 'address 1..1\n', why: 'x' }],
 			},
 		};
+		const [scene] = recordedOf(data, PRINTED).scenes;
+		const { after } = scene.fill(data);
 
-		assert.deepEqual(recordedOf(data, PRINTED).fill(data).after.nodes[2].sample, ['address 1..1']);
+		assert.deepEqual(after.nodes[2].marks, [{ text: 'address 1..1' }]);
+		assert.equal(after.edges[1].token, undefined);
+		assert.match(
+			scene.tell({ from: 'rules', to: 'accepted' }),
+			/only after the change.*address 1\.\.1.*no &lt;address&gt;/,
+		);
+		assert.match(scene.holds('rules'), /address 1\.\.1/);
 	});
 
-	it('draws a lane for each record on both commits, and says the same in words', () => {
-		const { lanes } = recordedOf(withStage('after', 'sorted'), PRINTED);
+	it('takes no step to where its record never gets', () => {
+		const made = { out: [GOOD, JSON.parse(ORDERS[1].text), { id: 'n1' }] };
+		const [scene] = recordedOf(withStage('after', 'sorted'), {
+			head: { accepted: { out: [GOOD] }, sorted: made },
+			base: {},
+		}).scenes.filter(({ label }) => label.includes('n1'));
 
-		assert.match(lanes, /aria-label="Before: a1 gets through as it is, b2 gets through as it is"/);
-		assert.match(lanes, /aria-label="After: a1 gets through as it is, b2 refused"/);
-		assert.match(lanes, /Before: there is no such stage\./);
-		assert.match(lanes, /The underlined ones are treated differently at some stage\./);
-		assert.match(lanes, /1 out<br>1 refused/);
+		assert.equal(scene.takes({ from: 'received', to: 'sorted' }), true);
+		assert.equal(scene.takes({ from: 'sorted', to: 'received' }), false);
 	});
 
-	it('links a stage to its lines on the commit that has it', () => {
-		for (const [side, sha] of [
-			['after', PULL.headSha],
-			['before', PULL.baseSha],
-		]) {
-			const { lanes } = recordedOf(withStage(side, 'sorted'), PRINTED);
+	it('names the code of a stage on the commit that has it', () => {
+		for (const side of ['before', 'after']) {
+			const data = withStage(side, 'sorted');
+			const filled = recordedOf(data, PRINTED).scenes[0].fill(data);
+			const node = filled[side].nodes.find(({ id }) => id === 'sorted');
 
-			assert.match(lanes, new RegExp(`blob/${sha}/other\\.cjs#L1-L2`), side);
+			assert.deepEqual(node.files, [{ path: 'other.cjs', lines: [1, 2] }], side);
 		}
 	});
 

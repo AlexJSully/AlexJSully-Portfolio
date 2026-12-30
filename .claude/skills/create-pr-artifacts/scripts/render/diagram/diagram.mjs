@@ -24,7 +24,7 @@ import { ZOOMABLE, ZOOM_BUTTONS, ZOOM_STYLE } from './zoom.mjs';
  * @property {string} shape What it is, as a key of {@link SHAPES}.
  * @property {string} [group] The boundary it is in, which is the same in every version.
  * @property {string[]} [sample] Lines of the data that a run recorded there.
- * @property {boolean} [isEmpty] Whether the box holds no data, and the lines say why.
+ * @property {import('./sample.mjs').SampleLine[]} [marks] Lines to show in place of a `sample`, with their marks.
  * @property {'start' | 'end'} [end] Whether data enters the flow there, or its result comes out.
  * @property {string} [mark] Words that say so in the box, in place of those of its kind.
  */
@@ -38,6 +38,8 @@ import { ZOOMABLE, ZOOM_BUTTONS, ZOOM_STYLE } from './zoom.mjs';
  * @property {string} [label] Words on it.
  * @property {string} [record] What it carries. Arrows that carry different records are different arrows.
  * @property {'added' | 'removed'} [change] Whether only one side of a comparison has it.
+ * @property {{ number: number, is: string, sign: string }} [token] The record that goes along it, with what happens to it at
+ *     the end.
  */
 
 /**
@@ -92,6 +94,17 @@ export const DIAGRAM_STYLE = `${SHAPE_STYLE}${BOX_STYLE}${ZOOM_STYLE}
 .frame-name rect{fill:var(--inset)}
 .frame-name text{fill:var(--muted);font-size:13px;font-weight:650}
 .words rect{fill:var(--inset)}
+.token{visibility:hidden;offset-rotate:0deg;offset-distance:88%}
+.token circle{fill:var(--card);stroke:var(--accent);stroke-width:2}
+.token text{fill:var(--fg);font-size:13px;font-weight:700;text-anchor:middle}
+.token--altered .end circle{stroke:var(--changed)}.token--altered .end text{fill:var(--changed)}
+.token--new .end circle{stroke:var(--new)}.token--new .end text{fill:var(--new)}
+.token--refused .end circle{stroke:var(--worse)}.token--refused .end text{fill:var(--worse)}
+.token--left .end circle{stroke:var(--removed)}.token--left .end text{fill:var(--removed)}
+@keyframes travel{from{offset-distance:0%}}
+@keyframes arrive{from,85%{opacity:0}}
+@media (prefers-reduced-motion:no-preference){.token{animation:var(--travel,none) 1.4s ease-in-out}.token .end{animation:var(--arrive,none) 1.6s}}
+@media print{.token{display:none!important}}
 .words text{fill:var(--fg);font-size:13px}
 .as-text{margin-top:8px;font-size:13px}
 .as-text ul{padding-left:20px;margin-top:6px}
@@ -293,6 +306,11 @@ function placeWords(labels, points, placed, { boxes, names }) {
 	return place;
 }
 
+/** Draws the record that goes along an arrow: its number, and what happens to it where it arrives. */
+function drawToken({ number, is, sign }, path, index) {
+	return `<g class="token token--${is} e${index}" style="offset-path:path('${path}')" aria-hidden="true"><circle r="12"/><text y="4.5">${number}</text><g class="end" transform="translate(25 0)"><circle r="12"/><text y="4.5">${escapeHtml(sign)}</text></g></g>`;
+}
+
 /** Draws an arrow's words on a background. */
 function drawWords(label, { x, y }, index) {
 	const { width, height } = sizeOfWords(label);
@@ -317,8 +335,11 @@ function drawFrameName(frame, label) {
 	return `<g class="frame-name"><rect x="${round(x)}" y="${round(y)}" width="${round(width)}" height="${height}" rx="4"/><text x="${round(x + 4)}" y="${round(y + 12)}">${escapeHtml(name)}</text></g>`;
 }
 
-/** Draws each version of a graph on one layout, and returns one SVG per version, the least width of each, and the graph. */
-function draw(versions, direction, attributesOf = () => '') {
+/**
+ * Draws each version of a graph on one layout, and returns one SVG per version, the least width of each, and the graph.
+ * `asText` says where the same content is as text.
+ */
+function draw(versions, direction, { attributesOf = () => '', asText = 'The same content follows as text.' } = {}) {
 	const { nodes, edges } = stack(versions.map(({ graph }) => graph));
 	const labelsOf = ({ faces }) => faces.flatMap((face) => face?.label || []);
 	const layout = layOut(nodes, edges, {
@@ -348,10 +369,16 @@ function draw(versions, direction, attributesOf = () => '') {
 
 	const pictures = versions.map(({ graph, id, title }, version) => {
 		const insetAt = ({ node }) => insetOf(node?.faces[version]?.shape ?? 'process');
+		const paths = edges.map(({ faces }, index) =>
+			faces[version] ? drawPath(routes[index], layout, insetAt) : null,
+		);
 		const arrows = edges.map(({ faces }, index) =>
 			faces[version]
-				? `<path class="link${faces[version].change ? ` link--${faces[version].change}` : ''} e${index}" d="${drawPath(routes[index], layout, insetAt)}" marker-end="url(#${id}-tip)"/>`
+				? `<path class="link${faces[version].change ? ` link--${faces[version].change}` : ''} e${index}" d="${paths[index]}" marker-end="url(#${id}-tip)"/>`
 				: '',
+		);
+		const tokens = edges.map(({ faces }, index) =>
+			faces[version]?.token ? drawToken(faces[version].token, paths[index], index) : '',
 		);
 		const { groups = [] } = graph;
 		const outlines = groups.map(({ id }) => drawFrame(frames.get(id)));
@@ -365,7 +392,7 @@ function draw(versions, direction, attributesOf = () => '') {
 			faces[version]?.label ? drawWords(faces[version].label, places[index], index) : '',
 		);
 
-		return `<svg class="drawing" style="--w:${width}" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(title)}. The same content follows as text."><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${outlines.join('')}${arrows.join('')}${labels.join('')}${drawn.join('')}${words.join('')}</svg>`;
+		return `<svg class="drawing" style="--w:${width}" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(title)}. ${escapeHtml(asText)}"><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${outlines.join('')}${arrows.join('')}${labels.join('')}${drawn.join('')}${words.join('')}${tokens.join('')}</svg>`;
 	});
 
 	return { pictures, width, nodes, edges };
@@ -389,7 +416,7 @@ export function renderDiagram(graph, { id, title, isNarrow = false }) {
 
 	const picture = `<div class="diagram" tabindex="0" role="group" aria-label="${escapeHtml(title)}">${pictures[0]}</div>`;
 
-	return `${renderViewer(ZOOM_BUTTONS, picture, ZOOMABLE)}${renderAsText([graph])}`;
+	return `${renderViewer(ZOOM_BUTTONS, picture, ZOOMABLE)}<details class="as-text"><summary>Read this diagram as text</summary>${listGraph([graph])}</details>`;
 }
 
 /**
@@ -402,10 +429,11 @@ export function renderDiagram(graph, { id, title, isNarrow = false }) {
  * @param {string} [options.id] Prefix that keeps names unique on a page with more than one comparison.
  * @param {(index: number) => string} [options.attributesOf] Returns attributes for the box at a position, each with a
  *     space before it.
+ * @param {string} [options.asText] Says where the same content is as text.
  * @returns {{ before: string, after: string, width: number } & Merged} Each picture as SVG, the width of one in
  *     pixels, and what the pictures show.
  */
-export function drawBeforeAndAfter(before, after, { id = '', attributesOf } = {}) {
+export function drawBeforeAndAfter(before, after, { id = '', attributesOf, asText } = {}) {
 	const {
 		pictures: [older, newer],
 		...rest
@@ -415,7 +443,7 @@ export function drawBeforeAndAfter(before, after, { id = '', attributesOf } = {}
 			{ graph: after, id: `${id}after`, title: 'After the change' },
 		],
 		'down',
-		attributesOf,
+		{ attributesOf, asText },
 	);
 
 	return { before: older, after: newer, ...rest };
@@ -469,13 +497,13 @@ export function markReplacements(before, after) {
 }
 
 /**
- * Lists the boxes and arrows of one version of a graph as text that opens on demand.
+ * Lists the boxes and arrows of one version of a graph as text.
  *
  * @param {Graph[]} graphs The graph before and after, or the only one.
  * @param {number} [version] Position of the version to list.
  * @returns {string} HTML.
  */
-export function renderAsText(graphs, version = 0) {
+export function listGraph(graphs, version = 0) {
 	const { nodes, edges, groups = [] } = graphs[version];
 	const name = new Map(nodes.map(({ id, label }) => [id, label]));
 	const boundary = new Map(groups.map(({ id, label }) => [id, label]));
@@ -487,7 +515,7 @@ export function renderAsText(graphs, version = 0) {
 			...(markOf(node) ? [lowerFirst(markOf(node))] : []),
 		];
 		const faces = graphs.map((graph) => graph.nodes.find(({ id }) => id === node.id) ?? null);
-		const sample = node.sample ? renderLines(markSamples(faces)[version]) : '';
+		const sample = node.sample || node.marks ? renderLines(markSamples(faces)[version]) : '';
 
 		return `<li><strong>${inlineCode(node.label)}</strong> (${inlineCode(facts.join(', '))})${node.detail ? `: ${inlineCode(node.detail)}` : ''}${sample}</li>`;
 	});
@@ -496,5 +524,5 @@ export function renderAsText(graphs, version = 0) {
 			`<li>${inlineCode(name.get(from))} → ${inlineCode(name.get(to))}${change ? ` (${change} by this PR)` : ''}${label ? `: ${inlineCode(label)}` : ''}</li>`,
 	);
 
-	return `<details class="as-text"><summary>Read this diagram as text</summary><ul>${boxes.join('')}${arrows.join('')}</ul></details>`;
+	return `<ul>${boxes.join('')}${arrows.join('')}</ul>`;
 }

@@ -43,7 +43,6 @@ const MERGED = {
 					label: 'Log',
 					shape: 'disk',
 					kind: 'new',
-					sample: ['failed: <1>'],
 					why: 'Keeps <failures>.',
 				},
 			],
@@ -56,7 +55,7 @@ const MERGED = {
 };
 
 describe('explainParts', () => {
-	const [api, send, log] = explainParts(PULL, MERGED);
+	const [api, send, log] = explainParts(PULL, MERGED, (id) => (id === 'log' ? '<pre>failed: &lt;1&gt;</pre>' : ''));
 
 	it('says why a part changes, what it does before and after, and where its code is', () => {
 		assert.match(api.html, /Changed by this PR[\s\S]*It was slow\.[\s\S]*Waits\.[\s\S]*Queues\./);
@@ -69,8 +68,8 @@ describe('explainParts', () => {
 
 	it('says what the part is, and shows the data that is there', () => {
 		assert.match(api.html, /<p class="muted">Server<\/p>/);
-		assert.ok(!api.html.includes('The data here'));
-		assert.match(log.html, /The data here<[\s\S]*Before<\/h4><p class="muted">Nothing\.[\s\S]*failed: &lt;1&gt;/);
+		assert.ok(!api.html.includes('failed'));
+		assert.match(log.html, /Keeps[\s\S]*<pre>failed: &lt;1&gt;<\/pre>/);
 	});
 
 	it('names both parts of a replacement', () => {

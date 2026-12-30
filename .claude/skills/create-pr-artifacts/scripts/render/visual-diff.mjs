@@ -51,6 +51,7 @@ main:has(#pins:not(:checked)) .pins{display:none}
 .pin:hover,.pin[data-active=true]{transform:translate(-50%,-50%) scale(1.2);z-index:1}
 .pin:active{transform:translate(-50%,-50%)}
 .pin-list{display:grid;gap:4px;margin:10px 0 0;padding:0;list-style:none}
+.pin-list+p{margin-top:8px;font-size:13px}
 .pin-list button{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;width:100%;padding:5px 9px;border:1px solid var(--edge);border-radius:7px;background:var(--inset);color:var(--fg);font:inherit;font-size:13px;text-align:left;cursor:pointer}
 .pin-list button:hover{border-color:var(--accent)}
 .pin-list button:active{background:var(--accent-bg)}
@@ -121,7 +122,9 @@ function renderPins({ width, height, regions, names }) {
 	const rows = [];
 	const sizes = [];
 
-	for (const [index, region] of choosePins(regions).pinned.entries()) {
+	const { pinned, unpinned } = choosePins(regions);
+
+	for (const [index, region] of pinned.entries()) {
 		const number = index + 1;
 		const isMost = (region.width * region.height) / (width * height) > MOST_OF_THE_SCREEN;
 		const isShared = names.filter((name) => name === names[index]).length > 1;
@@ -151,7 +154,7 @@ function renderPins({ width, height, regions, names }) {
 		pins: pins.join(''),
 		list:
 			rows.length > 0
-				? `<ol class="pin-list">${rows.join('')}</ol>${renderFold('Size of each change', `<ol class="steps">${sizes.join('')}</ol>`)}`
+				? `<ol class="pin-list">${rows.join('')}</ol>${unpinned > 0 ? `<p class="muted">Pins mark the ${pinned.length} largest of ${regions.length} changes.</p>` : ''}${renderFold('Size of each change', `<ol class="steps">${sizes.join('')}</ol>`)}`
 				: '',
 	};
 }
@@ -269,53 +272,68 @@ function renderState(pr, { title, summary, steps: followed, setup, views }, numb
 }
 
 /** Says what the pictures of one state leave out. */
-function limitsOf({ title, views }) {
+function limitsOf({ views }) {
 	const sides = views.flatMap((view) => Object.values(view.sides));
 	const blocked = [...new Set(sides.flatMap(({ log }) => log.blocked))].sort();
 	const emails = Math.max(...sides.map((side) => side.emails));
 	const stuck = views.flatMap((view) => view.sides.base.steps).find(({ status }) => status === 'failed');
 	const limits = [
-		'Screenshots show one screen of the page at each size, not the whole page.',
-		'Both commits get the same random numbers, so that random decoration looks the same.',
+		{ text: 'Screenshots show one screen of the page at each size, not the whole page.' },
+		{ text: 'Both commits get the same random numbers, so that random decoration looks the same.' },
 	];
 
 	if (blocked.length > 0) {
-		limits.push(`Requests to other hosts were blocked, so content from them is missing: ${blocked.join(', ')}.`);
+		limits.push({
+			text: `Requests to other hosts were blocked, so content from them is missing: ${blocked.join(', ')}.`,
+		});
 	}
 
 	if (emails > 0) {
-		limits.push('Email addresses are covered with dots.');
+		limits.push({ text: 'Email addresses are covered with dots.' });
 	}
 
 	if (stuck) {
-		limits.push(
-			`${title}: the base commit could not do \`${stuck.title}\`, so its screenshot shows the page before that step.`,
-		);
+		limits.push({
+			text: `The base commit could not do \`${stuck.title}\`, so its screenshot shows the page before that step.`,
+			isOfState: true,
+		});
 	}
 
-	for (const side of ['base', 'head']) {
-		const error = views.map((view) => view.sides[side].status).find((status) => status >= 400);
+	const [older, newer] = ['base', 'head'].map((side) =>
+		views.map((view) => view.sides[side].status).find((status) => status >= 400),
+	);
+	const errors =
+		older === newer
+			? [[older, 'both commits, and their screenshots show']]
+			: [
+					[older, 'base, and its screenshot shows'],
+					[newer, 'head, and its screenshot shows'],
+				];
 
-		if (error) {
-			limits.push(`${title}: the page answered with status ${error} on ${side}, and its screenshot shows that.`);
-		}
+	for (const [status, where] of errors.filter(([found]) => found)) {
+		limits.push({ text: `The page answered with status ${status} on ${where} that.`, isOfState: true });
 	}
 
-	for (const { size, regions, unstable } of views) {
-		const { unpinned } = choosePins(regions);
-
-		if (unpinned > 0) {
-			limits.push(`${title}: ${plural(unpinned, 'smaller changed region')} on ${size} without a pin.`);
-		}
-
+	for (const { size, unstable } of views) {
 		if (unstable > 0) {
-			limits.push(
-				`Parts of the ${size} page that change by themselves between two captures of base were ignored.`,
-			);
+			limits.push({
+				text: `Parts of the ${size} page that change by themselves between two captures of base were ignored.`,
+			});
 		}
 	}
 
 	return limits;
+}
+
+/** Lists the limits of all states, each once, with the states that it holds for where it does not hold for the whole page. */
+function listLimits(states) {
+	const found = states.flatMap((state) => limitsOf(state).map((limit) => ({ ...limit, title: state.title })));
+
+	return [...Map.groupBy(found, ({ text }) => text)].map(([text, alike]) => {
+		const titles = new Intl.ListFormat('en-CA').format(alike.map(({ title }) => `"${title}"`));
+
+		return alike[0].isOfState && states.length > 1 ? `In ${titles}: ${text}` : text;
+	});
 }
 
 /** Renders the choice between states, and the styles that show only the chosen one. */
@@ -466,7 +484,7 @@ export function renderVisualDiff(pr, states, preferred = 'desktop') {
 		chips: [chip('console error', errors), chip('failed request', failed)],
 		style: [compareStyle(), STYLE, style, sizeStyle].join('\n'),
 		body: `${renderSection('The pictures', `${choice}${renderViewer(tools, pictures)}`, { id: RECORDED })}${fileList}`,
-		notes: [...new Set(states.flatMap(limitsOf))],
+		notes: listLimits(states),
 		making: describeMaking(pr, states),
 	});
 }

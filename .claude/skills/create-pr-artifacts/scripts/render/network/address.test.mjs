@@ -19,6 +19,18 @@ describe('shapeOf', () => {
 });
 
 describe('nameAddresses', () => {
+	it('leaves out the middle of a long id in a path, which still stands for one of many things', () => {
+		const paths = ['5db058584468b7055d0d610d83c37b2e3c0daaeb', '40015c9ab64a18da79263e92ecea9af8a501b6f5'];
+		const names = name(...paths.map((id) => `/tree/${id}.json`), '/service-worker-for-everything.js');
+
+		assert.deepEqual(names, [
+			'/tree/5db058…aaeb.json',
+			'/tree/40015c…b6f5.json',
+			'/service-worker-for-everything.js',
+		]);
+		assert.deepEqual(names.slice(0, 2).map(shapeOf), ['/tree/*.json', '/tree/*.json']);
+	});
+
 	it('leaves out what the queries to one path share, and keeps what tells them apart', () =>
 		assert.deepEqual(name('/s?db=a&page=1', '/s?db=a&page=2', '/t?db=a'), [
 			'/s?…&page=1',

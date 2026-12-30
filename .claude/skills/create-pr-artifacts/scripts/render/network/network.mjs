@@ -2,11 +2,11 @@
 // answer is shown, because stand-ins give them.
 import { withoutBackticks } from '../../lib/core/text/code-span.mjs';
 import { sentOf } from '../../lib/runs/compare-runs.mjs';
-import { placeCalls } from '../../lib/runs/place-calls.mjs';
 import { MAX_SENT } from '../../lib/runs/stand-in.mjs';
 import { renderChip } from '../colours/chip.mjs';
 import { renderPage } from '../page/page.mjs';
 import { RECORDED } from '../page/sources.mjs';
+import { compareStyle } from '../parts/compare.mjs';
 import { renderFold, renderSection } from '../parts/section.mjs';
 import {
 	SITUATION_STYLE,
@@ -23,12 +23,12 @@ import { LINES_STYLE, placeOfText, renderEdit } from '../text/marked-lines.mjs';
 import { nameAddresses } from './address.mjs';
 import { explainBehaviours } from './behaviour.mjs';
 import { describeCalls, listFigures } from './say-calls.mjs';
-import { WATERFALL_STYLE, renderWaterfall } from './waterfall.mjs';
+import { WATERFALL_STYLE, renderWaterfalls } from './waterfall.mjs';
 
 /** The most calls whose content is shown because it differs. */
 const MOST_SENT = 4;
 
-const STYLE = `
+const STYLE = `${compareStyle()}
 .said{margin:2px 0 0;font-size:15px}
 .tiles{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 14px;padding:0;list-style:none}
 .tiles small{display:block;color:var(--muted);font-size:13px}
@@ -45,23 +45,31 @@ ${WATERFALL_STYLE}${SITUATION_STYLE}${LINES_STYLE}`;
 const ABOUT_PAUSE =
 	"The pause is how long the project's own code waited after a failure before it tried again, timed on this computer.";
 
-/** Renders the figures that differ, and names the others that are not 0 on one line. */
-function renderFigures(compared) {
-	const { differ = [], same = [] } = Object.groupBy(listFigures(compared), ({ differs }) =>
-		differs ? 'differ' : 'same',
+/** Says in one line which figures, among those that are not 0, are the same, and which differ too little to tell. */
+function renderKept(figures) {
+	const shown = figures.filter(({ before, after }) => [before, after].some((text) => !['0', 'none'].includes(text)));
+	const { same = [], close = [] } = Object.groupBy(shown, ({ said: [before, after] }) =>
+		before === after ? 'same' : 'close',
 	);
+	const lines = [
+		...(same.length > 0 ? [`The same before and after: ${same.map(({ said }) => said[1]).join(', ')}.`] : []),
+		...(close.length > 0
+			? [`No clear difference: ${close.map(({ said }) => `${said[0]} before and ${said[1]} after`).join(', ')}.`]
+			: []),
+	];
+
+	return lines.map((line) => `<p class="kept">${line}</p>`).join('');
+}
+
+/** Renders the figures that differ, and names the others on one line. */
+function renderFigures(compared, { differ, same }) {
 	const tiles = differ.map(
 		({ name, before, after }) =>
 			`<li><small>${name}</small><span><span class="sr">before </span><s>${before}</s> → <span class="sr">after </span>${after}</span></li>`,
 	);
-	const kept = same
-		.filter(({ after }) => !['0', 'none'].includes(after))
-		.map(({ name, after }) => `${name.toLowerCase()} ${after}`)
-		.join(', ');
-
 	const hasPause = [compared.base, compared.head].some(({ figures }) => figures.waitedMs > 0);
 
-	return `${tiles.length > 0 ? `<ul class="tiles">${tiles.join('')}</ul>` : ''}${hasPause ? `<p class="kept">${ABOUT_PAUSE}</p>` : ''}${kept ? `<p class="kept">No clear difference: ${kept}.</p>` : ''}`;
+	return `${tiles.length > 0 ? `<ul class="tiles">${tiles.join('')}</ul>` : ''}${hasPause ? `<p class="kept">${ABOUT_PAUSE}</p>` : ''}${renderKept(same)}`;
 }
 
 /** Lists every address once and in full, when one of them is written shorter than it is. */
@@ -156,20 +164,23 @@ function renderSigns({ base, head }) {
 }
 
 /** Renders one situation. */
-function renderCase(run, item, { hasNames, given }, isFirst) {
+function renderCase(run, item, { hasNames, given }, index) {
 	const { base, head, control } = item;
 	const nameOf = nameAddresses([...base.calls, ...head.calls]);
-	const scale = {
-		nameOf,
-		steps: Math.max(1, ...[base, head].map(({ calls }) => placeCalls(calls).steps)),
-		names: hasNames,
-	};
-	const calls = `${renderFigures(item)}<div class="falls">${renderWaterfall('base', base, scale)}${renderWaterfall('head', head, scale)}</div>${renderSigns(item)}${renderAddresses(item, nameOf)}${renderSent(item, nameOf)}${renderResult(item, markSynthetic(given, item))}`;
+	const { differ = [], same = [] } = Object.groupBy(listFigures(item), ({ differs }) =>
+		differs ? 'differ' : 'same',
+	);
+	// The figures that differ say what the sentence would.
+	const said = [
+		...(differ.length === 0 ? [`<strong>${escapeHtml(capitalize(describeCalls(item)))}.</strong>`] : []),
+		...(control ? [inlineCode(control)] : []),
+	];
+	const calls = `${renderFigures(item, { differ, same })}${renderWaterfalls(`calls-${index}`, item, { hasNames, nameOf })}${renderSigns(item)}${renderAddresses(item, nameOf)}${renderSent(item, nameOf)}${renderResult(item, markSynthetic(given, item))}`;
 
 	return renderSection(
 		inlineCode(item.title),
-		`<p class="said"><strong>${escapeHtml(capitalize(describeCalls(item)))}.</strong>${control ? ` ${inlineCode(control)}` : ''}</p>${renderWay(item, run)}${control ? renderFold('The calls', calls, { isOpen: true }) : calls}`,
-		{ id: isFirst ? RECORDED : undefined },
+		`${said.length > 0 ? `<p class="said">${said.join(' ')}</p>` : ''}${renderWay(item, run)}${control ? renderFold('The calls', calls, { isOpen: true }) : calls}`,
+		{ id: index === 0 ? RECORDED : undefined },
 	);
 }
 
@@ -200,7 +211,7 @@ export function renderNetwork(run, { summary, files, services, cases }) {
 		style: STYLE,
 		body: [
 			renderServices(services, cases),
-			...cases.map((item, index) => renderCase(run, item, shown, index === 0)),
+			...cases.map((item, index) => renderCase(run, item, shown, index)),
 			renderAdded(files),
 		].join('\n'),
 		notes: [

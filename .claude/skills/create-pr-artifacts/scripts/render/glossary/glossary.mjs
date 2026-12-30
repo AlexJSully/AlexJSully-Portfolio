@@ -26,7 +26,7 @@ import { SKILL_TERMS } from './skill-terms.mjs';
 export const GLOSSARY_STYLE = `
 .term{color:inherit;text-decoration:underline dotted;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:.2em;cursor:help}
 .term:hover{color:var(--accent)}
-.glossary{width:min(1120px,calc(100vw - 32px));max-width:none;padding:0;overflow:hidden}
+.glossary{width:min(1120px,calc(100vw - 32px));max-width:none;padding:0;overflow:hidden;overscroll-behavior:contain}
 .glossary[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 .glossary--many{height:min(800px,calc(100dvh - 32px))}
 .glossary-head{display:flex;gap:12px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}

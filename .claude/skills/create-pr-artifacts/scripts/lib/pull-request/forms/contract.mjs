@@ -332,6 +332,12 @@ async function checkEntry(check, entry, path, context) {
 		return;
 	}
 
+	if (notice === 'safe' && !before) {
+		check.add(path, 'is new and safe, so nobody uses it yet and nobody has to do anything; leave it out');
+
+		return;
+	}
+
 	const earlier = check.problems.length;
 
 	for (const [when, side] of Object.entries(SIDES)) {
@@ -374,9 +380,9 @@ export const contract = {
 	rules: [
 		`Contract: someone who uses this project from their own code, and has never seen its code, has to be able to make each edit from the page alone. 1 to ${MAX_ENTRIES} entries, with at least one for each name in \`publicChanges\`, and one for each separate edit.`,
 		`\`find\` is what a caller has in their code today, spelled as they type it and not as the definition does, and \`use\` is what goes there instead, or empty to leave it out. \`calls\` is that place in their code before and after, in up to ${MAX_CALL} characters: a call, the tag of a component, a request, a command line, or the lines of a settings file. Take it from where the pull request changes such a use, and keep only the lines that a reader needs to find the place. When every line of it is one of the project's own, add that \`file\` to \`calls\`. Without a \`file\` it is an example, which the page says: use only names that the definitions hold, and synthetic values. Put what a caller has to know about the new code in a comment of its language there, such as what a value means, or that a check which was never true now is. Leave \`calls.after\` empty only when all of \`before\` goes.`,
-		`\`notice\` says how a caller who changes nothing finds out, and where callers differ, the one who finds out last: \`silent\` when nothing tells them, \`run\` when it stops with an error, \`build\` when a compiler or type check refuses it, \`result\` when the same call stays right and gives something else, and \`safe\` when there is nothing to do. Read in the head commit what happens to an old name before you choose: code that refuses an unknown field or option is \`run\`, not \`silent\`. For \`result\`, leave out \`use\` and \`calls.after\`: the page shows the call alone, and \`what\` and \`ifNothing\` say what differs, with their sources. Never write down what comes out.`,
+		`\`notice\` says how a caller who changes nothing finds out, and where callers differ, the one who finds out last: \`silent\` when nothing tells them, \`run\` when it stops with an error, \`build\` when a compiler or type check refuses it, \`result\` when the same call stays right and gives something else, and \`safe\` when there is nothing to do. At least one entry is not \`safe\`: a contract that asks nothing of anyone is refused. Read in the head commit what happens to an old name before you choose: code that refuses an unknown field or option is \`run\`, not \`silent\`. For \`result\`, leave out \`use\` and \`calls.after\`: the page shows the call alone, and \`what\` and \`ifNothing\` say what differs, with their sources. Never write down what comes out.`,
 		`\`action\` is the heading of the edit and starts with a verb, such as "Test \`line\` instead of \`hasPosition\`", in up to ${MAX_ACTION} characters. \`ifNothing\` says what then happens, in one or two short sentences that do not repeat it or \`notice\`, and name the callers that something else tells, such as typed code. \`where\` is the thing it belongs to, which entries share, such as "Options of \`validate\`". \`what\` says for a reviewer what the thing was or is for. Each has up to ${MAX_TEXT} characters. A \`safe\` entry has only \`where\`, \`what\`, and its places.`,
-		'`before` is on the base commit and `after` on the head commit: leave out `after` for something removed, and `before` for something new. `name` and `signature` are spelled as in `lines`, which define it. For a gone name that the file still holds for something else, say what in `stillThere`. When the old name still works, `stillWorks` is the `file` and `lines` that take it.',
+		'`before` is on the base commit and `after` on the head commit: leave out `after` for something removed, and `before` for something new that callers now have to give. `name` and `signature` are spelled as in `lines`, which define it. For a gone name that the file still holds for something else, say what in `stillThere`. When the old name still works, `stillWorks` is the `file` and `lines` that take it.',
 	],
 	/** Returns the behaviours it shows. */
 	covers: ({ entries }) => entries.flatMap(({ covers }) => covers),
@@ -395,6 +401,13 @@ export const contract = {
 
 		for (const [index, entry] of entries.entries()) {
 			await checkEntry(check, entry, `${path}.entries[${index}]`, context);
+		}
+
+		if (entries.length > 0 && entries.every(({ notice }) => notice === 'safe')) {
+			check.add(
+				`${path}.entries`,
+				'ask nothing of anyone, so there is no contract to show; remove these names from `change.publicChanges`, or give `skip` with that reason',
+			);
 		}
 
 		const names = entries.flatMap(({ before, after, find }) => [before?.name, after?.name, find]);

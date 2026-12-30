@@ -132,22 +132,32 @@ async function problemsOf(entries, more = {}) {
 	return check.problems.map((problem) => problem.replace(/^contract\.(?:entries\[0\]\.)?/, ''));
 }
 
-/** Checks that one entry has exactly one problem. */
+/** Checks that one entry has exactly one problem. A safe one stands beside an edit, because it is refused by itself. */
 async function assertProblem(entry, expected, more) {
-	const problems = await problemsOf([entry], more);
+	const problems = await problemsOf([entry, ...(entry.notice === 'safe' ? [OPTION] : [])], more);
 
 	assert.equal(problems.length, 1, problems.join('\n'));
 	assert.match(problems[0], expected);
 }
 
 describe('contract', () => {
+	it('refuses a contract that asks nothing of anyone, and something new that nobody has to give', async () => {
+		const kept = { ...SAFE, before: RESULT.before, after: RESULT.after };
+
+		assert.deepEqual(await problemsOf([kept, OPTION]), []);
+		assert.deepEqual(await problemsOf([kept, kept]), [
+			'entries: ask nothing of anyone, so there is no contract to show; remove these names from `change.publicChanges`, or give `skip` with that reason',
+		]);
+		await assertProblem({ ...SAFE, after: RENAMED.after }, /is new and safe, so nobody uses it yet/);
+	});
+
 	it('takes what is removed, renamed, changed and new', async () => {
 		const changed = {
 			...OPTION,
 			before: at('detect', 'detect(path: string, format?: string)', 1),
 			after: at('detect', 'detect(path: string)', 1),
 		};
-		const added = { ...SAFE, after: at('loadGuide', 'loadGuide(path: string)', 2) };
+		const added = { ...RENAMED, before: undefined };
 
 		assert.deepEqual(await problemsOf([OPTION, RENAMED, changed, RESULT, added]), []);
 	});
@@ -200,7 +210,7 @@ describe('contract', () => {
 
 	it('refuses the calls of an entry that is safe, because nobody has to edit one', async () => {
 		await assertProblem(
-			{ ...SAFE, after: at('loadGuide', 'loadGuide(path: string)', 2), calls: OPTION.calls },
+			{ ...SAFE, before: RESULT.before, after: RESULT.after, calls: OPTION.calls },
 			/calls: is for code that has to change or gives another result; leave it out of a safe entry/,
 		);
 	});
@@ -213,7 +223,7 @@ describe('contract', () => {
 		await assertProblem({ ...SAFE, before: OPTION.before }, /notice: "format" is gone/);
 		await assertProblem(from('old.ts', 1, 1), /stillWorks: the old name "load" does not stand in these lines/);
 		await assertProblem(from('long.ts', 1, 60), /stillWorks\.lines: may hold 40 lines/);
-		assert.deepEqual(await problemsOf([from('old.ts', 2, 2)]), []);
+		assert.deepEqual(await problemsOf([from('old.ts', 2, 2), OPTION]), []);
 	});
 
 	it('asks for the code of a caller before and after, and for what then happens, unless it is safe', async () => {

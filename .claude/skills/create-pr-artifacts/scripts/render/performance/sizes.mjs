@@ -9,7 +9,7 @@ const MAX_FILES = 5;
 /** Styles of the size charts. */
 export const SIZES_STYLE = `
 .head-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:12px}
-.bar--base{background:var(--older)}.bar--head{background:var(--tone)}
+.bar--base{box-sizing:border-box;border:2px solid var(--older)}.bar--head{background:var(--tone)}
 .bars{display:grid;gap:12px;margin-bottom:12px}
 tbody th{font-weight:400}
 .group{display:grid;grid-template-columns:104px minmax(0,1fr);gap:0 12px;align-items:center}

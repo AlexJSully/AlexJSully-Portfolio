@@ -39,6 +39,8 @@ const STYLE = `
 .side-name span{position:sticky;inset-inline:12px}
 .side-name--before{grid-area:before-name-start/before-name-start/picture-end/before-name-end}
 .side-name--after{grid-area:after-name-start/after-name-start/picture-end/after-name-end;text-align:right}
+.cue{display:none;grid-area:before-name-start/before-name-start/cue-end/cue-end;align-self:end;position:sticky;bottom:0;z-index:2;margin:0;padding:3px 12px;border-block:1px solid var(--line);background:var(--inset);color:var(--muted);font-size:13px;font-weight:600}
+.cue span{position:sticky;inset-inline:12px}
 .shot,.pins,.handle{grid-area:picture;min-width:0}
 .shot{background:var(--card)}
 .shot--after{clip-path:inset(0 0 0 var(--split))}
@@ -71,14 +73,15 @@ ${shownAs('onion')} .shot--after{clip-path:none;opacity:var(--fade)}
 `;
 
 /**
- * Returns the styles that put one picture of a split above the other where there is no room for both.
+ * Returns the styles that put one picture of a split above the other where there is no room for both. While the first one is
+ * in view, a row at the bottom says that the other is under it.
  *
  * @param {number} stackBelow Width of the comparison in pixels under which they stack.
  * @param {string} [scope] Selector, without a space, that the viewer of the comparison matches. By default, any does.
  * @returns {string} CSS.
  */
 export function stackStyle(stackBelow, scope = '') {
-	return `@container (max-width:${stackBelow}px){${shownAs('split')}${scope} .panes{align-content:start;grid-template:"before-name" ${NAMES_HEIGHT}px "before" auto "after-name" ${NAMES_HEIGHT}px "after" auto/minmax(min-content,1fr)}}
+	return `@container (max-width:${stackBelow}px){${shownAs('split')}${scope} .panes{align-content:start;grid-template:"before-name" ${NAMES_HEIGHT}px "before" auto "cue" auto "after-name" ${NAMES_HEIGHT}px "after" auto/minmax(min-content,1fr)}${shownAs('split')}${scope} .cue{display:block}}
 `;
 }
 
@@ -130,10 +133,11 @@ export function renderChoices(name, label, options, chosen = Object.keys(options
  *
  * @param {string} view Name of the viewer, unique on the page.
  * @param {'curtain' | 'split' | 'onion'} [chosen] The way chosen at first.
+ * @param {string} [split] What the split is called, where both sides never stand beside each other.
  * @returns {string} HTML.
  */
-export function renderModes(view, chosen) {
-	return renderChoices(`mode-${view}`, 'How to compare', MODES, chosen, MORE_NAMES);
+export function renderModes(view, chosen, split = MODES.split) {
+	return renderChoices(`mode-${view}`, 'How to compare', { ...MODES, split }, chosen, MORE_NAMES);
 }
 
 /**
@@ -161,5 +165,5 @@ export function renderComparison({ label, sides: { before, after }, pins = '', s
 		['After', 100],
 	]);
 
-	return `<div class="compare" role="group" aria-label="${name}"><div class="compare-view"${scrolls ? ` tabindex="0" role="group" aria-label="${name}, pictures"` : ''}><div class="panes"><p class="side-name side-name--before"><span>${escapeHtml(before.name)}</span></p><p class="side-name side-name--after"><span>${escapeHtml(after.name)}</span></p><div class="shot shot--before">${before.picture}</div><div class="shot shot--after">${after.picture}</div><div class="handle"><span class="line"><span class="knob" aria-hidden="true">‹›</span></span>${grab}</div>${pins ? `<div class="pins">${pins}</div>` : ''}</div></div>${wipe}${fade}</div>`;
+	return `<div class="compare" role="group" aria-label="${name}"><div class="compare-view"${scrolls ? ` tabindex="0" role="group" aria-label="${name}, pictures"` : ''}><div class="panes"><p class="side-name side-name--before"><span>${escapeHtml(before.name)}</span></p><p class="side-name side-name--after"><span>${escapeHtml(after.name)}</span></p>${scrolls ? '<p class="cue" aria-hidden="true"><span>After is below ↓</span></p>' : ''}<div class="shot shot--before">${before.picture}</div><div class="shot shot--after">${after.picture}</div><div class="handle"><span class="line"><span class="knob" aria-hidden="true">‹›</span></span>${grab}</div>${pins ? `<div class="pins">${pins}</div>` : ''}</div></div>${wipe}${fade}</div>`;
 }

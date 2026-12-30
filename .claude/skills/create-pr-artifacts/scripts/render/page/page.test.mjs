@@ -128,6 +128,22 @@ describe('renderPage', () => {
 		assert.doesNotMatch(render(), /brand/);
 	});
 
+	it('leaves room above the target of a jump, and does not zoom on a double tap of a control', async (t) => {
+		const browser = await openTestBrowser();
+
+		t.after(() => browser.close());
+
+		const page = await browser.newPage();
+
+		await mountAsGitHub(page, render({ body: '<p id="target">Target</p><button type="button">Go</button>' }));
+
+		const styleOf = (selector, name) =>
+			page.locator(selector).evaluate((element, key) => getComputedStyle(element)[key], name);
+
+		assert.equal(await styleOf('#target', 'scrollMarginTop'), '14px');
+		assert.equal(await styleOf('main button:text-is("Go")', 'touchAction'), 'manipulation');
+	});
+
 	it('limits no text by its number of characters, and balances no lines, on a page of any kind', () => {
 		const renderers = join(import.meta.dirname, '..');
 		const files = readdirSync(renderers, { recursive: true }).filter(

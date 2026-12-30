@@ -80,5 +80,7 @@ export const PRINTED = {
 export const drawWithData = (form = ARCHITECTURE, changes = {}) =>
 	renderArchitecture(PULL, form, { ...recordedOf(ARCHITECTURE.data, PRINTED), ...changes });
 
-/** Leaves the boxes of a diagram as they are, for a form that says itself what they hold. */
-export const AS_GIVEN = { fill: (data) => data };
+/** One way through the data that leaves the boxes as they are, for a form that says itself what they hold. */
+export const AS_GIVEN = {
+	scenes: [{ label: 'x', start: '', fill: (data) => data, takes: () => true, tell: () => '', holds: () => '' }],
+};

@@ -97,7 +97,7 @@ export function createCitations({ repo }, sources = {}) {
 			? `: ${kind === 'code' ? quote.split('\n').map(codeSpan).join(' ') : `"${escapeMarkdown(quote)}"`}`
 			: '';
 
-		return `${named}${outside}${about ? `. ${escapeMarkdown(about)}` : ''}${words}`;
+		return `${named}${outside}${about ? `. ${escapeMarkdown(words ? about.replace(/\.$/, '') : about)}` : ''}${words}`;
 	};
 
 	return {

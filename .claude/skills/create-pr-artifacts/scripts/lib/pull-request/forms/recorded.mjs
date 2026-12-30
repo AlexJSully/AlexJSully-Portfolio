@@ -37,7 +37,7 @@ const FORM = {
 export const recorded = {
 	form: FORM,
 	rules: [
-		`\`recorded\` of \`data\` fills the boxes. \`inputs\` are ${INPUTS.fewest} to ${INPUTS.most} synthetic records, which scripts send through the real code of both commits. **Learn the format before you write one**: read its official specification, the project's schema, docs and tests, find what makes a record valid and when the changed rule applies to it, and copy that form with new values. Never take a value from a real record. Each is a file of its own in the format of the project, with \`text\` of up to ${MAX_LINES} lines, and \`name\` is what \`key\` holds in it. \`why\` says in up to ${MAX_WHY} characters what the record is for and why the rule applies to it, or does not, and ends with a mark whose source says so: the specification, the docs, or the code that decides it. \`lacks\` may name up to ${MOST_LACKS} fields that the record does not have on purpose. Take one that the change treats differently, one that differs from it in a single thing and gets through, and one that the change leaves alone.`,
+		`\`recorded\` of \`data\` fills the boxes. \`inputs\` are ${INPUTS.fewest} to ${INPUTS.most} synthetic records, which scripts send through the real code of both commits. **Learn the format before you write one**: read its official specification, the project's schema, docs and tests, find what makes a record valid and when the changed rule applies to it, and copy that form with new values. Never take a value from a real record. Each is a file of its own in the format of the project, with \`text\` of up to ${MAX_LINES} lines, and \`name\` is what \`key\` holds in it. \`why\` says in up to ${MAX_WHY} characters what the record is for and why the rule applies to it, or does not, and ends with a mark whose source says so: the specification, the docs, or the code that decides it. It calls another record by its name and never by its place, because the page lists first what the commits treat differently. \`lacks\` may name up to ${MOST_LACKS} fields that the record does not have on purpose. Take one that the change treats differently, one that differs from it in a single thing and gets through, and one that the change leaves alone.`,
 		`\`reads\`, up to ${MOST_READS}, are what the code reads beside the records, such as a schema, a profile or settings, each in a \`box\` of its own. They are synthetic too, with the same \`why\`. Every box of the data diagram is a stage or one of these.`,
 		`\`stages\` are ${STAGES.fewest} to ${STAGES.most} boxes, in the order in which the data passes them. The first is the \`source\`, and both commits have it. \`role\` is one of ${ROLES.join(', ')}, and \`file\` and \`lines\` are where the head commit does it, or the base commit for a box that only \`before\` has. Name the box after the data that comes out, such as "Accepted orders", and what does it on the arrow. For a ${JUDGES.join(' and a ')}, one record has to get through and another one not, on the same commit.`,
 		'`command` prints, for each stage, one line with the records that come out of it: `stage <box>: [{"id":"a1","total":10}]`. A record of a text format is `{"id":"a1","text":"the whole text"}`. For records that a stage refuses it adds `refused <box>: {"a2":"no address"}`, with the words of the project\'s code and nothing else. The first stage prints each record as its file holds it. Usually `command` runs a small program in `files`, up to 3, that reads the files of `inputs`, calls the project\'s own functions one after another, and prints what they return. **It decides, filters, alters and explains nothing itself**, and `build` refuses it when a result is written in it. It leaves out the line of a box that a commit does not have. Where the commits need another call, `command` is `{"before":"","after":""}`, and the page says so. `key` is never altered.',
@@ -77,14 +77,18 @@ export function stagesOf(data) {
 }
 
 /**
- * Returns what the code reads beside the records, with the commit that alone has the box of it.
+ * Returns what the code reads beside the records, with the name of its box and the commit that alone has it.
  *
  * @param {{ before: object, after: object, recorded: { reads?: { box: string, path: string, text: string, why: string }[] } }} data
  *     The data of an architecture form, without a mistake.
- * @returns {{ box: string, path: string, text: string, why: string, only?: 'base' | 'head' }[]} What is read.
+ * @returns {{ box: string, label: string, path: string, text: string, why: string, only?: 'base' | 'head' }[]} What is read.
  */
 export const readsOf = (data) =>
-	listOf(data.recorded.reads).map((read) => ({ ...read, only: onlyIn(boxesOf(data, read.box)) }));
+	listOf(data.recorded.reads).map((read) => {
+		const found = boxesOf(data, read.box);
+
+		return { ...read, label: (found[1] ?? found[0]).label, only: onlyIn(found) };
+	});
 
 /**
  * Returns every file that records need on both commits.

@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../../lib/core/text/guard.mjs';
 import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { assertClear } from '../../test-support/contrast.mjs';
-import { AS_GIVEN, drawWithData, recordedOf } from '../../test-support/flow.mjs';
+import { AS_GIVEN, PRINTED, drawWithData, recordedOf } from '../../test-support/flow.mjs';
 import { ARCHITECTURE } from '../../test-support/forms.mjs';
 import { PULL } from '../../test-support/pull-request.mjs';
 import { renderArchitecture } from './architecture.mjs';
@@ -73,41 +73,56 @@ describe('renderArchitecture', () => {
 		assert.ok(!/▶ Start|■ End/.test(drawWithData()));
 	});
 
-	it('tells what happens to each record, above the diagram of where it goes, the lanes and the fields', () => {
+	it('tells what happens to each record in one section, as a diagram and as text, above the fields', () => {
 		const page = drawWithData();
 
 		assert.deepEqual(pageProblems(page), []);
 		assert.match(
 			page,
-			/<h2>How the data flows<\/h2>[\s\S]*Synthetic data<\/span> <span>These records were written for this page[\s\S]*<ol class="story">[\s\S]*<h2>Where the data goes<\/h2>[\s\S]*id="data-before-tip"[\s\S]*<h2>Every record at every stage<\/h2>[\s\S]*<h2>What changes in the data<\/h2>[\s\S]*~ Renamed/,
+			/<h2>How the data flows<\/h2>[\s\S]*Synthetic data<\/span> <span>These records were written for this page[\s\S]*value="diagram" autocomplete="off" checked[\s\S]*id="data-before-tip"[\s\S]*id="data-1-before-tip"[\s\S]*<div class="as-written">[\s\S]*<ol class="story">[\s\S]*<\/section>[\s\S]*<h2>What changes in the data<\/h2>[\s\S]*~ Renamed/,
 		);
+		assert.ok(!/Where the data goes|Every record at every stage/.test(page));
 	});
 
 	it('shows no data without a run, whatever the form says about it', () => {
 		for (const page of [html, renderArchitecture(PULL, ARCHITECTURE)]) {
-			assert.ok(!/How the data flows|Where the data goes|class="story"|Synthetic data<\/span>/.test(page));
+			assert.ok(!/How the data flows|class="story"|Synthetic data<\/span>/.test(page));
 			assert.match(page, /Nothing was run for the boxes and arrows/);
 		}
 	});
 
-	it('fills each box with what the run printed there, and marks each line that only one side has', () => {
+	it('shows in a box only what happens to the record there, with a sign on each line that is taken out or put in', () => {
 		const page = drawWithData();
 		const [, before, after] = page.split(/id="data-(?:before|after)-tip"/);
 
-		assert.match(before, /class="data data--removed"[^>]*>−\u00a0\u00a0\u00a0&quot;total&quot;:\u00a01</);
-		assert.match(after, /class="data data--added"[^>]*>\+\u00a0\u00a0\u00a0&quot;total&quot;:\u00a0&quot;1&quot;</);
 		assert.match(
-			page,
-			/The boxes follow record 2, <code translate="no">a2<\/code>\. A line with − is gone or moved/,
+			before,
+			/class="data data--passed"[^>]*>\u00a0\u00a0● Gets\u00a0through|Gets\u00a0through\u00a0as\u00a0it\u00a0is/,
 		);
+		assert.match(after, /class="data data--altered"[^>]*>[^<]*◆/);
+		assert.match(after, /class="data data--removed"[^>]*>−[^<]*&quot;total&quot;:\u00a01</);
+		assert.match(after, /class="data data--added"[^>]*>\+[^<]*&quot;total&quot;:\u00a0&quot;1&quot;</);
+		assert.match(page, /−<\/strong> is taken out at that stage/);
 	});
 
-	it('says as text what both diagrams of the data show, with the same marks on the lines', () => {
-		const [, card] = drawWithData().split('<h2>Where the data goes</h2>');
-		const [before, after] = card.split('</section>')[0].split('<details class="as-text">').slice(1);
+	it('explains the colours beside each diagram, and not in the head of the page', () => {
+		const [head, ...rest] = drawWithData().split('<div class="row colours">');
 
-		assert.match(before, /<span class="removed">− {3}&quot;total&quot;: 1<\/span>/);
-		assert.match(after, /<span class="added">\+ {3}&quot;total&quot;: &quot;1&quot;<\/span>/);
+		assert.equal(rest.length, 2);
+		assert.ok(!head.includes('class="key'));
+	});
+
+	it('has every step of the data on the page, also one that no record takes', () => {
+		const lost = { title: 'Nobody goes here', from: 'b', to: 'a', before: 'x', after: 'x' };
+		const walk = [...ARCHITECTURE.data.walk, lost];
+		const takes = (step) => step !== lost;
+		const { scenes } = recordedOf(ARCHITECTURE.data, PRINTED);
+		const page = drawWithData(
+			{ ...ARCHITECTURE, data: { ...ARCHITECTURE.data, walk } },
+			{ scenes: scenes.map((scene) => ({ ...scene, takes })) },
+		);
+
+		assert.equal(page.match(/Nobody goes here<\/label>/g).length, 1);
 	});
 
 	it('says how the data was followed, beside that nothing was run for the boxes and arrows', () => {
@@ -149,21 +164,72 @@ describe('the page in use', () => {
 		assert.deepEqual(await shown('parts'), []);
 	});
 
-	it('walks forward to the last step and back to the whole diagram, and leaves the other one alone', async () => {
+	it('walks through the steps of each record and back to the first, and leaves the other diagram alone', async () => {
 		const [back, next] = await page.locator('.viewer:has([name=data]) .moves .move').all();
+		const at = () =>
+			page
+				.locator('.viewer:has([name=data]) .at')
+				.evaluate((place) => getComputedStyle(place, '::before').content.replaceAll('"', ''));
+		const stops = [1, 2].flatMap((record) =>
+			['', ', step 1 of 2', ', step 2 of 2'].map((step) => `Record ${record} of 2${step}`),
+		);
 
-		await next.click();
-		assert.match((await shown('data')).join(), /Step 1 of 2/);
-		await next.click();
-		await next.click();
+		for (const stop of stops) {
+			assert.equal(await at(), stop);
+			await next.click();
+		}
+
+		assert.equal(await at(), stops.at(-1));
 		assert.match((await shown('data')).join(), /Step 2 of 2/);
-		await back.click();
-		assert.match((await shown('data')).join(), /Step 1 of 2/);
-		await back.click();
-		await back.click();
-		assert.deepEqual(await shown('data'), []);
+
+		for (const stop of stops.toReversed()) {
+			assert.equal(await at(), stop);
+			await back.click();
+		}
+
+		assert.equal(await at(), stops[0]);
 		assert.ok(await page.locator('#data-none').isChecked());
+		assert.deepEqual(await shown('data'), []);
 		assert.deepEqual(await shown('parts'), []);
+	});
+
+	it('shows one record at a time, with what its boxes hold', async () => {
+		const box = page.locator('.viewer:has([name=data]) .shot--after .n1:visible');
+
+		assert.match(await box.textContent(), /◆.Altered/);
+		await pick('data-none-1');
+		assert.equal(await box.count(), 1);
+		assert.match(await box.textContent(), /●.Gets.through.as.it.is/);
+		await pick('data-none');
+	});
+
+	it('shows the same as text in place of a diagram, and all of both in print', async () => {
+		const viewer = page.locator('.viewer:has([name=show-data])');
+		const isShown = (selector) => viewer.locator(selector).first().isVisible();
+		const choose = (name) => viewer.locator('.tools label', { hasText: name }).click();
+
+		assert.deepEqual([await isShown('.focus'), await isShown('.story')], [true, false]);
+		await choose('Text');
+		assert.deepEqual([await isShown('.focus'), await isShown('.story')], [false, true]);
+		assert.deepEqual(await viewer.locator('.tools :is(button, label):visible').allTextContents(), [
+			'Diagram',
+			'Text',
+		]);
+		assert.ok(await page.locator('.viewer:has([name=show-parts]) .focus').isVisible());
+		await page.emulateMedia({ media: 'print' });
+		assert.deepEqual([await isShown('.focus'), await isShown('.story')], [true, true]);
+		assert.equal(await viewer.locator('.compare-view:visible').count(), 2);
+		await page.emulateMedia({ media: 'screen' });
+		await choose('Diagram');
+		assert.deepEqual([await isShown('.focus'), await isShown('.story')], [true, false]);
+	});
+
+	it('goes from a part to its step in the data also while the data is shown as text', async () => {
+		await page.locator('.viewer:has([name=show-data]) .tools label', { hasText: 'Text' }).click();
+		await pick('parts-0');
+		await page.getByRole('button', { name: 'See it in the data diagram' }).click();
+		assert.ok(await page.locator('.viewer:has([name=show-data]) .focus').isVisible());
+		assert.ok(await page.locator('#data-1').isChecked());
 	});
 
 	it('moves the data along with a step that belongs to it, and lets go of it on one that does not', async () => {
@@ -206,7 +272,7 @@ describe('the page in use', () => {
 		const live = () => page.locator('.focus:has([name=data]) .abouts').getAttribute('aria-live');
 
 		for (const choose of [
-			() => page.locator('.focus:has([name=data]) .shot--after .n0').click(),
+			() => page.locator('.focus:has([name=data]) .shot--after .n0:visible').click(),
 			() => pick('data-none'),
 		]) {
 			await pick('parts-none');
@@ -224,7 +290,7 @@ describe('the page in use', () => {
 		assert.equal(await page.evaluate(() => document.activeElement.id), 'data-1');
 		assert.equal(await page.locator('.focus:has([name=data]) .abouts').getAttribute('aria-live'), 'polite');
 		assert.ok(
-			await page.locator('.focus:has([name=data]) .shot--after .link.e0').evaluate((arrow) => {
+			await page.locator('.focus:has([name=data]) .scene--0 .shot--after .link.e0').evaluate((arrow) => {
 				const { top, bottom } = arrow.getBoundingClientRect();
 
 				return top >= 0 && bottom <= innerHeight;
@@ -422,7 +488,7 @@ describe('the page in use', () => {
 		const tops = (view) =>
 			Promise.all(
 				['before', 'after'].map(async (side) => {
-					const shot = page.locator(`.focus:has([name=${view}]) .shot--${side}`);
+					const shot = page.locator(`.focus:has([name=${view}]) .shot--${side}:visible`);
 
 					return (await shot.boundingBox()).y;
 				}),
@@ -614,6 +680,7 @@ describe('what stands on the page', () => {
 					const page = await browser.newPage({ viewport: { width, height: 800 } });
 
 					await mountAsGitHub(page, checked);
+					await page.locator('.viewer:has([name=show-data]) .tools label', { hasText: 'Text' }).click();
 
 					const [before, after] = await page
 						.locator('.leg')
@@ -628,7 +695,7 @@ describe('what stands on the page', () => {
 							.evaluateAll((all) => all.every((story) => story.scrollWidth <= story.clientWidth)),
 						`${width}px is too narrow`,
 					);
-					assert.equal(await page.locator('.story .datum').first().isVisible(), true);
+					assert.equal(await page.locator('.story li:has(details[open]) .datum').first().isVisible(), true);
 				}
 			} finally {
 				await browser.close();

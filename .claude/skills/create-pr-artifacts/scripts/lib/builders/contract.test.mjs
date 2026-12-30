@@ -76,13 +76,14 @@ describe('measureContract', () => {
 		assert.deepEqual((await make(RENAMED)).measured.left, [[]]);
 	});
 
-	it('looks for no name that still works or that is new', async () => {
+	it('looks for no name that still works, that has only changed, or that is new', async () => {
 		writeFile('a.ts', 'one\nnewName\n');
 		writeFile('docs/use.md', 'oldName()\n');
 
-		const added = { ...RENAMED, notice: 'safe', before: undefined };
-		const { measured } = await make({ ...RENAMED, stillWorks: { file: 'a.ts', lines: [1, 1] } }, added);
+		const added = { ...RENAMED, before: undefined };
+		const changed = { ...RENAMED, notice: 'safe', before: at('newName') };
+		const { measured } = await make({ ...RENAMED, stillWorks: { file: 'a.ts', lines: [1, 1] } }, added, changed);
 
-		assert.deepEqual(measured.left, [null, null]);
+		assert.deepEqual(measured.left, [null, null, null]);
 	});
 });

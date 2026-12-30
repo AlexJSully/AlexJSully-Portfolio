@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MAX_RECORDS, followRecords, linesOf, readStages } from './read-stages.mjs';
+import { MAX_RECORDS, followRecords, linesOf, linesOfFile, readStages } from './read-stages.mjs';
 
 const read = (lines, ids = ['in', 'check', 'out']) => readStages(lines.join('\n'), 'id', ids);
 const STAGES = [{ id: 'in' }, { id: 'check' }, { id: 'out' }];
@@ -36,6 +36,16 @@ describe('linesOf', () => {
 			'  "total": 1',
 			'}',
 		]);
+	});
+});
+
+describe('linesOfFile', () => {
+	it('keeps the values of a JSON file as they are written, and every other file as it is', () => {
+		const text = '{\n  "price": 1.50,\n  "tags": [\n    "x"\n  ]\n}\n';
+
+		assert.deepEqual(linesOfFile({ path: 'demo/a.json', text }), ['{', '  "price": 1.50,', '  "tags": ["x"]', '}']);
+		assert.deepEqual(linesOfFile({ path: 'demo/a.yaml', text: 'a: [\n  1]\n' }), ['a: [', '  1]']);
+		assert.deepEqual(linesOfFile({ path: 'demo/a.json', text: '{ broken\n' }), ['{ broken']);
 	});
 });
 

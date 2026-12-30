@@ -46,7 +46,10 @@ describe('renderBugFix', () => {
 			html,
 			/Before <strong>wrong<\/strong><small>in all 3 runs.*After <strong>right<\/strong><small>in all 3 runs/s,
 		);
-		assert.match(html, /<span class="sr">No: <\/span>Shows <code/);
+		assert.match(
+			html,
+			/<span class="sr">Wrong: <\/span>Does not show <code[^>]*>total 15.*<span class="sr">Right: <\/span>Shows <code[^>]*>total 15/s,
+		);
 		assert.match(html, /total <mark>10<\/mark>.*total <mark>15<\/mark>/s);
 	});
 

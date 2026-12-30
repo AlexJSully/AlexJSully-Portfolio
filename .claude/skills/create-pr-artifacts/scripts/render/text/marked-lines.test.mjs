@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { compareWords, renderBeside, renderEdit } from './marked-lines.mjs';
+import { LINES_STYLE, compareWords, renderBeside, renderEdit } from './marked-lines.mjs';
 
 /** Returns each line of an edit with its sign, and with the words that differ in brackets. */
 const linesOf = (html) =>
@@ -56,6 +56,21 @@ describe('renderEdit', () => {
 			'+  [c])',
 		]);
 		assert.deepEqual(linesOf(renderEdit('old()', 'await fresh')), ['−old()', '+await fresh']);
+	});
+
+	it('marks no word where most of them differ, which the signs of the lines say already', () =>
+		assert.deepEqual(linesOf(renderEdit('return a + b', 'return load(path, depth, limit)')), [
+			'−return a + b',
+			'+return load(path, depth, limit)',
+		]));
+
+	it('marks a word by the colour behind it alone, with no line under it and no other weight', () => {
+		const [rule] = /[^{}]*mark\{[^}]*\}/.exec(LINES_STYLE);
+
+		assert.doesNotMatch(LINES_STYLE, /text-decoration|underline/);
+		assert.doesNotMatch(rule, /font-weight/);
+		assert.match(LINES_STYLE, /\.was mark\{background:var\(--removed-mark\)\}/);
+		assert.match(LINES_STYLE, /\.now mark\{background:var\(--new-mark\)\}/);
 	});
 
 	it('shows what only goes, what only comes, and what stays the same', () => {

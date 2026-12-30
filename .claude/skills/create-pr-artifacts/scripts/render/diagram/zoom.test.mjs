@@ -213,6 +213,32 @@ describe('the zoom of a diagram', () => {
 		assert.ok(inside.y + inside.height <= frame.y + frame.height + 1, 'the end of it is cut off');
 	});
 
+	it('zooms the diagram that is shown where there is more than one, and does nothing where none is', async () => {
+		const show = (...which) =>
+			page.evaluate(
+				(shown) =>
+					document.querySelectorAll('.viewer:first-of-type .diagram').forEach((frame, index) => {
+						frame.style.display = shown.includes(index) ? 'block' : 'none';
+					}),
+				which,
+			);
+
+		await first().evaluate((frame) => {
+			const other = frame.cloneNode(true);
+
+			other.querySelectorAll('svg').forEach((svg) => svg.setAttribute('id', `${svg.id}-more`));
+			frame.after(other);
+		});
+		await show(1);
+		await press('Fit');
+		assert.ok((await width('one-more')) < 600);
+		await press('100%');
+		await show();
+		await press('Zoom in');
+		await show(0);
+		assert.equal(await width(), 800);
+	});
+
 	it('stops at a quarter and at four times its size', async () => {
 		for (let count = 0; count < 12; count += 1) {
 			await press('Zoom in');

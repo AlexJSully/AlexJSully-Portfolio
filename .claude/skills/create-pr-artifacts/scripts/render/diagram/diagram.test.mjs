@@ -4,9 +4,9 @@ import { openTestBrowser } from '../../test-support/browser.mjs';
 import {
 	DIAGRAM_STYLE,
 	drawBeforeAndAfter,
+	listGraph,
 	markArrows,
 	markReplacements,
-	renderAsText,
 	renderDiagram,
 } from './diagram.mjs';
 
@@ -430,7 +430,7 @@ describe('markArrows', () => {
 			],
 		);
 		assert.match(drawBeforeAndAfter(before, after).after, /class="link link--added e2"/);
-		assert.match(renderAsText([before, after], 1), /<li>a → c \(added by this PR\)<\/li>/);
+		assert.match(listGraph([before, after], 1), /<li>a → c \(added by this PR\)<\/li>/);
 	});
 
 	it('marks a second arrow between the same boxes that one side lacks', () => {
@@ -464,7 +464,7 @@ describe('markArrows', () => {
 	});
 });
 
-describe('renderAsText', () => {
+describe('listGraph', () => {
 	it('marks each line of data that one side lacks, as the picture does', () => {
 		const holding = (...sample) => ({
 			nodes: [{ id: 'a', label: 'a', shape: 'process', kind: 'context', sample }],
@@ -473,16 +473,38 @@ describe('renderAsText', () => {
 		const versions = [holding('id: 1', 'old: <2>'), holding('id: 1', 'new: 2')];
 
 		assert.match(
-			renderAsText(versions, 0),
+			listGraph(versions, 0),
 			/<pre class="sample" translate="no"> {2}id: 1\n<span class="removed">− old: &lt;2&gt;<\/span><\/pre>/,
 		);
 		assert.match(
-			renderAsText(versions, 1),
+			listGraph(versions, 1),
 			/<pre class="sample" translate="no"> {2}id: 1\n<span class="added">\+ new: 2<\/span><\/pre>/,
 		);
 	});
 
 	it('lists every box and arrow', () => {
-		assert.match(renderAsText([graph('a>b')]), /<strong>a<\/strong> \(process, not changed\).*<li>a → b<\/li>/);
+		assert.match(listGraph([graph('a>b')]), /<strong>a<\/strong> \(process, not changed\).*<li>a → b<\/li>/);
+	});
+});
+
+describe('a record on an arrow', () => {
+	const token = { number: 2, is: 'refused', sign: '✕' };
+	const moving = { ...graph('a>b'), edges: [{ from: 'a', to: 'b', token }] };
+
+	it('goes along the arrow of the side that sends it, with its number and what happens to it', () => {
+		const { before, after } = drawBeforeAndAfter(graph('a>b'), moving);
+		const [, path] = after.match(/class="link e0" d="([^"]+)"/);
+
+		assert.ok(!before.includes('class="token'));
+		assert.ok(after.includes(`<g class="token token--refused e0" style="offset-path:path('${path}')"`));
+		assert.match(after, />2<\/text><g class="end"[^>]*><circle r="12"\/><text y="4\.5">✕</);
+	});
+
+	it('moves only for a reader who allows motion', () => {
+		assert.match(
+			DIAGRAM_STYLE,
+			/@media \(prefers-reduced-motion:no-preference\)\{\.token\{animation:var\(--travel,none\)/,
+		);
+		assert.equal(DIAGRAM_STYLE.match(/--travel/g).length, 1);
 	});
 });

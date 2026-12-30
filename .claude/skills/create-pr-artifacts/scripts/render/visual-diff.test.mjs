@@ -222,6 +222,43 @@ describe('renderVisualDiff', () => {
 		assert.match(html, /<li>Open the page<\/li><li>Tap <code translate="no">#menu<\/code> \(phone only\)<\/li>/);
 	});
 
+	it('says under the pins how many of the changes have one, only where some have none', () => {
+		const regions = Array.from({ length: 30 }, (_, index) => ({
+			x: index * 30,
+			y: 0,
+			width: 20,
+			height: 20,
+			pixels: 9,
+		}));
+		const many = view('desktop', {}, { regions, names: regions.map(() => 'button') });
+		const html = renderVisualDiff(PR, [state([many])]);
+		const pinned = html.match(/class="pin"/g).length;
+
+		assert.ok(pinned < 30);
+		assert.ok(html.includes(`<p class="muted">Pins mark the ${pinned} largest of 30 changes.</p>`));
+		assert.doesNotMatch(renderVisualDiff(PR, [state([view('desktop')])]), /Pins mark/);
+	});
+
+	it('names the states of a limit once, and one limit for both commits', () => {
+		const log = { console: [], requests: [], blocked: [] };
+		const missing = (title) => {
+			const captured = view('desktop', { log });
+
+			for (const side of Object.values(captured.sides)) {
+				side.status = 404;
+			}
+
+			return state([captured], { title });
+		};
+		const html = renderVisualDiff(PR, [missing('Long path'), missing('Banner'), state([view('desktop')])]);
+
+		assert.equal(html.match(/answered with status 404/g).length, 1);
+		assert.match(
+			html,
+			/<li>In (?:"|&quot;)Long path(?:"|&quot;) and (?:"|&quot;)Banner(?:"|&quot;): The page answered with status 404 on both commits, and their screenshots show that\.<\/li>/,
+		);
+	});
+
 	it('says what the pictures leave out', () => {
 		const log = { console: [], requests: [], blocked: ['fonts.test', 'fonts.test'] };
 		const captured = view('desktop', { log, emails: 2 }, { unstable: 3 });
@@ -233,7 +270,7 @@ describe('renderVisualDiff', () => {
 		assert.match(html, /missing: fonts\.test\./);
 		assert.match(html, /Email addresses are covered/);
 		assert.match(html, /change by themselves/);
-		assert.match(html, /Contact form: the base commit could not do <code translate="no">click #new<\/code>/);
+		assert.match(html, /<li>The base commit could not do <code translate="no">click #new<\/code>/);
 	});
 });
 

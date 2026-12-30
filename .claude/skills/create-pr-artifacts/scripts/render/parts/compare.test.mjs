@@ -178,6 +178,31 @@ describe('a comparison whose frame is taller than its pictures', () => {
 		assert.ok(Math.abs(compare.y + compare.height - bar.y - bar.height) < 1.5, 'the slider is at the end');
 	});
 
+	it('says at the bottom of the frame that After is below for as long as Before is shown', async () => {
+		await open('auto', 380);
+
+		const frame = page.locator('.compare-view');
+		const place = () =>
+			page.locator('.cue').evaluate((cue) => {
+				const [row, view] = [cue, cue.closest('.compare-view')].map((item) => item.getBoundingClientRect());
+
+				return { isShown: row.height > 0, isInView: row.bottom <= view.bottom + 1 && row.top >= view.top };
+			});
+
+		assert.deepEqual(await place(), { isShown: false, isInView: false });
+		await page.locator('label', { hasText: 'Split' }).click();
+		await frame.evaluate((element) => {
+			element.style.maxHeight = '150px';
+			element.style.overflow = 'auto';
+			element.scrollTop = 0;
+		});
+		assert.deepEqual(await place(), { isShown: true, isInView: true });
+		await frame.evaluate((element) => {
+			element.scrollTop = element.scrollHeight;
+		});
+		assert.deepEqual(await place(), { isShown: true, isInView: false });
+	});
+
 	it('keeps the second picture of a stacked split right under the first', async () => {
 		await open('700px', 500);
 		await page.locator('label', { hasText: 'Split' }).click();

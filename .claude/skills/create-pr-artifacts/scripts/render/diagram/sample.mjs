@@ -1,7 +1,6 @@
 // Shows data as it is at one box, with a sign on each line that is gone, new or moved.
 import { roomOf } from '../../lib/core/text/text-room.mjs';
-import { escapeHtml, inlineCode } from '../text/html.mjs';
-import { renderBothSides } from './focus.mjs';
+import { escapeHtml } from '../text/html.mjs';
 
 /** The most lines of data in one box, and the most characters in a line. */
 export const SAMPLE = { lines: 8, characters: 36 };
@@ -12,8 +11,6 @@ const SIGNS = { removed: '−', added: '+' };
 /** Style of samples outside a diagram. */
 export const SAMPLE_STYLE = `
 .sample{margin:0;padding:6px 8px;overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--inset);font-size:13px;line-height:1.5}
-.samples{display:grid;gap:8px}
-.samples h4{color:var(--fg)}
 `;
 
 /** The most pairs of lines that are compared with each other, which keeps the time and the memory of that small. */
@@ -86,24 +83,29 @@ function matchLines(before, after) {
 /**
  * A line of a sample.
  *
- * @typedef {{ text: string, change?: 'added' | 'removed' }} SampleLine
+ * @typedef {{ text: string, change?: 'added' | 'removed', is?: string }} SampleLine
+ *     `is` names what happens to a record, on the line that says so.
  */
 
 /**
  * Returns the lines of both versions of a sample, each with whether the other version lacks it at that place in the
- * order. Nothing is marked when the box is on one side only, because the box itself says so, and no words are that stand
- * where a box holds no data.
+ * order. Nothing is marked when the box is on one side only, because the box itself says so. A box whose lines carry their
+ * marks already keeps them.
  *
- * @param {({ sample?: string[], isEmpty?: boolean } | null)[]} faces The box before and after. A diagram without a
+ * @param {({ sample?: string[], marks?: SampleLine[] } | null)[]} faces The box before and after. A diagram without a
  *     comparison has one.
  * @returns {[SampleLine[], SampleLine[]]} The lines before and after.
  */
 export function markSamples([before, after]) {
+	if (before?.marks || after?.marks) {
+		return [before?.marks ?? [], after?.marks ?? []];
+	}
+
 	const [older, newer] = [before?.sample ?? [], after?.sample ?? []];
 	const matches = matchLines(older, newer);
 	const mark = (lines, side, change) => {
 		const kept = new Set(matches.map((pair) => pair[side]));
-		const isPlain = !before || !after || [before, after][side].isEmpty;
+		const isPlain = !before || !after;
 
 		return lines.map((text, index) => (isPlain || kept.has(index) ? { text } : { text, change }));
 	};
@@ -131,7 +133,7 @@ function cutText(text) {
 /**
  * Returns the lines of both versions of a sample that fit in a box of a diagram: those around the first one that differs.
  *
- * @param {({ sample?: string[] } | null)[]} faces The box before and after.
+ * @param {({ sample?: string[], marks?: SampleLine[] } | null)[]} faces The box before and after.
  * @returns {[SampleLine[], SampleLine[]]} The lines before and after, with a sign in place of what is left out.
  */
 export function shortenSamples(faces) {
@@ -174,23 +176,4 @@ export function renderLines(lines, write = escapeHtml) {
 	});
 
 	return `<pre class="sample" translate="no">${rows.join('\n')}</pre>`;
-}
-
-/**
- * Renders the sample of a box before and after, once when it is the same.
- *
- * @param {string} title What the sample is.
- * @param {{ faces: ({ sample?: string[] } | null)[] }} node The box.
- * @returns {string} HTML, which is empty for a box without a sample.
- */
-export function renderSample(title, { faces }) {
-	if (!faces.some((face) => face?.sample)) {
-		return '';
-	}
-
-	const [older, newer] = markSamples(faces).map((lines) =>
-		lines.length > 0 ? renderLines(lines) : '<p class="muted">Nothing.</p>',
-	);
-
-	return `<div class="samples"><h4>${inlineCode(title)}</h4>${renderBothSides(older, newer)}</div>`;
 }

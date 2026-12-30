@@ -120,10 +120,6 @@ const countResults = ({ length }) => `${plural(length, 'result')} that differ${l
 export function describeWork(entries) {
 	const [edits, results] = splitAsking(entries);
 
-	if (edits.length + results.length === 0) {
-		return 'Nothing to change in your code';
-	}
-
 	return [
 		edits.length > 0 ? `${plural(edits.length, 'edit')} to look for in your code` : 'No edits in your code',
 		...(results.length > 0 ? [countResults(results)] : []),

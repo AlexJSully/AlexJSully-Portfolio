@@ -3,22 +3,30 @@ import { describe, it } from 'node:test';
 import { stagesOf } from '../../lib/pull-request/forms/recorded.mjs';
 import { followPrinted } from '../../test-support/flow.mjs';
 import { ORDERS, ORDER_FLOW } from '../../test-support/orders.mjs';
-import { renderStory } from './start-to-end.mjs';
+import { outcomesOf, renderHere, renderStory } from './start-to-end.mjs';
 
 const { recorded } = ORDER_FLOW;
 const [GOOD, BAD] = ORDERS.map(({ text }) => JSON.parse(text));
 const REFUSED = { accepted: { out: [GOOD], refused: { b2: 'this order has no <address>' } } };
 
-/** Returns the story of the orders, whose stages print what is given. */
-const storyOf = (printed, { data = ORDER_FLOW, reads = [], inputs = recorded.inputs } = {}) =>
-	renderStory({
-		inputs,
-		reads,
-		stages: stagesOf(data),
-		records: followPrinted(data, printed),
-		key: 'id',
-		labels: new Map([['rules', 'The rules']]),
+/** Returns what happens to each of the orders, whose stages print what is given. */
+const tellOf = (printed, { data = ORDER_FLOW, inputs = recorded.inputs } = {}) => {
+	const stages = stagesOf(data);
+
+	return followPrinted(data, printed).map((record) => {
+		const input = inputs.find(({ name }) => name === record.name);
+
+		return { record, input, outcomes: outcomesOf(record, input, { stages, key: 'id' }) };
 	});
+};
+
+/** Returns the story of the orders. */
+const storyOf = (printed, { reads = [], ...options } = {}) =>
+	renderStory({ told: tellOf(printed, options), reads, stages: stagesOf(options.data ?? ORDER_FLOW) });
+
+/** Returns the text of the lines in the box of the accepted orders for the second one, after the change. */
+const boxOf = (printed, options) =>
+	tellOf({ head: { accepted: printed } }, options)[1].outcomes.get('accepted').marks[1];
 
 /** Returns the text that a reader sees. */
 const seen = (html) =>
@@ -33,16 +41,20 @@ describe('renderStory', () => {
 
 		assert.match(
 			seen(html),
-			/2\. b2 The code reads this form.* Not in this record: address Goes in as Received orders The same before and after \{ &quot;id&quot;: &quot;b2&quot;, &quot;total&quot;: 12 \} Accepted orders Before ● Gets through as it is After ✕ Refused, in the words of the code: this order has no &lt;address&gt;/,
+			/2\. b2 : got through before, refused after The code reads this form.* Not in this record: address Goes in as Received orders The same before and after \{ &quot;id&quot;: &quot;b2&quot;, &quot;total&quot;: 12 \} Accepted orders Before ● Gets through as it is After ✕ Refused, in the words of the code: this order has no &lt;address&gt;/,
 		);
 	});
 
-	it('tells first of the records that the commits treat differently, and shows the others as well', () => {
-		const text = seen(storyOf({ head: REFUSED }));
+	it('says in the heading of each record how far it gets, and opens those that the commits treat differently', () => {
+		const html = storyOf({ head: REFUSED });
+		const folds = [...html.matchAll(/<details class="fold"( open)?><summary><h3>(.*?)<\/h3>/g)];
 
-		assert.match(
-			text,
-			/2\. b2 .*1 record that both commits treat alike 1\. a1 .*Accepted orders The same before and after ●/,
+		assert.deepEqual(
+			folds.map(([, open, heading]) => [Boolean(open), seen(heading)]),
+			[
+				[false, '1. a1 : got through before and after'],
+				[true, '2. b2 : got through before, refused after'],
+			],
 		);
 	});
 
@@ -94,19 +106,32 @@ describe('renderStory', () => {
 	it('shows a record that a stage makes, and says that no file holds it', () => {
 		const text = seen(storyOf({ head: { accepted: { out: [GOOD, BAD, { id: 'n1', total: 24 }] } } }));
 
-		assert.match(text, /3\. n1 It is in no file\. A stage made it\..*After \+ New here .*&quot;total&quot;: 24/);
+		assert.match(
+			text,
+			/3\. n1 : not there before, made by the code after It is in no file\. A stage made it\..*After \+ New here .*&quot;total&quot;: 24/,
+		);
 	});
 
 	it('shows what is read beside the records once, before them', () => {
-		const read = { box: 'rules', path: 'demo/rules.txt', text: 'address 1..1\n', why: 'It asks for an address.' };
+		const read = {
+			label: 'The rules',
+			path: 'demo/rules.txt',
+			text: 'address 1..1\n',
+			why: 'It asks for an address.',
+		};
 		const html = storyOf({ head: REFUSED }, { reads: [read] });
 
 		assert.equal(seen(html).match(/address 1\.\.1/g).length, 1);
-		assert.match(seen(html), /^Read beside every record: The rules It asks for an address\. address 1\.\.1 2\. b2/);
+		assert.match(seen(html), /^Read beside every record: The rules It asks for an address\. address 1\.\.1 1\. a1/);
 	});
 
 	it('says on which commit something is read where the other one has no box for it', () => {
-		const read = { box: 'rules', path: 'demo/rules.txt', text: 'address 1..1\n', why: 'It asks for an address.' };
+		const read = {
+			label: 'The rules',
+			path: 'demo/rules.txt',
+			text: 'address 1..1\n',
+			why: 'It asks for an address.',
+		};
 		const saidOf = (only) => seen(storyOf({ head: REFUSED }, { reads: [{ ...read, only }] }));
 
 		assert.match(saidOf('head'), /^Read beside every record, only after the change: The rules /);
@@ -122,5 +147,76 @@ describe('renderStory', () => {
 
 		assert.match(html, /<hl path="demo\/b2\.yaml" side="" line="1"/);
 		assert.match(seen(html), /The same before and after id: b2 Accepted/);
+	});
+});
+
+describe('outcomesOf', () => {
+	const texts = (lines) => lines.map(({ text }) => text);
+
+	it('puts in the box where a record starts what its file holds', () => {
+		const [, { outcomes }] = tellOf({});
+
+		assert.deepEqual(
+			outcomes.get('received').marks.map(texts),
+			Array(2).fill(['{', '  "id": "b2",', '  "total": 12', '}']),
+		);
+	});
+
+	it('says in a box what happens there, with no data of a record that stays as it is', () => {
+		assert.deepEqual(boxOf({ out: [GOOD, BAD] }), [{ text: '● Gets through as it is', is: 'passed' }]);
+		assert.deepEqual(boxOf({ out: [GOOD, BAD, BAD] }), [
+			{ text: '● Gets through as it is, 2 times', is: 'passed' },
+		]);
+		assert.deepEqual(boxOf({ out: [GOOD] }), [{ text: '− Left out', is: 'left' }]);
+	});
+
+	it('gives the reason of the code for a record that is refused, in lines that fit', () => {
+		const reason = 'this order has no address, and an order without one goes nowhere';
+
+		assert.deepEqual(texts(boxOf({ out: [GOOD], refused: { b2: reason } })), [
+			'✕ Refused',
+			'this order has no address, and an',
+			'order without one goes nowhere',
+		]);
+	});
+
+	it('shows only what differs of a record that is altered, with a line around it and a sign for the rest', () => {
+		const long = Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map((name) => [name, 1]));
+		const [first] = recorded.inputs;
+		const order = { id: 'b2', ...long };
+		const inputs = [first, { ...first, name: 'b2', path: 'demo/b2.json', text: JSON.stringify(order, null, 2) }];
+		const data = { ...ORDER_FLOW, recorded: { ...recorded, inputs } };
+		const lines = boxOf({ out: [GOOD, { ...order, d: 2 }] }, { data, inputs });
+
+		assert.deepEqual(lines, [
+			{ text: '◆ Altered', is: 'altered' },
+			{ text: '…' },
+			{ text: '  "c": 1,' },
+			{ text: '  "d": 1,', change: 'removed' },
+			{ text: '  "d": 2,', change: 'added' },
+			{ text: '  "e": 1,' },
+			{ text: '…' },
+		]);
+	});
+
+	it('never fills a box with more lines than fit', () => {
+		const order = {
+			id: 'b2',
+			...Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`f${index}`, index])),
+		};
+		const lines = boxOf({ out: [GOOD, order] });
+
+		assert.equal(lines.length, 8);
+		assert.deepEqual(lines.at(-1), { text: '…' });
+		assert.equal(lines[0].is, 'altered');
+	});
+});
+
+describe('renderHere', () => {
+	it('names the record and the place, and escapes them', () => {
+		assert.equal(
+			seen(renderHere('<b2>', 'Check', ['<p>x</p>', '<p>y</p>'])),
+			'What happens to &lt;b2&gt; at Check Before x After y',
+		);
 	});
 });

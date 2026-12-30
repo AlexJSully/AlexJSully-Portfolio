@@ -61,9 +61,14 @@ describe('describeResults', () => {
 
 		const entry = {
 			covers: ['close'],
-			notice: 'safe',
+			notice: 'build',
 			where: 'The module',
-			what: 'Names the second line.',
+			find: 'one',
+			use: 'two',
+			action: 'Give `two`',
+			calls: { before: 'one', after: 'two' },
+			ifNothing: 'The build fails.[^parser]',
+			what: 'Names the second line.[^parser]',
 			after: { name: 'two', signature: 'two', file: 'a.ts', lines: [2, 2] },
 		};
 		const contract = { chosen: 'asked', summary: 'One is new.[^parser]', entries: [entry] };
@@ -75,7 +80,7 @@ describe('describeResults', () => {
 
 		assert.deepEqual(
 			[made.status, made.reason, made.covers],
-			['draft', 'Nothing to change in your code, 1 safe change', ['close']],
+			['draft', '1 edit to look for in your code', ['close']],
 		);
 		await buildWith(run, { ...DATA, change: naming([]) });
 		assert.match(describeResults(run), /Not offered:\n- contract: nothing that others call, set or read changes\n/);

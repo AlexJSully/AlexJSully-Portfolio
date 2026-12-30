@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { markSamples, renderSample, shortenSamples, signLine } from './sample.mjs';
+import { markSamples, renderLines, shortenSamples, signLine } from './sample.mjs';
 
 describe('markSamples', () => {
-	it('marks no words that stand where a box holds no data', () => {
-		const faces = [{ sample: ['total: 1'] }, { sample: ['✕ Refused'], isEmpty: true }];
+	it('keeps the marks of lines that carry them already', () => {
+		const marks = [{ text: '✕ Refused', is: 'refused' }];
 
-		assert.deepEqual(markSamples(faces), [[{ text: 'total: 1', change: 'removed' }], [{ text: '✕ Refused' }]]);
+		assert.deepEqual(markSamples([{ marks: [{ text: 'total: 1' }] }, { marks }]), [[{ text: 'total: 1' }], marks]);
+		assert.deepEqual(markSamples([null, { marks }]), [[], marks]);
 	});
 
 	it('marks each line that the other version lacks, and counts a repeated line', () => {
@@ -58,21 +59,11 @@ describe('markSamples', () => {
 	});
 });
 
-describe('renderSample', () => {
-	it('shows a sample once when it is the same, and nothing for a box without one', () => {
-		const same = { sample: ['  kept: <1>'] };
-
-		assert.match(
-			renderSample('Input', { faces: [same, same] }),
-			/Same before and after<\/h4><pre class="sample" translate="no"> {4}kept: &lt;1&gt;</,
-		);
-		assert.equal(renderSample('Input', { faces: [{}, null] }), '');
-	});
-
-	it('says where there was no data', () => {
-		assert.match(
-			renderSample('Input', { faces: [{}, { sample: ['x'] }] }),
-			/Before<\/h4><p class="muted">Nothing\.[\s\S]*After<\/h4>[\s\S]*<span class="added">\+ x</,
+describe('renderLines', () => {
+	it('writes each line with its sign, or with the same room where it has none', () => {
+		assert.equal(
+			renderLines([{ text: '  kept: <1>' }, { text: 'x', change: 'added' }]),
+			'<pre class="sample" translate="no">    kept: &lt;1&gt;\n<span class="added">+ x</span></pre>',
 		);
 	});
 });

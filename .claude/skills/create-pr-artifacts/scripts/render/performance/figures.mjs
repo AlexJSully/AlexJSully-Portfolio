@@ -6,11 +6,15 @@ import { inlineCode } from '../text/html.mjs';
 /** The smallest share, in percent, that does not read as 0.0%. */
 export const SMALLEST_SHARE = 0.05;
 
-/** Colours of the commit before, and of the commit after by how it compares. They are those of the tags. */
+/**
+ * Marks of both commits. What is before is a ring and what is after is a full dot, so that no colour has to tell them
+ * apart, and the colours of the commit after are those of the tags.
+ */
 export const TONE_STYLE = `
-:root{--older:var(--muted)}
 .tone--better{--tone:var(--better)}.tone--worse{--tone:var(--worse)}.tone--same{--tone:var(--fg)}
-.key{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--tone,var(--older))}
+.key{display:inline-block;box-sizing:border-box;width:12px;height:12px;border:3px solid var(--older);border-radius:50%}
+.key[class*=tone]{border-color:var(--tone);background:var(--tone)}
+@media (forced-colors:active){.key{forced-color-adjust:none}}
 `;
 
 /** The group of the tag that carries each tone. */
@@ -39,6 +43,14 @@ export function formatMs(ms, more = 0) {
 
 	return rounded < 1000 ? `${rounded} ms` : `${(ms / 1000).toFixed(2 + more)} s`;
 }
+
+/**
+ * Keeps each figure of a text on one line with its unit.
+ *
+ * @param {string} text One or more figures, for example `1.5 kB to 2 MB`.
+ * @returns {string} The same text, with a space between number and unit that does not break.
+ */
+export const keepTogether = (text) => text.replace(/(\d) (B|kB|MB|ms|s|fps)\b/g, '$1\u00a0$2');
 
 /** Returns a number of things, with at most one decimal, or more where they are asked for. */
 export function formatCount(count, more = 0) {
@@ -187,7 +199,7 @@ export function toneOfRuns(series) {
  * @param {[string, string]} words What to call less and more.
  * @returns {string} For example `35% less`.
  */
-function sayShare(before, after, [less, more]) {
+export function sayShare(before, after, [less, more]) {
 	if (before === 0) {
 		return 'up from 0';
 	}

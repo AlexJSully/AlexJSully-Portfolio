@@ -25,6 +25,29 @@ const CHECKS = {
 /** What every run on a page has to meet beside its expectations. */
 const STEPS = 'Every step can be done';
 
+/** How an expectation starts, with how the opposite of it does. */
+const OPPOSITES = {
+	'Does not show': 'Shows',
+	'Does not have': 'Has',
+	Shows: 'Does not show',
+	Has: 'Does not have',
+	'Ends with': 'Does not end with',
+	'Answers with': 'Does not answer with',
+	'Every step': 'Not every step',
+};
+
+/**
+ * Says what a run does that does not meet an expectation.
+ *
+ * @param {string} say The expectation, as `judgeRun` says it.
+ * @returns {string} The opposite, such as `Does not show` for `Shows`.
+ */
+export function sayOpposite(say) {
+	const start = Object.keys(OPPOSITES).find((words) => say.startsWith(`${words} `));
+
+	return `${OPPOSITES[start]}${say.slice(start.length)}`;
+}
+
 /**
  * What is right in a situation.
  *

@@ -1,5 +1,6 @@
 // Renders a bug fix: what went wrong beside what happens now, why it happened, and what keeps it from coming back.
 import { withoutBackticks } from '../lib/core/text/code-span.mjs';
+import { sayOpposite } from '../lib/runs/judge-run.mjs';
 import { renderChip } from './colours/chip.mjs';
 import { describeCalls } from './network/say-calls.mjs';
 import { renderPage } from './page/page.mjs';
@@ -54,11 +55,11 @@ function renderPlace(run, { file, lines, side }) {
 	);
 }
 
-/** Lists what is right, with whether a commit meets it. */
+/** Lists what a commit does, right or wrong, for each thing that is right. */
 function renderChecks(checks) {
 	const rows = checks.map(
 		({ say, isMet }) =>
-			`<li class="${isMet ? 'met' : 'unmet'}"><b aria-hidden="true">${isMet ? '✓' : '✗'}</b><span><span class="sr">${isMet ? 'Yes: ' : 'No: '}</span>${inlineCode(say)}</span></li>`,
+			`<li class="${isMet ? 'met' : 'unmet'}"><b aria-hidden="true">${isMet ? '✓' : '✗'}</b><span><span class="sr">${isMet ? 'Right: ' : 'Wrong: '}</span>${inlineCode(isMet ? say : sayOpposite(say))}</span></li>`,
 	);
 
 	return `<ul class="checks">${rows.join('')}</ul>`;

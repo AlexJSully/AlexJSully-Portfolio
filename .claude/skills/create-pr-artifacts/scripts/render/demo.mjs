@@ -9,6 +9,23 @@ import { describeThirdParty, nameThirdParty, splitThirdParty } from './page/thir
 import { escapeHtml, plural } from './text/html.mjs';
 import { createCitations, escapeMarkdown, fence, fold } from './text/markdown.mjs';
 
+/** A command that is too long to read inside a sentence, before the code that it exits with. */
+const LONG_COMMAND = /(`+) ?((?:(?!\1).){61,}?) ?\1(?= exits with code)/s;
+
+/** Writes a step of a numbered list. A long command stands in a block of its own under the sentence. */
+function writeStep(step, index) {
+	const mark = `${index + 1}. `;
+	const [, , command] = LONG_COMMAND.exec(step) ?? [];
+
+	if (!command) {
+		return `${mark}${escapeMarkdown(step)}`;
+	}
+
+	const block = fence(command, 'sh').replace(/^/gm, ' '.repeat(mark.length));
+
+	return `${mark}${escapeMarkdown(step.replace(LONG_COMMAND, 'this command'))}\n\n${block}`;
+}
+
 /**
  * Renders the demo's text. The video stands in a paragraph of its own, which is the form that
  * `gh pr-artifact` turns into a player.
@@ -42,7 +59,7 @@ export function renderDemo(pr, { title, summary, compared, steps, notes, synthet
 			: `Recorded with this pull request applied, at commit \`${shortSha(pr.headSha)}\`.`,
 		...(synthetic ? [`**Synthetic data:** ${cite(/[.\]]$/.test(synthetic) ? synthetic : `${synthetic}.`)}`] : []),
 		`![](./${video})`,
-		...(steps.length > 0 ? ['## What happens', list(steps.map(escapeMarkdown), count)] : []),
+		...(steps.length > 0 ? ['## What happens', steps.map(writeStep).join('\n')] : []),
 	];
 	const terms = renderTerms(pr, [title, summary, ...steps, ...notes], cite);
 	const origin = describeOrigin(pr, 'Demo', { link: (text, url) => `[${text}](${url})`, text: escapeMarkdown });

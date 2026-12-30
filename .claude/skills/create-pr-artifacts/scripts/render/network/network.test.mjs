@@ -30,6 +30,34 @@ describe('renderNetwork', () => {
 		assert.match(textOf(html), /played by a stand-in on this computer, with synthetic answers\./);
 	});
 
+	it('says what differs once: in the figures, or in a sentence where no figure differs', () => {
+		const more = page([situation([run(once)], [run([...once, madeCall('/b', 20)])])]);
+		const other = page([situation([run(once)], [run([madeCall('/b', 0)])])]);
+
+		assert.doesNotMatch(more, /<p class="said">/);
+		assert.match(more, /<p class="kept">The same before and after: at most 1 call at the same time\.<\/p>/);
+		assert.match(other, /<strong>1 call, to another method or address\.<\/strong>/);
+		assert.doesNotMatch(other, /<ul class="tiles">/);
+	});
+
+	it('does not call figures the same where the runs that are drawn differ too little to tell', () => {
+		const pair = [madeCall('/a', 0), madeCall('/b', 5)];
+		const apart = [madeCall('/a', 0), madeCall('/b', 20)];
+
+		assert.match(
+			page([situation([run(apart), run(apart), run(pair)], [run(pair), run(pair), run(apart)])]),
+			/No clear difference: at most 1 call at the same time before and at most 2 calls at the same time after\./,
+		);
+	});
+
+	it('gives each situation its own ways to compare', () => {
+		const one = situation([run(once)], [run([])]);
+		const html = page([one, one]);
+
+		assert.match(html, /name="mode-calls-0" value="split" autocomplete="off" checked>Top and bottom/);
+		assert.match(html, /name="mode-calls-1"/);
+	});
+
 	it('shows nothing that depends on how long a synthetic answer takes', () => {
 		const chain = (ms, count) =>
 			run(Array.from({ length: count }, (_, at) => madeCall(`/${at}`, at * ms, { end: (at + 1) * ms })));

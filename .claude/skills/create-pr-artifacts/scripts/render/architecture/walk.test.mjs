@@ -27,14 +27,8 @@ describe('explainWalk', () => {
 		assert.deepEqual(explainWalk([step('a', 'c')], MERGED)[0].edges, { before: [{ index: 2 }], after: [] });
 	});
 
-	it('says which step of the data belongs to it, counted from 0, or none', () => {
-		const picks = explainWalk(
-			[
-				{ ...step('a', 'b'), dataStep: 2 },
-				{ ...step('a', 'c'), dataStep: null },
-			],
-			MERGED,
-		);
+	it('says which pick of the data belongs to it, or none', () => {
+		const picks = explainWalk([{ ...step('a', 'b'), follows: 1 }, step('a', 'c')], MERGED);
 
 		assert.deepEqual(
 			picks.map(({ follows }) => follows),
@@ -43,8 +37,10 @@ describe('explainWalk', () => {
 	});
 
 	it('numbers each step, and says more about the arrows it uses', () => {
-		const picks = explainWalk([step('a', 'b'), step('a', 'c')], MERGED, (_step, edges) =>
-			edges.map(({ faces }) => faces[0].record ?? 'none').join(),
+		const picks = explainWalk(
+			[step('a', 'b'), step('a', 'c')],
+			MERGED,
+			(_step, edges, said) => said + edges.map(({ faces }) => faces[0].record ?? 'none').join(),
 		);
 
 		assert.match(picks[0].html, /Step 1 of 2<\/span> Go<\/h3><p class="muted">A → B<[\s\S]*none$/);

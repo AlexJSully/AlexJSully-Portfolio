@@ -14,6 +14,7 @@ import {
 	formatRange,
 	isClear,
 	isUnchanged,
+	keepTogether,
 	renderBadge,
 	renderName,
 	renderRunsBadge,
@@ -25,12 +26,13 @@ import {
 import { METHOD_STYLE, renderMethods, repeatMeasurement } from './method.mjs';
 import { RUNS_STYLE, renderFigures, renderTable } from './runs.mjs';
 import { SIZES_STYLE, changedFiles, renderFiles, renderSizes, total } from './sizes.mjs';
-import { describeVerdict } from './verdict.mjs';
+import { describeVerdict, headVerdict } from './verdict.mjs';
 
 const STYLE = `
-.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;grid-auto-flow:dense}
+.summary{display:flex;flex-wrap:wrap;gap:14px}
+.summary>.stat{flex:1 1 300px}
 .stat .section-body{display:grid;gap:12px;align-content:start}
-.stat--wide{grid-column:1/-1}
+.summary>.stat--wide{flex-basis:100%}
 .stat--wide .figures{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 .stat strong{font-size:24px;line-height:1.2;letter-spacing:-.02em}
 .stat .from{font-size:13px}
@@ -54,7 +56,7 @@ const LEGEND = [
 
 /** Renders one figure of a card: its value after the change, its value before, and how they compare. */
 function renderStat(label, after, before, badge) {
-	return `<div><p class="muted">${label}</p><div class="row"><strong>${after}</strong><span class="muted">was ${before}</span>${badge}</div></div>`;
+	return `<div><p class="muted">${label}</p><div class="row"><strong>${keepTogether(after)}</strong><span class="muted">was ${keepTogether(before)}</span>${badge}</div></div>`;
 }
 
 /** Renders the total size of one set of files. */
@@ -348,7 +350,7 @@ export function renderPerformance(pr, note, measurement) {
 
 	return renderPage(pr, {
 		kind: 'Performance',
-		heading: 'What was measured, before and after',
+		heading: headVerdict(measurement),
 		summary: describeVerdict(measurement),
 		detail: note,
 		style: STYLE,

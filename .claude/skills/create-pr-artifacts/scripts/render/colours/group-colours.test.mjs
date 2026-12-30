@@ -30,7 +30,7 @@ function checkSet(theme, { colours }) {
 	}
 
 	for (const kind of SYNTAX_KINDS) {
-		for (const back of ['card', 'inset', 'new-bg', 'removed-bg', 'changed-bg']) {
+		for (const back of ['card', 'inset', 'new-bg', 'removed-bg', 'changed-bg', 'new-mark', 'removed-mark']) {
 			assert.ok(between(surfaces, `syntax-${kind}`, back) >= READABLE, `${theme} ${kind} on ${back}`);
 		}
 	}
@@ -98,6 +98,19 @@ describe('pickGroupColours', () => {
 				assert.ok(hueDifference(removed, red) < 20, `${theme} ${JSON.stringify(named)}: ${colours.removed}`);
 				assert.ok(Math.min(hueDifference(better, green), hueDifference(better, blue)) < 60, colours.better);
 				checkSet(theme, { colours });
+			}
+		}
+	});
+
+	it('puts a colour behind a word that differs which stands out from that of its line', () => {
+		for (const theme of ['light', 'dark']) {
+			const { colours } = pickGroupColours(SURFACES[theme]);
+
+			for (const group of ['new', 'removed']) {
+				const [mark, line] = [`${group}-mark`, `${group}-bg`].map((name) => parseColour(colours[name]));
+
+				assert.ok(difference(mark, line) >= 0.05, `${theme} ${group}: ${difference(mark, line)}`);
+				assert.ok(contrast(parseColour(SURFACES[theme].fg), mark) >= READABLE, `${theme} ${group}`);
 			}
 		}
 	});

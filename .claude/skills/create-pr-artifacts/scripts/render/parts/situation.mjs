@@ -1,7 +1,7 @@
 // Renders what every page of recorded situations has: how a situation was played, who played the services, and what the
 // model wrote for it.
 import { isStored, isTyped } from '../../lib/browser/capture.mjs';
-import { sayStep } from '../../lib/browser/say-step.mjs';
+import { joinWaits, sayStep } from '../../lib/browser/say-step.mjs';
 import { nameThings } from '../../lib/browser/scene-setup.mjs';
 import { withoutBackticks } from '../../lib/core/text/code-span.mjs';
 import { markSamples } from '../diagram/sample.mjs';
@@ -41,7 +41,9 @@ function describeWay({ command, requests, page }, { scene, screen }) {
 		return `Send ${requests.map(({ call }) => `\`${call}\``).join(', then ')} to the project's server, which has just started`;
 	}
 
-	const steps = nameThings(page.steps, scene?.things).map((step) => sayStep(step, screen?.show === 'phone'));
+	const steps = joinWaits(nameThings(page.steps, scene?.things)).map((step) =>
+		sayStep(step, screen?.show === 'phone'),
+	);
 
 	return [`Open \`${page.path}\``, ...steps].join('. ');
 }

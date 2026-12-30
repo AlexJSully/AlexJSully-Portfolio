@@ -4,7 +4,6 @@ import { renderChip } from '../colours/chip.mjs';
 import { markOf } from '../diagram/box.mjs';
 import { labelOf, shownFace } from '../diagram/diagram.mjs';
 import { pickOnClick, renderVersions } from '../diagram/focus.mjs';
-import { renderSample } from '../diagram/sample.mjs';
 import { LEAST_TOUCH, escapeHtml, fileUrl, inlineCode } from '../text/html.mjs';
 import { renderLink } from '../text/link.mjs';
 
@@ -94,9 +93,10 @@ function renderCode(pr, [before, after]) {
  *
  * @param {import('../page/page.mjs').PullRequest} pr The pull request.
  * @param {import('../diagram/diagram.mjs').Merged} merged The boxes, which may say `why` and name their `files`, and the arrows.
+ * @param {(id: string) => string} [renderData] Renders the data at a box.
  * @returns {import('../diagram/focus.mjs').Pick[]} One for each box, in order.
  */
-export function explainParts(pr, { nodes, edges }) {
+export function explainParts(pr, { nodes, edges }, renderData = () => '') {
 	return nodes.map((node, index) => {
 		const [before, after] = node.faces;
 		const name = nameOf(node);
@@ -113,8 +113,8 @@ export function explainParts(pr, { nodes, edges }) {
 		const parts = [
 			`<h3>${inlineCode(name)} ${renderMark(shown)}</h3><p class="muted">${escapeHtml(SHAPES[shown.shape].name)}</p>`,
 			why ? `<p>${inlineCode(why)}</p>` : '',
+			renderData(node.id),
 			renderVersions(says(before), says(after)),
-			renderSample('The data here', node),
 			renderConnections(node, nodes, edges),
 			renderCode(pr, node.faces),
 		];

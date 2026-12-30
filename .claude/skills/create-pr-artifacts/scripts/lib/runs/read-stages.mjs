@@ -1,5 +1,9 @@
 // Reads the records that a command prints for each stage, and follows each record through the stages of both commits.
 import { CliError } from '../core/cli-error.mjs';
+import { layOutJson } from '../core/text/compact-json.mjs';
+
+/** The most characters in a line of data that holds a list or an object. */
+const LINE_WIDTH = 90;
 
 /** The most records that a page can show. */
 export const MAX_RECORDS = 12;
@@ -43,13 +47,27 @@ export function flatten(record, before = '') {
  *
  * @param {Record<string, unknown>} record The record.
  * @param {string} key The field that names it.
+ * @param {number} [width] The most characters in a line that holds a list or an object.
  * @returns {string[]} Its lines.
  */
-export function linesOf(record, key) {
+export function linesOf(record, key, width = LINE_WIDTH) {
 	const { [key]: _name, text, ...others } = record;
 	const isText = typeof text === 'string' && Object.keys(others).length === 0;
 
-	return (isText ? text.trimEnd() : JSON.stringify(record, null, 2)).split('\n');
+	return isText ? text.trimEnd().split('\n') : layOutJson(JSON.stringify(record), width);
+}
+
+/**
+ * Returns the lines of a file as a reader sees them. JSON keeps each value as the file writes it, on fewer lines.
+ *
+ * @param {{ path: string, text: string }} file The file.
+ * @param {number} [width] The most characters in a line that holds a list or an object.
+ * @returns {string[]} Its lines.
+ */
+export function linesOfFile({ path, text }, width = LINE_WIDTH) {
+	const isJson = path.toLowerCase().endsWith('.json');
+
+	return (isJson && layOutJson(text, width)) || text.trimEnd().split('\n');
 }
 
 /**

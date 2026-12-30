@@ -34,7 +34,11 @@ export const BOX_STYLE = `
 .box .mark{font-size:13px;font-weight:700}
 .box .data{font:13px ui-monospace,SFMono-Regular,Consolas,monospace}
 .box .data--added{fill:var(--new);font-weight:700}
-.box .data--removed{fill:var(--removed);font-weight:700}
+.box .data--removed,.box .data--left{fill:var(--removed);font-weight:700}
+.box .data--new{fill:var(--new);font-weight:700}
+.box .data--altered{fill:var(--changed);font-weight:700}
+.box .data--refused{fill:var(--worse);font-weight:700}
+.box .data--passed{font-weight:700}
 .box .paper{fill:var(--inset);stroke:none}
 .box--new :is(.outline,.stroke){stroke:var(--new)}
 .box--new .outline{fill:var(--new-bg);stroke-width:1.5}
@@ -121,7 +125,7 @@ function rowsOf(faces, version) {
 		...linesOf('name', face.label),
 		...(face.detail ? linesOf('what', face.detail) : []),
 		// A space at the start of a line is dropped from SVG text, and a no-break space is not.
-		...sample.map((line) => ['data', signLine(line).replaceAll(' ', '\u00a0'), line.change]),
+		...sample.map((line) => ['data', signLine(line).replaceAll(' ', '\u00a0'), line.change ?? line.is]),
 		...Array(padding).fill(['data', '']),
 		...(face.kind === 'context' ? [] : linesOf('mark', markOf(face))),
 	];

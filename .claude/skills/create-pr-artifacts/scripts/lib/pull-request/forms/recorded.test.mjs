@@ -137,7 +137,7 @@ describe('stagesOf', () => {
 });
 
 describe('readsOf', () => {
-	it('says which commit alone has the box of what is read', () => {
+	it('names the box of what is read, and says which commit alone has it', () => {
 		const box = (id) => ({ id, label: id });
 		const reads = ['both', 'gone', 'fresh'].map((id) => ({ box: id, path: id, text: id, why: 'x' }));
 		const data = {
@@ -148,7 +148,7 @@ describe('readsOf', () => {
 
 		assert.deepEqual(
 			readsOf(data),
-			reads.map((read, index) => ({ ...read, only: [undefined, 'base', 'head'][index] })),
+			reads.map((read, index) => ({ ...read, label: read.box, only: [undefined, 'base', 'head'][index] })),
 		);
 		assert.deepEqual(readsOf({ recorded: {} }), []);
 	});

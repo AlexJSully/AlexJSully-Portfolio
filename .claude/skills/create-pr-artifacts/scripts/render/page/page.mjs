@@ -76,6 +76,8 @@ body{margin:0;padding:14px;background:var(--page);color:var(--fg);font:14px/1.5 
 a{color:var(--accent);text-underline-offset:.15em}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 h1,h2,h3,p,ul,ol,figure{margin:0}
+:where([id]){scroll-margin-top:14px}
+:where(a,button,label,summary){touch-action:manipulation}
 code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:max(13px,.9em)}
 code{overflow-wrap:anywhere}
 small{font-size:13px}

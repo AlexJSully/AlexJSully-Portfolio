@@ -78,10 +78,6 @@ function sayFate({ before, after }) {
 		return `${code(before)} is gone, and still works`;
 	}
 
-	if (!before) {
-		return `${code(after)} is new`;
-	}
-
 	return before.name === after.name
 		? `${code(after)} has changed`
 		: `${code(before)} is now called ${code(after)}, and the old name still works`;
@@ -234,7 +230,7 @@ export function renderContract(pr, { summary, entries }) {
 		heading: describeWork(entries),
 		summary,
 		style: VIEWER_STYLE + CHOICES_STYLE + LINES_STYLE + MAP_STYLE + STYLE,
-		body: `${uses.length > 0 ? renderAnswer(entries, uses) + renderEdits(pr, uses) : ''}${nothing}`,
+		body: `${renderAnswer(entries, uses)}${renderEdits(pr, uses)}${nothing}`,
 		notes: [
 			'The AI model wrote this list from the code. It can miss a change, and nobody ran the code before and after.',
 		],

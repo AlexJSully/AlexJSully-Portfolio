@@ -14,7 +14,6 @@ describe('describeWork', () => {
 		);
 		assert.equal(counted('build'), '1 edit to look for in your code');
 		assert.equal(counted('result', 'result'), 'No edits in your code, 2 results that differ');
-		assert.equal(counted('safe'), 'Nothing to change in your code');
 	});
 });
 

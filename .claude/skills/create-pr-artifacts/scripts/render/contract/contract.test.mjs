@@ -42,8 +42,14 @@ const RESULT = {
 	before: at('save()'),
 	after: at('save()'),
 };
-const NEW = { notice: 'safe', where: 'Reading a `guide`', what: 'Closes the file.', after: at('close()') };
-const ALL = [NEW, RESULT, RENAMED, REMOVED];
+const SAFE = {
+	notice: 'safe',
+	where: 'Reading a `guide`',
+	what: 'Closes the file.',
+	before: at('close()'),
+	after: at('close()'),
+};
+const ALL = [SAFE, RESULT, RENAMED, REMOVED];
 
 const render = (entries) => renderContract(PULL, { summary: 'Fewer names.', entries });
 
@@ -53,7 +59,10 @@ const textsOf = (html, pattern) => [...html.matchAll(pattern)].map(([, text]) =>
 describe('describeContract', () => {
 	it('counts what a caller has to do, and what is safe', () => {
 		assert.equal(describeContract(ALL), '2 edits to look for in your code, 1 result that differs, 1 safe change');
-		assert.equal(describeContract([NEW, NEW]), 'Nothing to change in your code, 2 safe changes');
+		assert.equal(
+			describeContract([RESULT, SAFE, SAFE]),
+			'No edits in your code, 1 result that differs, 2 safe changes',
+		);
 	});
 });
 
@@ -121,17 +130,17 @@ describe('renderContract', () => {
 		assert.doesNotMatch(render([RENAMED]), /old name/);
 	});
 
-	it('names what is safe on one line each, and draws no map when nothing else is left', () => {
+	it('names what is safe on one line each, after the edits and outside the map', () => {
 		const renamed = { ...RENAMED, notice: 'safe', stillWorks: { file: 'src/api.ts', lines: [9, 9] } };
-		const html = render([NEW, renamed]);
+		const html = render([SAFE, renamed, REMOVED]);
 
-		assert.match(html, /<h1>Nothing to change in your code<\/h1>/);
-		assert.match(html, /<h2>Nothing to do for these<\/h2>/);
+		assert.match(html, /<h1>1 edit to look for in your code<\/h1>/);
+		assert.match(html, /<h2>Each change<\/h2>[\s\S]*<h2>Nothing to do for these<\/h2>/);
 		assert.deepEqual(textsOf(html, /<li><strong>(.*?)<\/strong>/g), [
-			'close() is new.',
+			'close() has changed.',
 			'loadOne is now called loadGuide, and the old name still works.',
 		]);
-		assert.ok(!html.includes('id="map"') && !html.includes('name="view"'));
+		assert.deepEqual(textsOf(html, /<code class="old">(.*?)<\/code>/g), ['format']);
 	});
 
 	describe('in a browser', () => {
@@ -166,7 +175,7 @@ describe('renderContract', () => {
 
 			const { y: top } = await page.locator('#map').boundingBox();
 
-			assert.ok(Math.abs(top) < 1, `the map is at ${top}`);
+			assert.ok(top >= 0 && top < 16, `the map is at ${top}`);
 		});
 
 		it('goes from a row of the map to its edit, below the bar and in the view that is chosen', async () => {
@@ -199,7 +208,7 @@ describe('renderContract', () => {
 
 			const { y } = await page.locator('#map').boundingBox();
 
-			assert.ok(Math.abs(y) < 1, `the map is at ${y}`);
+			assert.ok(y >= 0 && y < 16, `the map is at ${y}`);
 		});
 	});
 });

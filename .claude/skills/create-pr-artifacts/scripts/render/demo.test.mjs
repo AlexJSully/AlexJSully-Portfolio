@@ -22,6 +22,19 @@ describe('renderDemo', () => {
 		);
 	});
 
+	it('puts a long command in a block under its step, and leaves a short one in the sentence', () => {
+		const long = `make guide ${'--option `value` '.repeat(5).trim()}`;
+		const text = draw({
+			steps: ['Make it: `make` exits with code 0.', `Check it: \`\` ${long} \`\` exits with code 0.`],
+		});
+
+		assert.ok(
+			text.includes(
+				`1. Make it: \`make\` exits with code 0.\n2. Check it: this command exits with code 0.\n\n   \`\`\`sh\n   ${long}\n   \`\`\`\n\n`,
+			),
+		);
+	});
+
 	it('ends with how it was made, who checked it, and how to repeat it', () => {
 		const text = draw({ steps: [] }, { ...PR, madeWith: { model: 'Model_1 <x>' } });
 
@@ -86,7 +99,7 @@ describe('renderDemo', () => {
 		assert.match(text, /that<sup>\[2\]\([^)]*\)<\/sup><sup>3<\/sup>\. It is `a\[\^retry\]`<sup>\[1\]/);
 		assert.match(
 			text,
-			/### 3 sources\n\n1\. \[src\/retry\.ts, line 12\]\(.*\): `` const LIMIT = 3; ``\n2\. .*The author says this\.: "A failed call is tried again\."\n3\. \[Example documentation\]\(https:\/\/docs\.example\.com\/retry\) \(external: not checked, and may be dangerous\)\n/,
+			/### 3 sources\n\n1\. \[src\/retry\.ts, line 12\]\(.*\): `` const LIMIT = 3; ``\n2\. .*The author says this: "A failed call is tried again\."\n3\. \[Example documentation\]\(https:\/\/docs\.example\.com\/retry\) \(external: not checked, and may be dangerous\)\n/,
 		);
 		assert.match(draw({ summary: 'See [^unknown].' }), /See \\\[\^unknown\\\]\./);
 	});

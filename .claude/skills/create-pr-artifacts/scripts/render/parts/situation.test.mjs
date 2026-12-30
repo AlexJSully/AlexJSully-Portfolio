@@ -4,6 +4,16 @@ import { SERVICE } from '../../test-support/forms.mjs';
 import { cutOutputs, markSynthetic, renderAdded, renderServices, renderWay } from './situation.mjs';
 
 describe('renderWay', () => {
+	it('says once how long to wait, however many steps of the recording wait', () => {
+		const wait = { action: 'wait', value: '5000' };
+		const steps = [wait, wait, { action: 'press', value: 'Enter' }, wait];
+
+		assert.match(
+			renderWay({ page: { path: '/x', steps } }, {}),
+			/\. Wait 10 seconds\. Press <code translate="no">Enter<\/code>\. Wait 5 seconds\./,
+		);
+	});
+
 	it('says how a command, requests or a page were played', () => {
 		const steps = [{ action: 'click', selector: 'nav' }];
 

@@ -2,7 +2,7 @@
 import { median } from '../../lib/measure/series.mjs';
 import { renderFold, renderSection } from '../parts/section.mjs';
 import { escapeHtml, inlineCode, scrollable } from '../text/html.mjs';
-import { formatOf, renderName, renderRunsBadge, sayName, sayRuns, toneOfRuns } from './figures.mjs';
+import { formatOf, keepTogether, renderName, renderRunsBadge, sayName, sayRuns, toneOfRuns } from './figures.mjs';
 import { TIMELINE_STYLE, renderTimeline } from './timeline.mjs';
 
 /** Styles of the repeated runs. */
@@ -14,8 +14,9 @@ export const RUNS_STYLE = `
 .runs{display:grid;grid-template-columns:max-content minmax(0,1fr) minmax(74px,max-content);gap:2px 12px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
 .runs strong{font-size:16px}
 .track{position:relative;height:20px;margin:0 6px;background:linear-gradient(var(--edge),var(--edge)) center/100% 1px no-repeat}
-.track i{position:absolute;top:5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;box-shadow:0 0 0 1px var(--card);left:var(--x);background:var(--side)}
-.track i::after{content:"";position:absolute;inset:-5px -3px}
+.track i{position:absolute;top:4px;box-sizing:border-box;width:12px;height:12px;margin-left:-6px;border-radius:50%;box-shadow:0 0 0 2px var(--card);left:var(--x);background:var(--side)}
+.track--before i{border:2.5px solid var(--side);background:var(--card)}
+.track i::after{content:"";position:absolute;inset:-6px -4px}
 .track i:hover{outline:2px solid var(--fg);outline-offset:1px}
 .track b{position:absolute;top:0;width:2px;height:20px;margin-left:-1px;left:var(--x);background:var(--fg)}
 .fold .figures{margin-top:12px}
@@ -35,11 +36,11 @@ function renderFigure(series) {
 				`<i style="${at(value)}" data-tip="${label}, run ${index + 1} of ${values.length}: ${format(value)}"></i>`,
 		);
 
-		return `<span>${label}</span><div class="track" style="--side:var(${colour})">${dots.join('')}<b style="${at(median(values))}"></b></div>`;
+		return `<span>${label}</span><div class="track${colour === '--older' ? ' track--before' : ''}" style="--side:var(${colour})">${dots.join('')}<b style="${at(median(values))}"></b></div>`;
 	};
 	const label = `${group}, ${sayName(series)}: before ${before}, after ${after}`;
 
-	return `<div class="figure tone--${toneOfRuns(series)}${trace ? ' figure--long' : ''}"><div class="row"><h3>${renderName(series)}</h3>${renderRunsBadge(series)}</div><div class="runs" role="img" aria-label="${escapeHtml(label)}">${row('Before', '--older', base)}<span>${before}</span>${row('After', '--tone', head)}<strong>${after}</strong></div>${renderTimeline(series)}</div>`;
+	return `<div class="figure tone--${toneOfRuns(series)}${trace ? ' figure--long' : ''}"><div class="row"><h3>${renderName(series)}</h3>${renderRunsBadge(series)}</div><div class="runs" role="img" aria-label="${escapeHtml(label)}">${row('Before', '--older', base)}<span>${keepTogether(before)}</span>${row('After', '--tone', head)}<strong>${keepTogether(after)}</strong></div>${renderTimeline(series)}</div>`;
 }
 
 /**
