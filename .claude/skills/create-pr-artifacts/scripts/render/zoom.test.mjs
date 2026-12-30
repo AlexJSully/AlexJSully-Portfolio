@@ -28,13 +28,124 @@ describe('the zoom of a diagram', () => {
 
 	afterEach(() => page.close());
 
-	const width = async (id = 'one') => Math.round((await page.locator(`#${id}`).boundingBox()).width);
-	const press = (name, place = 0) => page.getByRole('button', { name }).nth(place).click();
+	const settle = () =>
+		page.waitForFunction(() => [...document.querySelectorAll('.viewer')].every(({ glide }) => !glide));
+	const width = async (id = 'one') => {
+		await settle();
+
+		return Math.round((await page.locator(`#${id}`).boundingBox()).width);
+	};
+	const press = async (name, place = 0) => {
+		await page.getByRole('button', { name }).nth(place).click();
+		await settle();
+	};
+	const first = () => page.locator('.diagram').first();
 	const middleOf = async (selector) => {
 		const { x, y, width: wide, height } = await page.locator(selector).boundingBox();
 
 		return [x + wide / 2, y + height / 2];
 	};
+
+	/** Records what each frame shows of the box in the drawing, from now on. */
+	const record = () =>
+		page.evaluate(() => {
+			window.seen = [];
+
+			const box = document.querySelector('#one .box');
+			const look = () => {
+				const { x, y, width: wide, height } = box.getBoundingClientRect();
+
+				window.seen.push([wide, x + wide / 2, y + height / 2]);
+				requestAnimationFrame(look);
+			};
+
+			look();
+		});
+	const recorded = () => page.evaluate(() => window.seen);
+	const largestStep = (frames) =>
+		Math.max(...frames.slice(1).map(([wide], index) => Math.abs(Math.log(wide / frames[index][0]))));
+
+	for (const { name, act } of [
+		{ name: 'a button', act: () => press('Zoom in') },
+		{ name: 'a key', act: () => first().press('-') },
+		{ name: 'Fit', act: () => press('Fit all of it') },
+		{
+			name: 'the wheel',
+			act: async () => {
+				await page.mouse.move(300, 200);
+				await page.mouse.move(310, 200);
+				await page.mouse.wheel(0, -100);
+			},
+		},
+	]) {
+		it(`glides to its size with ${name}, a part of the way in each frame`, async () => {
+			await record();
+			await act();
+			await page.waitForFunction(() => window.seen.at(-1)[0] !== window.seen[0][0]);
+			await settle();
+
+			const frames = await recorded();
+			const all = Math.abs(Math.log(frames.at(-1)[0] / frames[0][0]));
+			const sizes = new Set(frames.map(([wide]) => wide));
+
+			assert.ok(sizes.size > 6, `it had ${sizes.size} sizes`);
+			assert.ok(largestStep(frames) < all * 0.5, `one frame went ${largestStep(frames) / all} of the way`);
+		});
+	}
+
+	it('goes on to where all turns of the wheel together lead, and holds the point under the pointer in every frame', async () => {
+		await first().evaluate((frame) => frame.scrollTo(120, 80));
+
+		const [x, y] = await middleOf('#one .box');
+
+		await page.mouse.move(x - 5, y);
+		await page.mouse.move(x, y);
+		await record();
+
+		for (let count = 0; count < 5; count += 1) {
+			await page.mouse.wheel(0, -60);
+			await page.waitForTimeout(30);
+		}
+
+		assert.ok(Math.abs((await width()) - 800 * Math.exp(0.5)) < 3, `it is ${await width()} px wide`);
+
+		const drift = Math.max(...(await recorded()).map(([, left, top]) => Math.hypot(left - x, top - y)));
+
+		assert.ok(drift < 1.5, `it moved by ${drift}`);
+	});
+
+	it('goes straight to its size for a reader who asks for less motion', async () => {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await record();
+		await press('Zoom in');
+		await page.waitForFunction(() => window.seen.at(-1)[0] === 50);
+		assert.deepEqual([...new Set((await recorded()).map(([wide]) => Math.round(wide)))], [40, 50]);
+	});
+
+	it('stops where it is when a drag starts', async () => {
+		await press('Zoom in');
+		await page.mouse.move(300, 250);
+		await page.mouse.down();
+		await page
+			.getByRole('button', { name: 'Zoom in' })
+			.first()
+			.evaluate((button) => button.click());
+		await page.mouse.move(280, 250);
+		await page.mouse.move(270, 250);
+		assert.equal(
+			await page
+				.locator('.viewer')
+				.first()
+				.evaluate(({ glide }) => glide),
+			null,
+		);
+
+		const wide = await width();
+
+		await page.mouse.up();
+		await page.waitForTimeout(100);
+		assert.equal(await width(), wide);
+	});
 
 	it('zooms both sides together with its buttons, and leaves another diagram alone', async () => {
 		await press('Zoom in');
@@ -109,7 +220,6 @@ describe('the zoom of a diagram', () => {
 		assert.equal(await page.evaluate(() => scrollY), 0);
 	});
 
-	const first = () => page.locator('.diagram').first();
 	const scrolled = () => first().evaluate(({ scrollLeft, scrollTop }) => [scrollLeft, scrollTop]);
 
 	it('zooms on the wheel alone once the pointer moves inside, and keeps the frame as tall as it is', async () => {
@@ -117,7 +227,7 @@ describe('the zoom of a diagram', () => {
 
 		await page.mouse.move(300, 200);
 		await page.mouse.move(310, 200);
-		await page.mouse.wheel(0, 60);
+		await page.mouse.wheel(0, 100);
 		await page.waitForFunction(() => document.querySelector('#one').getBoundingClientRect().width < 700);
 		assert.equal((await first().boundingBox()).height, height);
 		assert.equal(await page.evaluate(() => scrollY), 0);
@@ -135,7 +245,7 @@ describe('the zoom of a diagram', () => {
 		await page.waitForFunction(() => scrollY >= 200);
 		assert.equal(await width(), 800);
 		await page.waitForTimeout(350);
-		await page.mouse.wheel(0, 40);
+		await page.mouse.wheel(0, 100);
 		await page.waitForFunction(() => document.querySelector('#one').getBoundingClientRect().width < 700);
 	});
 
@@ -144,7 +254,7 @@ describe('the zoom of a diagram', () => {
 		await page.mouse.move(310, 200);
 
 		// The browser joins turns of the wheel that come within one frame.
-		for (let count = 0; count < 8; count += 1) {
+		for (let count = 0; count < 14; count += 1) {
 			await page.mouse.wheel(0, 100);
 			await page.waitForTimeout(40);
 		}

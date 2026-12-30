@@ -25,7 +25,7 @@ const STYLE = `
 .side--wrong{--side:var(--worse)}.side--right{--side:var(--better)}
 .side>h3{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin-bottom:8px;font-size:15px}
 .side>h3 strong{color:var(--side)}
-.side>h3 small{color:var(--muted);font-weight:400;font-size:12px}
+.side>h3 small{color:var(--muted);font-weight:400;font-size:13px}
 .side img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:4px}
 .side .lines{max-height:460px;overflow:auto}
 .checks{display:grid;gap:3px;margin:0 0 10px;padding:0;list-style:none}
@@ -33,7 +33,6 @@ const STYLE = `
 .checks b{color:var(--worse)}.checks .met b{color:var(--better)}
 .because{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:8px 24px;margin-bottom:12px}
 .because h3{margin-bottom:2px}
-.where{font-size:12px;overflow-wrap:anywhere}
 .guard .lines{margin-top:8px}
 .kept{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 ${SITUATION_STYLE}${LINES_STYLE}`;

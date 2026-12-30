@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
+import { assertClear } from '../test-support/contrast.mjs';
 import { ARCHITECTURE } from '../test-support/forms.mjs';
 import { PULL } from '../test-support/pull-request.mjs';
 import { renderArchitecture } from './architecture.mjs';
@@ -45,7 +46,7 @@ describe('renderArchitecture', () => {
 
 	it('says what replaced a part, instead of calling it removed while it is still there', () => {
 		assert.match(html, /class="mark"[^>]*>Replaced by Worker</);
-		assert.match(html, /class="mark"[^>]*>Replaces Inline search</);
+		assert.match(html, /class="mark"[^>]*>Replaces Inline<\/text><text class="mark"[^>]*>search</);
 		assert.match(html, /Removed or replaced by this PR/);
 	});
 
@@ -581,4 +582,11 @@ describe('the page in use', () => {
 		await page.keyboard.press('ArrowRight');
 		assert.equal((await shown('parts')).length, 1);
 	});
+});
+
+describe('what stands on the page', () => {
+	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
+		assertClear(renderArchitecture(PULL, ARCHITECTURE), (page) =>
+			page.getByRole('button', { name: /^Next/ }).first().click(),
+		));
 });

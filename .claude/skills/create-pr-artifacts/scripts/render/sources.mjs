@@ -28,7 +28,7 @@ const LIST = 'sources';
 
 /** Style of the numbers, of what stands in the box about one, and of the list. */
 export const SOURCE_STYLE = `
-.cite{margin-left:1px;font-size:.74em;line-height:0;vertical-align:super;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cite{margin-left:1px;font-size:max(12px,.74em);line-height:0;vertical-align:super;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cite a{position:relative;padding:0 2px;font-weight:600;text-decoration:none}
 .cite a::after{content:"";position:absolute;inset:-9px -5px}
 .cite a:hover{text-decoration:underline}
@@ -36,7 +36,7 @@ export const SOURCE_STYLE = `
 .source{display:grid;gap:4px;min-width:0}
 .source .where{overflow-wrap:anywhere}
 .source blockquote{margin:0;padding:4px 10px;border-left:3px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
-.source blockquote.code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+.source blockquote.code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
 `;
 
 /** Returns where the number of a source leads: to its address, or to a place on the page. */

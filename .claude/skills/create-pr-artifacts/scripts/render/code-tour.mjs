@@ -26,9 +26,9 @@ import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from './viewer.mjs';
 const STYLE = `
 .verify{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;padding:0;list-style:none}
 .verify li{border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:6px;align-content:start}
-.go{font:inherit;font-size:12px;font-weight:600;color:var(--accent);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 9px;cursor:pointer}
+.go{font:inherit;font-size:13px;font-weight:600;color:var(--accent);background:var(--card);border:1px solid var(--edge);border-radius:6px;padding:2px 9px;cursor:pointer}
 .go:hover{border-color:var(--accent);background:var(--accent-bg)}
-.go:active{background:var(--line)}
+.go:active{background:var(--accent-bg)}
 .stops{display:grid;gap:10px}
 .stop-end{justify-content:space-between}
 .stop{border:1px solid var(--line);border-radius:10px;overflow:hidden;scroll-margin-top:${BAR_HEIGHT + 10}px}
@@ -38,7 +38,7 @@ const STYLE = `
 .stop .step{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
 .stop:has(input:checked) .step::after{content:" \\2713";color:var(--better)}
 .stop-body{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
-.code{margin:0;overflow-x:auto;border:1px solid var(--line);border-radius:6px;font-size:12.5px;line-height:1.55;padding:6px 0}
+.code{margin:0;overflow-x:auto;border:1px solid var(--line);border-radius:6px;font-size:13px;line-height:1.55;padding:6px 0}
 .code code{display:block;width:max-content;min-width:100%;font-size:1em;overflow-wrap:normal}
 .code code>span{display:block;padding:0 12px 0 0;border-left:3px solid transparent}
 .code code>span::before{content:attr(data-line);display:inline-block;width:5ch;margin-right:10px;padding-right:4px;text-align:right;color:var(--muted);user-select:none}

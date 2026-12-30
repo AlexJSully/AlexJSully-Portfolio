@@ -30,7 +30,10 @@ describe('focusStyle', () => {
 	const style = focusStyle('parts', [STEP, PART]);
 
 	it('lights what a pick is about on the side that has it, and shows its text', () => {
-		assert.match(style, /#parts-0:checked\) :is\(\.n0,\.n1,\.shot--before \.e3,\.shot--after \.e4\)\{opacity:1\}/);
+		assert.match(
+			style,
+			/#parts-0:checked\) :is\(\.n0,\.n1,\.shot--before \.e3,\.shot--after \.e4\)\{--fg:inherit;/,
+		);
 		assert.match(style, /#parts-1:checked\) \.about--1\{display:grid\}/);
 		assert.match(style, /#parts-1:checked\) \.n0 \.outline\{stroke-width:3\}/);
 	});

@@ -123,7 +123,7 @@ describe('renderPage', () => {
 		);
 		assert.deepEqual(pageProblems(own), []);
 		assert.equal(render({}, { look: null }), render());
-		assert.doesNotMatch(render(), /brand|on-accent/);
+		assert.doesNotMatch(render(), /brand/);
 	});
 
 	it('limits no text by its number of characters, and balances no lines, on a page of any kind', () => {
@@ -138,7 +138,7 @@ describe('renderPage', () => {
 		}
 	});
 
-	it('draws no text under 12 px but the numbers of sources, small text and code included', async (t) => {
+	it('draws no text under 13 px but the numbers of sources, small text and code included', async (t) => {
 		const browser = await openTestBrowser();
 
 		t.after(() => browser.close());
@@ -153,11 +153,11 @@ describe('renderPage', () => {
 				.first()
 				.evaluate((item) => Number.parseFloat(getComputedStyle(item).fontSize));
 
-			assert.ok(size >= 12, `<${tag}> is ${size} px`);
+			assert.ok(size >= 13, `<${tag}> is ${size} px`);
 		}
 	});
 
-	it('marks what is chosen, and fades the rest less, where the system sets the colours', async (t) => {
+	it('marks what is chosen where the system sets the colours', async (t) => {
 		const browser = await openTestBrowser();
 
 		t.after(() => browser.close());
@@ -174,10 +174,8 @@ describe('renderPage', () => {
 		const outlines = await page
 			.locator('.picked > *')
 			.evaluateAll((items) => items.map((item) => getComputedStyle(item).outlineStyle));
-		const faded = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--faded'));
 
 		assert.deepEqual(outlines, ['solid', 'solid', 'solid', 'none', 'none', 'none']);
-		assert.ok(Number(faded) >= 0.5);
 	});
 
 	it('leaves the limits out when there are none', () => {

@@ -17,11 +17,11 @@ const HANDLE = 16;
 
 /** Styles of the drawings. */
 export const TIMELINE_STYLE = `
-.timeline{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:4px 12px;margin-top:8px;font-size:12px;font-variant-numeric:tabular-nums}
+.timeline{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:4px 12px;margin-top:8px;font-size:13px;font-variant-numeric:tabular-nums}
 .plot{position:relative;border-bottom:1px solid var(--muted);background:var(--inset);cursor:crosshair;touch-action:pan-y}
 .plot svg{display:block;width:100%;height:${HEIGHT}px}
 .plot path{fill:none;stroke:var(--side);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
-.plot line{stroke:var(--fg);stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.6}
+.plot line{stroke:var(--muted);stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
 .plot :is(i,b){position:absolute;left:var(--x);pointer-events:none}
 .plot i{top:0;bottom:0;width:1px;background:var(--fg)}
 .plot b{top:var(--y);width:9px;height:9px;margin:-4.5px 0 0 -4px;border:2px solid var(--card);border-radius:50%;background:var(--fg)}

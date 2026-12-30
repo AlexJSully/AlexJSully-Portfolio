@@ -23,7 +23,7 @@ export const DATA_STYLE = `
 .fields th[scope=row]{font-weight:600;white-space:nowrap}
 .fields .altered{color:var(--changed)}
 .fields .is-same th,.fields .is-same td{color:var(--muted)}
-.example{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.example{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .records{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:18px;align-items:start}
 .linked{display:grid;gap:8px;margin-top:4px;padding-top:10px;border-top:1px solid var(--line)}
 .linked .move{justify-self:start}

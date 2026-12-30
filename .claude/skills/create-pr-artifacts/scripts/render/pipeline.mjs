@@ -33,7 +33,7 @@ const MAX_VALUE = 80;
 const MAX_BEFORE = 20;
 
 const STYLE = `
-.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:12px 0;font-size:12px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:12px 0;font-size:13px;color:var(--muted)}
 .legend span{display:inline-flex;gap:6px;align-items:center}
 .stages{margin:0;padding:0;list-style:none}
 .stage,.lane-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);gap:0 20px}
@@ -42,19 +42,18 @@ const STYLE = `
 .stage .what{padding:10px 0;border-top:1px solid var(--line)}
 .stage .what strong{font-size:15px}
 .stage .what p{font-size:13px;line-height:1.4}
-.role{margin-left:6px;color:var(--muted);font-size:12px}
-.where{font-size:12px;overflow-wrap:anywhere}
+.role{margin-left:6px;color:var(--muted);font-size:13px}
 .lanes-of{display:grid;grid-template-columns:minmax(0,1fr) 74px;gap:8px;align-items:center;border-top:1px solid var(--line)}
 .lanes-of small{color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.3}
 .lanes{display:grid;align-self:stretch;grid-template-columns:repeat(var(--lanes),minmax(0,30px));min-height:56px}
-.numbers{min-height:0;font-size:12px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted)}
+.numbers{min-height:0;font-size:13px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted)}
 .numbers .parts{color:var(--fg);text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:3px}
 .lane{position:relative;display:grid;place-items:center}
-.lane::before{content:'';position:absolute;left:calc(50% - 1px);width:2px;top:0;bottom:0;background:var(--line)}
+.lane::before{content:'';position:absolute;left:calc(50% - 1px);width:2px;top:0;bottom:0;background:var(--edge)}
 .lane.first::before,.lane--new::before{top:50%}.lane.last::before{bottom:50%}.lane--absent::before{display:none}
 .sign{position:relative;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--card);color:var(--muted);font:700 14px/1 system-ui,sans-serif}
 .sign--altered{color:var(--changed)}.sign--new{color:var(--new)}.sign--refused{color:var(--worse)}.sign--left{color:var(--removed)}
-.sign sup{position:absolute;left:14px;top:-3px;font-size:12px;color:var(--fg)}
+.sign sup{position:absolute;left:14px;top:-3px;font-size:13px;color:var(--fg)}
 .sign--absent{width:9px;height:9px;border:1px solid var(--muted)}
 .lane.parts{background:var(--changed-bg)}
 .no-stage{padding:12px 0;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
@@ -76,7 +75,7 @@ const STYLE = `
 	.stage .lanes-of{border-top:0;grid-template-columns:minmax(0,1fr)}
 	.commit{display:inline}
 	.lanes:not(.numbers){min-height:30px}
-	.sign{width:14px;height:14px;font-size:12px}
+	.sign{width:14px;height:14px;font-size:13px}
 }
 @media (max-width:480px){.record thead th:first-child{width:26%}.record :is(th,td){padding:6px}}
 ${SITUATION_STYLE}`;

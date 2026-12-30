@@ -37,7 +37,7 @@ export const GLOSSARY_STYLE = `
 .glossary--many .glossary-body{grid-template-columns:248px minmax(0,1fr)}
 .terms{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:10px;min-height:0;padding:16px 12px 0;border-right:1px solid var(--line);background:var(--inset)}
 .search{display:grid;gap:6px;padding:0 4px;font-size:13px;font-weight:600}
-.search input{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
+.search input{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--card);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
 .found{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 4px;font-size:13px}
 .terms ul{display:grid;gap:2px;align-content:start;margin:0;padding:0 0 16px;list-style:none;overflow:auto;overscroll-behavior:contain}
 .terms li[hidden],.found button[hidden]{display:none}

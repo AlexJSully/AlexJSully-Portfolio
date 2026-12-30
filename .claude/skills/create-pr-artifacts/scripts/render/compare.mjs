@@ -22,20 +22,20 @@ const THUMB = `appearance:none;box-sizing:border-box;width:${REACH * 2}px;height
 
 /** Style of a choice between a few options, of which one holds. */
 export const CHOICES_STYLE = `
-.choices{display:inline-flex;gap:2px;margin:0;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
+.choices{display:inline-flex;gap:2px;margin:0;padding:2px;border:1px solid var(--edge);border-radius:8px;background:var(--inset)}
 .choices label{position:relative;padding:4px 12px;border:1px solid transparent;border-radius:6px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
-.choices label:hover{border-color:var(--line);color:var(--fg)}
-.choices label:active{background:var(--line)}
+.choices label:hover{border-color:var(--edge);color:var(--fg)}
+.choices label:active{background:var(--accent-bg)}
 .choices label:has(:checked){background:var(--card);border-color:var(--muted);color:var(--fg)}
 .choices label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-@media (max-width:600px){.choices label{padding-inline:6px;font-size:12px}.choices .wide{display:none}}
+@media (max-width:600px){.choices label{padding-inline:5px;font-size:13px}.choices .wide{display:none}}
 `;
 
 const STYLE = `
 .compare{container-type:inline-size;--split:50%;--fade:50%;border:1px solid var(--line);border-radius:10px;overflow:hidden;isolation:isolate;background:var(--inset)}
 .compare-view{overflow-x:auto}
 .panes{display:grid;grid-template:"before-name after-name" ${NAMES_HEIGHT}px "picture picture" auto/minmax(min-content,1fr) minmax(min-content,1fr)}
-.side-name{position:sticky;top:0;z-index:2;align-self:start;box-sizing:border-box;margin:0;height:${NAMES_HEIGHT}px;padding:5px 12px;overflow:clip;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--inset);font-size:12px;font-weight:600}
+.side-name{position:sticky;top:0;z-index:2;align-self:start;box-sizing:border-box;margin:0;height:${NAMES_HEIGHT}px;padding:5px 12px;overflow:clip;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--inset);font-size:13px;font-weight:600}
 .side-name span{position:sticky;inset-inline:12px}
 .side-name--before{grid-area:before-name-start/before-name-start/picture-end/before-name-end}
 .side-name--after{grid-area:after-name-start/after-name-start/picture-end/after-name-end;text-align:right}
@@ -53,11 +53,11 @@ const STYLE = `
 .grab::-webkit-slider-thumb{-webkit-appearance:none;${THUMB}}
 .grab::-moz-range-track{height:100%;background:none}
 .grab::-moz-range-thumb{${THUMB}}
-.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .bar input{flex:1 1 110px;min-width:0;margin:0;cursor:ew-resize}
-.bar button{font:inherit;font-weight:600;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer}
+.bar button{font:inherit;font-weight:600;color:var(--fg);background:var(--card);border:1px solid var(--edge);border-radius:6px;padding:3px 9px;cursor:pointer}
 .bar button:hover{border-color:var(--accent);background:var(--accent-bg)}
-.bar button:active{background:var(--line)}
+.bar button:active{background:var(--accent-bg)}
 .bar--fade{display:none}
 ${shownAs('split')} :is(.handle,.bar){display:none}
 ${shownAs('split')} .panes{grid-template-areas:"before-name after-name" "before after";column-gap:12px}

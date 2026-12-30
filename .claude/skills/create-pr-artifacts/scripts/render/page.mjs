@@ -6,13 +6,13 @@ import { CHIP_STYLE, renderChip } from './chip.mjs';
 import { CODE_STYLE, colourCode } from './code.mjs';
 import { DIAGRAM_STYLE } from './diagram.mjs';
 import { GLOSSARY_BUTTON, GLOSSARY_STYLE, allTerms, markTerms, openGlossary, renderGlossary } from './glossary.mjs';
-import { GROUP_PROPERTIES } from './group-colours.mjs';
 import { LEAST_TOUCH, escapeHtml, handler, inlineCode } from './html.mjs';
 import { linkKnown } from './known-links.mjs';
 import { LINK_STYLE, askBeforeLeaving, renderLeave, renderLink, siteStyle } from './link.mjs';
 import { brandOf, lookStyle } from './look.mjs';
 import { METHODS, METHODS_STYLE, renderMethodsSection } from './methods.mjs';
 import { ORIGIN_STYLE, renderAbout, renderKind } from './origin.mjs';
+import { STANDARD_PROPERTIES } from './palette.mjs';
 import { FOLD_BUTTONS, SECTION_STYLE, foldAll, renderSection } from './section.mjs';
 import { SKILL_SOURCES } from './skill-terms.mjs';
 import { SOURCE_STYLE, followLink, numberSources } from './sources.mjs';
@@ -61,21 +61,18 @@ const SLOT = { sources: '<!--sources-->', glossary: '<!--glossary-->', thirdPart
 
 const STYLE = `
 :root{color-scheme:light dark;accent-color:var(--accent);
-	--page:light-dark(#f6f8fa,#010409);--card:light-dark(#fff,#0d1117);--inset:light-dark(#f6f8fa,#151b23);
-	--line:light-dark(#d1d9e0,#3d444d);--fg:light-dark(#1f2328,#f0f6fc);--muted:light-dark(#59636e,#9198a1);
-	--accent:light-dark(#0969da,#58a6ff);--accent-bg:light-dark(#ddf4ff,#142a48);
-	${GROUP_PROPERTIES}}
+	${STANDARD_PROPERTIES}}
 *{box-sizing:border-box}
 body{margin:0;padding:14px;background:var(--page);color:var(--fg);font:14px/1.5 system-ui,sans-serif}
 a{color:var(--accent);text-underline-offset:.15em}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 h1,h2,h3,p,ul,ol,figure{margin:0}
-code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:max(12px,.9em)}
+code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:max(13px,.9em)}
 code{overflow-wrap:anywhere}
-small{font-size:12px}
+small{font-size:13px}
 main{max-width:1080px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;min-width:0}
-.kicker{color:var(--muted);font-size:12px;font-weight:600}
+.kicker{color:var(--muted);font-size:13px;font-weight:600}
 h1{margin:2px 0 6px;font-size:clamp(21px,4vw,28px);line-height:1.2;letter-spacing:-.02em}
 h2{font-size:16px;margin-bottom:10px}
 h3{font-size:14px}
@@ -87,23 +84,23 @@ h3{font-size:14px}
 .made-up>span:last-child{flex:1 1 260px;min-width:0}
 .added{color:var(--new)}.removed{color:var(--removed)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.tabs{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
+.tabs{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--edge);border-radius:8px;background:var(--inset)}
 .tabs label{padding:4px 12px;border:1px solid transparent;border-radius:6px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
-.tabs label:hover{border-color:var(--line);color:var(--fg)}
-.tabs label:active{background:var(--line)}
+.tabs label:hover{border-color:var(--edge);color:var(--fg)}
+.tabs label:active{background:var(--accent-bg)}
 .done,.pins-toggle{min-height:24px}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-thead th{color:var(--muted);font-size:12px}
+thead th{color:var(--muted);font-size:13px}
 tbody tr:last-child>*{border-bottom:0}
 .num{text-align:right;white-space:nowrap}
 .notes{padding-left:20px;display:grid;gap:4px}
 @media (max-width:600px){body{padding:8px}.card{padding:13px 14px}}
 @media (pointer:coarse){.tabs,.choices{padding:0}.tabs label,.choices label{display:inline-flex;align-items:center}:is(.tabs,.choices) label,:is(.tools,.bar,.pin-list) button,.move,.show-size,.go,.done,.pins-toggle,summary{min-height:${LEAST_TOUCH}px}}
 @media print{.head .row{display:none}}
-@media (prefers-contrast:more){:root{--line:light-dark(#59636e,#9198a1)}}
-@media (forced-colors:active){:root{--faded:.6}:where([aria-current],[aria-pressed=true],label:has([type=radio]:checked)){outline:2px solid Highlight;outline-offset:-2px}}
+@media (prefers-contrast:more){:root{--line:var(--muted);--edge:var(--muted)}}
+@media (forced-colors:active){:where([aria-current],[aria-pressed=true],label:has([type=radio]:checked)){outline:2px solid Highlight;outline-offset:-2px}}
 ${CHIP_STYLE}${CODE_STYLE}${SECTION_STYLE}${TIP_STYLE}`;
 
 /**

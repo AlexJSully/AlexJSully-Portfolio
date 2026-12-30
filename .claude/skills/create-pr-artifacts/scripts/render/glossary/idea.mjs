@@ -1,6 +1,7 @@
 // Draws the idea behind a term, and lets a reader go through it in steps. Each step lights its part of the drawing.
 import { MARKER } from '../../lib/core/markers.mjs';
 import { renderDiagram } from '../diagram.mjs';
+import { QUIET } from '../focus.mjs';
 import { LEAST_TOUCH, MADE_UP, escapeHtml, handler, inlineCode, plural } from '../html.mjs';
 
 /**
@@ -22,18 +23,18 @@ export const IDEA_STYLE = `
 .idea .viewer{min-width:0}
 .idea .tools{position:static;height:auto;margin:0 0 8px;padding:0;border:0}
 .idea .diagram{max-height:min(480px,56vh)}
-.idea .drawing :is(.box,.link,.words){transition:opacity .15s}
-.idea.stepping .drawing :is(.box,.link,.words):not(.lit){opacity:var(--faded,.2)}
+.idea .drawing :is(.link,.box *,.words *){transition:fill .15s,stroke .15s}
+.idea.stepping .drawing :is(.box,.link,.words):not(.lit){${QUIET}}
 .idea .link.lit{stroke:var(--accent);stroke-width:3;stroke-dasharray:7 5}
 .idea-moves{display:flex;gap:8px;align-items:center;margin-bottom:8px}
-.idea-moves [aria-disabled=true]{opacity:.65}
+.idea-moves [aria-disabled=true]{color:var(--muted);border-style:dashed}
 .idea-moves [role=status]{min-width:7ch;font-size:13px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
 .idea-steps{display:grid;gap:4px;margin:0;padding:0;list-style:none;counter-reset:step}
 .idea-steps li{display:flex;align-items:start;counter-increment:step}
 .idea-steps button{flex:1;display:flex;gap:10px;padding:6px 10px;border:1px solid transparent;border-radius:6px;background:none;color:var(--fg);font:inherit;text-align:start;cursor:pointer}
 .idea-steps button::before{content:counter(step);flex:none;width:2ch;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
 .idea-steps button:hover{border-color:var(--accent)}
-.idea-steps button:active{background:var(--line)}
+.idea-steps button:active{background:var(--accent-bg)}
 .idea-steps [aria-pressed=true]{border-color:var(--accent);background:var(--accent-bg)}
 @container (min-width:640px){.idea-parts{grid-template-columns:minmax(0,1fr) 256px}}
 @keyframes follow{to{stroke-dashoffset:-24}}

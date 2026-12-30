@@ -28,15 +28,15 @@ const PIN_MARGIN = 4;
 
 const STYLE = `
 .states{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin:0 0 12px;padding:0;border:0}
-.states label{position:relative;display:grid;gap:2px;align-content:start;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inset);font-weight:600;cursor:pointer}
+.states label{position:relative;display:grid;gap:2px;align-content:start;padding:9px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--inset);font-weight:600;cursor:pointer}
 .states label:hover{border-color:var(--accent)}
 .states label:active{background:var(--accent-bg)}
 .states label:has(:checked){border-color:var(--accent);background:var(--accent-bg)}
 .states label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.states span{font-size:12px;font-weight:400}
+.states span{font-size:13px;font-weight:400}
 .pins-toggle{display:inline-flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
 .only-size{font-size:13px;font-weight:600;white-space:nowrap}
-@media (max-width:600px){.choices .about-size,.pins-toggle .wide{display:none}.pins-toggle{gap:4px;font-size:12px}.pins-toggle input{margin:0}.pins-toggle>span{display:inline-block}.pins-toggle>span::first-letter{text-transform:uppercase}}
+@media (max-width:600px){.choices .about-size,.pins-toggle .wide{display:none}.pins-toggle{gap:4px;font-size:13px}.pins-toggle input{margin:0}.pins-toggle>span{display:inline-block}.pins-toggle>span::first-letter{text-transform:uppercase}}
 .unchanged{margin-top:10px}
 .state>p{margin-bottom:12px}
 main:has([name=size][value=desktop]:checked) .size--mobile,main:has([name=size][value=mobile]:checked) .size--desktop{display:none}
@@ -45,12 +45,12 @@ main:has([name^=mode][value=split]:checked) .size--mobile .compare{max-width:780
 main:has(#pins:not(:checked)) .pins{display:none}
 .region{position:absolute;border:2px dashed var(--accent);border-radius:6px}
 .region[data-active=true]{border-style:solid;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
-.pin,.pin-list i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:light-dark(#0969da,#1f6feb);color:#fff;font:700 12px/1 system-ui,sans-serif}
+.pin,.pin-list i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--on-accent);font:700 13px/1 system-ui,sans-serif}
 .pin{position:absolute;transform:translate(-50%,-50%);padding:0;border:2px solid #fff;cursor:pointer;pointer-events:auto;box-shadow:0 2px 6px rgb(0 0 0/.35)}
 .pin:hover,.pin[data-active=true]{transform:translate(-50%,-50%) scale(1.2);z-index:1}
 .pin:active{transform:translate(-50%,-50%)}
 .pin-list{display:grid;gap:4px;margin:10px 0 0;padding:0;list-style:none}
-.pin-list button{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;width:100%;padding:5px 9px;border:1px solid var(--line);border-radius:7px;background:var(--inset);color:var(--fg);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.pin-list button{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;width:100%;padding:5px 9px;border:1px solid var(--edge);border-radius:7px;background:var(--inset);color:var(--fg);font:inherit;font-size:13px;text-align:left;cursor:pointer}
 .pin-list button:hover{border-color:var(--accent)}
 .pin-list button:active{background:var(--accent-bg)}
 .pin-list button[data-active=true]{border-color:var(--accent);background:var(--accent-bg)}

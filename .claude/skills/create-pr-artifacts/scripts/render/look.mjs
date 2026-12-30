@@ -3,8 +3,8 @@
 import { contrast, hexOf, isDark, makeReadable, mix, parseColour } from '../lib/core/colour.mjs';
 import { GROUPS } from './chip.mjs';
 import { SURFACES, declare, pickGroupColours } from './group-colours.mjs';
+import { fillPalette, standardPalette } from './palette.mjs';
 
-const BLACK = [0, 0, 0];
 const WHITE = [255, 255, 255];
 
 /** The colours of the two commits in a video, on a light and on a dark background. */
@@ -13,7 +13,7 @@ const SIDES = { light: ['#1158c7', '#196c2e'], dark: ['#79b8ff', '#56d364'] };
 /** How much of the accent is in the background behind text of that colour. */
 const TINT = 0.14;
 
-/** The least contrast of a line that is seen as one. */
+/** The least contrast of a line that only sets things apart. */
 const LEAST_LINE = 1.2;
 
 /** The roundest corner of a card, in pixels, and the size of `1rem`. */
@@ -32,8 +32,8 @@ const MAX_FONTS = 3;
  *
  * @param {import('../lib/project/find-look.mjs').Colours | null} colours Colours of one theme.
  * @param {import('./group-colours.mjs').GroupTokens | null} [tokens] The colours with which the project tells things apart.
- * @returns {Record<string, string> | null} The value of each custom property of the page, or `null` when text cannot be
- *     read on these colours.
+ * @returns {Record<string, string> | null} The value of each custom property of the page, or `null` when something would
+ *     be too faint on these colours.
  */
 export function paletteOf(colours, tokens = null) {
 	if (!colours) {
@@ -51,43 +51,21 @@ export function paletteOf(colours, tokens = null) {
 	// A named card on the other side of the page's text belongs to something else, such as a banner.
 	const card = named && isDark(named) === isDark(page) ? named : mix(page, WHITE, isDark(page) ? 0.05 : 0.6);
 	const inset = mix(card, text, 0.05);
-	const surfaces = [page, card, inset];
-	const accentBack = mix(card, accentColour, TINT);
 	const line = read('line');
-	const readable = {
-		fg: makeReadable(text, [...surfaces, accentBack]),
-		muted: makeReadable(read('muted') ?? mix(text, card, 0.35), [...surfaces, accentBack]),
-		accent: makeReadable(accentColour, [...surfaces, accentBack]),
-	};
 
-	if (Object.values(readable).includes(null)) {
-		return null;
-	}
-
-	const surfacesAsText = { page, card, inset, fg: readable.fg };
-	const groups = pickGroupColours(
-		Object.fromEntries(Object.entries(surfacesAsText).map(([name, colour]) => [name, hexOf(colour)])),
+	return fillPalette(
+		{
+			page,
+			card,
+			inset,
+			'accent-bg': mix(card, accentColour, TINT),
+			line: line && contrast(line, card) >= LEAST_LINE ? line : mix(card, text, 0.2),
+			fg: text,
+			muted: read('muted') ?? mix(text, card, 0.35),
+			accent: accentColour,
+		},
 		tokens,
 	);
-
-	if (!groups) {
-		return null;
-	}
-
-	const palette = {
-		page,
-		card,
-		inset,
-		line: line && contrast(line, card) >= LEAST_LINE ? line : mix(card, text, 0.2),
-		...readable,
-		'accent-bg': accentBack,
-		'on-accent': isDark(readable.accent) ? WHITE : BLACK,
-	};
-
-	return {
-		...Object.fromEntries(Object.entries(palette).map(([name, colour]) => [name, hexOf(colour)])),
-		...groups.colours,
-	};
 }
 
 /** Returns the palettes of a look, light and dark, or none for a look without usable colours. */
@@ -166,16 +144,13 @@ export function lookStyle(look) {
 
 		rules.push(
 			`:root{color-scheme:${scheme};${declare(light, dark)}}`,
-			'.pin,.pin-list i{background:var(--accent);color:var(--on-accent)}',
-			'@media (prefers-contrast:more){:root{--line:var(--muted)}}',
+			'@media (prefers-contrast:more){:root{--line:var(--muted);--edge:var(--muted)}}',
 			...(radius === null ? [] : [`.card{border-radius:${radius}px}`]),
 			// The boxes of a diagram are measured for the reader's own font.
 			...(fonts ? [`body{font-family:${fonts}}`, 'svg{font-family:system-ui,sans-serif}'] : []),
 		);
 	} else if (look.groups) {
-		const [onLight, onDark] = ['light', 'dark'].map(
-			(theme) => pickGroupColours(SURFACES[theme], look.groups[theme]).colours,
-		);
+		const [onLight, onDark] = ['light', 'dark'].map((theme) => standardPalette(theme, look.groups[theme]));
 
 		rules.push(`:root{${declare(onLight, onDark)}}`);
 	}

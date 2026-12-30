@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { compareRuns } from '../../lib/runs/compare-runs.mjs';
 import { readCalls } from '../../lib/runs/read-calls.mjs';
 import { madeCall } from '../../test-support/calls.mjs';
+import { assertClear } from '../../test-support/contrast.mjs';
 import { SERVICE } from '../../test-support/forms.mjs';
 import { PULL, mainOf, textOf } from '../../test-support/pull-request.mjs';
 import { renderNetwork } from './network.mjs';
@@ -131,4 +132,9 @@ describe('renderNetwork', () => {
 			/ads\.example\.com<\/code>, which was blocked/,
 		);
 	});
+});
+
+describe('what stands on the page', () => {
+	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
+		assertClear(page([situation([run(once)], [run([...once, madeCall('/b', 5, { sent: 'day 1' })])])])));
 });

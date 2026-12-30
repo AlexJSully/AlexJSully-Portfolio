@@ -114,8 +114,8 @@ describe('the groups of a look', () => {
 	it('gives the standard page the colours of a project that sets none for its own page', () => {
 		const style = lookStyle({ dir: '', source: null, light: null, dark: null, icon: null, name: null, groups });
 
-		assert.match(style, /:root\{--made:light-dark\(/);
-		assert.doesNotMatch(style, /--page:/);
+		assert.match(style, /--made:light-dark\(/);
+		assert.match(style, /--page:light-dark\(#f6f8fa,#010409\)/);
 	});
 });
 

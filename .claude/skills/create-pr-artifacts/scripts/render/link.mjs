@@ -21,19 +21,20 @@ const drawing = (svg) => `url(data:image/svg+xml,${encodeURIComponent(svg).repla
 export const LINK_STYLE = `
 .link{position:relative;padding-left:1.35em}
 .link::before{content:"";position:absolute;left:0;top:.1em;width:1em;height:1em;background:var(--tint);mask:var(--icon) center/contain no-repeat}
-.row>.link::before{top:calc((1lh - 1em)/2)}
+:is(.row>.link,a.where)::before{top:calc((1lh - 1em)/2)}
+a.where{display:inline-block;font-size:13px;line-height:24px;overflow-wrap:anywhere}
 .link--github{--icon:${drawing(GITHUB)};--tint:light-dark(#000,#fff)}
 .link--web{--icon:${drawing(GLOBE)};--tint:light-dark(hsl(var(--hue) 60% 34%),hsl(var(--hue) 55% 72%))}
 .link--here{--icon:${drawing(HERE)};--tint:currentColor}
-.outside{margin-left:.4em;padding:0 5px;border-radius:4px;background:var(--attention);color:var(--on-attention);font-size:12px;font-weight:600;white-space:nowrap}
+.outside{margin-left:.4em;padding:0 5px;border-radius:4px;background:var(--attention);color:var(--on-attention);font-size:13px;font-weight:600;white-space:nowrap}
 dialog{max-width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);overflow:auto}
 dialog::backdrop{background:rgb(0 0 0/.5)}
 dialog:modal{overscroll-behavior:contain}
-.press{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:4px 14px;border:1px solid var(--line);border-radius:6px;background:var(--inset);color:var(--fg);font:600 13px/1.5 system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.press{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:4px 14px;border:1px solid var(--edge);border-radius:6px;background:var(--inset);color:var(--fg);font:600 13px/1.5 system-ui,sans-serif;text-decoration:none;cursor:pointer}
 .press:hover{border-color:var(--accent);background:var(--accent-bg)}
-.press:active{background:var(--line)}
+.press:active{background:var(--accent-bg)}
 .leave p{margin-bottom:12px}
-.leave code{display:block;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--inset);user-select:all}
+.leave code{display:block;padding:8px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--inset);user-select:all}
 @media (pointer:coarse){.press{min-height:${LEAST_TOUCH}px}}
 @media (forced-colors:active){.link::before{forced-color-adjust:none;--tint:LinkText}}
 `;

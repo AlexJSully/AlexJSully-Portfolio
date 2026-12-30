@@ -31,8 +31,8 @@ const STYLE = `
 .stat--wide{grid-column:1/-1}
 .stat--wide .figures{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 .stat strong{font-size:24px;line-height:1.2;letter-spacing:-.02em}
-.stat .from{font-size:12px}
-.legend{display:grid;gap:4px;font-size:12px;padding:0 2px}
+.stat .from{font-size:13px}
+.legend{display:grid;gap:4px;font-size:13px;padding:0 2px}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 tbody th{font-weight:400}
 ${TONE_STYLE}${METHOD_STYLE}${RUNS_STYLE}${SIZES_STYLE}`;

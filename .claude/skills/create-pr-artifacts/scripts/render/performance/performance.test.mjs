@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { pageProblems } from '../../lib/core/guard.mjs';
+import { assertClear } from '../../test-support/contrast.mjs';
 import { PULL, textOf } from '../../test-support/pull-request.mjs';
 import { describeMeasurement, hasDifference, renderPerformance, sizesDiffer } from './performance.mjs';
 
@@ -261,4 +262,9 @@ describe('renderPerformance', () => {
 		assert.ok(!/every run as a table/.test(sizes));
 		assert.match(sizes, /Timing was skipped\./);
 	});
+});
+
+describe('what stands on the page', () => {
+	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
+		assertClear(renderPerformance(PULL, 'Adds a parser.', MEASUREMENT)));
 });

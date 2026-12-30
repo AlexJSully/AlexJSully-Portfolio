@@ -2,14 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { READABLE, contrast, difference, parseColour } from '../lib/core/colour.mjs';
 import { TINTED } from './chip.mjs';
-import {
-	DEFAULTS,
-	GROUP_PROPERTIES,
-	LEAST_DIFFERENCE,
-	SURFACES,
-	SYNTAX_KINDS,
-	pickGroupColours,
-} from './group-colours.mjs';
+import { DEFAULTS, LEAST_DIFFERENCE, SURFACES, SYNTAX_KINDS, pickGroupColours } from './group-colours.mjs';
 
 const GROUPS = Object.keys(DEFAULTS.light);
 const OWN = {
@@ -89,12 +82,5 @@ describe('pickGroupColours', () => {
 		const { own } = pickGroupColours(SURFACES.light, { named: {}, palette: ['#8f3fd1'], syntax: {} });
 
 		assert.deepEqual(own, ['made']);
-	});
-});
-
-describe('GROUP_PROPERTIES', () => {
-	it('sets every group for a light and a dark page', () => {
-		assert.match(GROUP_PROPERTIES, /--made:light-dark\(#[\da-f]{6},#[\da-f]{6}\)/);
-		TINTED.forEach((group) => assert.ok(GROUP_PROPERTIES.includes(`--${group}-bg:`)));
 	});
 });

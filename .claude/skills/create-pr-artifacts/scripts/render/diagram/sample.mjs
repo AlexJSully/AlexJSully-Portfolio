@@ -7,7 +7,7 @@ const SIGNS = { removed: '−', added: '+' };
 
 /** Style of samples outside a diagram. */
 export const SAMPLE_STYLE = `
-.sample{margin:0;padding:6px 8px;overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--inset);font-size:12px;line-height:1.5}
+.sample{margin:0;padding:6px 8px;overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--inset);font-size:13px;line-height:1.5}
 .samples{display:grid;gap:8px}
 .samples h4{color:var(--fg)}
 `;

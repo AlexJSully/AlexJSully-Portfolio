@@ -26,20 +26,20 @@ export const WATERFALL_STYLE = `
 .call--only{background:var(--mark-bg)}
 .call .sign{font:700 14px/1 ui-monospace,monospace;color:var(--mark);text-align:center}
 .call .what{min-width:0;overflow-wrap:anywhere;line-height:1.35}
-.call .what small{display:block;color:var(--muted);font-size:12px}
-.call .did{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin-top:3px;font-size:12px}
+.call .what small{display:block;color:var(--muted);font-size:13px}
+.call .did{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin-top:3px;font-size:13px}
 .call .end{font-weight:600;font-variant-numeric:tabular-nums}
 .call .end:is(.bad,.worse){color:var(--worse)}
 .before-side{--mark:var(--removed);--mark-bg:var(--removed-bg)}
 .after-side{--mark:var(--new);--mark-bg:var(--new-bg)}
 .call--moved{--mark:var(--changed)}
-.steps{position:relative;height:18px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px var(--step))}
+.steps{position:relative;height:18px;background:repeating-linear-gradient(90deg,var(--edge) 0 1px,transparent 1px var(--step))}
 .steps i{position:absolute;top:3px;height:12px;border-radius:3px;background:var(--bar);left:calc(var(--x) + 1px);width:max(var(--w) - 2px,3px)}
 .steps i.good{--bar:var(--better)}.steps i.worse{--bar:var(--worse)}
 .steps i::after{content:"";position:absolute;inset:-6px 0}
 .steps i.bad{background:repeating-linear-gradient(135deg,var(--worse) 0 4px,color-mix(in srgb,var(--worse) 45%,var(--card)) 4px 7px)}
 .steps u{position:absolute;top:8px;height:0;border-top:2px dotted var(--muted);left:var(--x);width:var(--w)}
-.scale{display:grid;grid-template-columns:18px minmax(0,34%) minmax(0,1fr) 92px;gap:0 8px;padding:3px 6px 0 4px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.scale{display:grid;grid-template-columns:18px minmax(0,34%) minmax(0,1fr) 92px;gap:0 8px;padding:3px 6px 0 4px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .scale div{grid-column:3;position:relative;height:16px}
 .scale .unit{grid-column:2;text-align:right}
 .scale div span{position:absolute;left:var(--x);transform:translateX(-50%);white-space:nowrap}

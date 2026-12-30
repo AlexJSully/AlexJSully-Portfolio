@@ -3,11 +3,11 @@ import { around, byCorner } from '../../lib/core/rectangles.mjs';
 
 /** Space between a frame and its boxes, and the height of its name above them, in pixels. */
 const FRAME = 14;
-const NAME = 18;
+const NAME = 19;
 
 /** Where the name starts in its frame, about how wide a character of it is, and the room around it, in pixels. */
 const NAME_LEFT = 10;
-const NAME_CHAR = 7.2;
+const NAME_CHAR = 7.8;
 const NAME_ROOM = 4;
 
 /** How often boxes move toward the ones they are joined to. */

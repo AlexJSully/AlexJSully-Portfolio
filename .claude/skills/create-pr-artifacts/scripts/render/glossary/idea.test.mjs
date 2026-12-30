@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { openTestBrowser } from '../../test-support/browser.mjs';
 import { DIAGRAM_STYLE } from '../diagram.mjs';
+import { STANDARD_PROPERTIES } from '../palette.mjs';
 import { VIEWER_STYLE } from '../viewer.mjs';
 import { IDEA_STYLE, renderIdea } from './idea.mjs';
 
@@ -64,11 +65,12 @@ describe('the steps of a drawing in a browser', () => {
 	const step = (name) => page.locator('.idea-steps').getByRole('button', { name });
 	const status = () => page.locator('.idea-moves').getByRole('status').textContent();
 	const lit = () => page.locator('.drawing .box.lit').count();
-	const strengthOf = (index) =>
-		page.locator(`.drawing .box.n${index}`).evaluate((box) => {
-			box.getAnimations().forEach((animation) => animation.finish());
+	/** Returns the colour of the name in a box. */
+	const colourOf = (index) =>
+		page.locator(`.drawing .box.n${index} .name`).evaluate((name) => {
+			name.getAnimations().forEach((animation) => animation.finish());
 
-			return Number(getComputedStyle(box).opacity);
+			return getComputedStyle(name).fill;
 		});
 
 	before(async () => {
@@ -79,7 +81,7 @@ describe('the steps of a drawing in a browser', () => {
 
 	beforeEach(() =>
 		page.setContent(
-			`<!doctype html><style>${VIEWER_STYLE}${DIAGRAM_STYLE}${IDEA_STYLE}</style>${renderIdea(IDEA, 'it')}`,
+			`<!doctype html><style>:root{${STANDARD_PROPERTIES}}${VIEWER_STYLE}${DIAGRAM_STYLE}${IDEA_STYLE}</style>${renderIdea(IDEA, 'it')}`,
 		),
 	);
 
@@ -90,7 +92,7 @@ describe('the steps of a drawing in a browser', () => {
 		assert.equal(await button('Back').getAttribute('aria-disabled'), 'true');
 		await button('Next').click();
 		assert.deepEqual([await status(), await lit()], ['1 of 3', 2]);
-		assert.ok((await strengthOf(0)) > (await strengthOf(3)));
+		assert.notEqual(await colourOf(0), await colourOf(3));
 		await button('Next').click();
 		await button('Next').click();
 		assert.equal(await button('Next').getAttribute('aria-disabled'), 'true');
@@ -106,7 +108,7 @@ describe('the steps of a drawing in a browser', () => {
 		assert.deepEqual([await status(), await lit()], ['3 of 3', 2]);
 		await step('After 3 tries').click();
 		assert.deepEqual([await status(), await lit()], ['3 steps', 0]);
-		assert.equal(await strengthOf(0), 1);
+		assert.equal(await colourOf(0), await colourOf(3));
 	});
 
 	it('works with the keyboard alone', async () => {

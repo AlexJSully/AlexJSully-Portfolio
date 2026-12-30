@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { openTestBrowser } from '../test-support/browser.mjs';
+import { assertClear } from '../test-support/contrast.mjs';
 import { MAKING, PULL, SOURCES } from '../test-support/pull-request.mjs';
 import { allTerms, isExplained, markTerms, patternOf, renderGlossary, termLine } from './glossary.mjs';
 import { renderPage } from './page.mjs';
@@ -235,4 +236,24 @@ describe('the glossary in a browser', () => {
 			.click();
 		assert.equal(await page.getByRole('dialog', { name: 'This link leaves the pull request' }).isVisible(), true);
 	});
+
+	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
+		assertClear(
+			renderPage(
+				{ ...PULL, sources: SOURCES, terms: [LIFT, RETRY] },
+				{
+					kind: 'Code tour',
+					heading: 'x',
+					summary: 'The call is idempotent.',
+					style: '',
+					body: '',
+					making: MAKING,
+				},
+			),
+			async (glossary) => {
+				await glossary.getByRole('button', { name: 'Glossary' }).click();
+				// What is behind the open glossary is measured with the page.
+				await glossary.locator('main').evaluate((main) => main.style.setProperty('visibility', 'hidden'));
+			},
+		));
 });

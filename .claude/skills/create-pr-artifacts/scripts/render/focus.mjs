@@ -1,4 +1,4 @@
-// Lets a reader pick one part or one step of a comparison, which lights it in both diagrams, dims the rest, and shows
+// Lets a reader pick one part or one step of a comparison, which lights it in both diagrams, turns the rest grey, and shows
 // what there is to know about it. One set of radio buttons holds the choice, so that it works from a keyboard.
 import { NAMES_HEIGHT } from './compare.mjs';
 import { LEAST_TOUCH, escapeHtml, inlineCode, plural } from './html.mjs';
@@ -18,6 +18,19 @@ import { BAR_HEIGHT } from './viewer.mjs';
  *     comparison lets go of what is picked in it.
  * @property {string} html What to show about it.
  */
+
+/** The colours of a drawing that say something, and the backgrounds behind them. */
+const INKS = ['fg', 'muted', 'accent', 'new', 'changed', 'removed'];
+const BACKGROUNDS = ['new-bg', 'changed-bg', 'removed-bg'];
+
+/** Makes a part of a drawing grey, and still possible to read. */
+export const QUIET = [
+	...INKS.map((name) => `--${name}:var(--quiet)`),
+	...BACKGROUNDS.map((name) => `--${name}:var(--card)`),
+].join(';');
+
+/** Gives a part of a drawing its colours again, over `QUIET`. */
+export const LIT = [...INKS, ...BACKGROUNDS].map((name) => `--${name}:inherit`).join(';');
 
 /** Height in pixels that a diagram leaves free under the bar, so that the start of the text about a pick is in view. */
 const ROOM_BELOW = 170;
@@ -41,30 +54,30 @@ export const FOCUS_STYLE = `
 .focus .compare-view{max-height:max(240px,calc(100vh - ${BAR_HEIGHT + ROOM_BELOW}px));overflow:auto}
 .focus .box[onclick]{cursor:pointer}
 .focus .box[onclick]:hover .outline{stroke-width:2.5}
-.focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:var(--faded,.2)}
-.focus .drawing :is(.box,.link,.words){transition:opacity .15s}
+.focus:has(.pick:checked) .drawing :is(.box,.link,.words){${QUIET}}
+.focus .drawing :is(.link,.box *,.words *){transition:fill .15s,stroke .15s}
 .moves{position:sticky;right:0;display:flex;gap:6px;align-items:center;margin-left:auto;padding-left:8px;background:var(--card)}
 .at{min-width:8ch;font-size:13px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
 .lists{display:grid;gap:12px}
 .picks{margin:0;padding:0;border:0;min-width:0}
-.picks legend{padding:0 0 4px;font-size:12px;font-weight:600;color:var(--muted)}
+.picks legend{padding:0 0 4px;font-size:13px;font-weight:600;color:var(--muted)}
 .picks>div{display:flex;flex-wrap:wrap;gap:6px}
-.picks label,.move{position:relative;padding:3px 10px;border:1px solid var(--line);border-radius:6px;background:var(--inset);font:600 13px/1.5 system-ui,sans-serif;color:var(--fg);cursor:pointer}
+.picks label,.move{position:relative;padding:3px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--inset);font:600 13px/1.5 system-ui,sans-serif;color:var(--fg);cursor:pointer}
 .picks label{max-width:100%;overflow-wrap:anywhere}
 .picks label:hover,.move:hover{border-color:var(--accent)}
-.picks label:active,.move:active{background:var(--line)}
+.picks label:active,.move:active{background:var(--accent-bg)}
 .picks label:has(:checked){border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
 .picks label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 .about{display:none;gap:8px;align-content:start}
 .focus:has(.pick--none:checked) .about--none{display:grid}
 .about h3{font-size:15px}
 .versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 18px}
-.about h4{margin:0 0 2px;font-size:12px;color:var(--muted)}
+.about h4{margin:0 0 2px;font-size:13px;color:var(--muted)}
 @keyframes flow{to{stroke-dashoffset:-24}}
 @media (prefers-reduced-motion:no-preference){html,.focus .compare-view{scroll-behavior:smooth}}
 @media (max-width:600px){.moves{gap:2px;padding-left:4px}.move .word{display:none}.at{min-width:6ch}.tools:has(.moves):has(.zooms){display:grid;grid-template:${BAR_HEIGHT}px 1fr/auto 1fr;row-gap:0;top:-${BAR_HEIGHT}px;height:${2 * BAR_HEIGHT}px}.tools:has(.moves) .zooms{grid-area:1/1/auto/-1;justify-self:start}}
 @media (pointer:coarse){.picks label{display:inline-flex;align-items:center;min-height:${LEAST_TOUCH}px}.move{min-width:${LEAST_TOUCH}px}}
-@media print{.focus{grid-template-columns:minmax(0,1fr)!important}.abouts{contain:none!important}.focus .compare-view{max-height:none}.lists,.about--none{display:none!important}.about{display:grid;margin-bottom:12px;break-inside:avoid}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){opacity:1!important}}
+@media print{.focus{grid-template-columns:minmax(0,1fr)!important}.abouts{contain:none!important}.focus .compare-view{max-height:none}.lists,.about--none{display:none!important}.about{display:grid;margin-bottom:12px;break-inside:avoid}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){${LIT.replaceAll('inherit', 'inherit!important')}}}
 `;
 
 /** Returns the `id` of the button of a pick. */
@@ -79,7 +92,7 @@ function styleOf(view, { nodes, picked = [], edges }, index) {
 	);
 	const rules = [
 		`${chosen} .about--${index}{display:grid}`,
-		`${chosen} :is(${[...boxes, ...arrows].join(',')}){opacity:1}`,
+		`${chosen} :is(${[...boxes, ...arrows].join(',')}){${LIT}}`,
 		...picked.map((node) => `${chosen} .n${node} .outline{stroke-width:3}`),
 	];
 
@@ -105,7 +118,7 @@ function placeStyle(view, picks) {
 	return [
 		`.viewer:has([name=${view}]) .at::before{content:"${plural(steps.length, 'step')}"}`,
 		...steps.map((index, place) => `${inViewer(index)} .at::before{content:"${place + 1} of ${steps.length}"}`),
-		`${inViewer('none')} .move--back,${inViewer(steps.at(-1))} .move--next{opacity:.65}`,
+		`${inViewer('none')} .move--back,${inViewer(steps.at(-1))} .move--next{color:var(--muted);border-style:dashed}`,
 	];
 }
 

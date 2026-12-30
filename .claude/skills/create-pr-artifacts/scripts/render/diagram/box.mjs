@@ -8,7 +8,7 @@ const TEXT_WIDTH = 156;
 const SAMPLE_WIDTH = 280;
 
 /** About how wide a character of each style is, in pixels. */
-const CHAR_WIDTH = { end: 7.6, name: 7.4, what: 6.3, mark: 6.9, data: 7.3 };
+const CHAR_WIDTH = { end: 8.2, name: 7.4, what: 6.8, mark: 7.5, data: 7.9 };
 
 /** What each kind is called in the legend. `context` boxes carry no mark. */
 export const KIND_NAMES = {
@@ -28,10 +28,10 @@ export const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
 export const BOX_STYLE = `
 .box text{fill:var(--fg)}
 .box .name{font-weight:650}
-.box .end{fill:var(--accent);font-size:12px;font-weight:700}
-.box .what{fill:var(--muted);font-size:12px}
-.box .mark{font-size:12px;font-weight:700}
-.box .data{font:12px ui-monospace,SFMono-Regular,Consolas,monospace}
+.box .end{fill:var(--accent);font-size:13px;font-weight:700}
+.box .what{fill:var(--muted);font-size:13px}
+.box .mark{font-size:13px;font-weight:700}
+.box .data{font:13px ui-monospace,SFMono-Regular,Consolas,monospace}
 .box .data--added{fill:var(--new);font-weight:700}
 .box .data--removed{fill:var(--removed);font-weight:700}
 .box .paper{fill:var(--inset);stroke:none}

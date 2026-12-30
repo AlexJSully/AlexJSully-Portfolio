@@ -14,7 +14,7 @@ export const METHOD_STYLE = `
 .method{margin-bottom:16px}
 .path{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin:0;padding:0;list-style:none}
 .path li{position:relative;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
-.path strong{display:block;font-size:12px;color:var(--muted)}
+.path strong{display:block;font-size:13px;color:var(--muted)}
 .path li+li::before{position:absolute;right:100%;top:50%;width:26px;color:var(--muted);font-size:18px;line-height:0;text-align:center;content:'→'}
 @media (max-width:600px){.path{grid-template-columns:minmax(0,1fr)}.path li+li::before{right:auto;left:14px;top:-13px;content:'↓'}}
 `;

@@ -146,16 +146,17 @@ export const colourfulness = (colour) => (Math.max(...colour) - Math.min(...colo
  *
  * @param {Colour} colour The colour of the text.
  * @param {Colour[]} backgrounds What it is written on.
+ * @param {number} [least] The contrast that it needs.
  * @returns {Colour | null} The first colour on the way that can be read, or `null` when there is none.
  */
-export function makeReadable(colour, backgrounds) {
+export function makeReadable(colour, backgrounds, least = READABLE) {
 	const target = isDark(backgrounds[0]) ? WHITE : BLACK;
 
 	for (let step = 0; step <= STEPS; step += 1) {
 		// What is written has whole numbers, so those are what has to be readable.
 		const tried = mix(colour, target, step / STEPS).map(Math.round);
 
-		if (backgrounds.every((background) => contrast(tried, background) >= READABLE)) {
+		if (backgrounds.every((background) => contrast(tried, background) >= least)) {
 			return tried;
 		}
 	}

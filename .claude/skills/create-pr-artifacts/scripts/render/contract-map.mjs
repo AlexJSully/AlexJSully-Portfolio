@@ -16,14 +16,14 @@ export const NOTICES = {
 export const MAP_STYLE = `
 .map{display:grid;grid-template-columns:fit-content(38%) minmax(44px,90px) fit-content(38%) minmax(max-content,1fr);row-gap:8px;margin-top:14px}
 .map-heads,.map-use,.map-use ul,.map-use li,.map-use button{display:grid;grid-column:1/-1;grid-template-columns:subgrid}
-.map-heads{padding:0 13px;color:var(--muted);font-size:12px;font-weight:600}
+.map-heads{padding:0 13px;color:var(--muted);font-size:13px;font-weight:600}
 .map-heads :nth-child(2){grid-column:3}
 .map-use{padding:7px 0 5px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
 .map-use h3{grid-column:1/-1;padding:0 12px 2px;font-size:13px}
 .map-use ul{padding:0;list-style:none}
 .map-use button{align-items:center;padding:4px 12px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .map-use button:hover{background:var(--accent-bg)}
-.map-use button:active{background:var(--line)}
+.map-use button:active{background:var(--accent-bg)}
 .map-use button:focus-visible{outline-offset:-2px}
 .map .old,.map .new{justify-self:start;padding:1px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
 .map .old{border-style:dashed;border-color:var(--muted)}
@@ -36,7 +36,7 @@ export const MAP_STYLE = `
 .map .chip{justify-self:start;margin-left:14px}
 .search{margin-top:14px;font-size:13px}
 .search p{margin:4px 0}
-.search code{display:block;user-select:all;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--inset);cursor:pointer}
+.search code{display:block;user-select:all;padding:7px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--inset);cursor:pointer}
 .search .common{display:inline;user-select:auto;padding:0;border:0;background:none;cursor:auto}
 @media (max-width:700px){.wire{margin:0 5px}.map{grid-template-columns:fit-content(55%) 32px minmax(0,1fr)}.map-heads{display:none}.map .chip{grid-column:1/-1;margin:5px 0 3px}.map-use li+li{border-top:1px solid var(--line)}}
 @media (pointer:coarse){.map-use button{min-height:${LEAST_TOUCH}px}}

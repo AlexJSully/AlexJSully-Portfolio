@@ -35,7 +35,7 @@ export const GROUPS = Object.keys(SIGNS);
 
 /** Style of the tags. None of them looks like a control, because none can be selected. */
 export const CHIP_STYLE = `
-.chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;border:1px solid transparent;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;line-height:1.5;cursor:default}
+.chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;border:1px solid transparent;border-radius:999px;padding:1px 9px;font-size:13px;font-weight:600;line-height:1.5;cursor:default}
 .chip .sign{flex:none;font-family:system-ui,sans-serif}
 ${TINTED.map((group) => `.chip--${group}{color:var(--${group});background:var(--${group}-bg)}`).join('\n')}
 .chip--made{border:1px dashed var(--made)}

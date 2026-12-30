@@ -30,14 +30,14 @@ const MOST_SENT = 4;
 const STYLE = `
 .said{margin:2px 0 0;font-size:15px}
 .tiles{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 14px;padding:0;list-style:none}
-.tiles small{display:block;color:var(--muted);font-size:12px}
+.tiles small{display:block;color:var(--muted);font-size:13px}
 .tiles span{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
 .tiles s{color:var(--muted);font-weight:400;text-decoration:none}
 .result{margin-top:16px}
 .result h3{margin-bottom:6px}
-.signs{margin-top:10px;font-size:12px;color:var(--muted)}
+.signs{margin-top:10px;font-size:13px;color:var(--muted)}
 .full li{margin:4px 0;overflow-wrap:anywhere}
-.kept{margin:0 0 14px;font-size:12px;color:var(--muted)}
+.kept{margin:0 0 14px;font-size:13px;color:var(--muted)}
 ${WATERFALL_STYLE}${SITUATION_STYLE}${LINES_STYLE}`;
 
 /** Says where the only time on the page comes from. */

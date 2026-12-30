@@ -34,9 +34,9 @@ const STYLE = `
 .own,.proof{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
 .links{font-size:13px}
 .safe{display:grid;gap:8px;margin:10px 0 0;padding-left:20px}
-.to-map{padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:600 13px/1.5 system-ui,sans-serif;cursor:pointer}
+.to-map{padding:4px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--card);color:var(--fg);font:600 13px/1.5 system-ui,sans-serif;cursor:pointer}
 .to-map:hover{border-color:var(--accent);background:var(--accent-bg)}
-.to-map:active{background:var(--line)}
+.to-map:active{background:var(--accent-bg)}
 .to-map .arrow{display:none}
 @media (max-width:600px){.to-map .wide{display:none}.to-map .arrow{display:inline}}
 .viewer:has([name=view][value=code]:checked) .proof,.viewer:has([name=view][value=definitions]:checked) .own{display:none}

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { compareRuns } from '../lib/runs/compare-runs.mjs';
 import { readCalls } from '../lib/runs/read-calls.mjs';
+import { openTestBrowser } from '../test-support/browser.mjs';
 import { madeCall } from '../test-support/calls.mjs';
+import { assertClear } from '../test-support/contrast.mjs';
 import { SERVICE } from '../test-support/forms.mjs';
 import { PULL, mainOf } from '../test-support/pull-request.mjs';
 import { renderBugFix } from './bug-fix.mjs';
@@ -116,5 +118,27 @@ describe('renderBugFix', () => {
 
 		assert.match(html, /alt="An order with a gift card, before the change: wrong"/);
 		assert.match(html, /It stops at <code translate="no">Click Menu<\/code>/);
+	});
+});
+
+describe('what stands on the page', () => {
+	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
+		assertClear(page()));
+
+	it('makes a link that stands alone tall enough to select', async (test) => {
+		const browser = await openTestBrowser();
+
+		test.after(() => browser.close());
+
+		const tab = await browser.newPage();
+
+		await tab.setContent(page());
+
+		const heights = await tab
+			.locator('.because .where')
+			.evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
+
+		assert.equal(heights.length, 2);
+		assert.ok(Math.min(...heights) >= 24, `${heights}`);
 	});
 });

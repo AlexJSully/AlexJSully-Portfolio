@@ -230,7 +230,7 @@ export const SHAPE_STYLE = `
 .outline{fill:var(--card);stroke:var(--muted);stroke-width:1}
 .stroke{fill:none;stroke:var(--muted);stroke-width:1}
 .dot{fill:var(--muted)}
-.shapes{gap:4px 14px;margin:10px 0 0;font-size:12px;color:var(--muted)}
+.shapes{gap:4px 14px;margin:10px 0 0;font-size:13px;color:var(--muted)}
 .shapes span{display:inline-flex;align-items:center;gap:6px}
 .shapes svg{flex:none}
 .shapes :is(.outline,.stroke){stroke-width:3.5}

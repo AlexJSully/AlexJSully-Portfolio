@@ -13,10 +13,10 @@ export const RUNS_STYLE = `
 .figure .row{justify-content:space-between;margin-bottom:4px}
 .runs{display:grid;grid-template-columns:max-content minmax(0,1fr) minmax(74px,max-content);gap:2px 12px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
 .runs strong{font-size:16px}
-.track{position:relative;height:20px;margin:0 6px;background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat}
-.track i{position:absolute;top:5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;opacity:.65;left:var(--x);background:var(--side)}
+.track{position:relative;height:20px;margin:0 6px;background:linear-gradient(var(--edge),var(--edge)) center/100% 1px no-repeat}
+.track i{position:absolute;top:5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;box-shadow:0 0 0 1px var(--card);left:var(--x);background:var(--side)}
 .track i::after{content:"";position:absolute;inset:-5px -3px}
-.track i:hover{opacity:1;outline:2px solid var(--fg);outline-offset:1px}
+.track i:hover{outline:2px solid var(--fg);outline-offset:1px}
 .track b{position:absolute;top:0;width:2px;height:20px;margin-left:-1px;left:var(--x);background:var(--fg)}
 .fold .figures{margin-top:12px}
 @media (forced-colors:active){.track,.track i,.track b{forced-color-adjust:none}}

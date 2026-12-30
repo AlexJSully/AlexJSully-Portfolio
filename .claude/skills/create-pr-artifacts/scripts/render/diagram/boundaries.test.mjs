@@ -50,7 +50,7 @@ describe('framesOf', () => {
 			{ x: 500, y: 500, width: 40, height: 20 },
 		]);
 
-		assert.deepEqual([...frame], [['net', { x: 16, y: 8, width: 168, height: 106 }]]);
+		assert.deepEqual([...frame], [['net', { x: 16, y: 7, width: 168, height: 107 }]]);
 	});
 });
 

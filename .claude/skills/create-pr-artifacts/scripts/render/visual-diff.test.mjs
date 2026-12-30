@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
+import { assertClear } from '../test-support/contrast.mjs';
 import { PULL } from '../test-support/pull-request.mjs';
 import { renderVisualDiff } from './visual-diff.mjs';
 
@@ -311,4 +312,21 @@ describe('the pins of a page', () => {
 		assert.match(await size('desktop').innerText(), /no change$/);
 		assert.equal(await toggle().isVisible(), false);
 	});
+});
+
+describe('what stands on the page', () => {
+	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
+		assertClear(
+			renderVisualDiff(PR, [
+				state([
+					view(
+						'desktop',
+						{},
+						{ regions: [{ x: 10, y: 10, width: 20, height: 10, pixels: 9 }], names: ['div "Results"'] },
+					),
+					view('mobile'),
+				]),
+				state([view('desktop'), view('mobile')], { title: 'Menu' }),
+			]),
+		));
 });

@@ -237,9 +237,3 @@ export function declare(light, dark) {
 		)
 		.join(';');
 }
-
-/** The custom properties of the groups on the standard page. */
-export const GROUP_PROPERTIES = declare(
-	pickGroupColours(SURFACES.light, null).colours,
-	pickGroupColours(SURFACES.dark, null).colours,
-);

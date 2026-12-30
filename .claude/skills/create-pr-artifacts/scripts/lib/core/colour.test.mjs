@@ -71,6 +71,14 @@ describe('makeReadable', () => {
 		assert.ok(colourfulness(pale) > 0.2);
 	});
 
+	it('moves a colour as far as another limit needs', () => {
+		const white = [[255, 255, 255]];
+		const [line, clear] = [3, 7].map((least) => contrast(makeReadable([209, 217, 224], white, least), white[0]));
+
+		assert.ok(line >= 3 && line < READABLE, `${line}`);
+		assert.ok(clear >= 7, `${clear}`);
+	});
+
 	it('returns nothing when no colour can be read on every background', () =>
 		assert.equal(
 			makeReadable(

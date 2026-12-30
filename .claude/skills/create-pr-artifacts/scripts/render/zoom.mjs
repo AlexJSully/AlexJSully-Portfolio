@@ -5,10 +5,10 @@ import { LEAST_TOUCH, handler } from './html.mjs';
 /** Style of the buttons, and of the drawings that they zoom, whose `--w` is their own width in pixels. */
 export const ZOOM_STYLE = `
 .drawing{width:calc(var(--w)*var(--zoom,1)*1px);height:auto;max-width:none}
-.zooms{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
+.zooms{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--edge);border-radius:8px;background:var(--inset)}
 .zooms button{min-width:30px;padding:4px 8px;border:1px solid transparent;border-radius:6px;background:none;color:var(--fg);font:600 13px/1.5 system-ui,sans-serif;cursor:pointer}
 .zooms button:hover{border-color:var(--accent)}
-.zooms button:active{background:var(--line)}
+.zooms button:active{background:var(--accent-bg)}
 .viewer:has(.drawing) :is(.compare-view,.diagram){touch-action:pan-x pan-y;overscroll-behavior-x:contain}
 .movable{cursor:grab;user-select:none}
 .dragging,.dragging *{cursor:grabbing!important;scroll-behavior:auto!important}
@@ -18,9 +18,9 @@ export const ZOOM_STYLE = `
 `;
 
 /**
- * Runs in the page: zooms and moves the diagrams of a viewer. What is under the pointer, or in the middle without one, stays
- * where it is while they zoom. The wheel zooms once the pointer has moved inside a diagram or has rested there, so that a
- * page that scrolls past goes on scrolling.
+ * Runs in the page: zooms and moves the diagrams of a viewer. A zoom glides to its size, a little in each frame, and what
+ * is under the pointer, or in the middle without one, stays where it is. The wheel zooms once the pointer has moved inside
+ * a diagram or has rested there, so that a page that scrolls past goes on scrolling.
  */
 function zoomDiagram(event) {
 	const LEAST = 0.25;
@@ -28,89 +28,152 @@ function zoomDiagram(event) {
 	const STEP = 1.25;
 	const REST_MS = 300;
 	const LEAST_DRAG = 4;
+	/** How long a glide takes to get about two thirds of the way, and how little of it is left when it ends. */
+	const GLIDE_MS = 70;
+	const LEAST_LEFT = 0.002;
+	const FRAME_MS = 16;
+	/** How far the wheel turns to zoom by about 2.7 times, alone and with Ctrl or ⌘, which a pinch on a trackpad sends. */
+	const TURN = 600;
+	const PINCH_TURN = 100;
+	/** The most that one event of the wheel zooms, as a logarithm. */
+	const MOST_TURN = 0.18;
 	const viewer = event.currentTarget;
 	const frame = viewer.querySelector('.compare-view,.diagram');
 	const { type, target, key } = event;
-	const now = Number(viewer.style.getPropertyValue('--zoom') || 1);
 	const onButton = target.closest?.('[data-zoom]')?.dataset.zoom;
-	const set = (zoom) => viewer.style.setProperty('--zoom', Math.min(MOST, Math.max(LEAST, zoom)).toFixed(3));
+	const shown = () => Number(viewer.style.getPropertyValue('--zoom') || 1);
+	const limit = (zoom) => Math.min(MOST, Math.max(LEAST, zoom));
+	const set = (zoom) => viewer.style.setProperty('--zoom', limit(zoom).toFixed(4));
+	const wanted = viewer.glide?.zoom ?? shown();
+	const isTooLarge = () => frame.scrollWidth > frame.clientWidth + 1 || frame.scrollHeight > frame.clientHeight + 1;
+	const mark = () => frame.classList.toggle('movable', isTooLarge());
 	const say = () => {
-		const zoom = Number(viewer.style.getPropertyValue('--zoom'));
-
-		viewer.querySelector('[data-zoomed]').textContent = `Zoom ${Math.round(100 * zoom)}%`;
+		viewer.querySelector('[data-zoomed]').textContent = `Zoom ${Math.round(100 * shown())}%`;
 		mark();
 	};
-	const mark = () => {
-		const isMovable = frame.scrollWidth > frame.clientWidth + 1 || frame.scrollHeight > frame.clientHeight + 1;
-
-		frame.classList.toggle('movable', isMovable);
-	};
-	const reset = () => {
-		frame.style.height = '';
-		set(1);
-		frame.scrollTo({ left: 0, top: 0, behavior: 'instant' });
-		say();
-	};
-	const fit = () => {
-		let low = LEAST;
-		let high = 1;
-
-		frame.style.height = '';
-		set(high);
-
-		// How wide a comparison is depends on whether its sides are beside each other, so the page itself is asked.
-		for (let round = 0; round < 8 && high - low > 0.01; round += 1) {
-			const isTooLarge = frame.scrollWidth > frame.clientWidth + 1 || frame.scrollHeight > frame.clientHeight + 1;
-
-			if (round === 0 && !isTooLarge) {
-				break;
-			}
-
-			if (isTooLarge) {
-				high = Number(viewer.style.getPropertyValue('--zoom'));
-			} else {
-				low = Number(viewer.style.getPropertyValue('--zoom'));
-			}
-
-			set((low + high) / 2);
+	const halt = () => {
+		if (viewer.glide) {
+			cancelAnimationFrame(viewer.glide.next);
+			viewer.glide = null;
+			say();
 		}
-
-		if (frame.scrollWidth > frame.clientWidth + 1 || frame.scrollHeight > frame.clientHeight + 1) {
-			set(low);
-		}
-
-		frame.scrollTo({ left: 0, top: 0, behavior: 'instant' });
-		say();
 	};
-	const zoomTo = (zoom, at) => {
+	const placeOf = (at) => {
 		const view = frame.getBoundingClientRect();
-		const x = at?.x ?? view.left + frame.clientWidth / 2;
-		const y = at?.y ?? view.top + frame.clientHeight / 2;
+
+		return at ?? { x: view.left + frame.clientWidth / 2, y: view.top + frame.clientHeight / 2 };
+	};
+	// The point of a drawing that stays where it is, as a part of its width and height.
+	const pointAt = (at) => {
+		const { x, y } = placeOf(at);
 		const drawings = [...frame.querySelectorAll('.drawing')];
 		const isUnder = (box) => box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
 		const drawing = drawings.findLast((item) => isUnder(item.getBoundingClientRect())) ?? drawings[0];
-		const before = drawing.getBoundingClientRect();
+		const box = drawing.getBoundingClientRect();
+
+		return { drawing, across: (x - box.left) / box.width, down: (y - box.top) / box.height };
+	};
+	const putBack = ({ drawing, across, down }, at) => {
+		const { x, y } = placeOf(at);
+		const box = drawing.getBoundingClientRect();
+
+		frame.scrollTo({
+			left: frame.scrollLeft + box.left + across * box.width - x,
+			top: frame.scrollTop + box.top + down * box.height - y,
+			behavior: 'instant',
+		});
+	};
+	// Goes on from where another glide is, and `draw` places the drawing with what is left of the way.
+	const glideTo = (zoom, draw, about = {}) => {
+		const from = shown();
+		const glide = { ...about, zoom: limit(zoom), last: viewer.glide?.last };
+		let left = 1;
+		let gone = 0;
+		const step = (time) => {
+			// After a frame that took long, it goes on from where it was and does not jump ahead.
+			gone += Math.min(2 * FRAME_MS, glide.last ? time - glide.last : FRAME_MS) / GLIDE_MS;
+			// The wheel is already turning, so only a button or a key starts slowly.
+			left = Math.exp(-gone) * (glide.at ? 1 : 1 + gone);
+			glide.last = time;
+
+			if (left < LEAST_LEFT || matchMedia('(prefers-reduced-motion:reduce)').matches) {
+				left = 0;
+			}
+
+			set(glide.zoom * (from / glide.zoom) ** left);
+			draw(left);
+
+			if (left) {
+				glide.next = requestAnimationFrame(step);
+			} else {
+				viewer.glide = null;
+				say();
+			}
+		};
+
+		cancelAnimationFrame(viewer.glide?.next);
+		viewer.glide = glide;
+		glide.next = requestAnimationFrame(step);
+	};
+	const zoomTo = (zoom, at) => {
+		const { glide } = viewer;
+		const isSame = glide?.point && glide.at?.x === at?.x && glide.at?.y === at?.y;
+		const point = isSame ? glide.point : pointAt(at);
 
 		// The frame keeps its height under a pointer, which would otherwise be outside of it when the drawing shrinks.
 		if (at) {
 			frame.style.height ||= `${frame.offsetHeight}px`;
 		}
 
+		glideTo(zoom, () => putBack(point, at), { point, at });
+	};
+	// Goes to a zoom at the top left corner, in a frame that is as tall as the drawing then needs.
+	const goHome = (zoom) => {
+		const from = { zoom: shown(), left: frame.scrollLeft, top: frame.scrollTop, height: frame.offsetHeight };
+
+		frame.style.height = '';
 		set(zoom);
 
-		const moved = (start, size, place) => {
-			const after = drawing.getBoundingClientRect();
+		const height = frame.offsetHeight;
 
-			return ((place - before[start]) / before[size]) * after[size] + after[start] - place;
-		};
-
-		frame.scrollTo({
-			left: frame.scrollLeft + moved('left', 'width', x),
-			top: frame.scrollTop + moved('top', 'height', y),
-			behavior: 'instant',
+		set(from.zoom);
+		frame.style.height = `${from.height}px`;
+		frame.scrollTo({ left: from.left, top: from.top, behavior: 'instant' });
+		glideTo(zoom, (left) => {
+			frame.style.height = left ? `${height + (from.height - height) * left}px` : '';
+			frame.scrollTo({ left: from.left * left, top: from.top * left, behavior: 'instant' });
 		});
+	};
+	// How wide a comparison is depends on whether its sides are beside each other, so the page itself is asked.
+	const sizeThatFits = () => {
+		const before = { zoom: shown(), left: frame.scrollLeft, top: frame.scrollTop, height: frame.style.height };
+		let low = LEAST;
+		let high = 1;
 
-		say();
+		frame.style.height = '';
+		set(high);
+
+		if (isTooLarge()) {
+			while (high - low > 0.005) {
+				const middle = (low + high) / 2;
+
+				set(middle);
+
+				if (isTooLarge()) {
+					high = middle;
+				} else {
+					low = middle;
+				}
+			}
+		} else {
+			low = high;
+		}
+
+		set(before.zoom);
+		frame.style.height = before.height;
+		frame.scrollTo({ left: before.left, top: before.top, behavior: 'instant' });
+
+		return low;
 	};
 
 	if (type === 'wheel') {
@@ -122,7 +185,7 @@ function zoomDiagram(event) {
 		}
 
 		const rested = event.timeStamp - (viewer.wheeledAt ?? event.timeStamp) > REST_MS;
-		const isAtLimit = event.deltaY > 0 ? now <= LEAST : now >= MOST;
+		const isAtLimit = event.deltaY > 0 ? wanted <= LEAST : wanted >= MOST;
 
 		viewer.wheeledAt = event.timeStamp;
 		viewer.isReady ||= rested;
@@ -133,10 +196,11 @@ function zoomDiagram(event) {
 		}
 
 		if (isAsked || (viewer.isReady && !viewer.isSpent)) {
-			const turned = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+			const turned = (event.deltaY * (event.deltaMode === 1 ? 16 : 1)) / (isAsked ? PINCH_TURN : TURN);
+			const by = Math.exp(-Math.max(-MOST_TURN, Math.min(MOST_TURN, turned)));
 
 			event.preventDefault();
-			zoomTo(now * Math.exp(-Math.max(-25, Math.min(25, turned)) / 100), { x: event.clientX, y: event.clientY });
+			zoomTo(wanted * by, { x: event.clientX, y: event.clientY });
 		}
 	} else if (type === 'pointerover') {
 		viewer.lastAt ??= `${event.screenX} ${event.screenY}`;
@@ -173,6 +237,12 @@ function zoomDiagram(event) {
 
 		if (!drag.isMoving && Math.hypot(x, y) > LEAST_DRAG && frame.classList.contains('movable')) {
 			drag.isMoving = true;
+
+			if (viewer.glide) {
+				halt();
+				Object.assign(drag, { left: frame.scrollLeft + x, top: frame.scrollTop + y });
+			}
+
 			frame.setPointerCapture(event.pointerId);
 			frame.classList.add('dragging');
 		}
@@ -191,18 +261,28 @@ function zoomDiagram(event) {
 	} else if (type === 'touchstart' || type === 'touchmove') {
 		const [one, other] = event.touches;
 
-		if (other && frame.contains(target)) {
+		if (!frame.contains(target)) {
+			return;
+		}
+
+		if (type === 'touchstart') {
+			halt();
+		}
+
+		if (other) {
 			const apart = Math.hypot(one.clientX - other.clientX, one.clientY - other.clientY);
+			const at = { x: (one.clientX + other.clientX) / 2, y: (one.clientY + other.clientY) / 2 };
 
 			event.preventDefault();
 
+			// Two fingers hold the drawing: it follows them at once, and does not glide.
 			if (type === 'touchstart') {
-				viewer.pinch = { apart, zoom: now };
+				frame.style.height ||= `${frame.offsetHeight}px`;
+				viewer.pinch = { apart, zoom: shown(), point: pointAt(at) };
 			} else if (viewer.pinch) {
-				zoomTo((viewer.pinch.zoom * apart) / viewer.pinch.apart, {
-					x: (one.clientX + other.clientX) / 2,
-					y: (one.clientY + other.clientY) / 2,
-				});
+				set((viewer.pinch.zoom * apart) / viewer.pinch.apart);
+				putBack(viewer.pinch.point, at);
+				say();
 			}
 		}
 	} else if (type === 'keydown') {
@@ -212,21 +292,21 @@ function zoomDiagram(event) {
 			event.preventDefault();
 
 			if (action) {
-				zoomTo(now * action);
+				zoomTo(wanted * action);
 			} else {
-				reset();
+				goHome(1);
 			}
 		}
 	} else if (type === 'dblclick') {
 		if (frame.contains(target) && !target.closest('.box,.link,.words,.frame-name,button,input')) {
-			reset();
+			goHome(1);
 		}
 	} else if (onButton === 'fit') {
-		fit();
+		goHome(sizeThatFits());
 	} else if (onButton === 'reset') {
-		reset();
+		goHome(1);
 	} else if (onButton) {
-		zoomTo(now * (onButton === 'in' ? STEP : 1 / STEP));
+		zoomTo(wanted * (onButton === 'in' ? STEP : 1 / STEP));
 	}
 }
 

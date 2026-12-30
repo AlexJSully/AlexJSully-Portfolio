@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { openPage } from '../lib/browser/browser.mjs';
 import { pageProblems } from '../lib/core/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
+import { assertClear } from '../test-support/contrast.mjs';
 import { PULL } from '../test-support/pull-request.mjs';
 import { renderCodeTour } from './code-tour.mjs';
 
@@ -224,4 +225,9 @@ describe('renderCodeTour', () => {
 		assert.ok(!bare.includes('class="diagram'));
 		assert.ok(!bare.includes('Not on the tour'));
 	});
+});
+
+describe('what stands on the page', () => {
+	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
+		assertClear(renderCodeTour(PULL, TOUR, FILES)));
 });

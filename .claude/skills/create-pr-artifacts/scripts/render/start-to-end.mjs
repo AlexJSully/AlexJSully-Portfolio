@@ -15,7 +15,7 @@ export const ENDS_STYLE = `
 .ends>div{display:grid;gap:6px;align-content:start;min-width:0;padding:10px 12px;border:1px solid var(--line);border-top:3px solid var(--muted);border-radius:8px}
 .ends .ends-after{border-top-color:var(--fg)}
 .ends h3 span{color:var(--muted);font-weight:400}
-.ends :is(td,th){padding:3px 8px;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}
+.ends :is(td,th){padding:3px 8px;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}
 .ends .sign{width:1ch;padding-right:0}
 `;
 

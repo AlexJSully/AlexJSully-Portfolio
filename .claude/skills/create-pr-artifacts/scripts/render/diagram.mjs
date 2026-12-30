@@ -84,9 +84,9 @@ export const DIAGRAM_STYLE = `${SHAPE_STYLE}${BOX_STYLE}${ZOOM_STYLE}
 .tip{fill:var(--muted);fill:context-stroke}
 .frame{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:2 4;stroke-linecap:round}
 .frame-name rect{fill:var(--inset)}
-.frame-name text{fill:var(--muted);font-size:12px;font-weight:650}
+.frame-name text{fill:var(--muted);font-size:13px;font-weight:650}
 .words rect{fill:var(--inset)}
-.words text{fill:var(--fg);font-size:12px}
+.words text{fill:var(--fg);font-size:13px}
 .as-text{margin-top:8px;font-size:13px}
 .as-text ul{padding-left:20px;margin-top:6px}
 `;
@@ -244,7 +244,7 @@ function middleOf(arrow, layout, at) {
 function sizeOfWords(label) {
 	const lines = wrap(label, EDGE_LABEL_CHARS);
 
-	return { width: Math.max(...lines.map((line) => line.length)) * 6.6 + 10, height: lines.length * 14 + 5 };
+	return { width: Math.max(...lines.map((line) => line.length)) * 7.1 + 10, height: lines.length * 15 + 5 };
 }
 
 /**
@@ -285,7 +285,7 @@ function drawWords(label, { x, y }, index) {
 	const { width, height } = sizeOfWords(label);
 	const text = wrap(label, EDGE_LABEL_CHARS).map(
 		(line, index) =>
-			`<text text-anchor="middle" x="${round(x)}" y="${round(y - height / 2 + 13 + index * 14)}">${escapeHtml(line)}</text>`,
+			`<text text-anchor="middle" x="${round(x)}" y="${round(y - height / 2 + 14 + index * 15)}">${escapeHtml(line)}</text>`,
 	);
 
 	return `<g class="words e${index}"><rect x="${round(x - width / 2)}" y="${round(y - height / 2)}" width="${round(width)}" height="${height}" rx="4"/>${text.join('')}</g>`;
