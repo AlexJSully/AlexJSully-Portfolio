@@ -9,11 +9,10 @@ const named = (words) => new RegExp(`^${BEFORE}(?:${words})${AFTER}$`);
 
 /** The names that say what a colour stands for, by the group of tags that takes it. */
 const NAMES = {
-	new: [named('diff-(?:add(?:ed|ition)?|new|insert(?:ed)?)|added|addition|inserted'), named('success|positive|ok')],
-	removed: [
-		named('diff-(?:removed?|deleted?|deletion)|removed|deleted|deletion'),
-		named('error|danger|destructive|negative|critical'),
-	],
+	better: [named('success|positive|ok')],
+	worse: [named('error|danger|destructive|negative|critical')],
+	new: [named('diff-(?:add(?:ed|ition)?|new|insert(?:ed)?)|added|addition|inserted')],
+	removed: [named('diff-(?:removed?|deleted?|deletion)|removed|deleted|deletion')],
 	changed: [named('diff-(?:changed?|modified)|modified|changed'), named('info|information|informative|notice')],
 	attention: [named('warning|warn|caution|attention')],
 };

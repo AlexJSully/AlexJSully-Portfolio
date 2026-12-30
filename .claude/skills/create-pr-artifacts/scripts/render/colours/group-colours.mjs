@@ -18,7 +18,8 @@ import { TINTED } from './chip.mjs';
  * The colours of a project that are no part of its page, each as `#rrggbb`.
  *
  * @typedef {object} GroupTokens
- * @property {Record<string, string>} named The colours whose names say `new`, `changed`, `removed` or `attention`.
+ * @property {Record<string, string>} named The colours whose names say `better`, `worse`, `new`,
+ *     `changed`, `removed` or `attention`.
  * @property {string[]} palette Every other colour that is not grey.
  * @property {Record<string, string>} syntax The colours of highlighted code, by the kind of word.
  */
@@ -34,20 +35,20 @@ export const DEFAULTS = {
 	light: {
 		made: '#7a28c4',
 		better: '#00666b',
-		worse: '#8a5200',
+		worse: '#c4001d',
 		new: '#116329',
 		changed: '#0757b5',
-		removed: '#a40e26',
+		removed: '#82071e',
 		behaviour: '#b0127f',
 		attention: '#ffd33d',
 	},
 	dark: {
 		made: '#c3a0ff',
 		better: '#3fd0d4',
-		worse: '#ffa657',
+		worse: '#ff5f56',
 		new: '#56d364',
 		changed: '#6cb0ff',
-		removed: '#ff7b72',
+		removed: '#ffa198',
 		behaviour: '#ff8fd8',
 		attention: '#ffd33d',
 	},
@@ -117,8 +118,17 @@ function readableOnTint(colour, backgrounds, card) {
 	return null;
 }
 
-/** How many degrees a standard colour turns, in order, where the project's own colours are too close to it. */
-const TURNS = [0, 8, -8, 16, -16, 24, -24, 32, -32];
+/** How far a standard colour moves to black or white, in order, where the project's own colours are too close to it. */
+const SHADES = [0, 0.15, 0.3, 0.45];
+
+/** How many degrees it turns, in order, where no shade of it is far enough from them. */
+const TURNS = [8, -8, 16, -16, 24, -24, 32, -32];
+
+/** Returns what a group can have in place of a colour of the project, the best first: red stays red as long as it can. */
+const standardColours = (standard, towards) => [
+	...SHADES.map((part) => mix(standard, towards, part)),
+	...TURNS.map((degrees) => turnHue(standard, degrees)),
+];
 
 /** Returns the project's colours that a group could have, the best first. */
 function ownColours(group, standard, { named, palette }) {
@@ -138,10 +148,11 @@ function ownColours(group, standard, { named, palette }) {
  * @param {GroupTokens} tokens The colours of the project.
  * @param {(group: string, colour: import('../../lib/core/colour/colour.mjs').Colour) => import('../../lib/core/colour/colour.mjs').Colour | null} write
  *     Returns a colour as it can be read on the page.
+ * @param {import('../../lib/core/colour/colour.mjs').Colour} towards Black or white, whichever can be read on the page.
  * @returns {{ picked: Record<string, import('../../lib/core/colour/colour.mjs').Colour>, own: string[] } | null} The colours, and the
  *     groups that have one of the project, or `null` when one of them finds none.
  */
-function pickApart(standards, tokens, write) {
+function pickApart(standards, tokens, write, towards) {
 	const picked = {};
 	const own = [];
 	const groups = Object.keys(standards);
@@ -159,12 +170,7 @@ function pickApart(standards, tokens, write) {
 		const standard = parseColour(standards[group]);
 		const ownColour = firstApart(group, ownColours(group, standard, tokens));
 
-		picked[group] =
-			ownColour ??
-			firstApart(
-				group,
-				TURNS.map((degrees) => (degrees === 0 ? standard : turnHue(standard, degrees))),
-			);
+		picked[group] = ownColour ?? firstApart(group, standardColours(standard, towards));
 
 		if (!picked[group]) {
 			return null;
@@ -189,7 +195,7 @@ function pickApart(standards, tokens, write) {
  */
 export function pickGroupColours(surfaces, tokens) {
 	const [page, card, inset, fg] = ['page', 'card', 'inset', 'fg'].map((name) => parseColour(surfaces[name]));
-	const theme = isDark(card) ? 'dark' : 'light';
+	const [theme, towards] = isDark(card) ? ['dark', WHITE] : ['light', BLACK];
 	const none = { named: {}, palette: [], syntax: {} };
 	const write = (group, colour) => {
 		if (group !== 'attention') {
@@ -198,7 +204,8 @@ export function pickGroupColours(surfaces, tokens) {
 
 		return contrast(inkOn(colour), colour) >= READABLE ? colour : null;
 	};
-	const found = pickApart(DEFAULTS[theme], tokens ?? none, write) ?? pickApart(DEFAULTS[theme], none, write);
+	const found =
+		pickApart(DEFAULTS[theme], tokens ?? none, write, towards) ?? pickApart(DEFAULTS[theme], none, write, towards);
 
 	if (!found) {
 		return null;

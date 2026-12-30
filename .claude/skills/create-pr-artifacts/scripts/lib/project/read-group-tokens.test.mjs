@@ -18,20 +18,22 @@ describe('sortGroupTokens', () => {
 				['--syntax-keyword', '#aa0000'],
 			]),
 			{
-				named: { new: '#0a7d33', removed: '#c62828', changed: '#0d6efd', attention: '#ffb300' },
+				named: { better: '#0a7d33', worse: '#c62828', changed: '#0d6efd', attention: '#ffb300' },
 				palette: ['#7a28c4'],
 				syntax: { keyword: '#aa0000' },
 			},
 		);
 	});
 
-	it('takes the colour of a diff before that of a state', () => {
-		assert.equal(
+	it('tells the colours of a diff from those of a state', () => {
+		assert.deepEqual(
 			sortGroupTokens([
-				['--success', '#00ff00'],
+				['--success', '#00c853'],
 				['--diff-added', '#0a7d33'],
-			]).named.new,
-			'#0a7d33',
+				['--danger', '#d32f2f'],
+				['--diff-removed', '#8b0000'],
+			]).named,
+			{ better: '#00c853', worse: '#d32f2f', new: '#0a7d33', removed: '#8b0000' },
 		);
 	});
 
@@ -75,15 +77,15 @@ describe('readGroups', () => {
 			[`error: { main: '#c62828' }`],
 		);
 
-		assert.deepEqual(groups.light.named, { new: '#0a7d33', removed: '#c62828' });
-		assert.deepEqual(groups.dark.named, { new: '#5ee08a', removed: '#c62828' });
+		assert.deepEqual(groups.light.named, { better: '#0a7d33', worse: '#c62828' });
+		assert.deepEqual(groups.dark.named, { better: '#5ee08a', worse: '#c62828' });
 	});
 
 	it('keeps the colours of a theme when the other one has none', () => {
 		const groups = readGroups(['@media (prefers-color-scheme:dark){:root{--success:#5ee08a}}']);
 
 		assert.equal(groups.light, null);
-		assert.deepEqual(groups.dark.named, { new: '#5ee08a' });
+		assert.deepEqual(groups.dark.named, { better: '#5ee08a' });
 	});
 
 	it('returns nothing for a project without colours', () => {

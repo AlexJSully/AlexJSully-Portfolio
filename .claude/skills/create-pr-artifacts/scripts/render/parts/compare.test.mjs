@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { openPage } from '../../lib/browser/browser.mjs';
 import { openTestBrowser } from '../../test-support/browser.mjs';
+import { ZOOMABLE, ZOOM_STYLE } from '../diagram/zoom.mjs';
 import { compareStyle, renderChoices, renderComparison, renderModes, stackStyle } from './compare.mjs';
 import { renderViewer } from './viewer.mjs';
 
@@ -104,6 +105,87 @@ describe('renderComparison', () => {
 	});
 
 	it('names what is compared', () => assert.match(COMPARISON, /aria-label="Menu &lt;open&gt;"/));
+});
+
+describe('a comparison whose frame is taller than its pictures', () => {
+	const drawing = '<svg class="drawing" viewBox="0 0 600 300" style="--w:600;display:block"></svg>';
+	const zoomable = renderComparison({
+		label: 'Parts',
+		sides: { before: { name: 'Before', picture: drawing }, after: { name: 'After', picture: drawing } },
+		scrolls: true,
+	});
+	let browser;
+	let page;
+
+	before(async () => {
+		browser = await openTestBrowser();
+	});
+
+	after(() => browser?.close());
+
+	/** Opens the comparison in a box as tall as `height` asks for, whose drawings have a quarter of their size. */
+	async function open(height, width = 800) {
+		page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+		await page.setContent(
+			`<!doctype html><style>body{margin:0}main{width:${width}px}.sr{position:absolute;opacity:0}.box{display:grid;height:${height}}${compareStyle()}${ZOOM_STYLE}</style><main>${renderViewer(renderModes('parts'), `<div class="box">${zoomable}</div>`, ZOOMABLE)}</main>`,
+		);
+	}
+
+	const boxOf = (selector) => page.locator(selector).boundingBox();
+
+	/** Checks that the line and both sides end where the frame ends, and that nothing scrolls for it. */
+	async function checkFull() {
+		const frame = await boxOf('.compare-view');
+		const end = frame.y + frame.height;
+
+		for (const selector of ['.line', '.grab', '.shot--before', '.shot--after']) {
+			const { y, height } = await boxOf(selector);
+
+			assert.ok(Math.abs(y + height - end) < 1.5, `${selector} ends at ${y + height}, the frame at ${end}`);
+		}
+
+		assert.ok(await page.locator('.compare-view').evaluate((view) => view.scrollHeight <= view.clientHeight));
+	}
+
+	it('has a curtain as tall as the frame after the wheel has made the drawing small', async () => {
+		await open('auto');
+
+		const { height } = await boxOf('.compare-view');
+
+		await page.mouse.move(300, 150);
+		await page.mouse.move(310, 150);
+
+		for (let count = 0; count < 12; count += 1) {
+			await page.mouse.wheel(0, 200);
+		}
+
+		await page.waitForFunction(() => {
+			const viewer = document.querySelector('.viewer');
+
+			return !viewer.glide && Number(viewer.style.getPropertyValue('--zoom')) === 0.25;
+		});
+		assert.equal((await boxOf('.compare-view')).height, height);
+		await checkFull();
+	});
+
+	it('has a frame and a curtain as tall as what the comparison stands in', async () => {
+		await open('500px');
+		await checkFull();
+
+		const [compare, bar] = [await boxOf('.compare'), await boxOf('.bar--wipe')];
+
+		assert.ok(Math.abs(compare.y + compare.height - bar.y - bar.height) < 1.5, 'the slider is at the end');
+	});
+
+	it('keeps the second picture of a stacked split right under the first', async () => {
+		await open('700px', 500);
+		await page.locator('label', { hasText: 'Split' }).click();
+
+		const [first, name] = [await boxOf('.shot--before'), await boxOf('.side-name--after')];
+
+		assert.equal(first.height, (await boxOf('.shot--before .drawing')).height);
+		assert.equal(name.y, first.y + first.height);
+	});
 });
 
 describe('stackStyle', () => {

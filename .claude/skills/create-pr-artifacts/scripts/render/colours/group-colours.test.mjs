@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { READABLE, contrast, difference, parseColour } from '../../lib/core/colour/colour.mjs';
+import { READABLE, contrast, difference, hueDifference, parseColour } from '../../lib/core/colour/colour.mjs';
 import { TINTED } from './chip.mjs';
 import { DEFAULTS, LEAST_DIFFERENCE, SURFACES, SYNTAX_KINDS, pickGroupColours } from './group-colours.mjs';
 
 const GROUPS = Object.keys(DEFAULTS.light);
 const OWN = {
-	named: { new: '#00a35c', removed: '#d6004b', changed: '#3355ff', attention: '#ff9900' },
-	palette: ['#8f3fd1', '#007a9c', '#a85b00', '#c0168f'],
+	named: {
+		better: '#00718f',
+		worse: '#c81e1e',
+		new: '#00a35c',
+		removed: '#5c0f1c',
+		changed: '#3355ff',
+		attention: '#ff9900',
+	},
+	palette: ['#8f3fd1', '#c0168f'],
 	syntax: { keyword: '#aa00aa' },
 };
 const between = (colours, one, other) => contrast(parseColour(colours[one]), parseColour(colours[other]));
@@ -51,9 +58,7 @@ describe('pickGroupColours', () => {
 		it(`takes the colours of a project in the ${theme} theme, readable and apart`, () => {
 			const picked = pickGroupColours(SURFACES[theme], OWN);
 
-			[...Object.keys(OWN.named), 'made', 'worse'].forEach((group) =>
-				assert.ok(picked.own.includes(group), group),
-			);
+			[...Object.keys(OWN.named), 'made'].forEach((group) => assert.ok(picked.own.includes(group), group));
 			checkSet(theme, picked);
 		});
 	}
@@ -76,6 +81,25 @@ describe('pickGroupColours', () => {
 		assert.equal(picked.own.includes('changed'), false);
 		assert.equal(picked.colours.changed, DEFAULTS.light.changed);
 		checkSet('light', picked);
+	});
+
+	it('shows what is wrong in red and what is right in blue or green, with and without the colours of a project', () => {
+		const [red, green, blue] = ['#ff0000', '#00ff00', '#0000ff'].map((colour) => parseColour(colour));
+		const none = { palette: [], syntax: {} };
+
+		for (const theme of ['light', 'dark']) {
+			for (const named of [{}, { worse: '#d32f2f' }, { removed: '#c62828' }, { removed: '#ff5f56' }]) {
+				const { colours } = pickGroupColours(SURFACES[theme], { ...none, named });
+				const [better, worse, removed] = ['better', 'worse', 'removed'].map((name) =>
+					parseColour(colours[name]),
+				);
+
+				assert.ok(hueDifference(worse, red) < 12, `${theme} ${JSON.stringify(named)}: ${colours.worse}`);
+				assert.ok(hueDifference(removed, red) < 20, `${theme} ${JSON.stringify(named)}: ${colours.removed}`);
+				assert.ok(Math.min(hueDifference(better, green), hueDifference(better, blue)) < 60, colours.better);
+				checkSet(theme, { colours });
+			}
+		}
 	});
 
 	it('takes a colour without a telling name only for the group of its hue', () => {

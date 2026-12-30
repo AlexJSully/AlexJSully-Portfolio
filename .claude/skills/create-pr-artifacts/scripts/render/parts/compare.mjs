@@ -32,9 +32,9 @@ export const CHOICES_STYLE = `
 `;
 
 const STYLE = `
-.compare{container-type:inline-size;--split:50%;--fade:50%;border:1px solid var(--line);border-radius:10px;overflow:hidden;isolation:isolate;background:var(--inset)}
-.compare-view{overflow-x:auto}
-.panes{display:grid;grid-template:"before-name after-name" ${NAMES_HEIGHT}px "picture picture" auto/minmax(min-content,1fr) minmax(min-content,1fr)}
+.compare{display:flex;flex-direction:column;container-type:inline-size;--split:50%;--fade:50%;border:1px solid var(--line);border-radius:10px;overflow:hidden;isolation:isolate;background:var(--inset)}
+.compare-view{flex:1 0 auto;overflow-x:auto}
+.panes{display:grid;min-height:100%;grid-template:"before-name after-name" ${NAMES_HEIGHT}px "picture picture" auto/minmax(min-content,1fr) minmax(min-content,1fr)}
 .side-name{position:sticky;top:0;z-index:2;align-self:start;box-sizing:border-box;margin:0;height:${NAMES_HEIGHT}px;padding:5px 12px;overflow:clip;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--inset);font-size:13px;font-weight:600}
 .side-name span{position:sticky;inset-inline:12px}
 .side-name--before{grid-area:before-name-start/before-name-start/picture-end/before-name-end}
@@ -78,7 +78,7 @@ ${shownAs('onion')} .shot--after{clip-path:none;opacity:var(--fade)}
  * @returns {string} CSS.
  */
 export function stackStyle(stackBelow, scope = '') {
-	return `@container (max-width:${stackBelow}px){${shownAs('split')}${scope} .panes{grid-template:"before-name" ${NAMES_HEIGHT}px "before" auto "after-name" ${NAMES_HEIGHT}px "after" auto/minmax(min-content,1fr)}}
+	return `@container (max-width:${stackBelow}px){${shownAs('split')}${scope} .panes{align-content:start;grid-template:"before-name" ${NAMES_HEIGHT}px "before" auto "after-name" ${NAMES_HEIGHT}px "after" auto/minmax(min-content,1fr)}}
 `;
 }
 
