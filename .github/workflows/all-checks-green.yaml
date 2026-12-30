@@ -6,7 +6,7 @@ on:
         types: [opened, synchronize, reopened, ready_for_review]
     # Fires when any run starts or ends, re-runs included, so the status follows a late or repeated run.
     workflow_run:
-        workflows: ["**", "!All checks green"]
+        workflows: ['**', '!All checks green']
         types: [in_progress, completed]
 
 permissions:
