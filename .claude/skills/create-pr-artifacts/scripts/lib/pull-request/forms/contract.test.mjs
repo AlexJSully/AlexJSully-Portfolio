@@ -28,7 +28,6 @@ const OPTION = {
 	notice: 'build',
 	find: 'format',
 	use: '',
-	action: 'Leave out the format',
 	calls: { before: "detect(path, { format: 'a' })", after: 'detect(path)' },
 	ifNothing: 'It is not a parameter any more.',
 	what: 'Named the format.',
@@ -38,7 +37,6 @@ const RENAMED = {
 	...OPTION,
 	find: 'load',
 	use: 'loadGuide',
-	action: 'Call `loadGuide` instead of `load`',
 	calls: { before: "load('a')", after: "loadGuide('a')" },
 	before: at('load', 'load(path: string)', 2),
 	after: at('loadGuide', 'loadGuide(path: string)', 2),
@@ -66,7 +64,6 @@ const OTHER_KINDS = [
 			where: 'Properties of `Card`',
 			find: 'isWide',
 			use: 'size',
-			action: 'Set `size` instead of `isWide`',
 			calls: { before: '<Card isWide />', after: '<Card size="wide" />' },
 		},
 	],
@@ -80,7 +77,6 @@ const OTHER_KINDS = [
 			notice: 'run',
 			find: '/v1/guides',
 			use: '/v2/guides',
-			action: 'Request `/v2/guides`',
 			calls: {
 				before: 'GET /v1/guides\n200 [{ "id": 1 }]',
 				after: 'GET /v2/guides\n200 { "items": [{ "id": 1 }] }',
@@ -97,7 +93,6 @@ const OTHER_KINDS = [
 			notice: 'run',
 			find: '--out-dir',
 			use: '--output',
-			action: 'Pass `--output` instead of `--out-dir`',
 			calls: { before: 'guide build --out-dir site', after: 'guide build --output site' },
 		},
 	],
@@ -111,7 +106,6 @@ const OTHER_KINDS = [
 			notice: 'silent',
 			find: 'cache_minutes',
 			use: 'cache_seconds',
-			action: 'Give the time in seconds, as `cache_seconds`',
 			calls: { before: 'cache_minutes = 5', after: 'cache_seconds = 300' },
 		},
 	],
@@ -228,7 +222,7 @@ describe('contract', () => {
 
 	it('asks for the code of a caller before and after, and for what then happens, unless it is safe', async () => {
 		for (const notice of ['silent', 'run', 'build']) {
-			for (const field of ['find', 'action', 'ifNothing']) {
+			for (const field of ['find', 'ifNothing']) {
 				await assertProblem({ ...OPTION, notice, [field]: '' }, new RegExp(`${field}: needs text`));
 			}
 
@@ -284,18 +278,13 @@ describe('contract', () => {
 		await assertProblem({ ...RESULT, use: 'save()' }, /use: is for code that has to change/);
 	});
 
-	it('refuses a heading that is no instruction', async () => {
-		for (const action of ['`format` is gone', 'If you set a format, drop it', 'You drop the format']) {
-			await assertProblem({ ...OPTION, action }, /action: has to start with what to do/);
-		}
-	});
-
 	it('says what to give in place of the fields of an earlier form', async () => {
 		const problems = await problemsOf([{ ...OPTION, notice: undefined, effect: 'breaks' }]);
 
 		assert.equal(problems.length, 2);
 		assert.match(problems[0], /effect: is not a known field; the fields are .*notice, find, use/);
 		assert.match(problems[1], /notice: must be one of silent, run, build, result, safe/);
+		await assertProblem({ ...OPTION, action: 'Leave out the format' }, /action: is not a known field/);
 	});
 
 	it('wants an entry for each thing that the change names, and nothing that is unknown', async () => {

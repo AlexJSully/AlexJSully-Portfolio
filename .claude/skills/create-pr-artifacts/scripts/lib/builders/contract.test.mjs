@@ -15,7 +15,6 @@ const RENAMED = {
 	notice: 'build',
 	find: 'oldName',
 	use: 'newName',
-	action: 'Call `newName` instead',
 	calls: { before: 'oldName()', after: 'newName()' },
 	ifNothing: 'The import fails.',
 	what: 'Names the second line.',

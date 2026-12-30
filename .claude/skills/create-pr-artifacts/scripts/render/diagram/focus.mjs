@@ -47,6 +47,15 @@ const LIT = [...INKS, ...BACKGROUNDS].map((name) => `--${name}:inherit`).join(';
 /** Height in pixels that a diagram leaves free under the bar, so that the start of the text about a pick is in view. */
 const ROOM_BELOW = 170;
 
+/** Height in pixels of the buttons between a diagram and that text, where each list takes one row. */
+const LISTS_HEIGHT = 130;
+
+/**
+ * Returns the greatest height of the frame of a diagram, with some room left free below it, as a property of the
+ * comparison. The frame has a container of its own, so a container query about the viewer cannot be about the frame.
+ */
+const frameHeight = (room) => `--frame:max(240px,calc(100vh - ${BAR_HEIGHT + room}px))`;
+
 /** Width of the text about a pick beside its diagram, the space between them, and the least height of both, in pixels. */
 const TEXT_WIDTH = 370;
 const TEXT_GAP = 14;
@@ -57,13 +66,13 @@ const LEAST_BESIDE = 660;
 
 /**
  * Style of the buttons that pick a part or a step, and of what they light and show. A diagram scrolls in a frame that
- * fits on the screen. The text about a pick is under it and takes only the room that it needs, and the bar above the
- * diagram, which goes from step to step, is all that stays in view.
+ * fits on the screen. The text about a pick is under the buttons, which therefore stay in place, and takes only the room
+ * that it needs. The bar above the diagram, which goes from step to step, is all that stays in view.
  */
 export const FOCUS_STYLE = `
 .viewer:has(.focus){container-type:inline-size}
-.focus{display:grid;grid-template-columns:minmax(0,1fr);gap:${TEXT_GAP}px;align-items:start}
-.focus .compare-view{max-height:max(240px,calc(100vh - ${BAR_HEIGHT + ROOM_BELOW}px));overflow:auto}
+.focus{${frameHeight(LISTS_HEIGHT + ROOM_BELOW)};display:grid;grid-template-columns:minmax(0,1fr);gap:${TEXT_GAP}px;align-items:start}
+.focus .compare-view{max-height:var(--frame);overflow:auto}
 .focus .box[onclick]{cursor:pointer}
 .focus .box[onclick]:hover .outline{stroke-width:2.5}
 .focus:has(.pick:checked) .drawing :is(.box,.link,.words){${QUIET}}
@@ -92,7 +101,7 @@ export const FOCUS_STYLE = `
 .about h4{margin:0 0 2px;font-size:13px;color:var(--muted)}
 @keyframes flow{to{stroke-dashoffset:-24}}
 @media (prefers-reduced-motion:no-preference){html,.focus .compare-view{scroll-behavior:smooth}}
-@media (max-width:600px){.moves{gap:2px;padding-left:4px}.move .word{display:none}.at{min-width:6ch}.tools:has(.moves):has(.zooms){display:grid;grid-template:${BAR_HEIGHT}px 1fr/auto 1fr;row-gap:0;top:-${BAR_HEIGHT}px;height:${2 * BAR_HEIGHT}px}.tools:has(.moves) .zooms{grid-area:1/1/auto/-1;justify-self:start}}
+@media (max-width:600px){.focus{--frame:max(240px,50vh)}.moves{gap:2px;padding-left:4px}.move .word{display:none}.at{min-width:6ch}.tools:has(.moves):has(.zooms){display:grid;grid-template:${BAR_HEIGHT}px 1fr/auto 1fr;row-gap:0;top:-${BAR_HEIGHT}px;height:${2 * BAR_HEIGHT}px}.tools:has(.moves) .zooms{grid-area:1/1/auto/-1;justify-self:start}}
 @media (pointer:coarse){.picks label{display:inline-flex;align-items:center;min-height:${LEAST_TOUCH}px}.move{min-width:${LEAST_TOUCH}px}}
 @media print{.focus{grid-template-columns:minmax(0,1fr)!important}.abouts{contain:none!important}.focus .compare-view{max-height:none}.focus :is(.lists,.scenes,.about--start){display:none}.about{display:grid;margin-bottom:12px;break-inside:avoid}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){${LIT.replaceAll('inherit', 'inherit!important')}}}
 `;
@@ -205,8 +214,9 @@ export function focusStyle(view, scenes, noun = 'Record') {
 }
 
 /**
- * Returns the styles that put the text about a pick beside its diagrams, on a page with room for both. Where the diagrams
- * are above each other, that is the room for one of them. The text is then as high as the diagrams, and a longer one scrolls.
+ * Returns the styles that put the text about a pick beside its diagrams, on a page with room for both, and the buttons
+ * above both. Where the diagrams are above each other, that is the room for one of them. The text is then as high as the
+ * diagrams, and a longer one scrolls.
  *
  * @param {string} view Name of the comparison.
  * @param {number} diagramWidth The width in pixels that the comparison needs to show both diagrams side by side.
@@ -222,7 +232,7 @@ export function besideStyle(view, diagramWidth, oneWidth = diagramWidth) {
 	const isStacked = stacked < last ? `(min-width:${stacked}px) and (max-width:${last}px),` : '';
 
 	return `
-@container ${isStacked}(min-width:${leastFor(diagramWidth)}px){${focus}{grid-template-columns:minmax(0,1fr) ${TEXT_WIDTH}px;align-items:stretch}${focus} .abouts{min-height:${LEAST_HEIGHT}px;overflow:auto;contain:size}${focus} .lists{grid-column:1/-1}}`;
+@container ${isStacked}(min-width:${leastFor(diagramWidth)}px){${focus}{${frameHeight(ROOM_BELOW)};grid-template-columns:minmax(0,1fr) ${TEXT_WIDTH}px;align-items:stretch}${focus} .abouts{min-height:${LEAST_HEIGHT}px;overflow:auto;contain:size}${focus} .lists{grid-column:1/-1;order:-1}${focus} .scenes{order:-2}}`;
 }
 
 /**
@@ -418,7 +428,7 @@ export function renderFocus(view, scenes, { follower, noun = 'Record' } = {}) {
 				' scenes',
 			);
 
-	return `<div class="focus" data-names="${NAMES_HEIGHT}"${follower ? ` data-follower="${follower}"` : ''} onchange="${escapeHtml(`(${onPick})(event)`)}">${picker}${drawn.join('')}<div class="abouts" tabindex="0" aria-live="polite" role="group" aria-label="What is picked">${abouts.join('')}</div>${lists.join('')}</div>`;
+	return `<div class="focus" data-names="${NAMES_HEIGHT}"${follower ? ` data-follower="${follower}"` : ''} onchange="${escapeHtml(`(${onPick})(event)`)}">${picker}${drawn.join('')}${lists.join('')}<div class="abouts" tabindex="0" aria-live="polite" role="group" aria-label="What is picked">${abouts.join('')}</div></div>`;
 }
 
 /**

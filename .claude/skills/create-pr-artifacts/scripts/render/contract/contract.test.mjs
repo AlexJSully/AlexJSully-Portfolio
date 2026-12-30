@@ -13,7 +13,6 @@ const RENAMED = {
 	where: 'Reading a `guide`',
 	find: 'loadOne',
 	use: 'loadGuide',
-	action: 'Call `loadGuide` instead of `loadOne`',
 	calls: { before: "loadOne('<a>')", after: "loadGuide('<a>')" },
 	ifNothing: 'The import fails.',
 	what: 'Reads one guide from a folder.',
@@ -24,7 +23,6 @@ const REMOVED = {
 	notice: 'silent',
 	where: 'Options of `print`',
 	find: 'format',
-	action: 'Leave out `format`',
 	calls: { before: "print(guide, { format: 'pdf' })", after: 'print(guide)' },
 	ifNothing: 'It is ignored.',
 	what: 'Named the format.',
@@ -35,7 +33,6 @@ const RESULT = {
 	notice: 'result',
 	where: 'Reading a `guide`',
 	find: 'save',
-	action: 'Expect the size in bytes',
 	calls: { before: 'save(guide)' },
 	ifNothing: 'A size is shown a thousand times too large.',
 	what: 'Writes the guide.',
@@ -67,7 +64,7 @@ describe('describeContract', () => {
 });
 
 describe('renderContract', () => {
-	it('says how much there is to do, then shows the map, the search and the edits in one order', () => {
+	it('says how much there is to do, then lists each change once under what it belongs to, and the search', () => {
 		const html = render(ALL);
 
 		assert.deepEqual(pageProblems(html), []);
@@ -76,16 +73,16 @@ describe('renderContract', () => {
 			/<h1>2 edits to look for in your code, 1 result that differs<\/h1>[\s\S]*<h2>What to change<\/h2><\/summary><div class="section-body"><p>1 of these 2 edits shows no error when you miss it\.<\/p>/,
 		);
 		assert.match(html, /git grep -nIiE/);
-		assert.deepEqual(textsOf(html, /<code class="old">(.*?)<\/code>/g), ['format', 'loadOne', 'save']);
-		assert.deepEqual(textsOf(html, /id="edit-\d"[^>]*><div class="row"><h4>(.*?)<\/h4>/g), [
-			'Leave out format',
-			'Call loadGuide instead of loadOne',
-			'Expect the size in bytes',
-		]);
-		assert.deepEqual(textsOf(html, /<details class="fold use" open><summary><h3>(.*?)<\/h3>/g), [
+		assert.deepEqual(textsOf(html, /<code class="old"[^>]*>(.*?)<\/code>/g), ['format', 'loadOne', 'save']);
+		assert.deepEqual(textsOf(html, /<section class="map-use"><h3>(.*?)<\/h3>/g), [
 			'Options of print',
 			'Reading a guide',
 		]);
+		assert.match(
+			html,
+			/<\/section><\/div><details class="fold search"><summary>Find these in your code<\/summary>/,
+		);
+		assert.doesNotMatch(html, /Each change|Back to all changes|This code of a caller/);
 	});
 
 	it('shows the code of a caller before and after, and what happens otherwise', () => {
@@ -95,15 +92,21 @@ describe('renderContract', () => {
 		assert.match(html, /<mark>loadGuide<\/mark>\(&#39;&lt;a&gt;&#39;\)/);
 		assert.match(
 			html,
-			/If you change nothing:<\/strong> The import fails\.<\/p><p class="links"><a class="link link--github" href="[^"]*b{40}\/src\/api\.ts#L3-L5"[^>]*>New definition: /,
+			/If you change nothing:<\/strong> The import fails\.<\/p>.*>Example<\/span><a class="link link--github" href="[^"]*a{40}\/src\/api\.ts#L3-L5"[^>]*>Definition before<\/a><a class="link link--github" href="[^"]*b{40}\/src\/api\.ts#L3-L5"[^>]*>Definition after<\/a>/,
 		);
 	});
 
-	it('calls the code of a caller an example, unless a file of the project holds it', () => {
-		const example = />Example<\/span>/;
+	it('calls the code of a caller an example, unless a file of the project holds it, and says once what that means', () => {
+		const example = />Example<\/span>/g;
+		const explained = /<li>Code with the label Example was written for this page/g;
+		const real = { ...RENAMED, calls: { ...RENAMED.calls, file: 'src/use.ts' } };
+		const html = render([RENAMED, REMOVED]);
 
-		assert.match(render([RENAMED]), example);
-		assert.doesNotMatch(mainOf(render([{ ...RENAMED, calls: { ...RENAMED.calls, file: 'src/use.ts' } }])), example);
+		assert.equal(mainOf(html).match(example).length, 2);
+		assert.equal(html.match(explained).length, 1);
+		assert.doesNotMatch(mainOf(render([real])), example);
+		assert.doesNotMatch(render([real]), explained);
+		assert.match(render([real]), /b{40}\/src\/use\.ts"[^>]*>From <code translate="no">src\/use\.ts<\/code>/);
 	});
 
 	it('shows the call of a result that differs, and no result, because nothing recorded one', () => {
@@ -130,17 +133,17 @@ describe('renderContract', () => {
 		assert.doesNotMatch(render([RENAMED]), /old name/);
 	});
 
-	it('names what is safe on one line each, after the edits and outside the map', () => {
+	it('names what is safe on one line each, after the edits and outside their list', () => {
 		const renamed = { ...RENAMED, notice: 'safe', stillWorks: { file: 'src/api.ts', lines: [9, 9] } };
 		const html = render([SAFE, renamed, REMOVED]);
 
 		assert.match(html, /<h1>1 edit to look for in your code<\/h1>/);
-		assert.match(html, /<h2>Each change<\/h2>[\s\S]*<h2>Nothing to do for these<\/h2>/);
+		assert.match(html, /<h2>What to change<\/h2>[\s\S]*<h2>Nothing to do for these<\/h2>/);
 		assert.deepEqual(textsOf(html, /<li><strong>(.*?)<\/strong>/g), [
 			'close() has changed.',
 			'loadOne is now called loadGuide, and the old name still works.',
 		]);
-		assert.deepEqual(textsOf(html, /<code class="old">(.*?)<\/code>/g), ['format']);
+		assert.deepEqual(textsOf(html, /<code class="old"[^>]*>(.*?)<\/code>/g), ['format']);
 	});
 
 	describe('in a browser', () => {
@@ -159,38 +162,50 @@ describe('renderContract', () => {
 			await mountAsGitHub(page, render(entries));
 		};
 
-		it('turns every change to its definitions at once, with a bar that stays in view', async () => {
-			await open(900, 500, ALL);
-			assert.equal(await page.locator('.own:visible').count(), 3);
-			assert.equal(await page.locator('.proof:visible').count(), 0);
-			await page.locator('.edit').last().scrollIntoViewIfNeeded();
+		it('has one closed row for each change, which opens in place by mouse and by keyboard', async () => {
+			await open(900, 900, ALL);
 
-			const { y } = await page.locator('.tools').boundingBox();
+			const row = page.locator('.change', { hasText: 'loadOne' });
 
-			assert.ok(y >= 0 && y < 2, `the bar is at ${y}`);
-			await page.getByText('Definitions, for reviewers').click();
-			assert.equal(await page.locator('.own:visible').count(), 0);
-			assert.equal(await page.locator('.proof:visible').count(), 3);
-			await page.getByRole('button', { name: 'Back to all changes' }).click();
-
-			const { y: top } = await page.locator('#map').boundingBox();
-
-			assert.ok(top >= 0 && top < 16, `the map is at ${top}`);
+			assert.equal(await page.locator('.change').count(), 3);
+			assert.equal(await page.locator('.change-body:visible').count(), 0);
+			await row.locator(':scope>summary').click();
+			assert.equal(await page.locator('.change-body:visible').count(), 1);
+			assert.match(
+				await row.innerText(),
+				/^loadOne[\s\S]*loadGuide[\s\S]*Build fails[\s\S]*If you change nothing: The import fails\.[\s\S]*Example[\s\S]*Definition before[\s\S]*Definition after[\s\S]*More for reviewers$/,
+			);
+			assert.equal(await row.locator('.lines:visible').count(), 1);
+			await page.keyboard.press('Enter');
+			assert.equal(await page.locator('.change-body:visible').count(), 0);
 		});
 
-		it('goes from a row of the map to its edit, below the bar and in the view that is chosen', async () => {
-			await open(900, 500, ALL);
-			await page.getByRole('button', { name: /^loadOne becomes loadGuide *\. .*Build fails$/ }).click();
+		it('keeps the definitions for reviewers, which open with everything else', async () => {
+			await open(900, 900, ALL);
+			await page.getByRole('button', { name: 'Expand all' }).click();
+			assert.equal(await page.locator('.change-body:visible').count(), 3);
+			assert.equal(await page.locator('.reviewers .lines:visible').count(), 3);
+		});
 
-			const edit = page.locator('#edit-2');
+		it('puts the names of all rows under each other, and each row on one line', async () => {
+			await open(1100, 900, ALL);
 
-			assert.match(await edit.innerText(), /^Call loadGuide instead of loadOne/);
-			assert.ok((await edit.boundingBox()).y >= 49, 'the bar covers the edit');
-			assert.equal(await edit.evaluate((element) => element === document.activeElement), true);
+			const starts = await page
+				.locator('.change>summary')
+				.evaluateAll((rows) =>
+					rows.map((row) =>
+						[...row.children]
+							.filter((cell) => !cell.matches('.sr'))
+							.map((cell) => Math.round(cell.getBoundingClientRect().left)),
+					),
+				);
+
+			assert.equal(new Set(starts.map(String)).size, 1, JSON.stringify(starts));
 		});
 
 		it('selects the whole command with one click', async () => {
 			await open(900, 900, ALL);
+			await page.getByText('Find these in your code').click();
 			await page.locator('.search code').first().click();
 
 			assert.equal(await page.evaluate(() => String(getSelection()).trim()), 'git grep -nIiE -e "load[-_]?One"');
@@ -199,16 +214,8 @@ describe('renderContract', () => {
 		it('fits a narrow screen', async () => {
 			await open(390, 844, ALL);
 
+			await page.getByRole('button', { name: 'Expand all' }).click();
 			assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-			assert.ok(
-				await page.locator('.tools').evaluate((bar) => bar.scrollWidth <= bar.clientWidth),
-				'the bar is cut off',
-			);
-			await page.getByRole('button', { name: 'Back to all changes' }).click();
-
-			const { y } = await page.locator('#map').boundingBox();
-
-			assert.ok(y >= 0 && y < 16, `the map is at ${y}`);
 		});
 	});
 });

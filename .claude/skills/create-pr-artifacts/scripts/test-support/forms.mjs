@@ -232,7 +232,6 @@ export const GOOD = askedFor({
 				notice: 'build',
 				find: 'x',
 				use: '',
-				action: 'Leave out `x`',
 				calls: { before: "import { x } from 'gone';", after: '' },
 				ifNothing: 'The import fails.',
 				what: 'Names the menu.',

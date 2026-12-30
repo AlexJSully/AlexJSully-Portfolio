@@ -15,7 +15,6 @@ const RECORDS = {
 					where: 'The module',
 					find: 'one',
 					use: 'two',
-					action: 'Give `two`',
 					calls: { before: 'one', after: 'two' },
 					ifNothing: 'The build fails.',
 					what: 'Names it.',

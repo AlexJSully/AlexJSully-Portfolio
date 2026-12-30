@@ -2,6 +2,7 @@
 // what an auditor compares it with.
 import { NOTICES } from '../../../render/contract/contract-map.mjs';
 import { listOf } from '../forms/checker.mjs';
+import { rowOf } from '../forms/contract.mjs';
 import { cut, numberedLines } from './locate.mjs';
 
 /** The labels of diagrams, which are audited with their diagram, and what only names a term or a source. */
@@ -64,12 +65,12 @@ export function proveEdits({ contract = {} }, commits) {
 
 	return Promise.all(
 		edits.map(async ({ entry, index }) => {
-			const { calls, notice, action } = entry;
+			const { calls, notice } = entry;
 			const isResult = notice === 'result';
 
 			return {
 				path: `contract.entries[${index}].calls`,
-				about: action,
+				about: rowOf(entry),
 				text: [
 					isResult ? 'A caller has this, and what comes out differs.' : 'A caller has this, and changes it.',
 					'Before:',

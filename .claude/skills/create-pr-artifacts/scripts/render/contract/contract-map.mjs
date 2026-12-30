@@ -1,8 +1,9 @@
-// Draws the map of a contract: what callers have in their code, what goes there instead, and how they notice a use that
-// they miss. Each row leads to its edit.
+// Draws the list of a contract: what callers have in their code, what goes there instead, and how they notice a use that
+// they miss. Each row opens to its edit.
 import { searchFor } from '../../lib/pull-request/find-callers.mjs';
 import { renderChip } from '../colours/chip.mjs';
-import { LEAST_TOUCH, escapeHtml, inlineCode, plural } from '../text/html.mjs';
+import { renderFold } from '../parts/section.mjs';
+import { escapeHtml, inlineCode, plural } from '../text/html.mjs';
 
 /** How a caller who changes nothing notices it, the one that is easiest to miss first. */
 export const NOTICES = {
@@ -12,34 +13,38 @@ export const NOTICES = {
 	result: { title: 'Same code, other result', sign: '≠', group: 'changed' },
 };
 
-/** Style of the map. Its rows share the columns of the whole map, so that the names stand under each other. */
+/**
+ * Style of the list. Every row divides the same width into the same shares, so that the names stand under each other.
+ */
 export const MAP_STYLE = `
-.map{display:grid;grid-template-columns:fit-content(38%) minmax(44px,90px) fit-content(38%) minmax(max-content,1fr);row-gap:8px;margin-top:14px}
-.map-heads,.map-use,.map-use ul,.map-use li,.map-use button{display:grid;grid-column:1/-1;grid-template-columns:subgrid}
+.map{display:grid;gap:8px;margin-top:14px}
+.map-heads,.change>summary{display:grid;grid-template-columns:14px minmax(0,5fr) 48px minmax(0,4fr) 200px;gap:0 8px;align-items:center}
 .map-heads{padding:0 13px;color:var(--muted);font-size:13px;font-weight:600}
-.map-heads :nth-child(2){grid-column:3}
+.map-heads :first-child{grid-column:2}
+.map-heads :nth-child(2){grid-column:4}
 .map-use{padding:7px 0 5px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
-.map-use h3{grid-column:1/-1;padding:0 12px 2px;font-size:13px}
-.map-use ul{padding:0;list-style:none}
-.map-use button{align-items:center;padding:4px 12px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.map-use button:hover{background:var(--accent-bg)}
-.map-use button:active{background:var(--accent-bg)}
-.map-use button:focus-visible{outline-offset:-2px}
-.map .old,.map .new{justify-self:start;padding:1px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.map-use h3{padding:0 12px 2px;font-size:13px}
+.change>summary{width:auto;padding:4px 12px;font-weight:400}
+.change>summary:hover,.change>summary:active{background:var(--accent-bg)}
+.change>summary:focus-visible{outline-offset:-2px}
+.change-body{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:8px 12px 14px 34px}
+.change-body .lines{background:var(--card)}
+.change-body .fold{margin-top:0;font-size:13px}
+.reviewers>*+*{margin-top:9px}
+.map .old,.map .new{justify-self:start;max-width:100%;padding:1px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);overflow-wrap:anywhere}
 .map .old{border-style:dashed;border-color:var(--muted)}
 .map .new{border-color:var(--new);background:var(--new-bg)}
 .map .none{color:var(--muted)}
-.wire{position:relative;height:2px;margin:0 8px;background:var(--muted)}
+.wire{position:relative;height:2px;background:var(--muted)}
 .wire::after{position:absolute;right:-1px;top:50%;width:7px;height:7px;border:solid var(--muted);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg);content:''}
 .wire--none::after,.wire--result::after{right:50%;width:auto;height:auto;padding:0 4px;border:0;background:var(--inset);color:var(--muted);font:700 15px/1 system-ui,sans-serif;transform:translate(50%,-50%);content:'×'}
 .wire--result::after{content:'≠'}
-.map .chip{justify-self:start;margin-left:14px}
-.search{margin-top:14px;font-size:13px}
+.map summary .chip{justify-self:start}
+.search{font-size:13px}
 .search p{margin:4px 0}
 .search code{display:block;user-select:all;padding:7px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--inset);cursor:pointer}
 .search .common{display:inline;user-select:auto;padding:0;border:0;background:none;cursor:auto}
-@media (max-width:700px){.wire{margin:0 5px}.map{grid-template-columns:fit-content(55%) 32px minmax(0,1fr)}.map-heads{display:none}.map .chip{grid-column:1/-1;margin:5px 0 3px}.map-use li+li{border-top:1px solid var(--line)}}
-@media (pointer:coarse){.map-use button{min-height:${LEAST_TOUCH}px}}
+@media (max-width:760px){.map-heads{display:none}.change>summary{grid-template-columns:14px 28px minmax(0,1fr);row-gap:5px;padding-block:7px}.map .old,.map summary .chip{grid-column:2/-1}.change .wire{grid-column:2}.change+.change{border-top:1px solid var(--line)}.change-body{padding-left:12px}}
 `;
 
 /**
@@ -61,30 +66,32 @@ function renderTarget({ notice, use }) {
 	}
 
 	return use
-		? `<span class="wire"></span><span class="sr"> becomes </span><code class="new">${escapeHtml(use)}</code>`
+		? `<span class="wire"></span><span class="sr"> becomes </span><code class="new" translate="no">${escapeHtml(use)}</code>`
 		: '<span class="wire wire--none"></span><span class="none">leave it out</span>';
 }
 
 /**
- * Draws what becomes of the code of a caller.
+ * Lists what becomes of the code of a caller, one row for each change, which opens to what there is to say about it.
  *
  * @param {[string, import('./contract.mjs').Entry[]][]} uses The entries that ask something of a caller, by what they belong
  *     to, in the order in which the page shows them.
+ * @param {(entry: import('./contract.mjs').Entry, number: number) => string} renderBody Renders what a row opens to, as
+ *     HTML. It gets the number of the row, from 1.
  * @returns {string} HTML.
  */
-export function renderMap(uses) {
+export function renderMap(uses, renderBody) {
 	let number = 0;
 	const frames = uses.map(([where, entries]) => {
 		const rows = entries.map((entry) => {
 			number += 1;
 
-			return `<li><button type="button" data-go="edit-${number}"><code class="old">${escapeHtml(entry.find)}</code>${renderTarget(entry)}<span class="sr">. </span>${renderNotice(entry.notice)}</button></li>`;
+			return `<details class="change"><summary><code class="old" translate="no">${escapeHtml(entry.find)}</code>${renderTarget(entry)}<span class="sr">. </span>${renderNotice(entry.notice)}</summary><div class="change-body">${renderBody(entry, number)}</div></details>`;
 		});
 
-		return `<section class="map-use"><h3>${inlineCode(where)}</h3><ul>${rows.join('')}</ul></section>`;
+		return `<section class="map-use"><h3>${inlineCode(where)}</h3>${rows.join('')}</section>`;
 	});
 
-	return `<div class="map" translate="no"><div class="map-heads" aria-hidden="true"><span>In your code today</span><span>From this version</span><span style="padding-left:14px">If you change nothing</span></div>${frames.join('')}</div>`;
+	return `<div class="map"><div class="map-heads" aria-hidden="true"><span>In your code today</span><span>From this version</span><span>If you change nothing</span></div>${frames.join('')}</div>`;
 }
 
 /**
@@ -98,7 +105,11 @@ export function renderSearch(entries) {
 	const names = common.map((name) => `<code class="common" translate="no">${escapeHtml(name)}</code>`).join(', ');
 
 	return command
-		? `<details class="search" open><summary>Find which of these your code uses, with one command</summary><p>Click the command to select it, and run it in your repository:</p><code translate="no">${escapeHtml(command)}</code>${common.length > 0 ? `<p>Then look by hand for ${names}, which this command leaves out.</p>` : ''}</details>`
+		? renderFold(
+				'Find these in your code',
+				`<p>Click the command to select it, and run it in your repository:</p><code translate="no">${escapeHtml(command)}</code>${common.length > 0 ? `<p>Then look by hand for ${names}, which this command leaves out.</p>` : ''}`,
+				{ className: 'search' },
+			)
 		: `<div class="search"><p>Look in your code by hand for ${names}.</p></div>`;
 }
 

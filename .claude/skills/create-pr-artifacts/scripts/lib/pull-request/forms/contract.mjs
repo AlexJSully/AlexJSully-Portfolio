@@ -10,7 +10,6 @@ const MAX_NAME = 120;
 const MAX_SIGNATURE = 300;
 const MAX_CALL = 400;
 const MAX_TEXT = 160;
-const MAX_ACTION = 80;
 const MAX_WHERE = 80;
 const MAX_LINES = 40;
 
@@ -26,7 +25,6 @@ const FIELDS = [
 	'notice',
 	'find',
 	'use',
-	'action',
 	'calls',
 	'ifNothing',
 	'what',
@@ -38,9 +36,6 @@ const FIELDS = [
 
 /** A name of more than one word, which a language has no keyword like. */
 const JOINED_NAME = /[a-z\d][A-Z]|\w[_-]\w/;
-
-/** The start of a heading that tells something instead of saying what to do. */
-const NO_INSTRUCTION = /^(?:`|if\b|you\b|your\b|the\b|it\b)/i;
 
 /** Returns the words of a signature that the code does not hold. */
 function missingWords(signature, code) {
@@ -280,8 +275,12 @@ async function checkCalls(check, entry, path, context) {
 	}
 }
 
+/** Returns the name of the row that an entry stands in, as an auditor reads it. */
+export const rowOf = ({ where, find }) => (find ? `${where}: ${find}` : where);
+
 /** Checks the texts of an entry. */
-function checkTexts(check, { notice, where, what, action, ifNothing, stillThere, ...entry }, path) {
+function checkTexts(check, entry, path) {
+	const { notice, where, what, ifNothing, stillThere } = entry;
 	const beside = Object.entries(SIDES).flatMap(([when, side]) =>
 		entry[when] || !(entry.before || entry.after)
 			? [{ file: entry[when]?.file, side, lines: entry[when]?.lines }]
@@ -291,19 +290,14 @@ function checkTexts(check, { notice, where, what, action, ifNothing, stillThere,
 	check.prose(where, `${path}.where`, MAX_WHERE);
 	check.statement(what, `${path}.what`, MAX_TEXT, { beside, about: where });
 
-	if (notice !== 'safe') {
-		if (check.prose(action, `${path}.action`, MAX_ACTION) && NO_INSTRUCTION.test(action)) {
-			check.add(
-				`${path}.action`,
-				'has to start with what to do, because it is the heading, such as "Test `line` instead of `hasPosition`"',
-			);
-		}
+	const about = rowOf(entry);
 
-		check.statement(ifNothing, `${path}.ifNothing`, MAX_TEXT, { beside, about: action });
+	if (notice !== 'safe') {
+		check.statement(ifNothing, `${path}.ifNothing`, MAX_TEXT, { beside, about });
 	}
 
 	if (stillThere) {
-		check.statement(stillThere, `${path}.stillThere`, MAX_TEXT, { beside, about: action ?? where });
+		check.statement(stillThere, `${path}.stillThere`, MAX_TEXT, { beside, about });
 	}
 }
 
@@ -368,7 +362,6 @@ export const contract = {
 				notice: 'silent',
 				find: '',
 				use: '',
-				action: '',
 				calls: { before: '', after: '' },
 				ifNothing: '',
 				what: '',
@@ -381,7 +374,7 @@ export const contract = {
 		`Contract: someone who uses this project from their own code, and has never seen its code, has to be able to make each edit from the page alone. 1 to ${MAX_ENTRIES} entries, with at least one for each name in \`publicChanges\`, and one for each separate edit.`,
 		`\`find\` is what a caller has in their code today, spelled as they type it and not as the definition does, and \`use\` is what goes there instead, or empty to leave it out. \`calls\` is that place in their code before and after, in up to ${MAX_CALL} characters: a call, the tag of a component, a request, a command line, or the lines of a settings file. Take it from where the pull request changes such a use, and keep only the lines that a reader needs to find the place. When every line of it is one of the project's own, add that \`file\` to \`calls\`. Without a \`file\` it is an example, which the page says: use only names that the definitions hold, and synthetic values. Put what a caller has to know about the new code in a comment of its language there, such as what a value means, or that a check which was never true now is. Leave \`calls.after\` empty only when all of \`before\` goes.`,
 		`\`notice\` says how a caller who changes nothing finds out, and where callers differ, the one who finds out last: \`silent\` when nothing tells them, \`run\` when it stops with an error, \`build\` when a compiler or type check refuses it, \`result\` when the same call stays right and gives something else, and \`safe\` when there is nothing to do. At least one entry is not \`safe\`: a contract that asks nothing of anyone is refused. Read in the head commit what happens to an old name before you choose: code that refuses an unknown field or option is \`run\`, not \`silent\`. For \`result\`, leave out \`use\` and \`calls.after\`: the page shows the call alone, and \`what\` and \`ifNothing\` say what differs, with their sources. Never write down what comes out.`,
-		`\`action\` is the heading of the edit and starts with a verb, such as "Test \`line\` instead of \`hasPosition\`", in up to ${MAX_ACTION} characters. \`ifNothing\` says what then happens, in one or two short sentences that do not repeat it or \`notice\`, and name the callers that something else tells, such as typed code. \`where\` is the thing it belongs to, which entries share, such as "Options of \`validate\`". \`what\` says for a reviewer what the thing was or is for. Each has up to ${MAX_TEXT} characters. A \`safe\` entry has only \`where\`, \`what\`, and its places.`,
+		`The page shows \`find\`, \`use\` and \`notice\` as one row, which opens to \`calls\` and \`ifNothing\`. \`ifNothing\` says what happens to code that stays as it is, in one short sentence with only what the row does not say, such as the error that a caller gets. Where typed code is told and other code is not, it says so. \`where\` is the thing it belongs to, which entries share, such as "Options of \`validate\`". \`what\` says for a reviewer what the thing was or is for. Each has up to ${MAX_TEXT} characters. A \`safe\` entry has only \`where\`, \`what\`, and its places.`,
 		'`before` is on the base commit and `after` on the head commit: leave out `after` for something removed, and `before` for something new that callers now have to give. `name` and `signature` are spelled as in `lines`, which define it. For a gone name that the file still holds for something else, say what in `stillThere`. When the old name still works, `stillWorks` is the `file` and `lines` that take it.',
 	],
 	/** Returns the behaviours it shows. */

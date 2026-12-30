@@ -414,6 +414,38 @@ describe('the page in use', () => {
 			);
 		});
 
+		it(`keeps the buttons above the text and in one place, whatever is picked, at ${width} by ${height}`, async () => {
+			await page.setViewportSize({ width, height });
+			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
+
+			for (const view of ['parts', 'data']) {
+				const { places, texts, above } = await page.locator(`.focus:has([name=${view}])`).evaluate((focus) => {
+					const topOf = (element) => element.getBoundingClientRect().top + scrollY;
+					const shown = (selector) =>
+						[...focus.querySelectorAll(selector)].filter((item) => item.checkVisibility());
+					const labels = () => shown('.lists label');
+					const picks = labels().map((label) => label.querySelector('input'));
+					const seen = { places: new Set(), texts: new Set(), above: true };
+
+					for (const pick of picks) {
+						pick.click();
+
+						const text = focus.querySelector('.abouts').getBoundingClientRect();
+
+						seen.places.add(labels().map(topOf).join());
+						seen.texts.add(shown('.about')[0].getBoundingClientRect().height);
+						seen.above &&= labels().every((label) => label.getBoundingClientRect().bottom <= text.top);
+					}
+
+					return { places: seen.places.size, texts: seen.texts.size, above: seen.above };
+				});
+
+				assert.ok(texts > 1, `${view}: every text is as long as the others, so nothing could move`);
+				assert.equal(places, 1, `${view}: the buttons moved`);
+				assert.ok(above, `${view}: a button is not above the text`);
+			}
+		});
+
 		it(`gives a text only the room that it needs, unless it is beside the diagram, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
 			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
@@ -471,6 +503,41 @@ describe('the page in use', () => {
 			assert.notEqual(await areasOf(data), before);
 		});
 	}
+
+	it('leaves room under a diagram for the buttons wherever they are there, and no more where they are above it', async () => {
+		await page.setViewportSize({ width: 1000, height: 900 });
+		await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
+
+		const seen = new Set();
+
+		for (let width = 700; width <= 1900; width += 50) {
+			await page.setViewportSize({ width, height: 900 });
+
+			const frames = await page.locator('.focus').evaluateAll((all) =>
+				all.map((focus) => {
+					const [frame, lists, text] = ['.compare-view', '.lists', '.abouts'].map((selector) =>
+						[...focus.querySelectorAll(selector)]
+							.find((item) => item.checkVisibility())
+							.getBoundingClientRect(),
+					);
+
+					return {
+						isBeside: text.left > frame.right,
+						isAbove: lists.bottom <= frame.top,
+						height: frame.height,
+					};
+				}),
+			);
+
+			for (const { isBeside, isAbove, height } of frames) {
+				assert.equal(isAbove, isBeside, `the buttons at ${width}`);
+				assert.equal(height, isBeside ? 680 : 550, `the diagram at ${width}`);
+				seen.add(isBeside);
+			}
+		}
+
+		assert.equal(seen.size, 2, 'the text is on one side only at every width');
+	});
 
 	/** An architecture whose parts take much room beside each other. */
 	const WIDE = (() => {

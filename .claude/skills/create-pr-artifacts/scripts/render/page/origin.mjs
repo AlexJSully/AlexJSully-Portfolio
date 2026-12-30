@@ -41,7 +41,7 @@ const KINDS = {
 	},
 	Contract: {
 		noun: 'contract',
-		reads: 'Lists what other code can rely on and how the change alters it: start with what stops working, then read what to do about it.',
+		reads: 'Lists what the people who use the project have to change in their code: each row is one edit, and opens to show it as code.',
 		shares: 'The model listed the changes and wrote the text. Scripts checked each name and signature against the code of its commit.',
 	},
 	Performance: {

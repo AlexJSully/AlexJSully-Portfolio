@@ -38,7 +38,7 @@ describe('proveEdits', () => {
 
 		assert.deepEqual(others, []);
 		assert.equal(edit.path, 'contract.entries[0].calls');
-		assert.equal(edit.about, 'Leave out `x`');
+		assert.equal(edit.about, 'The module: x');
 		assert.equal(
 			edit.text,
 			"A caller has this, and changes it.\nBefore:\nimport { x } from 'gone';\nAfter:\n(nothing)\nWho does nothing: Build fails.",

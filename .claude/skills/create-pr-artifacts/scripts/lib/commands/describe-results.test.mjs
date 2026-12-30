@@ -65,7 +65,6 @@ describe('describeResults', () => {
 			where: 'The module',
 			find: 'one',
 			use: 'two',
-			action: 'Give `two`',
 			calls: { before: 'one', after: 'two' },
 			ifNothing: 'The build fails.[^parser]',
 			what: 'Names the second line.[^parser]',
