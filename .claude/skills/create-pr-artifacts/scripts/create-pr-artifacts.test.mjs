@@ -113,6 +113,12 @@ describe('create-pr-artifacts', () => {
 		);
 	});
 
+	it('says what publishing writes to GitHub', async () => {
+		const { stdout } = await cli('--help');
+
+		assert.match(stdout, /Artifacts tab[\s\S]*no branch, commit, tag,\s+release or comment/);
+	});
+
 	for (const [args, exitCode, message] of [
 		[['nope'], 2, /There is no command "nope"/],
 		[['build', '--nope'], 2, /--nope/],

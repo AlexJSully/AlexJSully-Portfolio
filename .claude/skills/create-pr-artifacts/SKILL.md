@@ -67,6 +67,8 @@ Run every command as below, from the folder the user is working in. Where `${CLA
 node "${CLAUDE_SKILL_DIR}/scripts/create-pr-artifacts.mjs" <command>
 ```
 
+**What reaches GitHub.** Only `publish` writes there, through `gh pr-artifact publish`. It adds each artifact to the pull request's Artifacts tab, or a new version of one that you published under the same name. It creates no branch, commit, tag, release, or comment, and leaves the description as it is. Every other command only reads GitHub. This is all there is to know about it, so do not search the scripts for it.
+
 `--help` lists every option. The exit code says what to do next:
 
 | Code | Meaning                              | What to do                                        |

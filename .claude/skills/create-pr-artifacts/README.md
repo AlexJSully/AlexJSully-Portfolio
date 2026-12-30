@@ -91,6 +91,8 @@ Invoke `create-pr-artifacts` the way your agent invokes a skill, with a pull req
 
 Without such words, the changed files and the agent decide what to make, and the agent asks once before it publishes.
 
+Publishing adds the artifacts to the pull request's Artifacts tab, or a new version of those you published before under the same name. It creates no branch, commit, tag, release, or comment, and leaves the description as it is. Nothing else here writes to GitHub.
+
 Run it again after each push, because GitHub shows the artifacts of the current head commit.
 
 ## What it does on your computer

@@ -39,7 +39,9 @@ Commands
       was approved. Only then may anybody see it.
   publish --run <folder> --yes [--only name,name]
       Publishes to the pull request. --yes means the user asked for it, in the request
-      or after seeing the files.
+      or after seeing the files. This is the only command that writes to GitHub. It adds to
+      the Artifacts tab with gh pr-artifact publish, and makes no branch, commit, tag,
+      release or comment.
   setup --yes
       Downloads the headless browser and the code highlighter into the user's cache, once
       for each version.
