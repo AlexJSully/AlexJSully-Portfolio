@@ -58,7 +58,7 @@ export function linesOf(record, key, width = LINE_WIDTH) {
 }
 
 /**
- * Returns the lines of a file as a reader sees them. JSON keeps each value as the file writes it, on fewer lines.
+ * Returns the lines of a file as a reader sees them. JSON keeps each value as the file writes it, laid out anew.
  *
  * @param {{ path: string, text: string }} file The file.
  * @param {number} [width] The most characters in a line that holds a list or an object.
@@ -83,7 +83,7 @@ export function linesOfFile({ path, text }, width = LINE_WIDTH) {
  * @param {string} key The field that names a record.
  * @param {string[]} ids The stages that the commit has.
  * @returns {Record<string, Stage>} What comes out of each stage.
- * @throws {CliError} When a stage is missing or unknown, a line cannot be read, or a record has no name.
+ * @throws {CliError} When a stage is missing or unknown, a line cannot be read, a record has no name, or two of one name differ.
  */
 export function readStages(text, key, ids) {
 	const found = {};
@@ -132,9 +132,16 @@ export function readStages(text, key, ids) {
 				);
 			}
 
-			const count = (stage.records.get(String(name))?.count ?? 0) + 1;
+			const fields = Object.fromEntries(flatten(record));
+			const earlier = stage.records.get(String(name));
 
-			stage.records.set(String(name), { value: record, fields: Object.fromEntries(flatten(record)), count });
+			if (earlier && isAltered(earlier.fields, fields)) {
+				throw new CliError(
+					`stage "${id}" has two records with the \`${key}\` "${name}" that differ, and the page shows one of a name: print each under a name of its own`,
+				);
+			}
+
+			stage.records.set(String(name), { value: record, fields, count: (earlier?.count ?? 0) + 1 });
 		}
 	}
 

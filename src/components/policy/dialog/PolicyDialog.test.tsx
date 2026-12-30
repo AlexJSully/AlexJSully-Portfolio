@@ -62,7 +62,7 @@ describe('PolicyDialog', () => {
 		render(<PolicyDialog />);
 
 		expect(await screen.findByRole('dialog', { name: policy.title })).toBeInTheDocument();
-		expect(screen.getByText('December 29, 2026')).toHaveAttribute('datetime', policy.lastUpdated);
+		expect(screen.getByText('December 30, 2026')).toHaveAttribute('datetime', policy.lastUpdated);
 	});
 
 	it('opens when a link changes the fragment to #privacy', async () => {

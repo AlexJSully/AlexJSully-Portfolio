@@ -425,8 +425,11 @@ export function checkAddedFiles(check, files = [], path, most) {
  * @typedef {object} Context
  * @property {import('../github.mjs').ChangedFile[]} files The changed files.
  * @property {(side: string, path: string) => Promise<string | null>} getFile Reads a file of a commit.
- * @property {unknown[]} behaviours The ids of the behaviours that the pull request changes.
+ * @property {unknown[]} [behaviours] The ids of the behaviours that the pull request changes.
  * @property {string[]} [things] The names of the things of the scene.
+ * @property {string[]} [publicChanges] What the pull request changes that others call, set or read.
+ * @property {boolean} [hasScene] Whether the data has a scene.
+ * @property {{ form: object }[]} [setup] The settings that prepare the scene.
  */
 
 /**

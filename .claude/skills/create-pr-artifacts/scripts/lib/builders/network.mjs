@@ -15,6 +15,8 @@ import { requireTaken } from '../runs/stand-in.mjs';
  *     The filled-in form.
  * @returns {Promise<{ measured: { cases: ({ index: number, title: string } & ReturnType<typeof compareRuns>)[] }, summary: string, covers: string[] }>}
  *     The situations that are shown, by their place in the form, what they come to, and the behaviours that they show.
+ * @throws {CliError} When a situation makes no call, when none covers a behaviour with other calls, or when no call got one of
+ *     the answers.
  */
 export async function measureNetwork(live, { services = [], cases }) {
 	const shown = [];

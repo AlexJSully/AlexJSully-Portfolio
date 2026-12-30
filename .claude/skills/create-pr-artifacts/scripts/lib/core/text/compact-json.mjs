@@ -22,8 +22,9 @@ function isJson(text) {
 }
 
 /** Reads the value that the next tokens hold: a text as it is written, or a list or object with its items. */
-function readValue(tokens) {
-	const open = tokens.shift();
+function readValue(tokens, at = { next: 0 }) {
+	const take = () => tokens[at.next++];
+	const open = take();
 
 	if (!CLOSES[open]) {
 		return { text: open };
@@ -31,22 +32,22 @@ function readValue(tokens) {
 
 	const items = [];
 
-	while (tokens[0] !== CLOSES[open]) {
-		if (tokens[0] === ',') {
-			tokens.shift();
+	while (tokens[at.next] !== CLOSES[open]) {
+		if (tokens[at.next] === ',') {
+			take();
 		}
 
 		let name = '';
 
 		if (open === '{') {
-			name = `${tokens.shift()}: `;
-			tokens.shift();
+			name = `${take()}: `;
+			take();
 		}
 
-		items.push({ name, value: readValue(tokens) });
+		items.push({ name, value: readValue(tokens, at) });
 	}
 
-	tokens.shift();
+	take();
 
 	return { open, close: CLOSES[open], items };
 }

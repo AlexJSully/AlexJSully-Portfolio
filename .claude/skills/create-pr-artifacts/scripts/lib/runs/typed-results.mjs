@@ -1,6 +1,7 @@
 // Finds a result that is written in the program that calls the project, where only the project's own code may decide it.
+import { escapePattern } from '../core/text/guard.mjs';
 
-/** The fewest characters of a value, and of a part of a sentence, that say where it is from. */
+/** The fewest characters of a text, and of a part of a sentence, and the fewest digits of a number, that say where it is from. */
 const LEAST_VALUE = 4;
 const LEAST_WORDS = 8;
 const LEAST_DIGITS = 3;
@@ -26,6 +27,17 @@ const isTelling = (value) =>
 		? value.length >= LEAST_VALUE
 		: typeof value === 'number' && String(value).replace(/\D/g, '').length >= LEAST_DIGITS;
 
+/** Returns whether a program holds a value as a whole word or number, and not as a name that it calls, reads from or assigns. */
+function isWrittenIn(program, value) {
+	const exact = escapePattern(String(value));
+	const whole =
+		typeof value === 'number'
+			? String.raw`(?<![\p{L}\p{N}_.])${exact}(?![\p{L}\p{N}_]|\.\d)`
+			: String.raw`(?<![\p{L}\p{N}_$]|\w\.)${exact}(?![\p{L}\p{N}_$]|\s*(?:[(.:]|=(?!=)))`;
+
+	return new RegExp(whole, 'u').test(program);
+}
+
 /** Returns the parts of sentences that a program holds. */
 const sentencesIn = (program) =>
 	[...program.matchAll(LITERAL)]
@@ -37,7 +49,7 @@ const sentencesIn = (program) =>
  * Finds a value that comes out of a stage, that no record holds that goes in, and that is written in the program.
  *
  * @param {string[]} programs The program and the commands.
- * @param {string[]} given What goes in and what is read beside it.
+ * @param {string[]} given What goes in, the names of the records, and what is read beside it.
  * @param {Record<string, import('./read-stages.mjs').Stage>[]} sides What comes out of each stage of each commit.
  * @returns {{ stage: string, value: string } | null} The first one, or `null`.
  */
@@ -51,7 +63,7 @@ export function findTypedResult(programs, given, sides) {
 
 		for (const value of values) {
 			const text = String(value);
-			const isWritten = isTelling(value) && !known.includes(text) && program.includes(text);
+			const isWritten = isTelling(value) && !known.includes(text) && isWrittenIn(program, value);
 
 			if (isWritten || sentences.some((part) => text.includes(part))) {
 				return { stage, value: text };

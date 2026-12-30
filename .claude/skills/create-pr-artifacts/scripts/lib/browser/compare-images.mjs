@@ -4,7 +4,7 @@
 /** Size of the squares that changed pixels are counted in. */
 const CELL = 8;
 
-/** A channel difference at or below this is anti-aliasing noise. */
+/** A channel difference at or below this is anti-aliasing noise, unless every pixel of its square has one above {@link SLIGHT}. */
 const TOLERANCE = 16;
 
 /** A channel difference above this counts where every pixel of a square has one, as when a whole area changes its colour. */
@@ -17,7 +17,8 @@ const REACH = 3;
 const MAX_PINS = 6;
 
 /**
- * Counts the differing pixels of two images of one size in a grid. A square in which all pixels differ slightly counts whole.
+ * Counts the differing pixels of two images in a grid, where a pixel that only one of them has differs. A square in which all
+ * pixels differ slightly counts whole.
  *
  * @param {import('playwright-core').Page} page A blank page to work in.
  * @param {Buffer} first PNG.

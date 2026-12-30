@@ -11,6 +11,7 @@ import { publish } from './lib/commands/publish.mjs';
 import { CliError, EXIT, describeError } from './lib/core/cli-error.mjs';
 import { doAlone } from './lib/core/processes/heavy-work.mjs';
 import { cacheDir, loadRun, resumeClock, saveRun, stopClock } from './lib/core/run-state.mjs';
+import { hidePersonal } from './lib/core/text/private-data.mjs';
 import { completeApp } from './lib/project/detect-app.mjs';
 import { ensurePrepared } from './lib/project/workspace.mjs';
 import { ARTIFACTS } from './lib/pull-request/validate-data.mjs';
@@ -184,7 +185,7 @@ const COMMANDS = {
 		return Object.entries(sides)
 			.map(
 				([side, { state, reason, ms }]) =>
-					`${side}: ${state}${reason ? `, ${reason}` : ''} ${JSON.stringify(ms)}`,
+					`${side}: ${state}${reason ? `, ${hidePersonal(reason)}` : ''} ${JSON.stringify(ms)}`,
 			)
 			.join('\n');
 	},

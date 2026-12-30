@@ -44,6 +44,7 @@ const TEST_CARDS = new Set([
 	'4012888888881881',
 	'5555555555554444',
 	'5105105105105100',
+	'2223003122003222',
 	'5200828282828210',
 	'6011111111111117',
 	'6011000990139424',
@@ -103,68 +104,94 @@ const GAP = String.raw`\b[^\d\n+]{0,30}?`;
 const BEFORE = String.raw`(?<![\w.+-])`;
 const AFTER = String.raw`(?![\w-]|\.\d)`;
 
+/** What makes a name such as `cell_id` say something else than the number of a phone. */
+const NOT_ITSELF = String.raw`(?! (?:ids?|count|index|size)\b)`;
+
+/** The first four digits of the cards of Mastercard that start with a 2: 2221 to 2720. */
+const SECOND_SERIES = String.raw`2(?:22[1-9]|2[3-9]\d|[3-6]\d{2}|7[01]\d|720)`;
+
+/** A name right before an address, as in `client:8.8.8.8`. Behind any other name and a colon can be a version. */
+const ADDRESS_NAME = String.raw`(?<=(?<![a-z\d-])(?:(?:(?:client|remote|server|peer|source|host|public)_?)?(?:ip(?:v[46])?|addr(?:ess)?)|client|host|peer|remote|server|src|dst|from|::ffff):)`;
+
+/** Four numbers with dots between them. */
+const IPV4 = String.raw`\d{1,3}(?:\.\d{1,3}){3}(?![\w-]|\.\d)`;
+
+/** Numbers with colons between them, of which two colons stand for zeros, also at the end. */
+const IPV6 = String.raw`[\da-f]{1,4}(?:(?::{1,2}[\da-f]{1,4}){2,7}|(?::[\da-f]{1,4}){1,6}::)(?![\w:-]|\.\d)`;
+
+/** Splits names such as `phoneNumber` and `phone_number` into words. */
+const splitNames = (text) => text.replace(/(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])_/g, ' ');
+
 /**
- * What is looked for. A number without any mark counts only behind a name that says what it is, or by its check digits.
+ * What is looked for. A number without any mark counts only by its check digits, or in `named`, which finds it behind a name
+ * that says what it is.
  *
- * @type {{ kind: string, pattern: RegExp, isReal: (value: string) => boolean }[]}
+ * @type {{ kind: string, shown?: RegExp[], named?: RegExp[], isReal: (value: string) => boolean }[]}
  */
 const PERSONAL = [
-	...[
-		String.raw`${BEFORE}(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\) ?[2-9]\d{2}[ .-]|[2-9]\d{2}([.-])[2-9]\d{2}\1)\d{4}${AFTER}`,
-		String.raw`(?<![\w.+-])\+[1-9]\d{0,2}(?:[ .-]?\(?\d{2,}\)?){1,5}${AFTER}`,
-		String.raw`(?<=\b(?:tele)?(?:phone|mobile|cell|fax|tel)${GAP})(?<![\d.+-])\(?\d(?:[ ().-]{0,2}\d){8,14}${AFTER}`,
-	].map((source) => ({
+	{
 		kind: 'a phone number',
-		pattern: new RegExp(source, 'gi'),
+		shown: [
+			String.raw`${BEFORE}(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\) ?[2-9]\d{2}[ .-]|[2-9]\d{2}([.-])[2-9]\d{2}\1)\d{4}${AFTER}`,
+			String.raw`${BEFORE}\+[1-9]\d{0,2}(?:[ .-]?\(?\d{2,}\)?){1,5}${AFTER}`,
+		].map((source) => new RegExp(source, 'g')),
+		named: [
+			new RegExp(
+				String.raw`(?<=\b(?:tele)?(?:phone|mobile|cell|fax|tel)${NOT_ITSELF}${GAP})(?<![\d.+-])\(?\d(?:[ ().-]{0,2}\d){8,14}${AFTER}`,
+				'gi',
+			),
+		],
 		isReal: (value) => {
 			const digits = digitsOf(value);
 
 			return digits.length >= 9 && digits.length <= 15 && !FICTION.test(digits);
 		},
-	})),
-	...[
-		String.raw`${BEFORE}\d{3}-\d{2}-\d{4}${AFTER}`,
-		String.raw`(?<=\b(?:ssn|social security)${GAP})(?<!\d)\d{9}${AFTER}`,
-	].map((source) => ({
+	},
+	{
 		kind: 'a national identity number',
-		pattern: new RegExp(source, 'gi'),
+		shown: [new RegExp(String.raw`${BEFORE}\d{3}-\d{2}-\d{4}${AFTER}`, 'g')],
+		named: [new RegExp(String.raw`(?<=\b(?:ssn|social security)${GAP})(?<!\d)\d{9}${AFTER}`, 'gi')],
 		isReal: isSocialSecurity,
-	})),
-	...[
-		String.raw`${BEFORE}\d{3}-\d{3}-\d{3}${AFTER}`,
-		String.raw`(?<=\b(?:sin|social insurance)${GAP})(?<!\d)\d{3} ?\d{3} ?\d{3}${AFTER}`,
-	].map((source) => ({
+	},
+	{
 		kind: 'a national identity number',
-		pattern: new RegExp(source, 'gi'),
+		shown: [new RegExp(String.raw`${BEFORE}\d{3}-\d{3}-\d{3}${AFTER}`, 'g')],
+		named: [new RegExp(String.raw`(?<=\b(?:sin|social insurance)${GAP})(?<!\d)\d{3} ?\d{3} ?\d{3}${AFTER}`, 'gi')],
 		isReal: isSocialInsurance,
-	})),
+	},
 	{
 		kind: 'a health number',
-		pattern: new RegExp(String.raw`(?<=\bnhs${GAP})(?<!\d)\d{3}[ -]?\d{3}[ -]?\d{4}${AFTER}`, 'gi'),
+		named: [new RegExp(String.raw`(?<=\bnhs${GAP})(?<!\d)\d{3}[ -]?\d{3}[ -]?\d{4}${AFTER}`, 'gi')],
 		isReal: isHealthService,
 	},
 	{
 		kind: 'a health number',
-		pattern: new RegExp(String.raw`${BEFORE}\d{4}-\d{3}-\d{3}${AFTER}`, 'g'),
+		shown: [new RegExp(String.raw`${BEFORE}\d{4}-\d{3}-\d{3}${AFTER}`, 'g')],
 		isReal: hasCheckDigit,
 	},
 	{
 		kind: 'a card number',
-		pattern: new RegExp(
-			String.raw`${BEFORE}(?:[3-6]\d{12,18}|[3-6]\d{3}([ -])\d{4}\1\d{4}\1\d{4}|3\d{3}([ -])\d{6}\2\d{4,5})${AFTER}`,
-			'g',
-		),
+		shown: [
+			new RegExp(
+				String.raw`${BEFORE}(?:[3-6]\d{12,18}|${SECOND_SERIES}\d{12}|(?:[3-6]\d{3}|${SECOND_SERIES})([ -])\d{4}\1\d{4}\1\d{4}|3\d{3}([ -])\d{6}\2\d{4,5})${AFTER}`,
+				'g',
+			),
+		],
 		isReal: (value) => !TEST_CARDS.has(digitsOf(value)) && hasCheckDigit(value),
 	},
 	{
 		kind: 'a bank account number',
-		pattern: /(?<![\w+/-])[A-Z]{2}\d{2}(?: ?[A-Z\d]{4}){2,7}(?: ?[A-Z\d]{1,3})?(?![\w+/-])/g,
+		shown: [/(?<![\w+/-])[A-Z]{2}\d{2}(?: ?[A-Z\d]{4}){2,7}(?: ?[A-Z\d]{1,3})?(?![\w+/-])/g],
 		isReal: isAccount,
 	},
 	{
 		kind: 'a public network address',
-		pattern:
-			/(?<![\w.:-])(?<!\w\/)(?<!\bversion\W{0,4})(?:\d{1,3}(?:\.\d{1,3}){3}(?![\w-]|\.\d)|[\da-f]{1,4}(?::{1,2}[\da-f]{1,4}){2,7}(?![\w:.-]))/gi,
+		shown: [
+			new RegExp(
+				String.raw`(?:(?<![\w.:-])|${ADDRESS_NAME})(?<!\w\/)(?<!\bversion\W{0,4})(?:${IPV4}|${IPV6})`,
+				'gi',
+			),
+		],
 		isReal: isPublic,
 	},
 ];
@@ -176,19 +203,44 @@ const PERSONAL = [
  */
 
 /**
+ * Returns each value once.
+ *
+ * @param {Personal[]} found What was found.
+ * @returns {Personal[]} The values, each where it came first.
+ */
+export const eachOnce = (found) => [...new Map(found.map((item) => [item.value, item])).values()];
+
+/**
  * Finds what can be about a real person or system in a text.
  *
  * @param {string} text The text.
  * @returns {Personal[]} Each value once, with what it is.
  */
 export function findPersonal(text) {
-	const found = PERSONAL.flatMap(({ kind, pattern, isReal }) =>
-		[...text.matchAll(pattern)].filter(([value]) => isReal(value)).map(([value]) => ({ kind, value })),
+	const words = splitNames(text);
+	const found = PERSONAL.flatMap(({ kind, shown = [], named = [], isReal }) =>
+		[
+			...shown.flatMap((pattern) => [...text.matchAll(pattern)]),
+			...named.flatMap((pattern) => [...words.matchAll(pattern)]),
+		]
+			.filter(([value]) => isReal(value))
+			.map(([value]) => ({ kind, value })),
 	);
-	const kinds = new Map(found.map(({ kind, value }) => [value, kind]));
 
-	return [...kinds].map(([value, kind]) => ({ kind, value }));
+	return eachOnce(found);
 }
+
+/**
+ * Names the kind of each value in place of the value, for a message that repeats what a program printed.
+ *
+ * @param {string} text The message.
+ * @returns {string} The message without what can be about a real person or system.
+ */
+export const hidePersonal = (text) =>
+	findPersonal(text)
+		// A longer value can hold a shorter one.
+		.sort((a, b) => b.value.length - a.value.length)
+		.reduce((shown, { kind, value }) => shown.replaceAll(value, `[${kind}, left out]`), text);
 
 /** The host of a web address. A place holder in braces is none. */
 const HOST = /\b(?:https?|wss?|ftp):\/\/(?:[^\s/@"'<>]{1,200}@)?([\p{L}\d.-]+)/giu;

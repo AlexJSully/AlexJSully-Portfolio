@@ -64,6 +64,32 @@ async function cliWith(cases, args, env = {}) {
 	}
 }
 
+/** The cases with which `gh` answers all that `collect` asks. */
+const ANSWERS = [
+	[
+		'*"pr view"*',
+		{
+			title: 'x',
+			author: { login: 'robin' },
+			state: 'OPEN',
+			url: 'https://github.com/o/r/pull/7',
+			baseRefName: 'main',
+			baseRefOid: 'a',
+			headRefOid: 'b',
+			isCrossRepository: false,
+			commits: [],
+			closingIssuesReferences: [],
+		},
+	],
+	['*"/files?"*', [[{ filename: 'a.html', status: 'modified', additions: 1, deletions: 0, patch: '+a' }]]],
+	['*"api user"*', 'sam'],
+	['*"repo view"*', { viewerPermission: 'READ' }],
+	['*compare*', 'a'],
+	['*trees*', 'a.html'],
+]
+	.map(([asked, answer]) => `${asked}) echo '${typeof answer === 'string' ? answer : JSON.stringify(answer)}' ;;`)
+	.join(' ');
+
 /** Runs `collect` that way. */
 const collectWith = (cases) => cliWith(cases, ['collect', '7', '--repo', 'o/r']);
 
@@ -138,6 +164,29 @@ describe('create-pr-artifacts', () => {
 		}
 	});
 
+	it(
+		'says why a commit could not be prepared, and nothing about a real person',
+		{ skip: WITHOUT_SCRIPTS },
+		async () => {
+			const { dir } = createRun({ ...loadRun(saved.dir), trusted: true });
+
+			try {
+				const { stdout } = await cliWith(
+					'*) echo "no order of 555-234-5678" >&2; exit 1 ;;',
+					['prepare', '--run', dir],
+					{
+						CREATE_PR_ARTIFACTS_CACHE: apart,
+					},
+				);
+
+				assert.match(stdout, /^base: failed, .*no order of \[a phone number, left out\]/);
+				assert.doesNotMatch(stdout, /234-5678/);
+			} finally {
+				rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+			}
+		},
+	);
+
 	it('says what GitHub refused', { skip: WITHOUT_SCRIPTS }, async () => {
 		const { status, stderr, timedOut } = await collectWith('*) echo refused >&2; exit 1 ;;');
 
@@ -147,23 +196,7 @@ describe('create-pr-artifacts', () => {
 	});
 
 	it('exits after it opened the browser to check it', { skip: WITHOUT_SCRIPTS }, async () => {
-		const view = {
-			title: 'x',
-			author: { login: 'robin' },
-			state: 'OPEN',
-			url: 'https://github.com/o/r/pull/7',
-			baseRefName: 'main',
-			baseRefOid: 'a',
-			headRefOid: 'b',
-			isCrossRepository: false,
-			commits: [],
-			closingIssuesReferences: [],
-		};
-		const files = [[{ filename: 'a.html', status: 'modified', additions: 1, deletions: 0, patch: '+a' }]];
-		const { status, stdout, timedOut } = await collectWith(
-			`*"pr view"*) echo '${JSON.stringify(view)}' ;; *"/files?"*) echo '${JSON.stringify(files)}' ;;
-			*"api user"*) echo sam ;; *"repo view"*) echo '{"viewerPermission":"READ"}' ;; *compare*) echo a ;; *trees*) echo a.html ;;`,
-		);
+		const { status, stdout, timedOut } = await collectWith(ANSWERS);
 
 		assert.equal(timedOut, false);
 		assert.equal(status, 0);
@@ -174,6 +207,24 @@ describe('create-pr-artifacts', () => {
 
 		rmSync(dir, { recursive: true, force: true });
 	});
+
+	it(
+		'remembers a request to publish, and asks github.com whatever host is set',
+		{ skip: WITHOUT_SCRIPTS },
+		async () => {
+			const asked = ['collect', '7', '--repo', 'o/r', '--publish'];
+			const refuseOthers = `*) [ "$GH_HOST" = github.com ] || { echo "asked $GH_HOST" >&2; exit 1; }; case "$*" in ${ANSWERS} esac ;;`;
+			const { status, stdout, stderr } = await cliWith(refuseOthers, asked, { GH_HOST: 'git.example' });
+
+			assert.equal(status, 0, stderr);
+			assert.match(stdout, /Publishing: the user asked for it/);
+
+			const [, dir] = /Run folder: (.+)/.exec(stdout);
+
+			assert.equal(loadRun(dir).publish, true);
+			rmSync(dir, { recursive: true, force: true });
+		},
+	);
 
 	it('prints the forms once the data says what changes, and names every mistake before that', async () => {
 		writeFileSync(join(saved.dir, 'data.json'), '{"change":{}}');

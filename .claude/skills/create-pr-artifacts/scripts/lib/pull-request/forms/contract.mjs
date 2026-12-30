@@ -207,7 +207,7 @@ async function checkRealCalls(check, calls, path, { getFile }) {
 	}
 }
 
-/** Checks that the code of a caller shows the edit from `find` to `use`, or one call that stays the same and its two results. */
+/** Checks that the code of a caller shows the edit from `find` to `use`, or one call that stays the same. */
 async function checkCalls(check, entry, path, context) {
 	const { notice, find, use, calls } = entry;
 	const { before, after } = calls ?? {};
@@ -337,12 +337,20 @@ async function checkEntry(check, entry, path, context) {
 		}
 	}
 
-	if (check.problems.length === earlier && before && before.name !== after?.name) {
+	const isGone = before && before.name !== after?.name;
+
+	if (entry.stillWorks && !isGone) {
+		check.add(`${path}.stillWorks`, 'is for an old name that is gone; leave it out');
+	}
+
+	if (check.problems.length === earlier && isGone) {
 		await checkGone(check, entry, path, context);
 
-		if (notice === 'safe') {
+		if (notice === 'safe' || entry.stillWorks) {
 			await checkStillWorks(check, entry, path, context);
-		} else if (notice === 'result') {
+		}
+
+		if (notice === 'result') {
 			check.add(`${path}.notice`, `"${before.name}" is gone, so the same call does not work and needs an edit`);
 		}
 	}

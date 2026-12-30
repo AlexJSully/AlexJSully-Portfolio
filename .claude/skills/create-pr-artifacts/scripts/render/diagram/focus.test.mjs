@@ -80,8 +80,8 @@ describe('focusStyle', () => {
 
 describe('besideStyle', () => {
 	it('puts the text beside the diagrams only where both of them fit there too', () => {
-		assert.match(besideStyle('parts', 900), /@container \(min-width:1284px\)\{\.focus:has\(\[name=parts\]\)/);
-		assert.match(besideStyle('parts', 100), /@container \(min-width:1044px\)/);
+		assert.match(besideStyle('parts', 900, 900), /@container \(min-width:1284px\)\{\.focus:has\(\[name=parts\]\)/);
+		assert.match(besideStyle('parts', 100, 100), /@container \(min-width:1044px\)/);
 	});
 
 	it('puts it beside diagrams that are above each other where one of them fits there too', () => {

@@ -11,6 +11,7 @@ import { CliError, EXIT } from '../core/cli-error.mjs';
 import { canColour, findSyntax } from '../core/colour/colour-code.mjs';
 import { UNWATCHED } from '../core/processes/memory.mjs';
 import { readDataFile, saveRun } from '../core/run-state.mjs';
+import { hidePersonal } from '../core/text/private-data.mjs';
 import { openCommits } from '../project/commits.mjs';
 import { completeApp } from '../project/detect-app.mjs';
 import { openDocs } from '../project/docs.mjs';
@@ -95,7 +96,7 @@ function measuredBefore({ dir }, name, earlier, measureKey) {
 
 /** Says what to know about an artifact, in one line. */
 const describe = ({ summary, note }) =>
-	[summary, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ') || undefined;
+	hidePersonal([summary, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ')) || undefined;
 
 /** Finds the coloured words of the code on a page, and says what stays plain. */
 async function findColours(record, { dir }, { getFile, canColour: isInstalled, report }) {
@@ -154,7 +155,10 @@ async function draft(run, { name, form }, { measured, versions, served, video, r
 	};
 }
 
-/** Makes the draft of one artifact and returns how it went. A mistake in these scripts is reported as `failed`. */
+/**
+ * Makes the draft of one artifact and returns how it went. A mistake in these scripts is reported as `failed`. A reason can
+ * repeat what the project printed.
+ */
 async function attempt(step, earlier, services) {
 	const { memory } = services;
 
@@ -177,10 +181,10 @@ async function attempt(step, earlier, services) {
 		}
 
 		if (error instanceof CliError) {
-			return { status: 'skipped', reason: error.message, review: error.review };
+			return { status: 'skipped', reason: hidePersonal(error.message), review: error.review };
 		}
 
-		return { status: 'failed', reason: error.stack ?? String(error) };
+		return { status: 'failed', reason: hidePersonal(error.stack ?? String(error)) };
 	}
 }
 

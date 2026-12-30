@@ -17,6 +17,37 @@ describe('findTypedResult', () => {
 		assert.deepEqual(findTypedResult(['row.total = 1400'], [INPUT], sides), { stage: 'out', value: '1400' });
 	});
 
+	it('finds one that a command holds without quotes', () => {
+		const sides = sidesOf('stage out: [{"id":"a","state":"accepted"}]');
+
+		assert.equal(findTypedResult(['node run.mjs --state accepted'], [INPUT], sides)?.value, 'accepted');
+	});
+
+	it('takes a value that is a part of another word or number, or a name of the program', () => {
+		const sides = sidesOf('stage out: [{"id":"a","state":"open","total":100}]');
+
+		for (const program of [
+			'print(openOrders(rows))',
+			'listen(8100)',
+			'wait(100.5)',
+			'open("rows.json")',
+			'open.write(rows)',
+			'files.open',
+			'open = rows',
+		]) {
+			assert.equal(findTypedResult([program], [INPUT], sides), null, program);
+		}
+
+		assert.equal(findTypedResult(["if (state === 'open') stop()"], [INPUT], sides)?.value, 'open');
+	});
+
+	it('takes a sentence that a record holds, and a number that is too short to tell', () => {
+		const said = 'the record has no address';
+		const sides = sidesOf('stage out: [{"id":"a","total":12}]', `refused out: {"a":"${said}"}`);
+
+		assert.equal(findTypedResult([`print('${said}', 12)`], [INPUT, `note: ${said}`], sides), null);
+	});
+
 	it('finds a reason that the program words itself, also around a value that it fills in', () => {
 		const sides = sidesOf('stage out: []', 'refused out: {"a":"the record has no address"}');
 

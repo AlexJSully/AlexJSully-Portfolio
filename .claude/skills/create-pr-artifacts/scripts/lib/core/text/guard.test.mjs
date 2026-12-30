@@ -353,6 +353,15 @@ describe('pageProblems', () => {
 		});
 	}
 
+	it('reports a private key that is cut off, with its lines in elements of their own', () => {
+		const [first, ...rest] = fakePrivateKey();
+		const lines = [first, ...rest.slice(0, 2).map((line) => line.repeat(8))];
+
+		for (const html of [lines.join('<br>'), lines.map((line) => `<span>${line}</span>`).join('\n')]) {
+			assert.deepEqual(problemsOf(html), ['contains a private key'], html);
+		}
+	});
+
 	it('reports a page without the rule that keeps it from the network, or with another one', () => {
 		const expected = ['has no rule that keeps it from the network'];
 

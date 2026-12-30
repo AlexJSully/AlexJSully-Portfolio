@@ -21,7 +21,7 @@ const shownAs = (mode) => `.viewer:has([name^=mode][value=${mode}]:checked)`;
 const THUMB = `appearance:none;box-sizing:border-box;width:${REACH * 2}px;height:100%;border:0;border-radius:0;background:none;pointer-events:auto;cursor:ew-resize;touch-action:pan-y`;
 
 /** Style of a choice between a few options, of which one holds. */
-export const CHOICES_STYLE = `
+const CHOICES_STYLE = `
 .choices{display:inline-flex;gap:2px;margin:0;padding:2px;border:1px solid var(--edge);border-radius:8px;background:var(--inset)}
 .choices label{position:relative;padding:4px 12px;border:1px solid transparent;border-radius:6px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
 .choices label:hover{border-color:var(--edge);color:var(--fg)}

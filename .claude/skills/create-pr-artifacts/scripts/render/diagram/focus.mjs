@@ -219,10 +219,10 @@ export function focusStyle(view, scenes) {
  *
  * @param {string} view Name of the comparison.
  * @param {number} diagramWidth The width in pixels that the comparison needs to show both diagrams side by side.
- * @param {number} [oneWidth] The width that it needs to show one of them.
+ * @param {number} oneWidth The width that it needs to show one of them.
  * @returns {string} CSS.
  */
-export function besideStyle(view, diagramWidth, oneWidth = diagramWidth) {
+export function besideStyle(view, diagramWidth, oneWidth) {
 	const focus = `.focus:has([name=${view}])`;
 	const leastFor = (width) => Math.max(LEAST_BESIDE, width) + TEXT_GAP + TEXT_WIDTH;
 	const stacked = leastFor(oneWidth);

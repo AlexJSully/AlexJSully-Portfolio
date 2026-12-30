@@ -3,7 +3,7 @@ import { compareRecord } from '../../lib/pull-request/record-changes.mjs';
 import { linesOfFile } from '../../lib/runs/read-stages.mjs';
 import { labelOf, shownFace } from '../diagram/diagram.mjs';
 import { renderJump, renderVersions } from '../diagram/focus.mjs';
-import { SAMPLE } from '../diagram/sample.mjs';
+import { SAMPLE, plainLines } from '../diagram/sample.mjs';
 import { renderSection } from '../parts/section.mjs';
 import { escapeHtml, inlineCode, scrollable } from '../text/html.mjs';
 import { COMMITS, STEPS } from './record-steps.mjs';
@@ -90,7 +90,7 @@ export function fillBoxes(data, { record, outcomes, reads, stages, number }) {
 				const read = reads.find(({ box }) => box === node.id);
 				const { file, lines, only } = stages.find(({ id }) => id === node.id) ?? {};
 				const marks = read
-					? linesOfFile(read, SAMPLE.characters).map((text) => ({ text }))
+					? plainLines(linesOfFile(read, SAMPLE.characters))
 					: outcomes.get(node.id).marks[place];
 
 				return {

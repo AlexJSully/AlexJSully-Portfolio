@@ -96,7 +96,7 @@ export function renderAbout(kind, chosen) {
  * @param {keyof typeof KINDS} kind What the artifact is.
  * @param {{ link: (text: string, url: string) => string, text: (value: string) => string }} format Writes a link and
  *     escapes a value, in the language of the artifact.
- * @returns {string} Two or three sentences.
+ * @returns {string} Four sentences.
  */
 export function describeOrigin(pr, kind, { link, text }) {
 	const { model = 'unknown', tool, effort } = pr.madeWith ?? {};

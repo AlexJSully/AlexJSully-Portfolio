@@ -147,7 +147,7 @@ export const isDragByShare = ({ action, value, at, to }) => action === 'drag' &&
  * @param {import('playwright-core').Page} page The page.
  * @param {Step} step The step. Its value holds the points, the selector of the element to drop on, or names of things.
  * @returns {Promise<{ x: number, y: number }[]>} At least two points of the page's visible part.
- * @throws {Error} When a press at the first would miss the element, or the element to drop on is outside the window.
+ * @throws {Error} When a press at the first would miss the element, or the element to drop on is outside the window, or one of them is not visible.
  */
 export async function dragPath(page, { selector, value, at: from, to }) {
 	if (from) {
@@ -234,7 +234,7 @@ async function drag(page, step) {
  * @param {import('playwright-core').Page} page The page.
  * @param {Step} step The step.
  * @returns {Promise<{ x: number, y: number }>} The point.
- * @throws {Error} When a press there would miss the element.
+ * @throws {Error} When the element is not visible, or a press there would miss it.
  */
 export async function pointOf(page, step) {
 	if (step.at) {
@@ -360,7 +360,7 @@ export const isTyped = ({ action }) => action === 'fill' || action === 'type';
  * Says that a page started from values the data file put in its local storage, so that no reader takes them for real.
  *
  * @param {Step[]} steps The steps.
- * @returns {string} The sentence, with each key in backticks, or an empty string when no step stores a value.
+ * @returns {string} The sentences, with each key in backticks, or an empty string when no step stores a value.
  */
 export function describeStored(steps) {
 	const keys = steps.filter(isStored).map(({ value }) => `\`${value.split('=')[0]}\``);

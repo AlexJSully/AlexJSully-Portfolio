@@ -110,8 +110,8 @@ function pairCalls(base, head) {
 }
 
 /**
- * Lists the rows of both commits. Calls in a row that differ only in which thing they ask for, such as one call for each
- * item of a list, share one.
+ * Lists the rows of both commits. Four or more calls in a row that differ only in which thing they ask for, such as one call
+ * for each item of a list, share one.
  *
  * @param {Pick<import('../../lib/runs/compare-runs.mjs').Side, 'calls' | 'marks'>} base The calls of the base commit.
  * @param {Pick<import('../../lib/runs/compare-runs.mjs').Side, 'calls' | 'marks'>} head The calls of the head commit.

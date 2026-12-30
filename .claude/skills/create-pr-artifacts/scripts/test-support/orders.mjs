@@ -44,6 +44,9 @@ export const ORDERS = [
 	{ ...order('b2', { total: 12 }), lacks: ['address'] },
 ];
 
+/** The record of each order: {@link GOOD} has an address, and {@link BAD} has none. */
+export const [GOOD, BAD] = ORDERS.map(({ text }) => JSON.parse(text));
+
 const GRAPH = {
 	nodes: [
 		{ id: 'received', label: 'Received orders', shape: 'documents', kind: 'context' },

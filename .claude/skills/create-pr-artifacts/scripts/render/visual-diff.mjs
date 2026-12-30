@@ -362,7 +362,8 @@ const renderOnlySize = ([[, text]], [[, note]]) =>
 
 /**
  * Renders the choice of a screen size, with what each size holds of the chosen state. It begins at the preferred size, or
- * at the one that changed when nothing did there, in the first state that has a change. Its styles hide the switch for the pins wherever the chosen size has none.
+ * at the one that changed when nothing did there, in the first state that has a change. Its styles hide the switch for the pins
+ * wherever the chosen size has none.
  */
 function renderSizeChoice(states, preferred) {
 	const { views } = states[0];

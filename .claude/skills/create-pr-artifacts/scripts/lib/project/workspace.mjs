@@ -28,6 +28,7 @@ import { UNWATCHED } from '../core/processes/memory.mjs';
 import { SELF, isAlive } from '../core/processes/process-table.mjs';
 import { run, start } from '../core/processes/processes.mjs';
 import { cacheDir } from '../core/run-state.mjs';
+import { cleanOutput } from '../core/text/guard.mjs';
 import { downloadArchive } from '../pull-request/github.mjs';
 import { outwardScript } from './detect-app.mjs';
 
@@ -549,7 +550,8 @@ async function runStep({ dir: runDir }, side, step, command, { folder, env }) {
 	}
 
 	if (result.status !== 0) {
-		const output = explainFailure(result);
+		const clean = (text) => cleanOutput(text, { [cwd]: '.', [runDir]: '~' }, env).text;
+		const output = explainFailure({ stdout: clean(result.stdout), stderr: clean(result.stderr) });
 
 		throw new CliError(`\`${command}\` failed ${place} of the ${side} commit (log: ${log}):\n${output}`);
 	}
@@ -717,7 +719,9 @@ export async function serveSide(state, side) {
 		return serveFolder(built);
 	}
 
-	throw new CliError(`\`${command}\` did not serve a page on the ${side} commit:\n${lastLines(server.output(), 6)}`);
+	const output = cleanOutput(server.output(), { [root]: '.', [runDir]: '~' }, env).text;
+
+	throw new CliError(`\`${command}\` did not serve a page on the ${side} commit:\n${lastLines(output, 6)}`);
 }
 
 /**

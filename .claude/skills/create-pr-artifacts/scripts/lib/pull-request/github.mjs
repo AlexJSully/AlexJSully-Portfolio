@@ -26,7 +26,11 @@ const EXTENSION = 'github/gh-pr-artifact';
 /** The one host that has the Artifacts tab. */
 const HOST = 'github.com';
 
-/** @type {Gh} */
+/**
+ * Runs `gh` against github.com, whatever host the environment names.
+ *
+ * @type {Gh}
+ */
 export const runGh = (args, options) => run('gh', args, { ...options, env: { ...process.env, GH_HOST: HOST } });
 
 /**
@@ -35,6 +39,7 @@ export const runGh = (args, options) => run('gh', args, { ...options, env: { ...
  *
  * @param {Gh} [gh] Runs `gh`.
  * @param {string} [nodeVersion] Version of the running Node.js.
+ * @throws {CliError} When something is missing. It names every problem.
  */
 export async function checkRequirements(gh = runGh, nodeVersion = process.versions.node) {
 	const problems = [];
@@ -72,6 +77,7 @@ export async function checkRequirements(gh = runGh, nodeVersion = process.versio
  * @param {string} [repo] `owner/name`, for a number outside its repository.
  * @param {Gh} [gh] Runs `gh`.
  * @returns {Promise<{ repo: string, number: number }>} The repository and the number.
+ * @throws {CliError} When the reference is no pull request on github.com, or a number is given outside a GitHub repository.
  */
 export async function resolvePullRequest(reference, repo, gh = runGh) {
 	const url = /^https:\/\/([^/]+)\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/.exec(reference ?? '');

@@ -67,21 +67,20 @@ function splitWord(word, width) {
 }
 
 /**
- * Breaks text into the lines that a picture shows, splitting a word that is longer than one. Backticks are left out.
+ * Fills lines with words, one after another. A word that is longer than a line has one of its own.
  *
- * @param {string} text The text.
+ * @param {string[]} words The words.
  * @param {number} width The most small letters that fit in a line.
+ * @param {{ isMonospace?: boolean }} [font] The font.
  * @returns {string[]} The lines.
  */
-export function wrap(text, width) {
+export function fillLines(words, width, font) {
 	const lines = [''];
 
-	for (const word of withoutBackticks(text)
-		.split(/\s+/)
-		.flatMap((part) => splitWord(part, width))) {
+	for (const word of words) {
 		const joined = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
 
-		if (roomOf(joined) <= width) {
+		if (roomOf(joined, font) <= width) {
 			lines[lines.length - 1] = joined;
 		} else {
 			lines.push(word);
@@ -89,6 +88,21 @@ export function wrap(text, width) {
 	}
 
 	return lines;
+}
+
+/**
+ * Breaks text into the lines that a picture shows, splitting a word that is longer than one. Backticks are left out.
+ *
+ * @param {string} text The text.
+ * @param {number} width The most small letters that fit in a line.
+ * @returns {string[]} The lines.
+ */
+export function wrap(text, width) {
+	const words = withoutBackticks(text)
+		.split(/\s+/)
+		.flatMap((part) => splitWord(part, width));
+
+	return fillLines(words, width);
 }
 
 /** Returns about how wide a line of a style is, in pixels. */

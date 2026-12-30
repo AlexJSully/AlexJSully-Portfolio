@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { followPrinted, recordedOf } from '../../test-support/flow.mjs';
-import { ORDERS, ORDER_FLOW } from '../../test-support/orders.mjs';
+import { BAD, GOOD, ORDER_FLOW } from '../../test-support/orders.mjs';
 import { describeFlow } from './pipeline.mjs';
 
-const [GOOD] = ORDERS.map(({ text }) => JSON.parse(text));
 const PRINTED = { head: { accepted: { out: [GOOD], refused: { b2: 'no <address>' } } } };
 
 /** The flow with one more box, which only one commit has. */
@@ -80,7 +79,7 @@ describe('renderPipeline', () => {
 	});
 
 	it('takes no step to where its record never gets', () => {
-		const made = { out: [GOOD, JSON.parse(ORDERS[1].text), { id: 'n1' }] };
+		const made = { out: [GOOD, BAD, { id: 'n1' }] };
 		const [scene] = recordedOf(withStage('after', 'sorted'), {
 			head: { accepted: { out: [GOOD] }, sorted: made },
 			base: {},

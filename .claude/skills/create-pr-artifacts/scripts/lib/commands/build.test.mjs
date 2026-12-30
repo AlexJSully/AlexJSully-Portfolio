@@ -682,6 +682,63 @@ describe('build', () => {
 		assert.ok(!existsSync(join(run.dir, 'records', 'performance.json')));
 	});
 
+	it('keeps no record when a command that failed printed what can be about a real person', async () => {
+		const [timing] = DATA.performance.timing;
+		const commands = ['node good.cjs', 'node bad.cjs'];
+		const data = {
+			...DATA,
+			performance: {
+				...DATA.performance,
+				timing: commands.map((command) => ({ ...timing, name: command, command })),
+			},
+		};
+
+		run.trusted = true;
+		run.app = NODE_APP;
+
+		for (const side of ['base', 'head']) {
+			mkdirSync(join(run.dir, side), { recursive: true });
+			writeFileSync(join(run.dir, side, 'good.cjs'), 'setTimeout(() => {}, 60);');
+			writeFileSync(join(run.dir, side, 'bad.cjs'), "console.error('Called 555-234-5678'); process.exit(1);");
+		}
+
+		const { performance } = await buildWith(run, data, RUNNING);
+
+		assert.match(performance.reason, /^what the scripts recorded holds a phone number/);
+		assert.doesNotMatch(performance.reason, /234-5678/);
+	});
+
+	it('says nothing about a real person when it says why a page was not made, or is only a part', async () => {
+		const flow = {
+			summary: 'x[^parser]',
+			before: FLOW,
+			after: { ...FLOW, edges: [] },
+			walk: [WALKED],
+			recorded: {
+				inputs: RECORDED.inputs.map((input) => ({ ...input, why: 'It is read.[^parser]' })),
+				command: 'node a.cjs',
+				key: 'id',
+				stages: [STAGE, { ...STAGE, box: 'b', role: 'sink' }],
+			},
+		};
+		const walk = [WALKED, WALKED].map((step) => ({ ...step, dataStep: null }));
+		const data = { ...DATA, architecture: { ...DATA.architecture, walk, data: flow } };
+
+		run.trusted = true;
+
+		for (const [Kind, status] of [
+			[CliError, 'skipped'],
+			[TypeError, 'failed'],
+		]) {
+			const openBrowser = () => Promise.reject(new Kind('no order of 555-234-5678'));
+			const { performance, architecture } = await buildWith(run, data, { openBrowser });
+
+			assert.equal(performance.status, status);
+			assert.match(performance.reason, /no order of \[a phone number, left out\]/);
+			assert.match(architecture.reason, /no order of \[a phone number, left out\]/);
+		}
+	});
+
 	it('refuses to save a page with a private value anywhere else', async () => {
 		run.baseRef = 'for-jo@company.io';
 

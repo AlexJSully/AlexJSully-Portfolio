@@ -1,6 +1,6 @@
 // Covers the email addresses that a page shows, so that no screenshot or video holds one, and finds what else can be about
 // a real person or system.
-import { findPersonal } from '../core/text/private-data.mjs';
+import { eachOnce, findPersonal } from '../core/text/private-data.mjs';
 
 /** The function that a page calls for each address it covers, and with each text that holds numbers. */
 const REPORT = 'createPrArtifactsCovered';
@@ -39,17 +39,19 @@ export async function coverEmails(page) {
  */
 function findShown(texts) {
 	const found = texts.flatMap((text) => {
-		const isUnfinished = texts.some((other) => other.length > text.length && other.startsWith(text));
+		const isUnfinished = () => texts.some((other) => other.length > text.length && other.startsWith(text));
 
-		return findPersonal(text).filter(({ value }) => !(isUnfinished && text.trimEnd().endsWith(value)));
+		return findPersonal(text).filter(({ value }) => !(text.trimEnd().endsWith(value) && isUnfinished()));
 	});
 
-	return [...new Map(found.map((item) => [item.value, item])).values()];
+	return eachOnce(found);
 }
 
 /** Covers the addresses of one document. Runs inside the page, so it uses nothing from this file. */
 function coverPage(report) {
-	const pattern = /[\p{L}\p{N}_][\p{L}\p{N}._%+-]*@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+	const pattern = /[\p{L}\p{N}_][\p{L}\p{N}._%+-]*(?:@|%40)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+	/** Returns whether a text has the sign of an address, as it is or as a URL writes it. */
+	const hasSign = (text) => text.includes('@') || text.includes('%40');
 	/** The most characters of a row that is read again for a number when a part of it changes. A page can be one row. */
 	const MOST_IN_ROW = 200;
 	const fields = new Set();
@@ -97,7 +99,7 @@ function coverPage(report) {
 	 */
 	const coverTexts = (texts) => {
 		const whole = join(texts);
-		const shown = whole.includes('@') ? cover(whole) : whole;
+		const shown = hasSign(whole) ? cover(whole) : whole;
 		let start = 0;
 
 		if (shown === whole) {
@@ -204,7 +206,7 @@ function coverPage(report) {
 			.map((node) => {
 				const line = lineAround(node);
 
-				if (line.textContent.includes('@')) {
+				if (hasSign(line.textContent)) {
 					return line;
 				}
 

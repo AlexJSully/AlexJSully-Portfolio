@@ -40,6 +40,10 @@ describe('the form of recorded records', () => {
 			/text: has more than 40 lines/,
 		);
 		assert.match(await problemsWithInput({ path: TWO.path }), /recorded: writes two files at demo\/a2\.json/);
+		assert.match(
+			await problemsWith({ ...RECORDED, inputs: [ONE, TWO, { ...TWO, path: 'demo/other.json' }] }),
+			/inputs\[2\]\.name: "a2" is used twice/,
+		);
 	});
 
 	it('calls a field missing only where the record lacks it', async () => {
@@ -70,6 +74,10 @@ describe('the form of recorded records', () => {
 			await problemsWith({ ...RECORDED, reads: [{ ...read, box: 'b' }] }, { after }),
 			/reads\[0\]\.box: "b" is used twice/,
 		);
+		assert.match(
+			await problemsWith({ ...RECORDED, reads: [{ ...read, box: 'zz' }] }),
+			/reads\[0\]\.box: "zz" is not the id of a box in the data diagram/,
+		);
 	});
 
 	it('takes one command for both commits, or one for each', async () => {
@@ -87,6 +95,16 @@ describe('the form of recorded records', () => {
 		assert.match(
 			await problemsWith({ ...RECORDED, stages: [STAGE, { ...old, file: 'new.ts' }, SINK] }, { before }),
 			/stages\[1\]\.file/,
+		);
+	});
+
+	it('refuses a first stage that only one commit has', async () => {
+		const before = { ...DATA.before, nodes: [...DATA.before.nodes, GONE] };
+		const first = { box: 'old', role: 'source', file: 'gone.ts', lines: [1, 1] };
+
+		assert.match(
+			await problemsWith({ ...RECORDED, stages: [first, { ...STAGE, role: 'store' }, SINK] }, { before }),
+			/stages\[0\]\.box: is only on one side/,
 		);
 	});
 

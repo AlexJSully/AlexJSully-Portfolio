@@ -51,7 +51,7 @@ export function sayOpposite(say) {
 /**
  * What is right in a situation.
  *
- * @typedef {{ has?: string, lacks?: string, exit?: number, status?: number, shows?: string, hides?: string }} Expected
+ * @typedef {{ has?: string, lacks?: string, exit?: number, status?: number, shows?: string, hides?: string, why?: string }} Expected
  */
 
 /** Returns the selectors that have to be looked for on the page. */

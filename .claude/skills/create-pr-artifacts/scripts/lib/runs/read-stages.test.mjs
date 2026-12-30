@@ -30,6 +30,21 @@ describe('reading the stages that a command prints', () => {
 	});
 });
 
+describe('two records of one name', () => {
+	const printed = (...records) => read([`stage in: [${records.join(',')}]`, 'stage check: []', 'stage out: []']);
+
+	it('are refused where they differ, because a page shows one of them', () => {
+		assert.throws(
+			() => printed(A, '{"id":"a","total":"2","at":{"city":"x"}}'),
+			/^CliError: stage "in" has two records with the `id` "a" that differ, .* a name of its own$/,
+		);
+	});
+
+	it('are counted where only the order of their fields differs', () => {
+		assert.equal(printed(A, '{"at":{"city":"x"},"total":"1","id":"a"}').in.records.get('a').count, 2);
+	});
+});
+
 describe('linesOf', () => {
 	it('writes a record of a text format as its text, and any other as JSON', () => {
 		assert.deepEqual(linesOf({ id: 'a', text: 'Instance: a\n* x = 1\n' }, 'id'), ['Instance: a', '* x = 1']);

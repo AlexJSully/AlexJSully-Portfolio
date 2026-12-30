@@ -90,7 +90,7 @@ function checkAnswers(check, answers, path, services) {
 
 		if (!CALL_PATTERN.test(call ?? '')) {
 			check.add(`${at}.call`, 'must be a method and an address, such as "GET /v1/items*"');
-		} else if (!call.includes('?') && /[=&]/.test(call)) {
+		} else if (!call.includes('?') && /\*[^/(]*[=&]/.test(call)) {
 			check.add(
 				`${at}.call`,
 				'names a part of the query without a `?`, so it fits no call; write it as "GET /v1/items?*page=2*"',

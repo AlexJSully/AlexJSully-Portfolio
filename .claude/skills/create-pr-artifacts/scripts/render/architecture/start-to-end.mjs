@@ -1,9 +1,9 @@
 // Tells what happens to each record from start to end: the synthetic data that goes in, then what comes out of each stage on
 // both commits, as the run printed it. The boxes of the diagram and the text beside it are written from the same outcomes.
-import { roomOf } from '../../lib/core/text/text-room.mjs';
 import { linesOf, linesOfFile } from '../../lib/runs/read-stages.mjs';
+import { fillLines } from '../diagram/box.mjs';
 import { renderBothSides } from '../diagram/focus.mjs';
-import { SAMPLE, markSamples, signLine } from '../diagram/sample.mjs';
+import { SAMPLE, markSamples, plainLines, shortenSample, signLine } from '../diagram/sample.mjs';
 import { renderFold } from '../parts/section.mjs';
 import { holdCode } from '../text/code.mjs';
 import { capitalize, escapeHtml, inlineCode } from '../text/html.mjs';
@@ -11,9 +11,6 @@ import { COMMITS, STEPS, renderMark, sayWay } from './record-steps.mjs';
 
 /** The least share of the lines that goes in and that has to come out again, for a reader to follow the marks on the others. */
 const LEAST_KEPT = 0.5;
-
-/** The most lines that say what happens to a record in one box, under the line that names it. */
-const MOST_CHANGED = SAMPLE.lines - 1;
 
 /** The sign of a place where unchanged lines are left out. */
 const GAP = { text: '…' };
@@ -60,16 +57,13 @@ function renderData(lines, path) {
 	return `<pre class="data-in" translate="no" tabindex="0">${written.join('')}</pre>`;
 }
 
-/** Returns lines without a mark. */
-const plain = (lines) => lines.map((text) => ({ text }));
-
 /** Marks what a stage does to a record, unless less than half of its lines stay. */
 function markStage(before, after) {
 	const [older, newer] = markSamples(before, after);
 	const kept = newer.filter(({ change }) => !change);
 
 	if (kept.length < before.length * LEAST_KEPT) {
-		return plain(after);
+		return plainLines(after);
 	}
 
 	const lines = [];
@@ -106,38 +100,21 @@ function keepChanged(lines) {
 	});
 }
 
-/** Splits a text into lines that fit in a box. */
-function wrapText(text) {
-	const lines = [''];
-
-	for (const word of text.split(/\s+/)) {
-		const joined = `${lines.at(-1)} ${word}`.trim();
-
-		if (roomOf(joined, { isMonospace: true }) <= SAMPLE.characters) {
-			lines[lines.length - 1] = joined;
-		} else {
-			lines.push(word);
-		}
-	}
-
-	return lines;
-}
-
-/** Returns lines that fit in a box, with a sign where more follow. */
-const cutLines = (lines, most) => (lines.length > most ? [...lines.slice(0, most - 1), GAP] : lines);
+/** Says how often a record comes out, where that is more than once. */
+const sayTimes = (count) => (count > 1 ? `, ${count} times` : '');
 
 /** Returns the lines of a box that say what a stage does to a record: only what differs, or the reason why it stops. */
 function markBox({ is, count, reason, before, value }, key) {
 	const [sign, words] = STEPS[is];
-	const head = { text: `${sign} ${words}${count > 1 ? `, ${count} times` : ''}`.trim(), is };
+	const head = { text: `${sign} ${words}${sayTimes(count)}`.trim(), is };
 	const width = SAMPLE.characters;
 	const lines = {
 		altered: () => keepChanged(markStage(linesOf(before, key, width), linesOf(value, key, width))),
-		new: () => plain(linesOf(value, key, width)),
-		refused: () => plain(wrapText(reason)),
+		new: () => plainLines(linesOf(value, key, width)),
+		refused: () => plainLines(fillLines(reason.split(/\s+/), width, { isMonospace: true })),
 	}[is]?.();
 
-	return [head, ...cutLines(lines ?? [], MOST_CHANGED)];
+	return shortenSample([head, ...(lines ?? [])]);
 }
 
 /** Says what a stage of one commit does to a record, with the data where the stage alters or makes it. */
@@ -153,7 +130,13 @@ function renderOutcome({ is, count, reason, before, value }, { key, path }) {
 	const data = lines ? renderData(lines, path) : '';
 	const words = is === 'left' ? `${STEPS.left[1]}. The code gives no reason.` : STEPS[is][1];
 
-	return `<p class="outcome">${renderMark(is)} ${words}${count > 1 ? `, ${count} times` : ''}${reason === undefined ? '' : ', in the words of the code:'}</p>${reason === undefined ? '' : `<p class="reason"><code translate="no">${escapeHtml(reason)}</code></p>`}${data}`;
+	const said = `${renderMark(is)} ${words}${sayTimes(count)}`;
+	const told =
+		reason === undefined
+			? `<p class="outcome">${said}</p>`
+			: `<p class="outcome">${said}, in the words of the code:</p><p class="reason"><code translate="no">${escapeHtml(reason)}</code></p>`;
+
+	return `${told}${data}`;
 }
 
 /**
@@ -185,8 +168,8 @@ export function outcomesOf(record, input, { stages, key }) {
 
 			return isStart
 				? {
-						html: renderData(plain(linesOfFile(input)), input.path),
-						marks: cutLines(plain(linesOfFile(input, SAMPLE.characters)), SAMPLE.lines),
+						html: renderData(plainLines(linesOfFile(input)), input.path),
+						marks: shortenSample(plainLines(linesOfFile(input, SAMPLE.characters))),
 					}
 				: {
 						html: renderOutcome(step, { key, path: input?.path ?? 'data.json' }),
@@ -253,7 +236,7 @@ const READ_ON = { base: ', only before the change', head: ', only after the chan
  * @returns {string} HTML.
  */
 export const renderRead = (read) =>
-	`<div class="reads-in"><p class="muted">Read beside every record${READ_ON[read.only] ?? ''}:</p><h3>${inlineCode(read.label)}</h3><p>${inlineCode(read.why)}</p>${renderData(plain(linesOfFile(read)), read.path)}</div>`;
+	`<div class="reads-in"><p class="muted">Read beside every record${READ_ON[read.only] ?? ''}:</p><h3>${inlineCode(read.label)}</h3><p>${inlineCode(read.why)}</p>${renderData(plainLines(linesOfFile(read)), read.path)}</div>`;
 
 /**
  * Shows what happens to a record at one place, before and after the change.

@@ -17,7 +17,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
-import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
+import { FAKE_CREDENTIALS, FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { UNWATCHED } from '../core/processes/memory.mjs';
 import { run } from '../core/processes/processes.mjs';
 import {
@@ -34,6 +34,10 @@ import {
 } from './workspace.mjs';
 
 const NODE_APP = { kind: 'node', dir: 'app', installDir: '', install: null, build: null, start: null, env: {} };
+
+/** A token, and a command that prints it and does not hold it whole. */
+const TOKEN = FAKE_CREDENTIALS['a GitHub token'];
+const PRINT_TOKEN = `node -e "console.log('token ' + '${TOKEN.slice(0, 3)}' + '${TOKEN.slice(3)}')"`;
 
 let root;
 
@@ -165,6 +169,14 @@ describe('prepareSide', () => {
 		assert.equal(status.state, 'failed');
 		assert.match(status.reason, /failed in `app` of the base commit/);
 		assert.match(status.reason, /^Error: no such module$/m);
+	});
+
+	it('hides the private values in what a failed build printed', async () => {
+		const { state, download } = await setUp('told', { 'app/a.txt': '' }, { build: `${PRINT_TOKEN}; exit 1` });
+		const { reason } = await prepareSide(state, 'base', download);
+
+		assert.match(reason, /^token \[REDACTED\]$/m);
+		assert.ok(!reason.includes(TOKEN));
 	});
 
 	it('shows the error itself when the tool printed it on standard output, before other text', async () => {
@@ -630,6 +642,14 @@ describe('serveSide', () => {
 			serveSide(state, 'head'),
 			/did not serve a page on the head commit:\nDATABASE_URL is not set/,
 		);
+	});
+
+	it('hides the private values in what the command printed', async () => {
+		const { state, download } = await setUp('silent', { 'app/a.txt': '' }, { start: `${PRINT_TOKEN}; exit 1` });
+
+		await prepareSide(state, 'head', download);
+
+		await assert.rejects(serveSide(state, 'head'), /did not serve a page on the head commit:\ntoken \[REDACTED\]$/);
 	});
 });
 

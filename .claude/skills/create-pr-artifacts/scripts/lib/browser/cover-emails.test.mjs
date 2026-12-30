@@ -51,6 +51,13 @@ describe('coverEmails', () => {
 			assert.match(await page.textContent('p'), /^•+ •+ •+$/);
 		}));
 
+	it('covers an address as a web address writes it', () =>
+		withPage(browser, '<p>/unsubscribe?to=jo%40company.io</p>', async (page, count) => {
+			await drawn(page);
+			assert.doesNotMatch(await page.textContent('p'), /jo|company/);
+			assert.equal(count(), 1);
+		}));
+
 	it('covers what a field holds without changing it, and its placeholder', () =>
 		withPage(
 			browser,

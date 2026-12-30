@@ -15,7 +15,7 @@ import { SKILL_TERMS } from './skill-terms.mjs';
  * @property {string[]} [also] Other forms of it, such as `idempotency` for `idempotent`.
  * @property {string} simple What it means for somebody who writes no code.
  * @property {string} technical What it means for a developer. It names the sources on which a reader can go on.
- * @property {string} [example] An example, with the source that holds it. A term without such a source has none.
+ * @property {string} [example] An example. One that comes with the data names the source that holds it.
  * @property {import('./idea.mjs').Idea} [diagram] A drawing of the idea, where words alone do not carry it.
  */
 
@@ -85,7 +85,7 @@ function sourceOf(form) {
 
 /**
  * Returns a pattern that finds a term, in any of its forms and in the plural, as whole words. An abbreviation has to stand
- * there in capitals. It fits the text of HTML, where `&` is `&amp;`.
+ * there in capitals.
  *
  * @param {Term} term The term.
  * @returns {RegExp} The pattern, which matches the text of HTML.

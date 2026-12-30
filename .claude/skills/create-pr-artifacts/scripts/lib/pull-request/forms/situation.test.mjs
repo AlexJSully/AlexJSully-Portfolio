@@ -80,6 +80,15 @@ describe('the services that stand-ins play', () => {
 			'',
 		);
 
+		for (const call of ['GET /bucket/year=2026/*', 'GET /Users(id=5)', 'GET /*/Users(id=5)']) {
+			assert.equal(await problemsWith(CASE, [{ ...SERVICE, answers: [{ call }] }]), '', call);
+		}
+
+		assert.match(
+			await problemsWith(CASE, [{ ...SERVICE, why: 'It answers so.' }]),
+			/services\[0\]\.why: ends without a source/,
+		);
+
 		for (const [answer, reason] of [
 			[{ call: 'rates' }, /call: must be a method and an address/],
 			[{ call: 'GET /a*page=2*' }, /call: names a part of the query without a `\?`, so it fits no call/],

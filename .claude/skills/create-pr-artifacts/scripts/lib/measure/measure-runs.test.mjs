@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { serve } from '../../test-support/browser.mjs';
 import { PRINTED_SECRETS } from '../../test-support/fake-secret.mjs';
-import { measureCommand, measureRequest } from './measure-runs.mjs';
+import { USAGE, measureCommand, measureRequest } from './measure-runs.mjs';
 import { median } from './series.mjs';
 
 const MEGABYTE = 1_000_000;
@@ -30,6 +30,22 @@ before(async () => {
 after(async () => {
 	await server?.stop();
 	rmSync(root, { recursive: true, force: true });
+});
+
+describe('USAGE', () => {
+	it('reads what each system reports, also with a comma in a number', () => {
+		const used = { memory: 2_048_000, processor: 1500 };
+
+		for (const mark of ['.', ',']) {
+			assert.deepEqual(USAGE.linux.read(`2000 1${mark}25 0${mark}25\n`), used);
+			assert.deepEqual(
+				USAGE.darwin.read(
+					`        2${mark}00 real         1${mark}25 user         0${mark}25 sys\n             2048000  maximum resident set size\n`,
+				),
+				used,
+			);
+		}
+	});
 });
 
 describe('measureCommand', () => {

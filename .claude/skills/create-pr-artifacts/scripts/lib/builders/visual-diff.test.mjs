@@ -25,10 +25,22 @@ after(() => stop());
 const make = (used, form) => makePage('visual-diff', used.run, form, measureVisualDiff(used, form));
 
 describe('measureVisualDiff', () => {
-	it('keeps no picture of a page that shows what can be about a real person', async () => {
-		const site = await serve((_request, response) => {
+	for (const [where, shownOn] of [
+		['both commits', ['base', 'head']],
+		['the commit before alone', ['base']],
+		['the commit after alone', ['head']],
+	]) {
+		it(`keeps no picture of a page that shows what can be about a real person on ${where}`, () =>
+			keepsNone(shownOn));
+	}
+
+	/** Checks that no picture is kept when a page shows a phone number on some commits. */
+	async function keepsNone(shownOn) {
+		const site = await serve((request, response) => {
+			const isShown = shownOn.some((side) => request.url.startsWith(`/${side}`));
+
 			response.setHeader('content-type', 'text/html');
-			response.end('<!doctype html><title>x</title><p>555-234-5678</p>');
+			response.end(`<!doctype html><title>x</title><p>${isShown ? '555-234-5678' : 'nobody'}</p>`);
 		});
 		const review = join(live.run.dir, 'review', 'state-1.jpg');
 
@@ -36,7 +48,7 @@ describe('measureVisualDiff', () => {
 
 		try {
 			await assert.rejects(
-				make({ ...live, urlOf: async () => site.url }, { states: [{ ...STATE, steps: [] }] }),
+				make({ ...live, urlOf: async (side) => `${site.url}/${side}` }, { states: [{ ...STATE, steps: [] }] }),
 				({ message }) => {
 					assert.match(message, /the page at `\/` holds a phone number/);
 					assert.doesNotMatch(message, /234-5678/);
@@ -48,7 +60,7 @@ describe('measureVisualDiff', () => {
 		} finally {
 			await site.stop();
 		}
-	});
+	}
 
 	it('pins what the change did and ignores what moves by itself', async () => {
 		const { text, review } = await make(live, { states: [STATE] });

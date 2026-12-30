@@ -2,7 +2,7 @@
 // asks an auditor about each piece.
 import { CliError } from '../core/cli-error.mjs';
 import { privateValueProblems } from '../core/text/guard.mjs';
-import { findHosts, findPersonal, textsIn } from '../core/text/private-data.mjs';
+import { eachOnce, findHosts, findPersonal, textsIn } from '../core/text/private-data.mjs';
 import { ownerOf } from '../project/docs-hosts.mjs';
 import { listOf } from './forms/checker.mjs';
 import { isInProject } from './proofs/names.mjs';
@@ -159,19 +159,19 @@ async function isKnownSite(host, sources, commits) {
 }
 
 /**
- * Refuses data that can be about a real person or system. A problem names the place and the kind, and never the value.
+ * Refuses data that can be about a real person or system. A problem names the place and the kind, and the value
+ * only where it is the host of a site.
  *
  * @param {import('./forms/checker.mjs').Checker} check Collects the problems.
  * @param {Record<string, any>} data The data file.
  * @param {import('../project/commits.mjs').Commits} commits The two commits.
  */
 export async function checkSyntheticData(check, data, commits) {
+	const pieces = syntheticIn(data).map((item) => ({ ...item, personal: findPersonal(item.text) }));
+
 	await Promise.all(
-		syntheticIn(data).map(async ({ path, text }) => {
-			const kinds = new Set([
-				...findPersonal(text).map(({ kind }) => `contains ${kind}`),
-				...privateValueProblems(text),
-			]);
+		pieces.map(async ({ path, text, personal }) => {
+			const kinds = new Set([...personal.map(({ kind }) => `contains ${kind}`), ...privateValueProblems(text)]);
 			const hosts = await Promise.all(
 				findHosts(text).map(async (host) => ((await isKnownSite(host, data.sources, commits)) ? [] : [host])),
 			);
@@ -188,7 +188,7 @@ export async function checkSyntheticData(check, data, commits) {
 		}),
 	);
 
-	const told = new Set(syntheticIn(data).flatMap(({ text }) => findPersonal(text).map(({ value }) => value)));
+	const told = new Set(pieces.flatMap(({ personal }) => personal.map(({ value }) => value)));
 
 	for (const [name, part] of Object.entries(data)) {
 		// Official documentation that a source quotes can hold a real number or address.
@@ -269,7 +269,6 @@ const asJson = (value) =>
  */
 export function personalIn(value) {
 	const texts = [...new Set(textsIn(value))].filter((text) => !ENCODED.test(text)).join('\n');
-	const found = [texts, asJson(value)].flatMap(findPersonal);
 
-	return [...new Map(found.map((item) => [item.value, item])).values()];
+	return eachOnce([texts, asJson(value)].flatMap(findPersonal));
 }

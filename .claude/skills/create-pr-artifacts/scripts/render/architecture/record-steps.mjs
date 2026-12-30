@@ -48,18 +48,18 @@ function sayEnd(record, side, stages) {
 	const steps = stageIds(stages, side).map((id) => record[side][id].is);
 
 	if (record.reaches[side]) {
-		return [
-			[steps[0] === 'absent', 'made by the code'],
-			[steps.includes('altered'), 'altered'],
-			[true, 'got through'],
-		].find(([applies]) => applies)[1];
+		if (steps[0] === 'absent') {
+			return 'made by the code';
+		}
+
+		return steps.includes('altered') ? 'altered' : 'got through';
 	}
 
-	return [
-		[steps.includes('refused'), 'refused'],
-		[steps.includes('left'), 'left out'],
-		[true, 'not there'],
-	].find(([applies]) => applies)[1];
+	if (steps.includes('refused')) {
+		return 'refused';
+	}
+
+	return steps.includes('left') ? 'left out' : 'not there';
 }
 
 /**

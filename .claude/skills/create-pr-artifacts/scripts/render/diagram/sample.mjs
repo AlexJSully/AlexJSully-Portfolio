@@ -107,19 +107,23 @@ export function markSamples(before, after) {
 
 /** Returns a text that is no longer than a line of a box, with a sign where it is cut. */
 function cutText(text) {
-	const fits = (part) => roomOf(part, { isMonospace: true }) <= SAMPLE.characters;
+	let room = 0;
+	let kept = 0;
 
-	if (fits(text)) {
-		return text;
+	for (const character of text) {
+		room += roomOf(character, { isMonospace: true });
+
+		if (room > SAMPLE.characters) {
+			return `${text.slice(0, kept)}…`;
+		}
+
+		// The sign takes the room of one character.
+		if (room < SAMPLE.characters) {
+			kept += character.length;
+		}
 	}
 
-	const characters = [...text];
-
-	while (!fits(`${characters.join('')}…`)) {
-		characters.pop();
-	}
-
-	return `${characters.join('')}…`;
+	return text;
 }
 
 /**
@@ -133,6 +137,14 @@ export function shortenSample(lines = []) {
 
 	return lines.length > SAMPLE.lines ? [...shown.slice(0, -1), { text: '…' }] : shown;
 }
+
+/**
+ * Returns lines without a mark.
+ *
+ * @param {string[]} texts The lines.
+ * @returns {SampleLine[]} Each as a line of a sample.
+ */
+export const plainLines = (texts) => texts.map((text) => ({ text }));
 
 /** Returns a line with its sign, or with the same room where it has none. */
 export const signLine = ({ text, change }) => `${change ? SIGNS[change] : ' '} ${text}`;

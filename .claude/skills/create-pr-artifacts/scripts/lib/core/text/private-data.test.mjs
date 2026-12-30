@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findHosts, findPersonal, textsIn } from './private-data.mjs';
+import { findHosts, findPersonal, hidePersonal, textsIn } from './private-data.mjs';
 
 const kindsIn = (text) => findPersonal(text).map(({ kind }) => kind);
 
@@ -17,6 +17,28 @@ test('finds a phone number that is not kept for fiction', () => {
 		'mobile: 07000 000000',
 	]) {
 		assert.deepEqual(kindsIn(text), ['a phone number'], text);
+	}
+});
+
+test('finds a number behind a name of several words', () => {
+	for (const [text, kind] of [
+		['{"phoneNumber":"5552345678"}', 'a phone number'],
+		['homePhone: 5552345678', 'a phone number'],
+		['mobile_number=5552345678', 'a phone number'],
+		['customer_ssn=219099999', 'a national identity number'],
+		['{"clientSin":"130692544"}', 'a national identity number'],
+		['patientNhs: 9434765919', 'a health number'],
+	]) {
+		assert.deepEqual(kindsIn(text), [kind], text);
+	}
+
+	for (const text of [
+		'cell_id: 5552345678',
+		'cell_count: 5552345678',
+		'hotelId: 5552345678',
+		'telemetry: 5552345678',
+	]) {
+		assert.deepEqual(kindsIn(text), [], text);
 	}
 });
 
@@ -63,12 +85,17 @@ test('takes national and health numbers that are given to nobody', () => {
 test('finds card and bank account numbers, and takes those for tests', () => {
 	assert.deepEqual(kindsIn('4539 1488 0343 6467'), ['a card number']);
 	assert.deepEqual(kindsIn('card=4539148803436467'), ['a card number']);
+	assert.deepEqual(kindsIn('2345678901234560'), ['a card number']);
+	assert.deepEqual(kindsIn('2720 9988 7766 5547'), ['a card number']);
 	assert.deepEqual(kindsIn('FR14 2004 1010 0505 0001 3M02 606'), ['a bank account number']);
 
 	for (const text of [
 		'4242 4242 4242 4242',
 		'4111111111111111',
 		'3782 822463 10005',
+		'2223003122003222',
+		'2220998877665542',
+		'2721998877665546',
 		'4539 1488 0343 6468',
 		'GB82 WEST 1234 5698 7654 32',
 		'FR14 2004 1010 0505 0001 3M02 607',
@@ -80,7 +107,18 @@ test('finds card and bank account numbers, and takes those for tests', () => {
 test('finds a public network address, and takes one that is private or kept for documents', () => {
 	assert.deepEqual(kindsIn('from 8.8.8.8 to 10.0.0.1'), ['a public network address']);
 	assert.deepEqual(kindsIn('http://93.184.215.14:8080/a'), ['a public network address']);
-	assert.deepEqual(kindsIn('2606:4700:4700::1111'), ['a public network address']);
+
+	for (const text of [
+		'2606:4700:4700::1111',
+		'2606:4700::1111.',
+		'2606:4700::',
+		'ip:8.8.8.8',
+		'client:8.8.8.8 ok',
+		'remote_addr:8.8.8.8',
+		'[::ffff:8.8.8.8]',
+	]) {
+		assert.deepEqual(kindsIn(text), ['a public network address'], text);
+	}
 
 	for (const text of [
 		'127.0.0.1',
@@ -105,9 +143,13 @@ test('takes versions, codes, times, sums and measured numbers for what they are'
 		'Chrome/120.0.0.0 Safari/537.36',
 		'2.16.840.1.113883.4.1',
 		'urn:oid:1.2.36.146.595.217.0.1',
+		'urn:oid:1.2.36.1',
+		'org.acme:lib:4.1.2.3',
+		'image:8.1.2.3',
 		'1.2.3.4.5',
 		'2026-12-30T10:11:12.123+05:00',
 		'20:15:30',
+		'20:15:30.',
 		'1735689600000',
 		'1735689600123456789',
 		'0.4539148803436467',
@@ -129,6 +171,14 @@ test('names each value once, with its kind', () => {
 		{ kind: 'a phone number', value: '555-234-5678' },
 		{ kind: 'a public network address', value: '8.8.8.8' },
 	]);
+});
+
+test('names the kind of each value in place of the value', () => {
+	assert.equal(
+		hidePersonal('No order of 555-234-5678 from 8.8.8.8, asked by 555-234-5678'),
+		'No order of [a phone number, left out] from [a public network address, left out], asked by [a phone number, left out]',
+	);
+	assert.equal(hidePersonal('No order of 416-555-0134'), 'No order of 416-555-0134');
 });
 
 test('reads a long text without a break in a short time', () => {

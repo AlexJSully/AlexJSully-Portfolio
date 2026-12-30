@@ -265,6 +265,7 @@ function readMeasurement({ app, served, ...pr }, { files = [], page, timing = []
  * @returns {Promise<{ measured: Record<string, any>, summary: string, covers: string[], failures: string[] }>} What a record
  *     keeps, the main figures in words with what to check about them, the behaviours that it measures, and what the project
  *     printed when something could not be measured.
+ * @throws {CliError} When both commits measure the same and nothing was timed.
  */
 export async function measurePerformance(live, form) {
 	const { run } = live;

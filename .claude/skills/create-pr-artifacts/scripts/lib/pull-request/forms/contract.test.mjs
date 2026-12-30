@@ -220,6 +220,20 @@ describe('contract', () => {
 		assert.deepEqual(await problemsOf([from('old.ts', 2, 2), OPTION]), []);
 	});
 
+	it('checks where an old name still works in every entry, and takes that only for a name that is gone', async () => {
+		const from = (first) => ({ file: 'old.ts', lines: [first, first] });
+
+		await assertProblem(
+			{ ...RENAMED, notice: 'run', stillWorks: from(1) },
+			/stillWorks: the old name "load" does not stand/,
+		);
+		assert.deepEqual(await problemsOf([{ ...RENAMED, notice: 'run', stillWorks: from(2) }]), []);
+		await assertProblem(
+			{ ...RESULT, stillWorks: from(2) },
+			/stillWorks: is for an old name that is gone; leave it out/,
+		);
+	});
+
 	it('asks for the code of a caller before and after, and for what then happens, unless it is safe', async () => {
 		for (const notice of ['silent', 'run', 'build']) {
 			for (const field of ['find', 'ifNothing']) {

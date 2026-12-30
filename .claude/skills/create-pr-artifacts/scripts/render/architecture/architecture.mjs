@@ -149,14 +149,14 @@ function drawWay(pr, { view, label, scene, first }, way) {
 	};
 }
 
-/**
- * Compares two graphs along one or more ways, and returns the comparison with its styles.
- */
+/** Compares two graphs along one or more ways, and returns the comparison with its styles and the first pick of each way. */
 function compareGraphs(pr, { view, label, ways, follower, asText }) {
 	const drawn = [];
+	const firsts = [];
 	let first = 0;
 
 	for (const [scene, way] of ways.entries()) {
+		firsts.push(first);
 		drawn.push(drawWay(pr, { view, label, scene, first }, way));
 		first += drawn.at(-1).scene.picks.length;
 	}
@@ -173,6 +173,7 @@ function compareGraphs(pr, { view, label, ways, follower, asText }) {
 	];
 
 	return {
+		firsts,
 		style:
 			focusStyle(
 				view,
@@ -256,20 +257,19 @@ function compareData(pr, data, { scenes, story }) {
 		start,
 		label,
 	}));
-	const boxes = new Set([...data.before.nodes, ...data.after.nodes].map(({ id }) => id)).size;
-	const placeOf = (step) => {
-		const scene = steps.findIndex((taken) => taken.includes(step));
-		const before = steps.slice(0, scene).reduce((count, taken) => count + taken.length + boxes, 0);
-
-		return { index: before + steps[scene].indexOf(step), told: scenes[scene].tell(step) };
-	};
-	const { style, html } = compareGraphs(pr, {
+	const { style, html, firsts } = compareGraphs(pr, {
 		view: DATA_VIEW,
 		label: 'How data flows',
 		ways,
 		asText: (merged) =>
 			`${story}${renderDestinations(merged, records)}${renderFold('Every box and arrow', renderSidesAsText(markSides(named)))}`,
 	});
+
+	const placeOf = (step) => {
+		const scene = steps.findIndex((taken) => taken.includes(step));
+
+		return { index: firsts[scene] + steps[scene].indexOf(step), told: scenes[scene].tell(step) };
+	};
 
 	return { style, html, places: walk.map(placeOf) };
 }

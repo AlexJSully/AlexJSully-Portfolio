@@ -232,6 +232,13 @@ describe('playing a situation', () => {
 			runCase(liveWith(), { title: 'x', page: { path: '/form.html', steps: fill } }),
 			refusal(/^the page at `\/form\.html` holds a phone number/),
 		);
+
+		const press = [{ action: 'click', selector: 'text=Call 555-234-5678' }];
+
+		await assert.rejects(
+			runCase(liveWith(), { title: 'Press', page: { path: '/', steps: press } }),
+			refusal(/^the page at `\/` holds a phone number/),
+		);
 	});
 
 	it('names the step that a page could not do', async () => {

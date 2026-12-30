@@ -1,5 +1,5 @@
-// Explains one term: in simple words first, then as a drawing where it has one, in technical words, and with an example.
-// The pages on which a reader can go on stand at the end.
+// Explains one term: in simple words first, then as a drawing where it has one, in technical words, and with an example
+// where it has one. The pages on which a reader can go on stand at the end.
 import { MARKER } from '../../lib/core/text/markers.mjs';
 import { LEAST_TOUCH, escapeHtml, inlineCode } from '../text/html.mjs';
 import { renderLink } from '../text/link.mjs';

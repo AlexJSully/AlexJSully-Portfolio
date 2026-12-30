@@ -203,7 +203,14 @@ describe('the headless browser', () => {
 		page.prependListener('dialog', () => page.close());
 		await page.evaluate(() => void setTimeout(() => alert('Bye')));
 		await page.waitForEvent('close');
-		await new Promise((done) => setTimeout(done, 100));
+
+		const waitUntil = Date.now() + 5000;
+
+		// The answer fails only after the page is gone.
+		while (log.console.length < 2 && Date.now() < waitUntil) {
+			await new Promise((done) => setTimeout(done, 10));
+		}
+
 		await close();
 		assert.deepEqual(
 			log.console.map(({ level, text }) => [level, text.split(': ').slice(0, 1)[0]]),

@@ -28,7 +28,7 @@ const REQUEST_LIMIT_MS = 10_000;
 
 /** The program that reports what a command used, how to ask it on each system, and how to read its answer. */
 const TIME_PROGRAM = '/usr/bin/time';
-const USAGE = {
+export const USAGE = {
 	darwin: {
 		args: ['-l', '-o'],
 		read: (text) => ({

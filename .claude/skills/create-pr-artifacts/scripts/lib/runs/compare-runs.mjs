@@ -54,13 +54,26 @@ function splitText(text) {
 	}
 }
 
+/** The parts of each call, which every comparison of one part reads again. */
+const PARTS = new WeakMap();
+
 /** Returns what a call sends by parts, of which each can vary by itself, with what identifies all of it. */
-const partsOf = ({ headers, whole, content }) =>
-	Object.fromEntries([
-		...Object.entries(headers).map(([name, value]) => [`header ${name}`, value]),
-		...splitText(whole),
-		['all', content],
-	]);
+function partsOf(call) {
+	if (!PARTS.has(call)) {
+		const { headers, whole, content } = call;
+
+		PARTS.set(
+			call,
+			Object.fromEntries([
+				...Object.entries(headers).map(([name, value]) => [`header ${name}`, value]),
+				...splitText(whole),
+				['all', content],
+			]),
+		);
+	}
+
+	return PARTS.get(call);
+}
 
 /** Returns whether every run of a commit sends the same in one part to the address of a call, however often. */
 function isSteady(outcomes, call, part) {

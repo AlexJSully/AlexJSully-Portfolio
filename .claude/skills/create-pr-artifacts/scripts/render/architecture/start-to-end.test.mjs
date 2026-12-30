@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { stagesOf } from '../../lib/pull-request/forms/recorded.mjs';
 import { followPrinted } from '../../test-support/flow.mjs';
-import { ORDERS, ORDER_FLOW } from '../../test-support/orders.mjs';
+import { BAD, GOOD, ORDERS, ORDER_FLOW } from '../../test-support/orders.mjs';
 import { outcomesOf, renderHere, renderStory } from './start-to-end.mjs';
 
 const { recorded } = ORDER_FLOW;
-const [GOOD, BAD] = ORDERS.map(({ text }) => JSON.parse(text));
 const REFUSED = { accepted: { out: [GOOD], refused: { b2: 'this order has no <address>' } } };
 
 /** Returns what happens to each of the orders, whose stages print what is given. */

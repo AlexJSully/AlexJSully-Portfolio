@@ -101,6 +101,8 @@ function checkAgain(name, { file, video, sums = {} }) {
  * @param {{ yes?: boolean, only?: string[] }} options Whether the user agreed, and to which artifacts when not to all.
  * @param {import('../pull-request/github.mjs').Gh} [gh] Runs `gh`.
  * @returns {Promise<{ name: string, url?: string, status: string, problem?: string }[]>} What happened to each.
+ * @throws {CliError} When a named artifact or none is ready, when `yes` is missing, when a file has a problem, or when the pull
+ *     request moved.
  */
 export async function publish(run, { yes = false, only }, gh = runGh) {
 	const ready = Object.entries(run.results).filter(([, { status }]) => status === 'ready');

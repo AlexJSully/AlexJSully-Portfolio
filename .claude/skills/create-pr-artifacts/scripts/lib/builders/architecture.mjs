@@ -115,7 +115,7 @@ async function record(live, data) {
 	});
 	const typed = findTypedResult(
 		[...files.map(({ text }) => text), ...SIDES.map((side) => commandOn(command, side))],
-		[...inputs, ...reads].map(({ text }) => text),
+		[...inputs.map(({ name }) => name), ...[...inputs, ...reads].map(({ text }) => text)],
 		[base, head],
 	);
 
@@ -138,7 +138,7 @@ async function record(live, data) {
 	return { records, runs: countRuns(SIDES.map((side) => ({ runs: outcomes[side].length }))) };
 }
 
-/** Returns whether a sentence of the page rests on the records. The program that prints them holds no sentence. */
+/** Returns whether a sentence of the page outside `recorded` rests on the records. */
 const citesRecords = (form) =>
 	JSON.stringify({ ...form, data: { ...form.data, recorded: undefined } }).includes(`[^${RUN}]`);
 

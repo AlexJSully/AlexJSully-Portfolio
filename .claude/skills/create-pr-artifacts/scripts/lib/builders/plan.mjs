@@ -37,6 +37,7 @@ import { measureVisualDiff } from './visual-diff.mjs';
  * @property {Record<string, any>} form Its form.
  * @property {Record<string, any>} run The run, with what this artifact takes in place of what the others do.
  * @property {() => Promise<Measured>} measure Does its work.
+ * @property {boolean} isRun Whether it runs the code of the pull request.
  */
 
 /** What measures each artifact. One that runs code gets a function that prepares the commits. */

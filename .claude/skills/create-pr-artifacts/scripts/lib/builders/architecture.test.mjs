@@ -84,6 +84,37 @@ describe('measureArchitecture', () => {
 			/"the address of this order is missing", which comes out at "accepted", is written in the program/,
 		));
 
+	it('takes the name that the program gives a record of a text format for no result', async () => {
+		const [good, bad] = ORDERS;
+		const read = "JSON.parse(readFileSync('demo/' + name + '.json', 'utf8'))";
+		const row = "{ id: 'order-one', address: 'x', text: readFileSync('demo/one.csv', 'utf8') }";
+		const { summary } = await make({
+			inputs: [{ ...good, name: 'order-one', path: 'demo/one.csv', text: 'total,address\n12,x\n' }, bad],
+			files: [
+				{
+					path: 'demo/run.cjs',
+					text: RUN_ORDERS.replace(read, `name === 'order-one' ? ${row} : ${read}`),
+				},
+			],
+		});
+
+		assert.match(summary, /^1 of 2 records is treated differently/);
+	});
+
+	it('refuses a record that is not JSON and that the program prints without its text', async () => {
+		const [good, bad] = ORDERS;
+		const read = "JSON.parse(readFileSync('demo/' + name + '.json', 'utf8'))";
+		const text = RUN_ORDERS.replace(read, `name === 'a1' ? { id: name, address: 'x' } : ${read}`);
+
+		await assert.rejects(
+			make({
+				inputs: [{ ...good, path: 'demo/a1.yaml', text: 'id: a1\n' }, bad],
+				files: [{ path: 'demo/run.cjs', text }],
+			}),
+			/has to print the record "a1" with its whole text in `text`/,
+		);
+	});
+
 	it('refuses records that no commit treats differently, such as those that the rule never applies to', async () => {
 		const [good] = ORDERS;
 		const other = { ...good, name: 'c3', path: 'demo/c3.json', text: good.text.replaceAll('a1', 'c3') };

@@ -336,7 +336,9 @@ const attributesOf = (tag) =>
  */
 export function pageProblems(html) {
 	// A secret in quotes is found by its quotes, which a page writes as entities.
-	const problems = privateValueProblems(html.replaceAll('&quot;', '"').replaceAll('&#39;', "'"));
+	const written = html.replaceAll('&quot;', '"').replaceAll('&#39;', "'");
+	// The lines of a key can stand in elements of their own.
+	const problems = [written, written.replace(/<[^<>]*>/g, ' ')].flatMap(privateValueProblems);
 	const bytes = Buffer.byteLength(html);
 
 	if (bytes > MAX_HTML_BYTES) {

@@ -2,10 +2,22 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { DRAG, DRAG_BY_SHARE, THINGS } from '../../test-support/map-page.mjs';
 import { ACTION_NAMES } from './capture.mjs';
-import { sayStep } from './say-step.mjs';
+import { joinWaits, sayStep } from './say-step.mjs';
 import { nameThings } from './scene-setup.mjs';
 
 const named = (step) => sayStep(nameThings([step], THINGS)[0], true);
+
+describe('joinWaits', () => {
+	it('joins the waits in a row that are for the same size of the page', () => {
+		const wait = (value, on) => ({ action: 'wait', value, on });
+
+		assert.deepEqual(joinWaits([wait('100'), wait('200'), wait('300', 'mobile'), wait('400', 'desktop')]), [
+			wait('300'),
+			wait('300', 'mobile'),
+			wait('400', 'desktop'),
+		]);
+	});
+});
 
 describe('sayStep', () => {
 	it('names things, roles and texts as a person does, and shows any other selector as code', () => {
