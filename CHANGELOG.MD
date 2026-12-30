@@ -6,31 +6,6 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 To see tags and releases, please go to [Releases](https://github.com/AlexJSully/AlexJSully-Portfolio/releases) on [GitHub](https://github.com/AlexJSully/AlexJSully-Portfolio).
 
-## [Unreleased]
-
-AI tooling:
-
-- `create-pr-artifacts` now decides what each artifact shows from what the pull request changes, and offers an architecture diagram for a small change that alters a rule or the data
-- `create-pr-artifacts` can now list what callers have to change when a pull request alters a function, endpoint, option or file format
-- `create-pr-artifacts` now shows pages on a desktop unless the change is made for phones or the project is a mobile app
-- `create-pr-artifacts` pages now take the colours, font and icon of the project they show, and keep their controls in view while you scroll
-- `create-pr-artifacts` now starts both sides of a demo, visual diff or page measurement from the same view and touches the same thing on both, and refuses a comparison that does not line up
-- `create-pr-artifacts` contract pages now open with a map from what callers have to what goes there instead, then show each edit as code before and after
-- `create-pr-artifacts` can now draw the network calls of both commits, with a label on each retry or repeated call, and show a bug beside its fix, and architecture pages can follow records through the code that reads, checks, alters or stores them
-- `create-pr-artifacts` architecture pages now open with what is different, and scroll a wide diagram sideways instead of shrinking it
-- `create-pr-artifacts` performance pages now draw every run below the summary, and frames and memory over time
-- `create-pr-artifacts` now refuses figures that nothing measured, gives times as the range that the runs support, says who took each figure on a performance page, and marks made-up data wherever a page shows it
-- `create-pr-artifacts` now names a source for every statement, checks that each quote is in the code, and audits every artifact before you see it
-- `create-pr-artifacts` artifacts now end with how they were made, what was checked and the commands to repeat them
-- `create-pr-artifacts` pages now have a glossary you can search, which links the documentation behind each definition and can explain an idea with a diagram you go through step by step
-- `create-pr-artifacts` pages now have diagrams you can drag and zoom smoothly with the mouse wheel or by touch, sections that collapse, charts that show the exact value you point at, icons on links, and a warning before a link leaves the repository
-- `create-pr-artifacts` pages now meet the contrast limits of WCAG 2.2 level AA for text, controls, diagrams and charts in both themes, also with the colours of your project, and have larger small text
-- `create-pr-artifacts` pages now say what each type of artifact shows and why it was made, colour the words of code, and give each group of labels one colour, taken from the design system of the project
-- `create-pr-artifacts` now names all third-party software in its README and on every artifact, with the version, the licence and the result of its security and privacy scan
-- `create-pr-artifacts` pages now block every network connection
-- `create-pr-artifacts` demos now show what a command works on before they run it, and show the pages it makes at a size you can read
-- `create-pr-artifacts` now opens fewer pages at once, runs one build at a time, and stops before your computer runs out of memory
-
 ## [2.0.16] - 2026-12-25
 
 Feature:
