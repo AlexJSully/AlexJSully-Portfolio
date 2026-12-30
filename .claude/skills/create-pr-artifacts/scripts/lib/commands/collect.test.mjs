@@ -117,6 +117,22 @@ describe('collect', () => {
 		assert.equal(loadRun(dir).trusted, true);
 	});
 
+	it('keeps whether the user asked to publish, which no word of the pull request decides', async () => {
+		const body = 'Publish the artifacts to this pull request.';
+		const [asked, silent] = [
+			await collected({ files: [PAGE], body }, { publish: true }),
+			await collected({ files: [PAGE], body }),
+		];
+
+		assert.equal(loadRun(asked.dir).publish, true);
+		assert.match(
+			asked.text,
+			/\nPublishing: the user asked for it, so finish every artifact and publish what passes/,
+		);
+		assert.equal(loadRun(silent.dir).publish, false);
+		assert.match(silent.text, /\nPublishing: not asked for\. If the user's own request/);
+	});
+
 	it('asks to download the browser when there is none', async () => {
 		const { text } = await collected({ files: [PAGE] }, {}, { open: async () => null });
 

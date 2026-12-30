@@ -11,9 +11,14 @@ export const MAX_HTML_BYTES = 4_000_000;
 /** What replaces a private value in text. */
 export const REDACTED = '[REDACTED]';
 
+/** What can stand between two lines of a key: a break, and the marks of a diff, a quote, a comment, a list or a string. */
+const KEY_BREAK = String.raw`(?:\s|\\[nr]|[-+>#*|"'\`,/]|\d+(?=[-+: |]))+`;
+
 /** A private key, or the start of one that is cut off, which has a line of the key after its first line. */
-const PRIVATE_KEY =
-	/-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|(?:\s|\\[nr])+(?:Proc-Type:|[A-Za-z0-9+/=]{20}|[A-Za-z0-9+/=]+(?:[\r\n\\"'`]|$))[\s\S]*$)/g;
+const PRIVATE_KEY = new RegExp(
+	String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|${KEY_BREAK}(?:Proc-Type:|[A-Za-z0-9+/=]{20}|[A-Za-z0-9+/=]+(?:[\r\n\\"'\`]|$))[\s\S]*$)`,
+	'g',
+);
 
 /** Credential shapes that identify themselves by a fixed prefix or structure. */
 const CREDENTIALS = [

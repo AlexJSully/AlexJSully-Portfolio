@@ -74,7 +74,7 @@ ${shownAs('onion')} .shot--after{clip-path:none;opacity:var(--fade)}
 
 /**
  * Returns the styles that put one picture of a split above the other where there is no room for both. While the first one is
- * in view, a row at the bottom says that the other is under it.
+ * in view, a row at the bottom of a comparison that scrolls says that the other is under it.
  *
  * @param {number} stackBelow Width of the comparison in pixels under which they stack.
  * @param {string} [scope] Selector, without a space, that the viewer of the comparison matches. By default, any does.

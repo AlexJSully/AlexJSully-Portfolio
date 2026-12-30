@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SYNTHETIC, escapeHtml, fileUrl, handler, inlineCode, plural, renderSynthetic, scrollable } from './html.mjs';
+import {
+	SYNTHETIC,
+	capitalize,
+	escapeHtml,
+	fileUrl,
+	handler,
+	inlineCode,
+	plural,
+	renderSynthetic,
+	scrollable,
+} from './html.mjs';
 
 describe('scrollable', () => {
 	it('lets the keyboard reach an area, and names it', () => {
@@ -22,6 +32,13 @@ describe('escapeHtml and inlineCode', () => {
 			inlineCode('It retries[^retry]. See `[^a]`.'),
 			'It retries<sup data-cite="retry"></sup>. See <code translate="no">[^a]</code>.',
 		);
+	});
+});
+
+describe('capitalize', () => {
+	it('changes the first letter alone, and takes an empty text', () => {
+		assert.equal(capitalize('the API is slow'), 'The API is slow');
+		assert.equal(capitalize(''), '');
 	});
 });
 

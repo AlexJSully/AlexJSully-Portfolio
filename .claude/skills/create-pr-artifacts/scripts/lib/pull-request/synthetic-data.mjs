@@ -5,9 +5,10 @@ import { privateValueProblems } from '../core/text/guard.mjs';
 import { findHosts, findPersonal, textsIn } from '../core/text/private-data.mjs';
 import { ownerOf } from '../project/docs-hosts.mjs';
 import { listOf } from './forms/checker.mjs';
+import { isInProject } from './proofs/names.mjs';
 
-/** What to write in place of a value that can be real. Every message about one ends with it. */
-export const WRITE_SYNTHETIC =
+/** What to write in place of a value that can be real. Every message about one holds it. */
+const WRITE_SYNTHETIC =
 	'write synthetic data in its place: a plainly fictional name, and a value that is kept for nobody, such as 555-0100, robin@example.com, 192.0.2.1 or https://shop.example';
 
 /**
@@ -40,11 +41,12 @@ function piece(path, name, value) {
 const filesIn = (files, path) =>
 	listOf(files).flatMap((file, index) => piece(`${path}[${index}]`, `The file ${file?.path}`, file?.text));
 
-/** Returns what stand-ins answer, each service as one piece. */
+/** Returns what leads to each stand-in, and what it answers. */
 const answersOf = (services, path) =>
-	listOf(services).flatMap((service, index) =>
-		piece(`${path}[${index}].answers`, `The answers of the stand-in for ${service?.name}`, service?.answers),
-	);
+	listOf(services).flatMap((service, index) => [
+		...piece(`${path}[${index}].env`, `The settings that lead to the stand-in for ${service?.name}`, service?.env),
+		...piece(`${path}[${index}].answers`, `The answers of the stand-in for ${service?.name}`, service?.answers),
+	]);
 
 /** Returns what is typed and stored on a page, and its address. */
 function pageOf(page, path, name) {
@@ -96,6 +98,7 @@ const filmedIn = ({ demo }) => [
 	...filesIn(demo?.files, 'demo.files'),
 	...piece('demo.env', 'The settings of the demo', demo?.env),
 	...piece('demo.prepare', 'The commands before the demo', demo?.prepare),
+	...piece('demo.start', 'The command that serves the demo', demo?.start),
 	...listOf(demo?.scenes).flatMap((item, index) => [
 		...piece(`demo.scenes[${index}].command`, `The command of "${item?.title}"`, item?.command),
 		...piece(`demo.scenes[${index}].text`, `The card "${item?.title}"`, item?.text),
@@ -152,9 +155,7 @@ async function isKnownSite(host, sources, commits) {
 		return true;
 	}
 
-	const found = await Promise.all(['head', 'base'].map((side) => commits.search(side, host)));
-
-	return found.some(({ places }) => places.length > 0);
+	return isInProject(host, { commits });
 }
 
 /**
@@ -186,6 +187,17 @@ export async function checkSyntheticData(check, data, commits) {
 				);
 		}),
 	);
+
+	const told = new Set(syntheticIn(data).flatMap(({ text }) => findPersonal(text).map(({ value }) => value)));
+
+	for (const [name, part] of Object.entries(data)) {
+		// Official documentation that a source quotes can hold a real number or address.
+		const others = name === 'sources' ? [] : personalIn(part).filter(({ value }) => !told.has(value));
+
+		(await foreignKinds(commits, others)).forEach((kind) =>
+			check.add(name, `contains ${kind}; ${WRITE_SYNTHETIC}`),
+		);
+	}
 }
 
 /**
@@ -202,14 +214,25 @@ export const proveSynthetic = (data) =>
 		evidence: [{ name, text }],
 	}));
 
-/** Returns whether the code of the project holds a value, as it is shown or as digits alone. */
-async function isInCode({ value }, commits) {
-	const spellings = new Set([value, value.replace(/[^\da-f:.+]/gi, ''), value.replace(/\D/g, '')]);
-	const found = await Promise.all(
-		[...spellings].flatMap((words) => ['head', 'base'].map((side) => commits.search(side, words))),
-	);
+/**
+ * Returns whether the code of the project holds a value, as it is shown or as digits alone. A network address counts only as
+ * it is shown, because its digits alone can be any number.
+ */
+async function isInCode({ kind, value }, commits) {
+	const spellings =
+		kind === 'a public network address'
+			? [value]
+			: [...new Set([value, value.replace(/[^\da-f:.+]/gi, ''), value.replace(/\D/g, '')])];
+	const found = await Promise.all(spellings.map((words) => isInProject(words, { commits })));
 
-	return found.some(({ places }) => places.length > 0);
+	return found.includes(true);
+}
+
+/** Returns the kinds of what was found that the code of the project does not hold, each once. */
+async function foreignKinds(commits, found) {
+	const kinds = await Promise.all(found.map(async (item) => ((await isInCode(item, commits)) ? [] : [item.kind])));
+
+	return [...new Set(kinds.flat())];
 }
 
 /**
@@ -222,8 +245,7 @@ async function isInCode({ value }, commits) {
  * @throws {CliError} When the code holds not all of it. The message names the kinds, and no value.
  */
 export async function requireSynthetic(commits, found, where) {
-	const foreign = await Promise.all(found.map(async (item) => ((await isInCode(item, commits)) ? [] : [item.kind])));
-	const kinds = [...new Set(foreign.flat())];
+	const kinds = await foreignKinds(commits, found);
 
 	if (kinds.length > 0) {
 		throw new CliError(
@@ -235,11 +257,19 @@ export async function requireSynthetic(commits, found, where) {
 /** A picture or a film as text, which holds no words. */
 const ENCODED = /^data:[^,]+;base64,/;
 
+/** Returns a value as JSON, where the name of a field stands before its number, without its pictures. */
+const asJson = (value) =>
+	JSON.stringify(value, (_key, inner) => (typeof inner === 'string' && ENCODED.test(inner) ? '' : inner), 1) ?? '';
+
 /**
- * Finds what can be about a real person or system in every text of a value.
+ * Finds what can be about a real person or system in every text and number of a value.
  *
  * @param {unknown} value The value, such as what a run recorded.
  * @returns {import('../core/text/private-data.mjs').Personal[]} What was found.
  */
-export const personalIn = (value) =>
-	findPersonal([...new Set(textsIn(value))].filter((text) => !ENCODED.test(text)).join('\n'));
+export function personalIn(value) {
+	const texts = [...new Set(textsIn(value))].filter((text) => !ENCODED.test(text)).join('\n');
+	const found = [texts, asJson(value)].flatMap(findPersonal);
+
+	return [...new Map(found.map((item) => [item.value, item])).values()];
+}

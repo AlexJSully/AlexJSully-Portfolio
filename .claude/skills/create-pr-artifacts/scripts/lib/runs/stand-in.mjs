@@ -108,7 +108,7 @@ function tellingHeaders(headers) {
 	);
 }
 
-/** Describes what a call sends: the start of it, a mark of the whole, and its size. */
+/** Describes what a call sends: the start of it, all of it, a mark of the whole, and its size. */
 function describeSent(sent) {
 	const whole = redact(sent.toString('utf8')).text;
 

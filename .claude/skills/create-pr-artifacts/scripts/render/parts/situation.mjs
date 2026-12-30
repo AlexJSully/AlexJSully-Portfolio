@@ -7,7 +7,7 @@ import { withoutBackticks } from '../../lib/core/text/code-span.mjs';
 import { markSamples } from '../diagram/sample.mjs';
 import { PORT, quote, serveCommands, setUp } from '../page/methods.mjs';
 import { holdCode } from '../text/code.mjs';
-import { SYNTHETIC, escapeHtml, inlineCode, plural, renderSynthetic, scrollable } from '../text/html.mjs';
+import { SYNTHETIC, capitalize, escapeHtml, inlineCode, plural, renderSynthetic, scrollable } from '../text/html.mjs';
 import { renderFold, renderSection } from './section.mjs';
 
 /** Who runs a service, in the words of a reader. */
@@ -153,7 +153,7 @@ export function makingOf(run, { services, files, cases }, ran) {
 	return {
 		ran: [ran],
 		versions: run.versions,
-		synthetic: [...synthetic].map((text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`),
+		synthetic: [...synthetic].map((text) => `${capitalize(text)}.`),
 		commands: [
 			...setUp(run, run.app, paths),
 			...repeatServices(services),
@@ -251,7 +251,7 @@ export function renderAdded(files) {
  * marked as gone where only the cut leaves it out.
  */
 function findEnds(older, newer) {
-	const marked = markSamples([{ sample: older }, { sample: newer }]);
+	const marked = markSamples(older, newer);
 	let ends = [0, 0];
 
 	for (;;) {

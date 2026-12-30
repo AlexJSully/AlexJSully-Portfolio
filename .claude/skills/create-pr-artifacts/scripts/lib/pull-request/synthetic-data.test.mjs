@@ -17,7 +17,13 @@ const EVERYWHERE = {
 				inputs: [{ name: 'a1', path: 'in/a1.json', text: 'IN input' }],
 				reads: [{ box: 'rules', path: 'in/rules.txt', text: 'IN read' }],
 				files: [{ path: 'demo/run.mjs', text: 'IN program' }],
-				services: [{ name: 'Shop', answers: [{ call: 'GET /a', body: 'IN answer' }] }],
+				services: [
+					{
+						name: 'Shop',
+						env: { SHOP_URL: 'IN service setting' },
+						answers: [{ call: 'GET /a', body: 'IN answer' }],
+					},
+				],
 				command: { before: 'IN command', after: 'node after.mjs' },
 			},
 		},
@@ -36,7 +42,10 @@ const EVERYWHERE = {
 	performance: {
 		files: [{ path: 'bench/a.mjs', text: 'IN bench' }],
 		page: { path: '/', steps: [{ action: 'fill', selector: '#a', value: 'IN page' }] },
-		timing: [{ name: 'Sort', command: 'node bench/a.mjs IN timing' }],
+		timing: [
+			{ name: 'Sort', command: 'node bench/a.mjs IN timing' },
+			{ name: 'Ask', request: '/api?q=IN+ask' },
+		],
 	},
 	'visual-diff': { states: [{ path: '/', steps: [{ action: 'store', value: 'name=IN state' }] }] },
 	contract: { changes: [], entries: [{ calls: { before: 'IN call', after: '' } }] },
@@ -44,9 +53,16 @@ const EVERYWHERE = {
 		files: [{ path: 'demo/in.json', text: 'IN demo file' }],
 		env: { NAME: 'IN env' },
 		prepare: ['pack IN prepare'],
+		start: 'serve IN start',
 		scenes: [
 			{ kind: 'cli', title: 'Send', command: 'mytool IN scene' },
 			{ kind: 'text', title: 'Ask', text: 'IN card' },
+			{
+				kind: 'ui',
+				title: 'Type',
+				path: '/',
+				steps: [{ action: 'type', selector: '#a', value: 'IN scene typed' }],
+			},
 		],
 	},
 };
@@ -108,6 +124,22 @@ test('refuses such a value in the data even when the code of the project has it'
 	assert.equal((await check(PHONE, { commits })).length, 1);
 });
 
+test('refuses it in the words of the glossary and the scene, and takes it in a quote of documentation', async () => {
+	const problemsOf = async (data, commits = commitsOf({})) => {
+		const checker = new Checker();
+
+		await checkSyntheticData(checker, data, commits);
+
+		return checker.problems;
+	};
+	const terms = [{ term: 'Caller', example: `Call ${PHONE}` }];
+
+	assert.match((await problemsOf({ terms }))[0], /^terms: contains a phone number; write synthetic data/);
+	assert.match((await problemsOf({ scene: { about: `Call ${PHONE}` } }))[0], /^scene: contains a phone number/);
+	assert.deepEqual(await problemsOf({ sources: { spec: { docs: 'https://w3.org/a', quote: `Call ${PHONE}` } } }), []);
+	assert.deepEqual(await problemsOf({ terms }, commitsOf({ 'head:a.js': `call("${PHONE}")` })), []);
+});
+
 test('takes synthetic data', async () => {
 	assert.deepEqual(await check('Robin Example, 555-0100, robin@example.com, 192.0.2.7, https://shop.example/a'), []);
 });
@@ -162,6 +194,25 @@ test('takes what came out of a run when the code of the project has the value it
 		'the page',
 	);
 	await requireSynthetic(undefined, [], 'the page');
+});
+
+test('takes no number of the code for a network address that has the same digits', async () => {
+	await assert.rejects(
+		requireSynthetic(commitsOf({ 'head:a.js': 'listen(8888)' }), findPersonal('from 8.8.8.8'), 'the page'),
+		/^CliError: the page holds a public network address/,
+	);
+});
+
+test('finds a number without separators by the name of its field, also when it is no text', () => {
+	const kindsOf = (value) => personalIn(value).map(({ kind }) => kind);
+
+	assert.deepEqual(kindsOf([{ id: 'a1', phone: '4165551234' }]), ['a phone number']);
+	assert.deepEqual(kindsOf({ out: [{ phone: 4165551234, ssn: '219099999' }] }), [
+		'a phone number',
+		'a national identity number',
+	]);
+	assert.deepEqual(kindsOf({ patient: { nhs: 9434765919 } }), ['a health number']);
+	assert.deepEqual(kindsOf({ phone: '4165550100', ms: 1735689600000, size: [1200345678, 99], tel: '555-0100' }), []);
 });
 
 test('looks through every text of a record, and not through its pictures', () => {

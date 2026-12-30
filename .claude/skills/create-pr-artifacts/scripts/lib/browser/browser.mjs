@@ -303,8 +303,8 @@ export async function untilQuiet(page, limitMs) {
 }
 
 /**
- * Agrees to every dialog of a page, as a person does who goes on, and records what it asked. A field keeps the text that the
- * page suggests.
+ * Agrees to every dialog of a page, as a person does who goes on, and records what it asked, or why it got no answer. A field
+ * keeps the text that the page suggests.
  */
 function agreeToDialogs(page, log) {
 	page.on('dialog', async (dialog) => {
@@ -313,7 +313,16 @@ function agreeToDialogs(page, log) {
 			text: redact(`${dialog.type()}: ${dialog.message()}`).text,
 			location: '',
 		});
-		await dialog.accept(dialog.defaultValue());
+
+		try {
+			await dialog.accept(dialog.defaultValue());
+		} catch (error) {
+			log.console.push({
+				level: page.isClosed() ? 'dialog' : 'error',
+				text: redact(`${dialog.type()} got no answer: ${error.message}`).text,
+				location: '',
+			});
+		}
 	});
 }
 

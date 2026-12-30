@@ -7,6 +7,7 @@ import {
 	METHOD,
 	NOTE,
 	PLACES,
+	RECORDED,
 	STATE,
 	STOP,
 	demoOf,
@@ -81,6 +82,18 @@ describe('checkData', () => {
 		);
 		assert.ok(
 			problems.some((problem) => problem.startsWith('performance.files[0]')),
+			problems.join('\n'),
+		);
+	});
+
+	it('names the list and the place of a file that another list has with another text', async () => {
+		const [input] = RECORDED.inputs;
+		const files = [...RECORDED.files, { path: input.path, text: `${input.text} ` }];
+		const data = { ...GOOD.architecture.data, recorded: { ...RECORDED, files } };
+		const problems = await problemsOf({ architecture: { ...GOOD.architecture, data } });
+
+		assert.ok(
+			problems.some((problem) => /^architecture\.data\.recorded\.inputs\[0\]: ".*" is also in/.test(problem)),
 			problems.join('\n'),
 		);
 	});

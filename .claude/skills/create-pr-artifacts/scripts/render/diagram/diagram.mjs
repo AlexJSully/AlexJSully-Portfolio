@@ -9,7 +9,7 @@ import { escapeHtml, inlineCode } from '../text/html.mjs';
 import { framesOf, nameAreaOf } from './boundaries.mjs';
 import { BOX_STYLE, drawBox, markOf, sizeOfBox, wrap } from './box.mjs';
 import { layOut } from './layout.mjs';
-import { markSamples, renderLines } from './sample.mjs';
+import { renderLines } from './sample.mjs';
 import { SHAPE_STYLE, insetOf, round } from './shapes.mjs';
 import { ZOOMABLE, ZOOM_BUTTONS, ZOOM_STYLE } from './zoom.mjs';
 
@@ -23,8 +23,7 @@ import { ZOOMABLE, ZOOM_BUTTONS, ZOOM_STYLE } from './zoom.mjs';
  * @property {'new' | 'changed' | 'context' | 'removed'} kind How the pull request affects it.
  * @property {string} shape What it is, as a key of {@link SHAPES}.
  * @property {string} [group] The boundary it is in, which is the same in every version.
- * @property {string[]} [sample] Lines of the data that a run recorded there.
- * @property {import('./sample.mjs').SampleLine[]} [marks] Lines to show in place of a `sample`, with their marks.
+ * @property {import('./sample.mjs').SampleLine[]} [marks] Lines of the data that a run recorded there, with their marks.
  * @property {'start' | 'end'} [end] Whether data enters the flow there, or its result comes out.
  * @property {string} [mark] Words that say so in the box, in place of those of its kind.
  */
@@ -514,8 +513,7 @@ export function listGraph(graphs, version = 0) {
 			...(node.group ? [`in ${boundary.get(node.group)}`] : []),
 			...(markOf(node) ? [lowerFirst(markOf(node))] : []),
 		];
-		const faces = graphs.map((graph) => graph.nodes.find(({ id }) => id === node.id) ?? null);
-		const sample = node.sample || node.marks ? renderLines(markSamples(faces)[version]) : '';
+		const sample = node.marks ? renderLines(node.marks) : '';
 
 		return `<li><strong>${inlineCode(node.label)}</strong> (${inlineCode(facts.join(', '))})${node.detail ? `: ${inlineCode(node.detail)}` : ''}${sample}</li>`;
 	});

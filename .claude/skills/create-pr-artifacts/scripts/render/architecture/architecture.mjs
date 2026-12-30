@@ -74,7 +74,6 @@ main{max-width:1480px}
  * How data flows on both sides.
  *
  * @typedef {object} DataFlow
- * @property {string} [skip] Why there is no diagram, in place of all else.
  * @property {string} summary What changes.
  * @property {import('../diagram/diagram.mjs').Graph} before Where data went, with the `record` of an arrow.
  * @property {import('../diagram/diagram.mjs').Graph} after Where data goes.
@@ -151,8 +150,7 @@ function drawWay(pr, { view, label, scene, first }, way) {
 }
 
 /**
- * Compares two graphs along one or more ways, and returns the comparison with its styles and what it holds. `follower` names
- * a comparison that moves along with this one, and `asText` says the same as the diagrams, as HTML.
+ * Compares two graphs along one or more ways, and returns the comparison with its styles.
  */
 function compareGraphs(pr, { view, label, ways, follower, asText }) {
 	const drawn = [];
@@ -327,7 +325,7 @@ function describeMaking(pr, recorded) {
  *
  * @param {import('../page/page.mjs').PullRequest} pr The pull request.
  * @param {{ title: string, summary: string, before: ArchitectureSide, after: ArchitectureSide, walk: import('./walk.mjs').Step[], data?: DataFlow }} content
- *     Both sides, the walk through them, and how data flows, or why that is not shown.
+ *     Both sides, the walk through them, and how data flows.
  * @param {ReturnType<typeof import('./pipeline.mjs').renderPipeline>} [recorded] What the run of both commits
  *     recorded, without which the page shows no data.
  * @returns {string} HTML.

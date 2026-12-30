@@ -147,12 +147,12 @@ function motionOf(view, { edges }, index) {
 }
 
 /** Returns the styles of the bar: which step of which scene is picked, and which button leads nowhere from there. */
-function placeStyle(view, scenes, noun) {
+function placeStyle(view, scenes) {
 	const isOne = scenes.length === 1;
 	const shows = (selector, text) => `.viewer:has(${selector}) .at::before{content:"${text}"}`;
 	const styles = scenes.flatMap((picks, scene) => {
 		const steps = picks.flatMap(({ type }, index) => (type === 'step' ? [firstOf(scenes, scene) + index] : []));
-		const place = isOne ? '' : `${noun} ${scene + 1} of ${scenes.length}`;
+		const place = isOne ? '' : `Record ${scene + 1} of ${scenes.length}`;
 
 		return [
 			isOne
@@ -197,12 +197,11 @@ function sceneStyle(view, scenes) {
  *
  * @param {string} view Name of the comparison, unique on the page.
  * @param {Pick[][]} scenes What can be picked in each scene.
- * @param {string} [noun] What one scene is called, in the singular and with a capital.
  * @returns {string} CSS.
  */
-export function focusStyle(view, scenes, noun = 'Record') {
+export function focusStyle(view, scenes) {
 	return [
-		...placeStyle(view, scenes, noun),
+		...placeStyle(view, scenes),
 		...sceneStyle(view, scenes),
 		...scenes
 			.flat()
@@ -237,7 +236,7 @@ export function besideStyle(view, diagramWidth, oneWidth = diagramWidth) {
 
 /**
  * Runs in the page when something is picked: shows the place of the pick by scrolling the frame of its diagram alone, and
- * never the page. A step is shown with the box that it leads to where both fit. A comparison that follows this one shows its own pick, which a screen reader does not announce.
+ * never the page. A comparison that follows this one shows its own pick, which a screen reader does not announce.
  */
 function onPick(event) {
 	const radio = event.target;
@@ -324,8 +323,8 @@ export function pickOnClick(view, index, scene = 0) {
 }
 
 /**
- * Renders a button that goes to the stop before or after the current one. The stops are each scene as a whole and then its
- * steps. A part has the stop of its scene, to which Back returns.
+ * Renders a button that goes to the stop before or after the current one. A part has the stop of its scene, to which Back
+ * returns.
  */
 function moveButton(name, label, by, content) {
 	const from = by < 0 ? `(c.matches('.pick--part')?0:${by})` : by;
@@ -379,11 +378,10 @@ const renderPicks = (name, buttons, className = '') =>
  *
  * @param {string} view Name of the comparison.
  * @param {Scene[]} scenes Each way through it, of which the first is shown at first.
- * @param {{ follower?: string, noun?: string }} [options] Name of a comparison that moves along with this one, and what one
- *     scene is called.
+ * @param {{ follower?: string }} [options] Name of a comparison that moves along with this one.
  * @returns {string} HTML.
  */
-export function renderFocus(view, scenes, { follower, noun = 'Record' } = {}) {
+export function renderFocus(view, scenes, { follower } = {}) {
 	const isOne = scenes.length === 1;
 	const all = scenes.map(({ picks }) => picks);
 	const stepsOf = (picks) => picks.filter(({ type }) => type === 'step').length;
@@ -395,7 +393,7 @@ export function renderFocus(view, scenes, { follower, noun = 'Record' } = {}) {
 			({ html }, index) => `<div class="about about--${firstOf(all, scene) + index}">${html}</div>`,
 		);
 		const count = stepsOf(picks);
-		const steps = `Press Next to follow ${isOne ? 'it' : `this ${noun.toLowerCase()}`} in ${plural(count, 'step')}, or select`;
+		const steps = `Press Next to follow ${isOne ? 'it' : 'this record'} in ${plural(count, 'step')}, or select`;
 		const hint = `${count > 0 ? steps : 'Select'} a part, here or in the diagram, to see more about it.`;
 
 		return `<div class="about about--start about--${noneOf(scene)}"><p class="muted">${hint}</p>${start}</div>${told.join('')}`;
@@ -415,7 +413,7 @@ export function renderFocus(view, scenes, { follower, noun = 'Record' } = {}) {
 						: '',
 				)
 				.join('');
-		const of = isOne ? '' : ` of ${noun.toLowerCase()} ${scene + 1}`;
+		const of = isOne ? '' : ` of record ${scene + 1}`;
 		const whole = isOne ? renderNone(view, scene, stopOf(scene), 'All') : '';
 
 		return `<div class="lists scene scene--${scene}">${renderPicks(`Steps${of}`, buttonsOf('step'))}${renderPicks('Parts', whole + buttonsOf('part'))}</div>`;
@@ -423,7 +421,7 @@ export function renderFocus(view, scenes, { follower, noun = 'Record' } = {}) {
 	const picker = isOne
 		? ''
 		: renderPicks(
-				`${noun}s`,
+				'Records',
 				scenes.map(({ label }, scene) => renderNone(view, scene, stopOf(scene), label)).join(''),
 				' scenes',
 			);

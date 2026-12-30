@@ -70,8 +70,8 @@ function tokenOn({ from, to }, steps, number) {
 }
 
 /**
- * Returns the diagram of the data with what happens to one record: in each box, only what the stage does to it, and on each
- * arrow that it takes, the record itself.
+ * Returns the diagram of the data with what happens to one record: in each box, only what the stage does to it or what the
+ * code reads there, and on each arrow that it takes, the record itself.
  *
  * @template {{ before: import('../diagram/diagram.mjs').Graph, after: import('../diagram/diagram.mjs').Graph }} Data
  * @param {Data} data The diagram.

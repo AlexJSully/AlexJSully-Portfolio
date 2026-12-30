@@ -10,7 +10,7 @@ import { planArtifacts } from '../builders/plan.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { canColour, findSyntax } from '../core/colour/colour-code.mjs';
 import { UNWATCHED } from '../core/processes/memory.mjs';
-import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
+import { readDataFile, saveRun } from '../core/run-state.mjs';
 import { openCommits } from '../project/commits.mjs';
 import { completeApp } from '../project/detect-app.mjs';
 import { openDocs } from '../project/docs.mjs';
@@ -28,7 +28,7 @@ import { isKept, keep, readKept, recordOf, sumOf } from '../records/record.mjs';
  * One artifact of a run.
  *
  * @typedef {object} Result
- * @property {'draft' | 'ready' | 'skipped' | 'failed' | 'waiting' | 'stopped'} status How it went. A `draft` waits for its
+ * @property {'draft' | 'ready' | 'skipped' | 'failed' | 'stopped'} status How it went. A `draft` waits for its
  *     audit. One that is `stopped` was not made, because memory ran low.
  * @property {string} [key] Identifies the data it was made from.
  * @property {string} [measureKey] Identifies the part of that data on which its measurements rest.
@@ -219,13 +219,12 @@ function removeOthers(folder, results) {
  * Makes a draft of every artifact that the data describes, and opens their audit.
  *
  * @param {Record<string, any>} run The run, updated and saved.
- * @param {{ proceed?: boolean }} options Whether to go on after the pause at ten minutes.
  * @param {(line: string) => void} report Receives progress.
  * @param {object} [services] Replacements for GitHub, sites with documentation, the browser, the prepared commits, and
  *     the environment, and the watch on `memory`.
  * @returns {Promise<Record<string, Result>>} One result per artifact, in build order.
  */
-export async function build(run, { proceed = false }, report, services = {}) {
+export async function build(run, report, services = {}) {
 	const used = {
 		openBrowser,
 		ensurePrepared,
@@ -279,11 +278,6 @@ export async function build(run, { proceed = false }, report, services = {}) {
 			}
 
 			const measured = form.skip ? null : measuredBefore(run, name, earlier, keys.measureKey);
-
-			if (clock(run).pause && !proceed && !measured) {
-				results[name] = { status: 'waiting' };
-				continue;
-			}
 
 			if (!form.skip) {
 				report(`${measured ? 'Drawing' : 'Building'} ${name}...`);

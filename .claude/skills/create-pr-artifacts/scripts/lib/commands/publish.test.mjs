@@ -87,6 +87,17 @@ describe('publish', () => {
 		assert.deepEqual(published, []);
 	});
 
+	it('says not to ask again when the request said to publish, and still does nothing without --yes', async () => {
+		const { gh, published } = fakeGh();
+
+		run.publish = true;
+		await assert.rejects(publish(run, {}, gh), {
+			exitCode: 2,
+			message: /^The user already asked to publish, so add --yes, and do not ask again:\n- code-tour: /,
+		});
+		assert.deepEqual(published, []);
+	});
+
 	it('publishes nothing that was built from other data than there is now', async () => {
 		const { gh, published } = fakeGh();
 

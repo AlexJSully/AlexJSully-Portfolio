@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { FAKE_SECRET, fakePrivateKey } from '../../test-support/fake-secret.mjs';
-import { MAX_EXCERPT_LINES, changedFileAt, changedLines, excerptOf, lineCount, sharedStretch } from './excerpts.mjs';
+import {
+	MAX_EXCERPT_LINES,
+	changedFileAt,
+	changedLines,
+	excerptOf,
+	lineCount,
+	linesAt,
+	sharedStretch,
+} from './excerpts.mjs';
 
 describe('changedLines', () => {
 	it('numbers added lines by the head and removed lines by the base, across hunks', () => {
@@ -21,6 +29,13 @@ describe('changedLines', () => {
 
 		assert.deepEqual([...base], [2]);
 		assert.deepEqual([...head], [2, 3, 22]);
+	});
+});
+
+describe('linesAt', () => {
+	it('returns the first line, the last line and what is between them', () => {
+		assert.deepEqual(linesAt('a\nb\nc\nd', [2, 3]), ['b', 'c']);
+		assert.deepEqual(linesAt('a\nb', [2, 9]), ['b']);
 	});
 });
 

@@ -18,7 +18,7 @@ import {
 	renderServices,
 	renderWay,
 } from '../parts/situation.mjs';
-import { escapeHtml, inlineCode, plural } from '../text/html.mjs';
+import { capitalize, escapeHtml, inlineCode, plural } from '../text/html.mjs';
 import { LINES_STYLE, placeOfText, renderEdit } from '../text/marked-lines.mjs';
 import { nameAddresses } from './address.mjs';
 import { explainBehaviours } from './behaviour.mjs';
@@ -183,8 +183,6 @@ function renderCase(run, item, { hasNames, given }, index) {
 		{ id: index === 0 ? RECORDED : undefined },
 	);
 }
-
-const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
  * Renders the comparison of network calls.

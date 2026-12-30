@@ -173,7 +173,7 @@ function glideInDocument(handle, always, inside) {
 /**
  * Scrolls an element into view, also through the frames that hold it, and waits until it stands still. The page moves no
  * further than it has to, so that a control stays in view together with what it controls, unless `always` asks for the
- * element in the middle.
+ * element in the middle or something still covers it.
  */
 async function glideTo(locator, always = false) {
 	let handle = await locator.elementHandle();

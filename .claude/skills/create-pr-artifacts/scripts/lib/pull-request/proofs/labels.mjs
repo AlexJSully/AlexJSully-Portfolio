@@ -76,7 +76,7 @@ export function proveEdits({ contract = {} }, commits) {
 					'Before:',
 					calls.before,
 					'After:',
-					calls.after || '(nothing)',
+					isResult ? '(the same call)' : calls.after || '(nothing)',
 					`Who does nothing: ${NOTICES[notice].title}.`,
 				].join('\n'),
 				isCompound: true,

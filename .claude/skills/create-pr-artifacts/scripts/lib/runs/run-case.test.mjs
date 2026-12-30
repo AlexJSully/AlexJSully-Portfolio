@@ -3,7 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { startExample } from '../../test-support/example-site.mjs';
-import { runCase } from './run-case.mjs';
+import { runCase, toRecord } from './run-case.mjs';
 
 const RATES = {
 	name: 'Rates',
@@ -54,6 +54,25 @@ require('node:http').createServer(async (request, response) => {
 	response.end('<title>x</title>');
 	while (request.url === '/late' && !(await fetch(process.env.RATES_URL + '/rates')).ok) await sleep(2000);
 }).listen(process.env.PORT);`;
+
+describe('toRecord', () => {
+	it('leaves out the screenshots and the whole text of each call, and keeps the rest', () => {
+		const calls = [{ call: 'POST /a', sent: 'x', whole: 'xyz' }];
+		const side = { runs: 3, calls, outcome: { text: 'a', png: Buffer.from('p'), calls } };
+		const kept = [{ call: 'POST /a', sent: 'x' }];
+		const recorded = { runs: 3, calls: kept, outcome: { text: 'a', calls: kept } };
+
+		assert.deepEqual(toRecord({ base: side, head: side, same: true }), {
+			base: recorded,
+			head: recorded,
+			same: true,
+		});
+		assert.deepEqual(toRecord({ base: { outcome: { text: 'a' } }, head: { outcome: { text: 'b' } } }), {
+			base: { outcome: { text: 'a' } },
+			head: { outcome: { text: 'b' } },
+		});
+	});
+});
 
 describe('playing a situation', () => {
 	let example;
@@ -189,6 +208,30 @@ describe('playing a situation', () => {
 		assert.equal(head[0].text, 'MenuNew');
 		assert.ok(head[0].png.length > 100);
 		assert.equal(head[0].failed, undefined);
+	});
+
+	it('refuses what can be about a real person before any message repeats it, also in a field of a page', async () => {
+		const refusal = (where) => (error) => {
+			assert.match(error.message, where);
+			assert.doesNotMatch(error.message, /5678/);
+
+			return true;
+		};
+		const call = `fetch(process.env.RATES_URL + '/rates/555-234-' + '5678')`;
+		const fill = [{ action: 'fill', selector: '#phone', value: '555-234-5678' }];
+
+		for (const side of ['base', 'head']) {
+			writeFileSync(join(example.live.run.dir, side, 'form.html'), '<title>x</title><input id="phone">');
+		}
+
+		await assert.rejects(
+			runCase(liveWith(), { title: 'Ask', command: `node -e "${call}"` }, [RATES]),
+			refusal(/^what came out of "Ask" holds a phone number/),
+		);
+		await assert.rejects(
+			runCase(liveWith(), { title: 'x', page: { path: '/form.html', steps: fill } }),
+			refusal(/^the page at `\/form\.html` holds a phone number/),
+		);
 	});
 
 	it('names the step that a page could not do', async () => {

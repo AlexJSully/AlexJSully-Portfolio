@@ -11,7 +11,7 @@ import { alternate } from '../measure/series.mjs';
 import { SIDES, appDir, isolatedEnv, requireLocal, servesPage, withFiles } from '../project/workspace.mjs';
 import { commandOn } from '../pull-request/forms/checker.mjs';
 import { sizeOf } from '../pull-request/screen.mjs';
-import { requireSynthetic } from '../pull-request/synthetic-data.mjs';
+import { personalIn, requireSynthetic } from '../pull-request/synthetic-data.mjs';
 import { isFailed, readCalls } from './read-calls.mjs';
 import { StandIns } from './stand-in.mjs';
 
@@ -242,8 +242,6 @@ async function usePage({ live, run, standIns, begin }, { page: asked }, side, se
 	);
 
 	try {
-		await requireSynthetic(live.commits, personal, `the page at \`${asked.path}\``);
-
 		const visible = {};
 
 		for (const selector of selectors) {
@@ -252,6 +250,7 @@ async function usePage({ live, run, standIns, begin }, { page: asked }, side, se
 
 		return {
 			png,
+			personal,
 			visible,
 			statuses: [status],
 			failed: failedStep(steps),
@@ -284,7 +283,8 @@ function refuseUnknown(calls) {
  * @param {string[]} [selectors] What to look for on the page at the end.
  * @param {Set<import('./stand-in.mjs').Answer>} [taken] Where to note each answer that a call got.
  * @returns {Promise<{ base: Outcome[], head: Outcome[] }>} What came out of each counted run.
- * @throws {CliError} When it cannot be played, or a service gets a call that nothing says how to answer.
+ * @throws {CliError} When it cannot be played, when what comes out can be about a real person, or when a service gets a call
+ *     that nothing says how to answer.
  */
 export async function runCase(live, item, services = [], selectors = [], taken = new Set()) {
 	const standIns = new StandIns(services, taken);
@@ -314,21 +314,30 @@ export async function runCase(live, item, services = [], selectors = [], taken =
 
 				context.begin();
 
-				const { text, folders = {}, env, ...outcome } = await play({ ...context, tidy }, item, side, selectors);
+				const {
+					text,
+					folders = {},
+					env,
+					personal = [],
+					...outcome
+				} = await play({ ...context, tidy }, item, side, selectors);
 				const calls = readCalls(standIns.calls);
+				const shown = withoutPort(standIns.nameAddresses(text));
+				const clean = cleanOutput(shown, { ...folders, [dir]: '~' }, env)
+					.text.trim()
+					.slice(0, MAX_TEXT);
+
+				// The messages of the checks after this one repeat what was printed and called.
+				await requireSynthetic(
+					live.commits,
+					[...personal, ...personalIn([clean, calls, outcome.failed])],
+					item.page ? `the page at \`${item.page.path}\`` : `what came out of "${item.title}"`,
+				);
 
 				standIns.requireNoFailure();
 				refuseUnknown(calls);
 
-				const shown = withoutPort(standIns.nameAddresses(text));
-
-				return {
-					...outcome,
-					calls,
-					text: cleanOutput(shown, { ...folders, [dir]: '~' }, env)
-						.text.trim()
-						.slice(0, MAX_TEXT),
-				};
+				return { ...outcome, calls, text: clean };
 			}),
 		);
 	} finally {

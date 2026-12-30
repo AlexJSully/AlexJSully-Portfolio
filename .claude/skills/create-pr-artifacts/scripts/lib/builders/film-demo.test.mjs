@@ -30,6 +30,8 @@ describe('filmDemo', () => {
 			return true;
 		});
 
+		await assert.rejects(film(scenes, { compare: true }), /the film of the demo holds a phone number/);
+
 		const commits = commitsOf({ 'base:a.js': '', 'head:a.js': 'call("555-234-5678")' });
 
 		assert.equal((await filmDemo({ ...live, commits }, { scenes })).clips.length, 1);

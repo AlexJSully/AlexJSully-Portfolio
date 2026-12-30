@@ -40,6 +40,20 @@ describe('redact', () => {
 		assert.deepEqual(redact(code), { text: code, found: [] });
 	});
 
+	for (const [what, before, between] of [
+		['a diff', '+', '\n+'],
+		['a diff with line numbers', '12 +', '\n13 +'],
+		['a quote', '> ', '\n> '],
+		['a comment', '# ', '\n# '],
+		['strings that are joined', '"', '\\n" +\n\t"'],
+	]) {
+		it(`replaces a private key that is cut off in ${what}`, () => {
+			const [first, line] = fakePrivateKey();
+
+			assert.equal(redact(`${before}${first}${between}${line}\n`).text, `${before}[REDACTED]`);
+		});
+	}
+
 	it('replaces an assigned secret and keeps its name', () => {
 		assert.equal(redact(`const apiKey = "${FAKE_SECRET}";`).text, 'const apiKey = "[REDACTED]";');
 	});

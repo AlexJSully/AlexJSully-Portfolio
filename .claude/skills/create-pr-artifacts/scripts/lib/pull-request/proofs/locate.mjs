@@ -1,8 +1,9 @@
 // Finds what a source of the data quotes, so that a page names a place that a script saw and never one that a model gave.
-import { fileUrl, plural } from '../../../render/text/html.mjs';
+import { capitalize, fileUrl, plural } from '../../../render/text/html.mjs';
 import { privateValueProblems, redact, redactFile } from '../../core/text/guard.mjs';
 import { addressesAbove, ownerOf } from '../../project/docs-hosts.mjs';
 import { findWords } from '../../project/docs.mjs';
+import { linesAt } from '../excerpts.mjs';
 import { isInside } from '../forms/checker.mjs';
 import { QUOTE, kindOfSource } from '../forms/sources.mjs';
 
@@ -151,12 +152,11 @@ async function locateCode({ file, side = 'head', quote }, { pull, commits }) {
 
 	const first = places[0];
 	const last = first + quoted.length - 1;
-	const linesOf = (text) => text.split('\n').slice(first - 1, last);
-	const rows = linesOf(redactFile(content));
+	const rows = linesAt(redactFile(content), [first, last]);
 	const isCut = rows.some((row) => row.length > MAX_LINE);
 
 	// Only the quoted words of such a line are shown, so half a number would read as another one.
-	if (isCut && !findWords(linesOf(content).join('\n'), quote)) {
+	if (isCut && !findWords(linesAt(content, [first, last]).join('\n'), quote)) {
 		return `quotes words that cut a word or a number of ${file} in line ${first}; quote it whole`;
 	}
 
@@ -171,7 +171,7 @@ async function locateCode({ file, side = 'head', quote }, { pull, commits }) {
 			name,
 			url: fileUrl(pull.repo, pull[`${side}Sha`], file, [first, last]),
 			quote: words ?? dedent(rows),
-			about: `${about.charAt(0).toUpperCase()}${about.slice(1)}.`,
+			about: `${capitalize(about)}.`,
 			place: { path: file, side, line: first },
 		},
 		evidence: {

@@ -24,7 +24,7 @@
 		{
 			"name": "create-pr-artifacts",
 			"source": "./.claude/skills/create-pr-artifacts",
-			"description": "Builds separate, interactive GitHub pull request artifacts, from visual diffs and code tours to architecture with its data flow, contract changes, performance, network calls, bug fixes, and a demo video, and publishes them after the user agrees."
+			"description": "Builds separate, interactive GitHub pull request artifacts, from visual diffs and code tours to architecture with its data flow, contract changes, performance, network calls, bug fixes, and a demo video, and publishes them when the user asks for it or agrees."
 		},
 		{
 			"name": "typescript-code-and-test-standards",

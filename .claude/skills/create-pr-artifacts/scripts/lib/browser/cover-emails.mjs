@@ -15,11 +15,11 @@ const REPORT = 'createPrArtifactsCovered';
  */
 export async function coverEmails(page) {
 	let count = 0;
-	const shown = new Map();
+	const shown = new Set();
 
 	await page.exposeFunction(REPORT, (text) => {
 		if (typeof text === 'string') {
-			findPersonal(text).forEach(({ kind, value }) => shown.set(value, { kind, value }));
+			shown.add(text);
 		} else {
 			count += 1;
 		}
@@ -30,12 +30,28 @@ export async function coverEmails(page) {
 		await frame.evaluate(coverPage, REPORT);
 	}
 
-	return { emails: () => count, personal: () => [...shown.values()] };
+	return { emails: () => count, personal: () => findShown([...shown]) };
+}
+
+/**
+ * Finds what can be about a real person or system in the texts that a page showed. A value at the end of a text that a longer
+ * text goes on from was still being typed.
+ */
+function findShown(texts) {
+	const found = texts.flatMap((text) => {
+		const isUnfinished = texts.some((other) => other.length > text.length && other.startsWith(text));
+
+		return findPersonal(text).filter(({ value }) => !(isUnfinished && text.trimEnd().endsWith(value)));
+	});
+
+	return [...new Map(found.map((item) => [item.value, item])).values()];
 }
 
 /** Covers the addresses of one document. Runs inside the page, so it uses nothing from this file. */
 function coverPage(report) {
 	const pattern = /[\p{L}\p{N}_][\p{L}\p{N}._%+-]*@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+	/** The most characters of a row that is read again for a number when a part of it changes. A page can be one row. */
+	const MOST_IN_ROW = 200;
 	const fields = new Set();
 	const covered = new WeakSet();
 	const shadows = new WeakMap();
@@ -74,15 +90,15 @@ function coverPage(report) {
 		}
 	};
 
+	const join = (texts) => texts.map(({ data }) => data).join('');
+
 	/**
 	 * Covers the addresses in neighbouring texts, which an address can be split over. Each part keeps its length.
 	 */
 	const coverTexts = (texts) => {
-		const whole = texts.map(({ data }) => data).join('');
+		const whole = join(texts);
 		const shown = whole.includes('@') ? cover(whole) : whole;
 		let start = 0;
-
-		tell(whole);
 
 		if (shown === whole) {
 			return;
@@ -99,8 +115,13 @@ function coverPage(report) {
 		}
 	};
 
-	// The items of a row are read one by one before they are read together, so that a label beside an address stays.
+	// The items of a row are read one by one before they are read together, so that a label beside an address stays. Figures
+	// that stand beside each other are separate ones, and a number can be split over two items.
 	const coverRun = (items) => {
+		const texts = items.map(join).filter((text) => text.trim());
+
+		texts.forEach(tell);
+		tell(texts.join(' '));
 		items.forEach(coverTexts);
 		coverTexts(items.flat());
 	};
@@ -157,13 +178,17 @@ function coverPage(report) {
 		endRun();
 	};
 
-	/** Returns the closest element around a node that starts a line of its own, since an address can begin before the node. */
-	const lineAround = (node) => {
+	/**
+	 * Returns the closest element around a node that starts a line of its own, since an address can begin before the node. A row
+	 * with more characters than `most` does not count.
+	 */
+	const lineAround = (node, most = Infinity) => {
 		let around = node;
+		const isInRow = (row) => isRow(row) && row.textContent.length <= most;
 
 		while (
 			around.parentElement &&
-			(around.nodeType === Node.TEXT_NODE || isRow(around.parentElement) || isLine(around))
+			(around.nodeType === Node.TEXT_NODE || isLine(around) || isInRow(around.parentElement))
 		) {
 			around = around.parentElement;
 		}
@@ -179,7 +204,13 @@ function coverPage(report) {
 			.map((node) => {
 				const line = lineAround(node);
 
-				return /@|\d\D*\d/.test(line.textContent) ? line : node;
+				if (line.textContent.includes('@')) {
+					return line;
+				}
+
+				const near = lineAround(node, MOST_IN_ROW);
+
+				return /\d\D*\d/.test(near.textContent) ? near : node;
 			});
 
 		new Set(trees).forEach(coverTree);

@@ -23,6 +23,10 @@ describe('reading the stages that a command prints', () => {
 		assert.throws(() => read(['stage in: [{']), /JSON cannot be read/);
 		assert.throws(() => read(['stage in: [{"x":1}]']), /has no `id`: \{"x":1\}/);
 		assert.throws(() => read(['refused in: ["a"]']), /an object with a reason/);
+		assert.throws(
+			() => read(['refused in: {"a":"no total","b":{"field":"total"}}']),
+			/^CliError: "refused in" .* a reason in words for each record, and that of "b" is \{"field":"total"\}$/,
+		);
 	});
 });
 
@@ -58,7 +62,7 @@ describe('following records', () => {
 		const steps = (record) => STAGES.map(({ id }) => record.base[id].is);
 
 		assert.deepEqual(steps(a), ['passed', 'passed', 'altered']);
-		assert.deepEqual(a.base.out.alters, [{ name: 'total', was: '"1"', now: '1' }]);
+		assert.deepEqual(a.base.out.before, { id: 'a', total: '1' });
 		assert.deepEqual([steps(b), b.base.check.reason], [['passed', 'refused', 'absent'], 'no total']);
 		assert.deepEqual(steps(c), ['passed', 'left', 'absent']);
 		assert.ok([a, b, c].every(({ isAlike }) => isAlike));
@@ -73,8 +77,16 @@ describe('following records', () => {
 		const head = read([`stage in: [${A}]`, `stage check: [${A}]`, `stage out: [${A}]`]);
 		const [a] = followRecords(STAGES, { base, head });
 
-		assert.deepEqual(a.base.out.alters.at(-1), { name: 'at.city', was: '"x"', now: null });
+		assert.equal(a.base.out.is, 'altered');
+		assert.deepEqual(a.base.out.before, { id: 'a', total: '1', at: { city: 'x' } });
 		assert.deepEqual(a.partsAt, ['out']);
+	});
+
+	it('says that a record passes where it only has fewer fields than before, because neither commit prints them there', () => {
+		const short = read([`stage in: [${A}]`, `stage check: [${A}]`, 'stage out: [{"id":"a","total":"1"}]']);
+		const [a] = followRecords(STAGES, { base: short, head: short });
+
+		assert.deepEqual([a.base.out.is, a.base.out.before], ['passed', { id: 'a', total: '1' }]);
 	});
 
 	it('finds the stages from which a record comes out in another way', () => {

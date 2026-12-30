@@ -54,6 +54,14 @@ export function renderSynthetic(about) {
 	return `<p class="synthetic">${SYNTHETIC} <span>${inlineCode(about)}</span></p>`;
 }
 
+/**
+ * Returns a text whose first letter is a capital.
+ *
+ * @param {string} text The text.
+ * @returns {string} The text.
+ */
+export const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** Returns a count with its noun, for example `1 file` or `2 files`. */
 export function plural(count, noun) {
 	return `${count.toLocaleString('en-CA')} ${noun}${count === 1 ? '' : 's'}`;

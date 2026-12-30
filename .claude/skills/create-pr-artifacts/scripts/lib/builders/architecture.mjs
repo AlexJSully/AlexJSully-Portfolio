@@ -198,9 +198,7 @@ export async function measureArchitecture(form, getLive) {
  */
 export function drawArchitecture(pr, form, { recorded }) {
 	if (!recorded) {
-		const data = { skip: form.data.skip || 'Its code did not run.' };
-
-		return renderArchitecture(pr, { ...form, data });
+		return renderArchitecture(pr, form);
 	}
 
 	const { inputs, services, files, command, key } = form.data.recorded;

@@ -151,6 +151,12 @@ describe('measureArchitecture', () => {
 		);
 	});
 
+	it('refuses an answer that no call got', () =>
+		assert.rejects(
+			make({ services: [{ ...SERVICE, answers: [{ call: 'GET /never', body: {} }] }] }),
+			/no call got the answer to `GET \/never`/,
+		));
+
 	it('leaves the data out when the code may not run, and hides no other error', async () => {
 		const refuse = (error, form = withRecorded()) => measureArchitecture(form, () => Promise.reject(error));
 		const { measured, summary, isPartial } = await refuse(new CliError('not approved'));

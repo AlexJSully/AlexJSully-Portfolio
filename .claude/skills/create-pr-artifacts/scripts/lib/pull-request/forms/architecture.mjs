@@ -1,5 +1,6 @@
 // The form of the architecture comparison, with its walks and its data, and its checks.
 import { holdsName } from '../code-names.mjs';
+import { linesAt } from '../excerpts.mjs';
 import { DATA_SHAPES } from '../shapes.mjs';
 import { checkCovers } from './change.mjs';
 import { COMMIT_OF, checkPlace, listOf } from './checker.mjs';
@@ -144,10 +145,7 @@ async function checkFields(check, version, path, { side, earlier, context }) {
 	);
 
 	const content = check.problems.length === known ? await context.getFile(side, file) : null;
-	const shown = content
-		?.split('\n')
-		.slice(lines[0] - 1, lines[1])
-		.join('\n');
+	const shown = content === null ? undefined : linesAt(content, lines).join('\n');
 
 	check.list(version?.fields, `${path}.fields`, 1, MAX_FIELDS).forEach((field, index) => {
 		const at = `${path}.fields[${index}]`;

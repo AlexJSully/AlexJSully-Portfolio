@@ -1,6 +1,6 @@
 # create-pr-artifacts
 
-Builds interactive artifacts for a GitHub pull request, so that reviewers can see and explore a change in the pull request's Artifacts tab. It works with any pull request in any repository you can read, and publishes only after you say yes.
+Builds interactive artifacts for a GitHub pull request, so that reviewers can see and explore a change in the pull request's Artifacts tab. It works with any pull request in any repository you can read, and publishes only when you ask for it or agree.
 
 ## How it decides what to show
 
@@ -18,9 +18,9 @@ It reads the description, the commits, the issues that the pull request closes, 
 - **Data is always synthetic.** The agent learns the format from its specification and from the project, then writes new records that are valid for it. It never copies a record of a real person, patient, customer, or account, from any source. Synthetic data is labelled where it is shown.
 - **The project's own code, tests, docs, and settings can be shown as they are.**
 - **Scripts check for what can be about somebody real**: phone numbers, national identity, health, card, and bank account numbers, public network addresses, email addresses, and web addresses that nobody has named. They check the data before anything runs, what a program prints before it is kept, and the text of a page before its picture is kept. When they find something, nothing of it is kept, and the agent writes synthetic data in its place.
-- **You look last.** Nothing is published before you agree.
+- **You decide what is published.** Nothing is published unless your request says so or you agree after seeing the files.
 
-No script can prove that a name belongs to nobody, or certify that a page complies with a law such as HIPAA or the GDPR. Look at the data in each file before you agree to publish.
+No script can prove that a name belongs to nobody, or certify that a page complies with a law such as HIPAA or the GDPR. Look at the data in each file before you agree to publish. When your request already says to publish, nobody looks at the data before it is on the pull request, so look at it there.
 
 This is no guarantee. Scripts can prove that a quote is in the code, but not that a sentence draws the right conclusion from it. An AI model judges that, and it can be wrong. The page says so.
 
@@ -87,8 +87,9 @@ Invoke `create-pr-artifacts` the way your agent invokes a skill, with a pull req
 - `42 with a demo`, to ask for an artifact whatever changed
 - `42 without performance`, to leave one out
 - `42 only the code tour and the visual diff`, to leave out the rest
+- `42 and add them to the pull request`, to publish without being asked again
 
-Without such words, the changed files and the agent decide.
+Without such words, the changed files and the agent decide what to make, and the agent asks once before it publishes.
 
 Run it again after each push, because GitHub shows the artifacts of the current head commit.
 
@@ -104,7 +105,7 @@ Run it again after each push, because GitHub shows the artifacts of the current 
 - The browser it uses reaches only your own computer, whose names include every address that ends in `.localhost`. The project's own server can still reach the network.
 - It watches the memory of your computer. One build runs at a time, few pages are open at once, and both commits are installed one after the other when memory is short. When too little is left, the build stops its browser, servers, and installs, and says so. Processes that a crashed run left behind are stopped by the next one, or named where the system cannot tell them from others. This makes a build slower than running everything at once.
 - A command that runs a script of `package.json` that deploys or publishes is refused, on either commit, and the output says so.
-- Email addresses in a page's text and form fields are covered with dots. Tokens, keys, home folders, your account name, and your computer's name and network address are replaced in what a command prints. Tokens, keys, and email addresses are replaced in the code that a tour shows. The performance page names the project's environment variables without their values, and tells of your computer only its operating system and the version of Node.js. Each file is checked for tokens, keys, email addresses, and personal paths before you see it. No script reads the text inside a picture, a canvas, or a video, so look at those before you agree to publish.
+- Email addresses in a page's text and form fields are covered with dots. Tokens, keys, home folders, your account name, and your computer's name and network address are replaced in what a command prints. Tokens, keys, and email addresses are replaced in the code that a tour shows. The performance page names the project's environment variables without their values, and tells of your computer only its operating system and the version of Node.js. Each file is checked for tokens, keys, email addresses, and personal paths before you see it. The words of an SVG picture that a demo makes are checked too. No script reads the text inside any other picture, a canvas, or a video, so look at those yourself.
 
 Runs stay in your system's temporary folder. The browser library, the code highlighter, and the packages of the projects stay in `create-pr-artifacts` inside your cache folder. The browser itself is in the folder that Playwright shares between projects, `ms-playwright` inside your cache folder (`%LOCALAPPDATA%` on Windows), so one that is already there is not downloaded again. You can delete both at any time. Set `CREATE_PR_ARTIFACTS_CACHE` to a folder to keep everything there. If `PLAYWRIGHT_BROWSERS_PATH` is set as well, that decides where the browser is.
 

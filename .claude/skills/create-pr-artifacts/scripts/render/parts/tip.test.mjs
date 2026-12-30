@@ -93,5 +93,15 @@ describe('the box beside something', () => {
 		assert.equal(await box().isVisible(), false);
 		await page.locator('.dot').tap();
 		assert.match(await box().textContent(), /50 ms/);
+		await page.evaluate(() =>
+			document.body.append(
+				Object.assign(document.createElement('div'), {
+					id: 'beside',
+					style: 'position:fixed;left:0;bottom:0;width:90px;height:90px',
+				}),
+			),
+		);
+		await page.locator('#beside').tap();
+		assert.equal(await box().isVisible(), false);
 	});
 });

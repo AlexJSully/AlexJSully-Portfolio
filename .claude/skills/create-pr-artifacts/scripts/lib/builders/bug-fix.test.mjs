@@ -3,6 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { startExample } from '../../test-support/example-site.mjs';
+import { SERVICE } from '../../test-support/forms.mjs';
 import { makePage } from '../../test-support/recorded.mjs';
 import { measureBugFix } from './bug-fix.mjs';
 
@@ -19,8 +20,8 @@ describe('measureBugFix', () => {
 	after(() => example.stop());
 
 	const command = 'node a.cjs';
-	const make = (cases) => {
-		const form = { title: 'Wrong total', reported: 'x', cause: PLACE, fix: PLACE, guard: PLACE, cases };
+	const make = (cases, more = {}) => {
+		const form = { title: 'Wrong total', reported: 'x', cause: PLACE, fix: PLACE, guard: PLACE, cases, ...more };
 		const live = { ...example.live, mayContinue: () => false };
 
 		return makePage(
@@ -49,14 +50,16 @@ describe('measureBugFix', () => {
 		const { run } = example.live;
 		const { files } = run;
 		const cases = [{ covers: ['a'], title: 'Pay', command, expect: { has: 'total 15' } }];
-		const textFor = async (patch) => {
+		const textFor = async (patch, more) => {
 			run.files = [{ path: 'a.js', status: 'modified', patch }];
 
-			return (await make(cases)).text;
+			return (await make(cases, more)).text;
 		};
+		const replaced = '@@ -1 +1 @@\n-line of base\n+line of head';
 
-		assert.match(await textFor('@@ -1 +1 @@\n-line of base\n+line of head'), /line of <mark>base<\/mark>/);
+		assert.match(await textFor(replaced), /line of <mark>base<\/mark>/);
 		assert.doesNotMatch(await textFor(''), /line of <mark>/);
+		assert.doesNotMatch(await textFor(replaced, { fix: { ...PLACE, file: 'b.js' } }), /line of <mark>/);
 
 		run.files = files;
 	});
@@ -103,6 +106,16 @@ describe('measureBugFix', () => {
 		await assert.rejects(
 			make([{ control: 'It stays.', title: 'Now and then', command: 'node c.cjs', expect: { has: 'total 15' } }]),
 			/was wrong on the base commit\..*Not met: Shows `total 15`\. It came to:\ntotal 10/s,
+		);
+	});
+
+	it('refuses an answer that no call got', async () => {
+		const answers = [{ call: 'GET /never', body: {} }];
+		const cases = [{ covers: ['a'], title: 'Pay', command, expect: { has: 'total 15' } }];
+
+		await assert.rejects(
+			make(cases, { services: [{ ...SERVICE, answers }] }),
+			/no call got the answer to `GET \/never`/,
 		);
 	});
 

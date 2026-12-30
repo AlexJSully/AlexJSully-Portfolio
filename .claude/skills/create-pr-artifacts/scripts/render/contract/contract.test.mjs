@@ -190,17 +190,26 @@ describe('renderContract', () => {
 		it('puts the names of all rows under each other, and each row on one line', async () => {
 			await open(1100, 900, ALL);
 
-			const starts = await page
-				.locator('.change>summary')
-				.evaluateAll((rows) =>
-					rows.map((row) =>
-						[...row.children]
-							.filter((cell) => !cell.matches('.sr'))
-							.map((cell) => Math.round(cell.getBoundingClientRect().left)),
-					),
-				);
+			const rows = await page.locator('.change>summary').evaluateAll((summaries) =>
+				summaries.map((row) =>
+					[...row.children]
+						.filter((cell) => !cell.matches('.sr'))
+						.map((cell) => {
+							const { left, top, height } = cell.getBoundingClientRect();
+
+							return { left: Math.round(left), middle: top + height / 2 };
+						}),
+				),
+			);
+			const starts = rows.map((cells) => cells.map(({ left }) => left));
 
 			assert.equal(new Set(starts.map(String)).size, 1, JSON.stringify(starts));
+
+			for (const cells of rows) {
+				const middles = cells.map(({ middle }) => middle);
+
+				assert.ok(Math.max(...middles) - Math.min(...middles) <= 3, JSON.stringify(middles));
+			}
 		});
 
 		it('selects the whole command with one click', async () => {

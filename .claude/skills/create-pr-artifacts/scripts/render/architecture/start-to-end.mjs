@@ -6,7 +6,7 @@ import { renderBothSides } from '../diagram/focus.mjs';
 import { SAMPLE, markSamples, signLine } from '../diagram/sample.mjs';
 import { renderFold } from '../parts/section.mjs';
 import { holdCode } from '../text/code.mjs';
-import { escapeHtml, inlineCode } from '../text/html.mjs';
+import { capitalize, escapeHtml, inlineCode } from '../text/html.mjs';
 import { COMMITS, STEPS, renderMark, sayWay } from './record-steps.mjs';
 
 /** The least share of the lines that goes in and that has to come out again, for a reader to follow the marks on the others. */
@@ -63,9 +63,9 @@ function renderData(lines, path) {
 /** Returns lines without a mark. */
 const plain = (lines) => lines.map((text) => ({ text }));
 
-/** Marks what a stage does to a record, unless hardly a line of it stays, where every line would carry a mark. */
+/** Marks what a stage does to a record, unless less than half of its lines stay. */
 function markStage(before, after) {
-	const [older, newer] = markSamples([{ sample: before }, { sample: after }]);
+	const [older, newer] = markSamples(before, after);
 	const kept = newer.filter(({ change }) => !change);
 
 	if (kept.length < before.length * LEAST_KEPT) {
@@ -127,12 +127,12 @@ function wrapText(text) {
 const cutLines = (lines, most) => (lines.length > most ? [...lines.slice(0, most - 1), GAP] : lines);
 
 /** Returns the lines of a box that say what a stage does to a record: only what differs, or the reason why it stops. */
-function markBox({ is, count, reason, value }, last, key) {
+function markBox({ is, count, reason, before, value }, key) {
 	const [sign, words] = STEPS[is];
 	const head = { text: `${sign} ${words}${count > 1 ? `, ${count} times` : ''}`.trim(), is };
 	const width = SAMPLE.characters;
 	const lines = {
-		altered: () => keepChanged(markStage(last ? linesOf(last, key, width) : [], linesOf(value, key, width))),
+		altered: () => keepChanged(markStage(linesOf(before, key, width), linesOf(value, key, width))),
 		new: () => plain(linesOf(value, key, width)),
 		refused: () => plain(wrapText(reason)),
 	}[is]?.();
@@ -140,14 +140,17 @@ function markBox({ is, count, reason, value }, last, key) {
 	return [head, ...cutLines(lines ?? [], MOST_CHANGED)];
 }
 
-/** Says what a stage of one commit does to a record, with the data where the stage alters it. */
-function renderOutcome({ is, count, reason, value }, last, { key, path }) {
+/** Says what a stage of one commit does to a record, with the data where the stage alters or makes it. */
+function renderOutcome({ is, count, reason, before, value }, { key, path }) {
 	if (is === 'absent') {
 		return `<p class="muted">${STEPS.absent[1]}.</p>`;
 	}
 
-	const isShown = value && ['altered', 'new'].includes(is);
-	const data = isShown ? renderData(markStage(last ? linesOf(last, key) : [], linesOf(value, key)), path) : '';
+	const lines = {
+		altered: () => markStage(linesOf(before, key), linesOf(value, key)),
+		new: () => markSamples([], linesOf(value, key))[1],
+	}[is]?.();
+	const data = lines ? renderData(lines, path) : '';
 	const words = is === 'left' ? `${STEPS.left[1]}. The code gives no reason.` : STEPS[is][1];
 
 	return `<p class="outcome">${renderMark(is)} ${words}${count > 1 ? `, ${count} times` : ''}${reason === undefined ? '' : ', in the words of the code:'}</p>${reason === undefined ? '' : `<p class="reason"><code translate="no">${escapeHtml(reason)}</code></p>`}${data}`;
@@ -156,9 +159,8 @@ function renderOutcome({ is, count, reason, value }, last, { key, path }) {
 /**
  * What each stage does to one record.
  *
- * @typedef {Map<string, { label: string, isPart: boolean, html: [string, string], marks: [import('../diagram/sample.mjs').SampleLine[], import('../diagram/sample.mjs').SampleLine[]] }>} Outcomes
- *     By the id of the stage: its name, whether the commits differ there, and what a reader sees and what its box holds,
- *     each before and after the change.
+ * @typedef {Map<string, { label: string, html: [string, string], marks: [import('../diagram/sample.mjs').SampleLine[], import('../diagram/sample.mjs').SampleLine[]] }>} Outcomes
+ *     By the id of the stage: its name, and what a reader sees and what its box holds, each before and after the change.
  */
 
 /**
@@ -170,7 +172,6 @@ function renderOutcome({ is, count, reason, value }, last, { key, path }) {
  * @returns {Outcomes} The outcomes.
  */
 export function outcomesOf(record, input, { stages, key }) {
-	const last = { base: null, head: null };
 	const outcomes = new Map();
 
 	for (const [index, { id, label }] of stages.entries()) {
@@ -182,26 +183,20 @@ export function outcomesOf(record, input, { stages, key }) {
 				return { html: '<p class="muted">There is no such place.</p>', marks: [] };
 			}
 
-			const made = isStart
+			return isStart
 				? {
 						html: renderData(plain(linesOfFile(input)), input.path),
 						marks: cutLines(plain(linesOfFile(input, SAMPLE.characters)), SAMPLE.lines),
 					}
 				: {
-						html: renderOutcome(step, last[side], { key, path: input?.path ?? 'data.json' }),
-						marks: markBox(step, last[side], key),
+						html: renderOutcome(step, { key, path: input?.path ?? 'data.json' }),
+						marks: markBox(step, key),
 					};
-
-			last[side] = step.value ?? last[side];
-
-			return made;
 		});
-		const html = each.map((made) => made.html);
 
 		outcomes.set(id, {
 			label,
-			isPart: record.partsAt.includes(id) || html[0] !== html[1],
-			html,
+			html: each.map(({ html }) => html),
 			marks: each.map(({ marks }) => marks),
 		});
 	}
@@ -210,14 +205,13 @@ export function outcomesOf(record, input, { stages, key }) {
 }
 
 /** Renders one part of a story, once where both commits give the same. */
-function renderLeg(word, [before, after], isPart = false) {
-	const tone = isPart ? ' parts' : '';
+function renderLeg(word, [before, after]) {
 	const cells =
 		before === after
 			? `<div class="both"><h4><span>The same before and after</span></h4>${after}</div>`
 			: COMMITS.map(
 					({ when }, index) =>
-						`<div class="side${tone}"><h4>${when[0].toUpperCase()}${when.slice(1)}</h4>${[before, after][index]}</div>`,
+						`<div class="side parts"><h4>${capitalize(when)}</h4>${[before, after][index]}</div>`,
 				).join('');
 
 	return `<div class="leg"><strong>${word}</strong>${cells}</div>`;
@@ -241,8 +235,8 @@ export function renderWhy(input) {
 
 /** Tells the way of one record under its verdict. One that both commits treat alike is closed at first. */
 function renderRecord({ record, input, outcomes }, index, stages) {
-	const legs = [...outcomes.values()].map(({ label, html, isPart }, place) =>
-		renderLeg(`${place === 0 && input ? 'Goes in as ' : ''}${inlineCode(label)}`, html, isPart),
+	const legs = [...outcomes.values()].map(({ label, html }, place) =>
+		renderLeg(`${place === 0 && input ? 'Goes in as ' : ''}${inlineCode(label)}`, html),
 	);
 	const heading = `<h3>${index + 1}. <code translate="no">${escapeHtml(record.name)}</code>: ${sayWay(record, stages)}</h3>`;
 

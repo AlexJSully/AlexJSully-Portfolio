@@ -48,8 +48,14 @@ async function isPlace(path, { files, commits }) {
 	return lists.flat().some((file) => file.startsWith(folder));
 }
 
-/** Returns whether a name stands anywhere in either commit. */
-async function isInProject(name, { commits }) {
+/**
+ * Returns whether a name stands anywhere in either commit.
+ *
+ * @param {string} name The name, or other words.
+ * @param {{ commits: import('../../project/commits.mjs').Commits }} places The two commits.
+ * @returns {Promise<boolean>} Whether it does.
+ */
+export async function isInProject(name, { commits }) {
 	for (const side of ['head', 'base']) {
 		const { places } = await commits.search(side, name);
 

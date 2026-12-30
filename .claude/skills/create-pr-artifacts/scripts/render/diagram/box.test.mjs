@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { drawBox, markOf, sizeOfBox, wrap } from './box.mjs';
 
 const face = (changes) => ({ id: 'a', label: 'Reader', shape: 'process', kind: 'changed', ...changes });
+const linesOf = (...texts) => texts.map((text) => ({ text }));
 const CELL = { x: 100, y: 50, width: 200, height: 100 };
 
 describe('wrap', () => {
@@ -29,7 +30,7 @@ describe('sizeOfBox', () => {
 	const plain = sizeOfBox({ faces: [face()] });
 
 	it('has room for the longer version, and grows no wider for short lines of data', () => {
-		const sampled = sizeOfBox({ faces: [face(), face({ sample: ['a', 'b'] })] });
+		const sampled = sizeOfBox({ faces: [face(), face({ marks: linesOf('a', 'b') })] });
 
 		assert.equal(sampled.width, plain.width);
 		assert.equal(sampled.height, plain.height + 32);
@@ -37,7 +38,7 @@ describe('sizeOfBox', () => {
 
 	it('is as wide as the longest line of data in any version, which never wraps', () => {
 		const widthOf = (...characters) =>
-			sizeOfBox({ faces: characters.map((count) => face({ sample: ['x'.repeat(count)] })) }).width;
+			sizeOfBox({ faces: characters.map((count) => face({ marks: linesOf('x'.repeat(count)) })) }).width;
 
 		assert.ok(widthOf(28) > plain.width);
 		assert.ok(widthOf(36) > widthOf(28));
@@ -47,7 +48,12 @@ describe('sizeOfBox', () => {
 });
 
 describe('drawBox', () => {
-	const node = { faces: [face({ sample: ['  a: <1>'] }), face({ shape: 'database', sample: ['b: 2'] })] };
+	const node = {
+		faces: [
+			face({ marks: [{ text: '  a: <1>', change: 'removed' }] }),
+			face({ shape: 'database', marks: [{ text: 'b: 2', change: 'added' }] }),
+		],
+	};
 
 	it('draws each version in its own shape, with its data, and escapes it', () => {
 		const before = drawBox(node, 0, CELL, { index: 3, attributes: ' data-x="1"' });
@@ -63,7 +69,7 @@ describe('drawBox', () => {
 	});
 
 	it('keeps the mark in one place when one version has more data than the other', () => {
-		const uneven = { faces: [face(), face({ sample: ['a', 'b', 'c'] })] };
+		const uneven = { faces: [face(), face({ marks: linesOf('a', 'b', 'c') })] };
 		const [before, after] = [0, 1].map(
 			(version) =>
 				/class="mark" x="[\d.]+" y="([\d.]+)"/.exec(
@@ -75,7 +81,7 @@ describe('drawBox', () => {
 	});
 
 	it('puts no paper behind a decision, though its other version has data', () => {
-		const node = { faces: [face({ shape: 'decision' }), face({ sample: ['a', 'b'] })] };
+		const node = { faces: [face({ shape: 'decision' }), face({ marks: linesOf('a', 'b') })] };
 		const [before, after] = [0, 1].map((version) => drawBox(node, version, CELL, { index: 0, attributes: '' }));
 
 		assert.ok(!before.includes('paper') && after.includes('paper'));

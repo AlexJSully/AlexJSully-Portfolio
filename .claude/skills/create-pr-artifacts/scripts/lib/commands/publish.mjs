@@ -122,10 +122,17 @@ export async function publish(run, { yes = false, only }, gh = runGh) {
 	checkBuiltFrom(run);
 
 	if (!yes) {
-		throw new CliError(
-			`Show the user these files, and publish only after they agree, with --yes:\n${chosen.map(([name, { file }]) => `- ${name}: ${file}`).join('\n')}`,
-			EXIT.needsApproval,
-		);
+		const files = chosen.map(([name, { file }]) => `- ${name}: ${file}`).join('\n');
+
+		throw run.publish
+			? new CliError(
+					`The user already asked to publish, so add --yes, and do not ask again:\n${files}`,
+					EXIT.usage,
+				)
+			: new CliError(
+					`Show the user these files, and publish only after they agree, with --yes:\n${files}`,
+					EXIT.needsApproval,
+				);
 	}
 
 	chosen.forEach(([name, result]) => checkAgain(name, result));

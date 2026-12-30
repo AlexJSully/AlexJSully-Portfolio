@@ -124,6 +124,25 @@ describe('prepareScenes', () => {
 		}
 	});
 
+	it('refuses a picture whose words can be about a real person, and takes the numbers of its paths', async () => {
+		const prepareSvg = (words) =>
+			prepare([
+				{ kind: 'cli', title: 'Make', command: writes('a.svg', `<svg><path d=\\'M8.8.8.8\\'/>${words}</svg>`) },
+				{ kind: 'file', title: 'See', file: 'a.svg' },
+			]);
+
+		assert.equal((await prepareSvg('<text>Call 555-0100</text>'))[1].kind, 'picture');
+		await assert.rejects(
+			prepareSvg('<text>Call 555-234-<tspan>5678</tspan> or 555-234-5678</text>'),
+			({ message }) => {
+				assert.match(message, /^`a\.svg` holds a phone number/);
+				assert.doesNotMatch(message, /5678/);
+
+				return true;
+			},
+		);
+	});
+
 	it('gives a scene what is different in it, and says when its page may use service workers', async () => {
 		const shows = { change: 'It is green.', files: ['index.html'] };
 		const page = { kind: 'ui', title: 'z', path: '/', shows };

@@ -21,8 +21,7 @@ describe('describeResults', () => {
 			describeResults(run),
 			/What shows each behaviour:\n- menu: code-tour, architecture\n- close: no artifact shows it\. Add it to one, or tell the user why none can\n/,
 		);
-		run.workedMs = 11 * 60_000;
-		await buildWith(run, { ...DATA, architecture: { ...DATA.architecture, title: 'Other' } });
+		run.results.performance = { status: 'stopped', reason: 'only 1.0 GB of memory is free' };
 		assert.doesNotMatch(describeResults(run), /What shows each behaviour/);
 	});
 
@@ -156,7 +155,7 @@ describe('describeResults', () => {
 		);
 	});
 
-	it('says what to do when memory ran low, and when the work took ten minutes', async () => {
+	it('says what to do when memory ran low', async () => {
 		await buildWith(run, DATA);
 		run.memory = { peak: 3 * 2 ** 30, available: 2 ** 30 };
 		run.results.performance = { status: 'stopped', reason: 'only 1.0 GB of memory is free' };
@@ -168,12 +167,30 @@ describe('describeResults', () => {
 			/Stopped, because memory is low:\n- performance: only 1\.0 GB of memory is free\n.*Tell the user/,
 		);
 		assert.match(low, /Memory: this build used about 3\.0 GB at most, and 1\.0 GB was free when it ended\./);
+	});
 
-		run.results.performance = { status: 'waiting' };
+	it('says to publish without another question when the user asked for it, and to ask once when not', async () => {
+		await buildWith(run, DATA);
+		run.workedMs = 60 * 60_000;
+		assert.doesNotMatch(describeResults(run), /publish --run|whether to go on/);
+
+		const { text } = await auditWith(run);
+
 		assert.match(
-			describeResults(run),
-			/Ten minutes of work are used\. Not built yet: performance\.\nAsk the user whether to go on/,
+			text,
+			/\nShow the user the result, and ask once whether to publish it\. After a yes: publish --run/,
 		);
+
+		run.publish = true;
+
+		const asked = describeResults(run);
+
+		assert.match(asked, /\nPublish now, without asking: the user already asked for it\./);
+		assert.ok(asked.includes(`publish --run "${run.dir}" --yes`), asked);
+		assert.doesNotMatch(asked, /ask once|Ask the user/);
+
+		run.results.performance = { status: 'stopped', reason: 'only 1.0 GB of memory is free' };
+		assert.doesNotMatch(describeResults(run), /publish --run/);
 	});
 
 	it('says that a mistake in these scripts is one', async () => {
@@ -181,7 +198,7 @@ describe('describeResults', () => {
 
 		const openBrowser = () => Promise.reject(new TypeError('x is not a function'));
 
-		await buildWith(run, DATA, {}, { ...RUNNING, openBrowser });
+		await buildWith(run, DATA, { ...RUNNING, openBrowser });
 		assert.match(
 			describeResults(run),
 			/a fault in this skill:\n- performance: TypeError: x is not a function\n +at /,

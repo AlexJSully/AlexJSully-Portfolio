@@ -4,6 +4,7 @@ import { RUN, outsideCode, partsOf } from '../../core/text/markers.mjs';
 import { keysOnPath } from '../../records/keys.mjs';
 import { runsCode } from '../applicability.mjs';
 import { describeMissing } from '../code-names.mjs';
+import { linesAt } from '../excerpts.mjs';
 import { isInside } from '../forms/checker.mjs';
 import { findClaim, numbersIn } from '../forms/claims.mjs';
 import { proveDiagrams } from './diagrams.mjs';
@@ -110,10 +111,7 @@ async function readBeside(beside, { files, commits }) {
 			name: `${file}, lines ${first} to ${last}, ${side === 'base' ? 'before' : 'after'} the change`,
 			text: cut(numberedLines(content, lines, 0), MAX_PATCH_LINES),
 		},
-		held: content
-			.split('\n')
-			.slice(first - 1, last)
-			.join('\n'),
+		held: linesAt(content, lines).join('\n'),
 		whole: content,
 		file,
 	};

@@ -93,7 +93,7 @@ function pointsAlong(svg) {
 /** Returns a graph with a sample of eight lines in one of its boxes. */
 const withLongSample = (shape, id) => ({
 	...shape,
-	nodes: shape.nodes.map((node) => (node.id === id ? { ...node, sample: Array(8).fill('id: 1') } : node)),
+	nodes: shape.nodes.map((node) => (node.id === id ? { ...node, marks: Array(8).fill({ text: 'id: 1' }) } : node)),
 });
 
 const OPTIONS = { id: 'd', title: 'Flow' };
@@ -465,12 +465,15 @@ describe('markArrows', () => {
 });
 
 describe('listGraph', () => {
-	it('marks each line of data that one side lacks, as the picture does', () => {
-		const holding = (...sample) => ({
-			nodes: [{ id: 'a', label: 'a', shape: 'process', kind: 'context', sample }],
+	it('lists the data in each box with its marks, as the picture does', () => {
+		const holding = (...marks) => ({
+			nodes: [{ id: 'a', label: 'a', shape: 'process', kind: 'context', marks: [{ text: 'id: 1' }, ...marks] }],
 			edges: [],
 		});
-		const versions = [holding('id: 1', 'old: <2>'), holding('id: 1', 'new: 2')];
+		const versions = [
+			holding({ text: 'old: <2>', change: 'removed' }),
+			holding({ text: 'new: 2', change: 'added' }),
+		];
 
 		assert.match(
 			listGraph(versions, 0),

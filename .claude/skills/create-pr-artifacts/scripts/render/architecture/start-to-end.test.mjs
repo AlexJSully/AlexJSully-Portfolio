@@ -74,6 +74,21 @@ describe('renderStory', () => {
 		assert.match(html, /<span class="sign added">\+<\/span>/);
 	});
 
+	it('leaves out what neither commit prints after a stage, which does not say that the stage drops it', () => {
+		const printed = { accepted: { out: [{ id: 'b2', note: 'late' }] } };
+		const inputs = recorded.inputs.map((input) => ({
+			...input,
+			text: JSON.stringify({ id: input.name, note: 'on time', total: 12 }, null, 2),
+		}));
+		const data = { ...ORDER_FLOW, recorded: { ...recorded, inputs } };
+		const [, { outcomes }] = tellOf({ base: printed, head: printed }, { data, inputs });
+		const { html, marks } = outcomes.get('accepted');
+
+		assert.match(seen(html[1]), /^◆ Altered .*− &quot;note&quot;: &quot;on time&quot;/);
+		assert.doesNotMatch(html[1], /total/);
+		assert.ok(!marks[1].some(({ text }) => text.includes('total')));
+	});
+
 	it('marks no line of a record that becomes something else, where every line would carry a sign', () => {
 		const html = storyOf({ head: { accepted: { out: [GOOD, { id: 'b2', text: 'Order b2\nTotal 12' }] } } });
 

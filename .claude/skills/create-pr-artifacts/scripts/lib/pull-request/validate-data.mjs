@@ -39,13 +39,18 @@ const FORMS = {
 /** The artifacts that can open a page, which the scene puts in one state. */
 const OPENS_PAGES = ['visual-diff', 'performance', 'network', 'bug-fix', 'demo'];
 
-/** Returns the files that are in both commits before these are built, by the path of their list in the data. */
+/** Returns the files that a build adds to both commits, by the path of their list in the data. */
 const filesIn = (data) =>
 	Object.entries({
 		'performance.files': data.performance?.files,
 		'network.files': data.network?.files,
 		'bug-fix.files': data['bug-fix']?.files,
-		'architecture.data.recorded.files': filesOf(data.architecture?.data?.recorded),
+		...Object.fromEntries(
+			['inputs', 'reads', 'files'].map((list) => [
+				`architecture.data.recorded.${list}`,
+				filesOf({ [list]: data.architecture?.data?.recorded?.[list] }),
+			]),
+		),
 	}).map(([path, files]) => [path, listOf(files)]);
 
 /** The most characters of the reason for an artifact. */

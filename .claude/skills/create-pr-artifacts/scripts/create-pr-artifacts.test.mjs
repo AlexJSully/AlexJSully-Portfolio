@@ -90,6 +90,7 @@ describe('create-pr-artifacts', () => {
 	for (const [args, exitCode, message] of [
 		[['nope'], 2, /There is no command "nope"/],
 		[['build', '--nope'], 2, /--nope/],
+		[['build', '--continue'], 2, /--continue/],
 		[['build'], 2, /--run is required/],
 		[['collect', '7', 'demo', '--without', 'performance,'], 2, /"demo" stands alone.*--without performance,demo/s],
 		[['audit', 'x', '--run', saved.dir], 2, /"x" stands alone/],

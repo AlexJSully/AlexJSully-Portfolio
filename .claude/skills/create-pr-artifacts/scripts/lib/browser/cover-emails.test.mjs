@@ -163,6 +163,40 @@ describe('coverEmails', () => {
 			},
 		));
 
+	it('takes the figures of a row for separate ones, and finds a number that is split over them', () => {
+		const row = (...items) => `<div style="display:flex">${items.map((item) => `<b>${item}</b>`).join('')}</div>`;
+
+		return withPage(
+			browser,
+			row('4.8', '3.9', '4.2') + row('(555)', '234-5678'),
+			async (page, emails, personal) => {
+				await drawn(page);
+				assert.deepEqual(personal(), [{ kind: 'a phone number', value: '(555) 234-5678' }]);
+			},
+		);
+	});
+
+	it('takes no part of a synthetic number for a real one while it is typed', () =>
+		withPage(browser, '<input id="a"><input id="b">', async (page, emails, personal) => {
+			await page.locator('#a').pressSequentially('+1 416 555 0134', { delay: 40 });
+			await drawn(page);
+			assert.deepEqual(personal(), []);
+			await page.locator('#b').pressSequentially('555-234-5678', { delay: 40 });
+			await drawn(page);
+			assert.deepEqual(personal(), [{ kind: 'a phone number', value: '555-234-5678' }]);
+		}));
+
+	it('finds a number that a change completes on a page that is one row', () =>
+		withPage(
+			browser,
+			`<body style="display:flex"><main>${'word '.repeat(100)}</main><p>Call <b>(555)</b> <i></i></p></body>`,
+			async (page, emails, personal) => {
+				await page.evaluate(() => document.querySelector('i').append('234-5678'));
+				await drawn(page);
+				assert.deepEqual(personal(), [{ kind: 'a phone number', value: '(555) 234-5678' }]);
+			},
+		));
+
 	it('finds nothing in synthetic data', () =>
 		withPage(browser, '<p>Robin Example, 555-0100, 2026-12-30, 192.0.2.4</p>', async (page, emails, personal) => {
 			await drawn(page);

@@ -12,7 +12,7 @@ function describeCoverage({ change, results }) {
 	const all = Object.entries(results);
 
 	// Until everything is built, a behaviour without an artifact says nothing.
-	if (all.some(([, { status }]) => ['waiting', 'stopped'].includes(status))) {
+	if (all.some(([, { status }]) => status === 'stopped')) {
 		return [];
 	}
 
@@ -32,6 +32,15 @@ function describeNotOffered({ verdicts, results, change }) {
 		.map(([name, { reason }]) => `- ${name}: ${reason}`);
 
 	return lines.length > 0 ? ['', 'Not offered:', ...lines] : [];
+}
+
+/** Says how the finished artifacts get to the pull request, which takes no second yes from a user who asked for it. */
+function describePublishing({ dir, publish }) {
+	const command = `publish --run "${dir}" --yes`;
+
+	return publish
+		? `Publish now, without asking: the user already asked for it. Once every picture is right, and nothing above has to be corrected, run: ${command}\nThen give the user the links, and go on with the rest of what they asked for.`
+		: `Show the user the result, and ask once whether to publish it. After a yes: ${command}`;
 }
 
 /**
@@ -119,14 +128,8 @@ export function describeResults(run) {
 		sections.push('', 'Look at each of these once:', ...pictures.map((file) => `- ${file}`));
 	}
 
-	if (of('waiting').length > 0) {
-		sections.push(
-			'',
-			`Ten minutes of work are used. Not built yet: ${of('waiting')
-				.map(([name]) => name)
-				.join(', ')}.`,
-			`Ask the user whether to go on. If yes: build --run "${run.dir}" --continue`,
-		);
+	if (of('ready').length > 0 && waiting.length === 0 && of('stopped').length === 0) {
+		sections.push('', describePublishing(run));
 	}
 
 	return [

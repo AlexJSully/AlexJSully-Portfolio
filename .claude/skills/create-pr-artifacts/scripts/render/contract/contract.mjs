@@ -221,14 +221,12 @@ export function renderContract(pr, { summary, entries }) {
 				? ['Code with the label Example was written for this page. It uses names of the definitions.']
 				: []),
 		],
-		making: {
-			...readBoth(
-				pr,
-				'Nothing was run. Scripts looked up each name and signature in the lines of its commit.',
-				...(entries.some(({ left }) => left)
-					? ['Scripts searched the commit after the change for each name that is gone.']
-					: []),
-			),
-		},
+		making: readBoth(
+			pr,
+			'Nothing was run. Scripts looked up each name and signature in the lines of its commit.',
+			...(entries.some(({ left }) => left)
+				? ['Scripts searched the commit after the change for each name that is gone.']
+				: []),
+		),
 	});
 }

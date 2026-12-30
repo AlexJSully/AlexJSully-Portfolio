@@ -2,7 +2,7 @@
 import { withoutBackticks } from '../../lib/core/text/code-span.mjs';
 import { roomOf } from '../../lib/core/text/text-room.mjs';
 import { escapeHtml } from '../text/html.mjs';
-import { shortenSamples, signLine } from './sample.mjs';
+import { shortenSample, signLine } from './sample.mjs';
 import { LINE, drawShape, round, sizeOfShape, textAreaOf } from './shapes.mjs';
 
 /** About how wide a small letter of each style is, in pixels. */
@@ -98,8 +98,8 @@ const widthOfLine = (style, line) => roomOf(line, { isMonospace: style === 'data
 function textWidthOf(faces) {
 	const widest = Math.max(
 		0,
-		...shortenSamples(faces)
-			.flat()
+		...faces
+			.flatMap((face) => shortenSample(face?.marks))
 			.map((line) => Math.ceil(widthOfLine('data', signLine(line)))),
 	);
 
@@ -114,8 +114,8 @@ function rowsOf(faces, version) {
 	const face = faces[version];
 	const width = textWidthOf(faces);
 	const linesOf = (style, text) => wrap(text, Math.floor(width / CHAR_WIDTH[style])).map((line) => [style, line]);
-	const samples = shortenSamples(faces);
-	const sample = samples[version] ?? [];
+	const samples = faces.map((other) => shortenSample(other?.marks));
+	const sample = samples[version];
 	const length = Math.max(...samples.map((lines) => lines.length));
 	// A decision holds no sample, and has no room for one.
 	const padding = face.shape === 'decision' ? 0 : length - sample.length;

@@ -88,29 +88,21 @@ function matchLines(before, after) {
  */
 
 /**
- * Returns the lines of both versions of a sample, each with whether the other version lacks it at that place in the
- * order. Nothing is marked when the box is on one side only, because the box itself says so. A box whose lines carry their
- * marks already keeps them.
+ * Returns the lines of both versions, each with whether the other version lacks it at that place in the order.
  *
- * @param {({ sample?: string[], marks?: SampleLine[] } | null)[]} faces The box before and after. A diagram without a
- *     comparison has one.
+ * @param {string[]} before The lines before.
+ * @param {string[]} after The lines after.
  * @returns {[SampleLine[], SampleLine[]]} The lines before and after.
  */
-export function markSamples([before, after]) {
-	if (before?.marks || after?.marks) {
-		return [before?.marks ?? [], after?.marks ?? []];
-	}
-
-	const [older, newer] = [before?.sample ?? [], after?.sample ?? []];
-	const matches = matchLines(older, newer);
+export function markSamples(before, after) {
+	const matches = matchLines(before, after);
 	const mark = (lines, side, change) => {
 		const kept = new Set(matches.map((pair) => pair[side]));
-		const isPlain = !before || !after;
 
-		return lines.map((text, index) => (isPlain || kept.has(index) ? { text } : { text, change }));
+		return lines.map((text, index) => (kept.has(index) ? { text } : { text, change }));
 	};
 
-	return [mark(older, 0, 'removed'), mark(newer, 1, 'added')];
+	return [mark(before, 0, 'removed'), mark(after, 1, 'added')];
 }
 
 /** Returns a text that is no longer than a line of a box, with a sign where it is cut. */
@@ -131,31 +123,15 @@ function cutText(text) {
 }
 
 /**
- * Returns the lines of both versions of a sample that fit in a box of a diagram: those around the first one that differs.
+ * Returns the first lines of a sample that fit in a box of a diagram.
  *
- * @param {({ sample?: string[], marks?: SampleLine[] } | null)[]} faces The box before and after.
- * @returns {[SampleLine[], SampleLine[]]} The lines before and after, with a sign in place of what is left out.
+ * @param {SampleLine[]} [lines] The lines. A box without data has none.
+ * @returns {SampleLine[]} Those that fit, with a sign in place of what is left out.
  */
-export function shortenSamples(faces) {
-	const versions = markSamples(faces);
-	const differing = versions.map((lines) => lines.findIndex(({ change }) => change)).filter((index) => index >= 0);
-	const first = Math.min(...differing, Infinity);
+export function shortenSample(lines = []) {
+	const shown = lines.slice(0, SAMPLE.lines).map((line) => ({ ...line, text: cutText(line.text) }));
 
-	return versions.map((lines) => {
-		const last = Math.max(0, lines.length - SAMPLE.lines);
-		const start = Number.isFinite(first) ? Math.min(Math.max(0, first - 1), last) : 0;
-		const shown = lines.slice(start, start + SAMPLE.lines).map((line) => ({ ...line, text: cutText(line.text) }));
-
-		if (start > 0) {
-			shown[0] = { text: '…' };
-		}
-
-		if (start < last) {
-			shown[shown.length - 1] = { text: '…' };
-		}
-
-		return shown;
-	});
+	return lines.length > SAMPLE.lines ? [...shown.slice(0, -1), { text: '…' }] : shown;
 }
 
 /** Returns a line with its sign, or with the same room where it has none. */
@@ -165,12 +141,11 @@ export const signLine = ({ text, change }) => `${change ? SIGNS[change] : ' '} $
  * Renders the lines of one version.
  *
  * @param {SampleLine[]} lines The lines.
- * @param {(text: string, index: number) => string} [write] Writes the text of a line as HTML.
  * @returns {string} HTML.
  */
-export function renderLines(lines, write = escapeHtml) {
-	const rows = lines.map((line, index) => {
-		const text = signLine({ ...line, text: '' }) + write(line.text, index);
+export function renderLines(lines) {
+	const rows = lines.map((line) => {
+		const text = escapeHtml(signLine(line));
 
 		return line.change ? `<span class="${line.change}">${text}</span>` : text;
 	});

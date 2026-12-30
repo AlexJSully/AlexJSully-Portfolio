@@ -428,7 +428,10 @@ export async function putInPlace(page, setup) {
 	}
 
 	await arrange(page, setup);
-	await settle(page);
+
+	if (setup.set || setup.ready) {
+		await settle(page);
+	}
 }
 
 /**
@@ -627,7 +630,10 @@ export async function captureState(browser, origin, state, size) {
 		const status = await visit(page, `${origin}${state.path}`, setup);
 		const steps = await followSteps(page, played);
 
-		await settle(page);
+		// The page has settled after its visit, so only a step can have started something.
+		if (played.length > 0) {
+			await settle(page);
+		}
 
 		const cover = await coverEmails(page);
 

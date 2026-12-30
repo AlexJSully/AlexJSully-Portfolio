@@ -16,7 +16,7 @@ function hasCheckDigit(text) {
 	return sum % 10 === 0;
 }
 
-/** Returns whether a number of the British health service has the right check digit. */
+/** Returns whether a number of the British health service has the right check digit, and does not start with 999. */
 function isHealthService(text) {
 	const digits = digitsOf(text);
 	const sum = [...digits.slice(0, 9)].reduce((total, digit, index) => total + Number(digit) * (10 - index), 0);
@@ -24,7 +24,7 @@ function isHealthService(text) {
 	return !digits.startsWith('999') && (11 - (sum % 11)) % 11 === Number(digits[9]);
 }
 
-/** Returns whether a bank account number has the right check digits (ISO 13616). */
+/** Returns whether a bank account number has the right check digits (ISO 13616), and is not one that documents print. */
 function isAccount(text) {
 	const plain = text.replaceAll(' ', '');
 	const digits = `${plain.slice(4)}${plain.slice(0, 4)}`.replace(/[A-Z]/g, (letter) => String(parseInt(letter, 36)));
@@ -83,7 +83,7 @@ const RESERVED = new BlockList();
 	['224.0.0.0', 3],
 ].forEach(([address, length]) => RESERVED.addSubnet(address, length, 'ipv4'));
 
-/** The only block from which addresses are given out, and those in it that are kept for documents. */
+/** The only block from which IPv6 addresses are given out. */
 const GIVEN_OUT = new BlockList();
 
 GIVEN_OUT.addSubnet('2000::', 3, 'ipv6');

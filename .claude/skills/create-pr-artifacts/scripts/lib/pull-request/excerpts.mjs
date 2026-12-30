@@ -124,6 +124,15 @@ export const changedFileAt = (files, side, path) =>
 	files.find((file) => path === ((side === 'base' && file.previousPath) || file.path));
 
 /**
+ * Returns some lines of a text.
+ *
+ * @param {string} content The whole text.
+ * @param {[number, number]} lines First and last line.
+ * @returns {string[]} The lines.
+ */
+export const linesAt = (content, [first, last]) => content.split('\n').slice(first - 1, last);
+
+/**
  * Lines of a file, as one stop shows them.
  *
  * @typedef {{ rows: { number: number, text: string, changed: boolean }[], hidden: number }} Excerpt
@@ -137,10 +146,9 @@ export const changedFileAt = (files, side, path) =>
  * @param {Set<number>} changed Numbers of the changed lines.
  * @returns {Excerpt} The lines shown, and how many of the range are not.
  */
-export function excerptOf(content, [first, last], changed) {
-	const all = redactFile(content)
-		.split('\n')
-		.slice(first - 1, last);
+export function excerptOf(content, lines, changed) {
+	const [first] = lines;
+	const all = linesAt(redactFile(content), lines);
 	const rows = all.slice(0, MAX_EXCERPT_LINES).map((text, index) => ({
 		number: first + index,
 		text: text.trimEnd(),

@@ -32,7 +32,7 @@ const hasFields = (value) => typeof value === 'object' && value !== null && !Arr
  * @param {string} [before] What stands before each name.
  * @returns {[string, string][]} Each name with its value as JSON.
  */
-export function flatten(record, before = '') {
+function flatten(record, before = '') {
 	return Object.entries(record).flatMap(([name, value]) => {
 		if (hasFields(value) && Object.keys(value).length > 0) {
 			return flatten(value, `${before}${name}.`);
@@ -109,6 +109,14 @@ export function readStages(text, key, ids) {
 				throw new CliError(`"refused ${id}" has to hold an object with a reason for each record`);
 			}
 
+			const unread = Object.keys(value).find((name) => typeof value[name] !== 'string');
+
+			if (unread !== undefined) {
+				throw new CliError(
+					`"refused ${id}" has to hold an object with a reason in words for each record, and that of "${unread}" is ${JSON.stringify(value[unread]).slice(0, 200)}`,
+				);
+			}
+
 			Object.assign(stage.refused, value);
 			continue;
 		}
@@ -144,20 +152,35 @@ export function readStages(text, key, ids) {
 /**
  * What happens to one record at one stage.
  *
- * @typedef {{ is: 'passed' | 'altered' | 'refused' | 'left' | 'absent' | 'new', alters: { name: string, was: string | null, now: string | null }[], reason?: string, count: number, value: Record<string, unknown> | null }} Step
+ * @typedef {{ is: 'passed' | 'altered' | 'refused' | 'left' | 'absent' | 'new', reason?: string, count: number, before: Record<string, unknown>, value: Record<string, unknown> | null }} Step
  *     `left` says that it goes in and does not come out, and that nothing says why. `absent` says that it never went in, and
- *     `new` that it was not there at the start.
+ *     `new` that it was not there at the start. `before` is the record as it goes in, with the fields that were printed here.
  */
 
-/** Returns the fields that differ between two versions of a record. */
-function compareFields(before, after) {
-	return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-		.filter((name) => before[name] !== after[name])
-		.map((name) => ({ name, was: before[name] ?? null, now: after[name] ?? null }));
-}
+/** Returns whether two versions of a record differ in some field. */
+const isAltered = (before, after) =>
+	Object.keys(before).length !== Object.keys(after).length ||
+	Object.keys(before).some((name) => before[name] !== after[name]);
 
 /** Returns the names of all fields that some record has after a stage. */
 const fieldsOf = (stage) => new Set([...(stage?.records.values() ?? [])].flatMap(({ fields }) => Object.keys(fields)));
+
+/** Returns a record with only the fields that are named, each with all that is inside it. */
+function keepFields(record, names, before = '') {
+	return Object.fromEntries(
+		Object.entries(record).flatMap(([name, value]) => {
+			const path = before + name;
+
+			if (names.has(path)) {
+				return [[name, value]];
+			}
+
+			const kept = hasFields(value) ? keepFields(value, names, `${path}.`) : {};
+
+			return Object.keys(kept).length > 0 ? [[name, kept]] : [];
+		}),
+	);
+}
 
 /**
  * Follows one record through the stages of one commit. A field that no record of either commit has after a stage was not
@@ -172,13 +195,12 @@ function follow(name, ids, stages, others) {
 		const here = stages[id].records.get(name);
 		const reason = stages[id].refused[name];
 		const printed = others[id] && fieldsOf(stages[id]).union(fieldsOf(others[id]));
-		const alters = (here && last ? compareFields(last.fields, here.fields) : []).filter(
-			(field) => !printed || printed.has(field.name),
-		);
+		const came = last && printed ? keepFields(last.value, printed) : (last?.value ?? {});
+		const isOther = here && last && isAltered(Object.fromEntries(flatten(came)), here.fields);
 		const is = here
 			? [
 					[!last && index > 0, 'new'],
-					[alters.length > 0, 'altered'],
+					[isOther, 'altered'],
 					[true, 'passed'],
 				]
 			: [
@@ -189,9 +211,9 @@ function follow(name, ids, stages, others) {
 
 		steps[id] = {
 			is: is.find(([applies]) => applies)[1],
-			alters,
 			reason,
 			count: here?.count ?? 0,
+			before: came,
 			value: here?.value ?? null,
 		};
 		last = here ?? last;
@@ -245,7 +267,7 @@ export function followRecords(stages, sides) {
 				ids.head.includes(id) &&
 				(JSON.stringify([base[id].count, base[id].reason]) !==
 					JSON.stringify([head[id].count, head[id].reason]) ||
-					compareFields(fieldsAt('base', id, name) ?? {}, fieldsAt('head', id, name) ?? {}).length > 0),
+					isAltered(fieldsAt('base', id, name) ?? {}, fieldsAt('head', id, name) ?? {})),
 		);
 		// A stage that only one commit has makes a difference when it does something to the record.
 		const isTouched = [

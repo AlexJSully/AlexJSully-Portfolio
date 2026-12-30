@@ -31,7 +31,6 @@ const DATA = {
 		{ title: 'Ask', from: 'a', to: 'b', before: 'Waits.', after: 'Goes on.' },
 		{ title: 'Answer', from: 'b', to: 'a', before: 'Returns.', after: 'Returns.' },
 	],
-	data: { skip: 'The same data goes to the same places.' },
 };
 
 describe('renderArchitecture', () => {
@@ -307,7 +306,7 @@ describe('the page in use', () => {
 				label: `Part ${id}`,
 				shape: 'process',
 				kind: 'context',
-				sample: Array.from({ length: 6 }, (_, line) => `${id}${line}: 1`),
+				marks: Array.from({ length: 6 }, (_, line) => ({ text: `${id}${line}: 1` })),
 			})),
 			edges: ids.slice(1).map((id, index) => ({ from: ids[index], to: id, label: 'data' })),
 			points: [],
@@ -666,7 +665,7 @@ describe('the page in use', () => {
 		['arrows that pass a layer', 'Form>Import', 'Import>Store', 'Form>Store', 'Import>Log', 'Form>Log'],
 	]) {
 		it(`keeps the name of a boundary free, and leads no arrow behind a box: ${what}`, async () => {
-			const samples = { Form: ['mail: sam'], Import: Array(8).fill('mail: sam') };
+			const lengths = { Form: 1, Import: 8 };
 			const edges = arrows.map((arrow) => {
 				const [from, to] = arrow.split('>');
 
@@ -677,7 +676,7 @@ describe('the page in use', () => {
 				label: id,
 				shape: 'process',
 				kind: 'context',
-				sample: samples[id],
+				marks: Array(lengths[id] ?? 0).fill({ text: 'mail: sam' }),
 				group: ['Store', 'Log'].includes(id) ? 'net' : undefined,
 			}));
 			const side = { nodes, edges, groups: [{ id: 'net', label: 'Network of the company' }] };

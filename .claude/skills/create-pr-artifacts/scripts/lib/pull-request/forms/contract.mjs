@@ -1,8 +1,8 @@
 // The form of the contract, which says what the people who use this project have to change, and its checks.
 import { holdsName, lettersOf } from '../code-names.mjs';
-import { changedFileAt, changedLines } from '../excerpts.mjs';
+import { changedFileAt, changedLines, linesAt } from '../excerpts.mjs';
 import { checkCovers } from './change.mjs';
-import { checkPlace, isInside, listOf } from './checker.mjs';
+import { COMMIT_OF, checkPlace, isInside, listOf } from './checker.mjs';
 
 /** The most of each thing that the form holds. */
 const MAX_ENTRIES = 20;
@@ -15,9 +15,6 @@ const MAX_LINES = 40;
 
 /** How a caller who changes nothing notices it, the one that is easiest to miss first. */
 const NOTICES = ['silent', 'run', 'build', 'result', 'safe'];
-
-/** The commits that an entry can point to, with the field for each. */
-const SIDES = { before: 'base', after: 'head' };
 
 const FIELDS = [
 	'covers',
@@ -67,7 +64,7 @@ async function readPlace(check, place, side, path, context) {
 		return null;
 	}
 
-	return (await context.getFile(side, place.file)).split('\n').slice(first - 1, last);
+	return linesAt(await context.getFile(side, place.file), place.lines);
 }
 
 /** Checks one side of an entry: that its name and its signature stand in the lines it points to. */
@@ -194,7 +191,7 @@ async function checkRealCalls(check, calls, path, { getFile }) {
 		return;
 	}
 
-	for (const [when, side] of Object.entries(SIDES)) {
+	for (const [when, side] of Object.entries(COMMIT_OF)) {
 		const known = new Set((await getFile(side, file))?.split('\n').map((line) => line.trim()));
 		const missing = String(calls[when] ?? '')
 			.split('\n')
@@ -210,13 +207,13 @@ async function checkRealCalls(check, calls, path, { getFile }) {
 	}
 }
 
-/** Checks that the code of a caller shows the edit from `find` to `use`, or the two results of the same call. */
+/** Checks that the code of a caller shows the edit from `find` to `use`, or one call that stays the same and its two results. */
 async function checkCalls(check, entry, path, context) {
 	const { notice, find, use, calls } = entry;
 	const { before, after } = calls ?? {};
 	const at = `${path}.calls`;
 
-	check.keys(calls, at, [...Object.keys(SIDES), 'file']);
+	check.keys(calls, at, [...Object.keys(COMMIT_OF), 'file']);
 
 	await checkRealCalls(check, calls, at, context);
 
@@ -281,7 +278,7 @@ export const rowOf = ({ where, find }) => (find ? `${where}: ${find}` : where);
 /** Checks the texts of an entry. */
 function checkTexts(check, entry, path) {
 	const { notice, where, what, ifNothing, stillThere } = entry;
-	const beside = Object.entries(SIDES).flatMap(([when, side]) =>
+	const beside = Object.entries(COMMIT_OF).flatMap(([when, side]) =>
 		entry[when] || !(entry.before || entry.after)
 			? [{ file: entry[when]?.file, side, lines: entry[when]?.lines }]
 			: [],
@@ -334,7 +331,7 @@ async function checkEntry(check, entry, path, context) {
 
 	const earlier = check.problems.length;
 
-	for (const [when, side] of Object.entries(SIDES)) {
+	for (const [when, side] of Object.entries(COMMIT_OF)) {
 		if (entry[when]) {
 			await checkSide(check, entry[when], side, `${path}.${when}`, context);
 		}
@@ -385,7 +382,7 @@ export const contract = {
 		check.statement(data.summary, `${path}.summary`, 400);
 
 		const entries = check.list(data.entries, `${path}.entries`, 1, MAX_ENTRIES);
-		const places = Object.entries(SIDES).flatMap(([when, side]) =>
+		const places = Object.entries(COMMIT_OF).flatMap(([when, side]) =>
 			entries.map((entry) => [side, entry[when]?.file]).filter(([, file]) => file && isInside(file)),
 		);
 

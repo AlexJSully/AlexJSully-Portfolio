@@ -37,7 +37,7 @@ const wordsOf = (text) => text.match(/\w+|\s+|[^\w\s]/gu) ?? [];
  * @returns {{ before: { text: string, isChanged: boolean }[], after: { text: string, isChanged: boolean }[] }} Both in parts.
  */
 export function compareWords(before, after) {
-	const marked = markSamples([{ sample: wordsOf(before) }, { sample: wordsOf(after) }]);
+	const marked = markSamples(wordsOf(before), wordsOf(after));
 	const [was, now] = marked.map((words) => {
 		const parts = [];
 
@@ -59,7 +59,7 @@ export function compareWords(before, after) {
 
 /** Joins the lines of both versions into one list, in which what goes stands above what comes in its place. */
 function joinLines(before, after) {
-	const [older, newer] = markSamples([{ sample: before }, { sample: after }]);
+	const [older, newer] = markSamples(before, after);
 	const blocks = [];
 
 	while (older.length + newer.length > 0) {

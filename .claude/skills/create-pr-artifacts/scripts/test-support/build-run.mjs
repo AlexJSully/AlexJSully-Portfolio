@@ -134,15 +134,14 @@ export const GITHUB = { readFile: async () => null, list: async () => [], downlo
  *
  * @param {Record<string, any>} run The run.
  * @param {Record<string, any>} data The data.
- * @param {{ proceed?: boolean }} [options] The options of `build`.
  * @param {object} [services] Replacements for what runs code, which nothing may reach without one.
  * @param {(line: string) => void} [report] Receives progress.
  * @returns {ReturnType<typeof build>} The results.
  */
-export function buildWith(run, data, options = {}, services = {}, report = () => {}) {
+export function buildWith(run, data, services = {}, report = () => {}) {
 	writeFileSync(join(run.dir, 'data.json'), JSON.stringify(data));
 
-	return build(run, options, report, {
+	return build(run, report, {
 		...GITHUB,
 		openBrowser: NEVER,
 		ensurePrepared: NEVER,
