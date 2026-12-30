@@ -157,10 +157,10 @@ const wrapLines = (rows, name) => `<pre class="lines" translate="no"${scrollable
  *
  * @param {string} before The text before.
  * @param {string} after The text after.
- * @param {Places} [places] What they are.
+ * @param {Places & { name?: string }} [places] What they are, and what a screen reader calls both, after which side it is.
  * @returns {{ before: string, after: string }} HTML of each.
  */
-export function renderBeside(before, after, places = {}) {
+export function renderBeside(before, after, { name, ...places } = {}) {
 	const [older, newer] = dedentBoth(before, after);
 	const [placeOld, placeNew] = [placeLines(older, places.before), placeLines(newer, places.after)];
 	const sides = { before: '', after: '' };
@@ -174,7 +174,9 @@ export function renderBeside(before, after, places = {}) {
 		sides.after += writeLines(kept ? 'kept' : 'added', placeNew(added));
 	}
 
-	return { before: wrapLines(sides.before, 'Before'), after: wrapLines(sides.after, 'After') };
+	const nameOf = (side) => (name ? `${side}: ${name}` : side);
+
+	return { before: wrapLines(sides.before, nameOf('Before')), after: wrapLines(sides.after, nameOf('After')) };
 }
 
 /**
@@ -208,7 +210,7 @@ export function renderEdit(before, after, { name = 'Code before and after', ...p
 }
 
 /**
- * Returns the place of a text that a program sent, received or printed, whose words have colours when it is JSON.
+ * Returns the place of a text that a program sent, received or printed, whose words have colours when it starts like JSON.
  *
  * @param {string} [text] The text.
  * @returns {import('./code.mjs').CodePlace | undefined} The place, or nothing for any other text.

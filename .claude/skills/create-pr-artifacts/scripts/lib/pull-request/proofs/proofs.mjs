@@ -1,13 +1,14 @@
 // Finds what proves each text that a page states as a fact, and pairs the two for an audit.
-import { privateValueProblems, redactFile } from '../../core/guard.mjs';
+import { escapePattern, privateValueProblems, redactFile } from '../../core/guard.mjs';
 import { RUN, outsideCode, partsOf } from '../../core/markers.mjs';
+import { keysOnPath } from '../../records/keys.mjs';
 import { runsCode } from '../applicability.mjs';
 import { describeMissing } from '../code-names.mjs';
 import { isInside } from '../forms/checker.mjs';
 import { findClaim, numbersIn } from '../forms/claims.mjs';
 import { proveDiagrams } from './diagrams.mjs';
 import { proveEdits, proveHeadings } from './labels.mjs';
-import { locate, numberedLines } from './locate.mjs';
+import { cut, locate, numberedLines } from './locate.mjs';
 import { unknownNames } from './names.mjs';
 
 /** The most lines of a patch and of a part of the data that an auditor is shown. */
@@ -54,12 +55,8 @@ const TERM = /^terms\[\d+\]/;
  * @property {ReturnType<typeof import('../../project/docs.mjs').openDocs>} docs Reads a page of documentation.
  */
 
-/** Cuts text after some lines, and says so. */
-function cut(text, most) {
-	const rows = text.split('\n');
-
-	return rows.length > most ? [...rows.slice(0, most), `(${rows.length - most} more lines)`].join('\n') : text;
-}
+/** Returns a part of the data as text in which a line break inside a value ends a word, as it does in the value. */
+const searchable = (form) => JSON.stringify(form, null, 1).replace(/\\[nrt]/g, ' ');
 
 /** Returns whether what stands beside a text can be read. A place that cannot has a problem of its own by now. */
 const isReadable = ({ patch, file, lines }) =>
@@ -76,7 +73,7 @@ async function readBeside(beside, { files, commits }) {
 
 		return {
 			evidence: { name: beside.name ?? 'What runs', text: cut(text, MAX_FORM_LINES) },
-			held: text,
+			held: searchable(beside.form),
 			whole: '',
 			isAnywhere: true,
 		};
@@ -115,18 +112,23 @@ async function readBeside(beside, { files, commits }) {
 	};
 }
 
-/** Returns the numbers of the issues and pull requests that the author names, and of the pull request itself. */
+/** Returns the numbers of this repository's issues and pull requests that the author names, and of the pull request itself. */
 function namedIssues({ repo, number, title, body, commits, issues }) {
 	const texts = [title, body, ...commits.flatMap((commit) => [commit.title, commit.body])];
-	const own = issues.map(({ name }) => name.split('#')).filter(([owner]) => owner === repo);
-	const inTexts = texts.flatMap((text) => [...(text ?? '').matchAll(/(?:#|\/(?:issues|pull)\/)(\d+)\b/g)]);
+	const linked = issues.map(({ name }) => name.split('#')).filter(([owner]) => owner === repo);
+	const own = escapePattern(repo);
+	const pattern = new RegExp(
+		String.raw`(?:(?<![\w/&-])#|(?<![\w/-])${own}#|github\.com/${own}/(?:issues|pull)/)(\d+)\b`,
+		'gi',
+	);
+	const inTexts = texts.flatMap((text) => [...(text ?? '').matchAll(pattern)]);
 
-	return new Set([String(number), ...own.map(([, id]) => id), ...inTexts.map(([, id]) => id)]);
+	return new Set([String(number), ...linked.map(([, id]) => id), ...inTexts.map(([, id]) => id)]);
 }
 
 /** Changes the text at a path of the data, such as `architecture.walk[0].before`. */
 function changeAt(data, path, change) {
-	const keys = path.replace(/\[(\d+)\]/g, '.$1').split('.');
+	const keys = keysOnPath(path);
 	const last = keys.pop();
 	const parent = keys.reduce((value, key) => value[key], data);
 
@@ -281,7 +283,7 @@ export async function prove(check, data, places) {
 		}
 
 		const [place] = beside;
-		const own = isRun ? [patches, JSON.stringify(form)] : [];
+		const own = isRun ? [patches, searchable(form)] : [];
 		const shown = [...near.map(({ held }) => held), ...found.map(({ source }) => source.quote ?? ''), ...own];
 		const amount = findClaim(text, numbersIn(shown.join('\n')));
 
@@ -298,9 +300,9 @@ export async function prove(check, data, places) {
 
 			if (problem) {
 				check.add(path, problem);
-			}
 
-			return;
+				return;
+			}
 		}
 
 		const unknown = await unknownNames(

@@ -113,6 +113,7 @@ describe('toneOf and toneOfRuns', () => {
 		assert.equal(toneOf(100_000, 100_010), 'same');
 		assert.equal(toneOfRuns(series([10, 12], [11, 20])), 'same');
 		assert.equal(toneOfRuns(series([10, 12], [5, 6])), 'better');
+		assert.equal(toneOfRuns(series([100, 120], [120.05, 130])), 'worse');
 	});
 });
 

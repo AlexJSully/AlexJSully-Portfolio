@@ -58,6 +58,22 @@ describe('collectStatements', () => {
 		assert.notEqual(idOf({ evidence: [{ ...EVIDENCE[0], text: '> 1: two' }] }), idOf());
 	});
 
+	it('asks again when a picture, a video or a long text was recorded anew, although the evidence only names it', () => {
+		const idOf = (measured, sums, rest) =>
+			collectStatements(
+				[pageOf('demo', { measured, result: { sums } })],
+				[entry('demo.summary', { recorded: true, ...rest })],
+			).statements[0].id;
+		const measured = { picture: 'data:image/webp;base64,AAAA', text: 'x'.repeat(200) };
+		const first = idOf(measured, { video: '1' });
+
+		assert.equal(idOf(measured, { video: '1' }), first);
+		assert.notEqual(idOf({ ...measured, picture: 'data:image/webp;base64,BBBB' }, { video: '1' }), first);
+		assert.notEqual(idOf({ ...measured, text: `${'x'.repeat(199)}y` }, { video: '1' }), first);
+		assert.notEqual(idOf(measured, { video: '2' }), first);
+		assert.equal(idOf(measured, {}, { recorded: false }), idOf({}, {}, { recorded: false }));
+	});
+
 	it('shows what was recorded for a statement about a run, shortened, with its pictures and the whole of it', () => {
 		const measured = {
 			picture: 'data:image/webp;base64,AAAA',

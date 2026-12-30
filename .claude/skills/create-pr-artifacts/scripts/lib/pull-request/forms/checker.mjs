@@ -141,7 +141,7 @@ export class Checker {
 
 	/**
 	 * Checks a text that a page prints as a fact. Unless something beside it proves it, it has to end with a mark such as
-	 * `[^retry]`, which names its source. `proofs.mjs` checks the sources.
+	 * `[^retry]`, whose source `proofs.mjs` checks.
 	 *
 	 * @param {unknown} value The value.
 	 * @param {string} path Its path.

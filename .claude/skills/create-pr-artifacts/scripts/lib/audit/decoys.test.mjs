@@ -67,6 +67,17 @@ describe('makeDecoys', () => {
 		assert.deepEqual(decoys.map(({ evidence }) => evidence[0].name).toSorted(), ['b.ts, line 1', 'c.ts, line 1']);
 	});
 
+	it('gives each lines of another file while the project has enough of them', async () => {
+		const files = ['pay.ts', 'post.ts', 'print.ts', 'pack.ts'];
+		const commits = commitsOf(Object.fromEntries(files.map((file) => [`head:${file}`, lines('sendInvoice')])));
+
+		for (const attempt of [0, 1, 2, 3, 4, 5]) {
+			const decoys = await makeDecoys(many(20), many(20), attempt, commits, BEHAVIOURS);
+
+			assert.equal(new Set(decoys.map(({ evidence }) => evidence[0].name)).size, 3);
+		}
+	});
+
 	it('takes only code for evidence, because a text can prove many a statement in other words', async () => {
 		const prose = commitsOf({ 'head:guide.md': lines('sendInvoice'), 'head:NOTES.txt': lines('sendInvoice') });
 		const readme = (evidence) => statement(9, { text: 'A letter.', files: ['README.md'], evidence });

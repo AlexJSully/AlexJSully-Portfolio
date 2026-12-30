@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PULL, SOURCES } from '../../test-support/pull-request.mjs';
-import { keysOf, namedSources } from './keys.mjs';
+import { keysOf, keysOnPath, namedSources } from './keys.mjs';
 
 const RUN = { ...PULL, sources: SOURCES, terms: [], scene: { about: 'one map', set: 'look(30)' } };
 const FORM = {
@@ -25,6 +25,13 @@ describe('namedSources', () => {
 		const named = namedSources([{ a: ['Tried again.[^retry]'] }, { b: 'It says so.[^why]' }], SOURCES);
 
 		assert.deepEqual(Object.keys(named), ['retry', 'why']);
+	});
+});
+
+describe('keysOnPath', () => {
+	it('gives the keys and the places in lists, from the outside in', () => {
+		assert.deepEqual(keysOnPath('architecture.walk[0].before'), ['architecture', 'walk', '0', 'before']);
+		assert.deepEqual(keysOnPath('[2].name'), ['2', 'name']);
 	});
 });
 

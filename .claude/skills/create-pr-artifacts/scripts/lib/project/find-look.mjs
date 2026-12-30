@@ -19,7 +19,7 @@ import { readGroups, readTokens } from './read-tokens.mjs';
  * @property {string | null} source Where the colours are from, or `null` without any.
  * @property {Colours | null} light Colours of the light theme, if it has one.
  * @property {Colours | null} dark Colours of the dark theme, if it has one.
- * @property {Record<'light' | 'dark', import('../../render/group-colours.mjs').GroupTokens> | null} [groups] The colours with
+ * @property {Record<'light' | 'dark', import('../../render/group-colours.mjs').GroupTokens | null> | null} [groups] The colours with
  *     which it tells things apart, if it has any.
  * @property {string | null} radius Radius of its corners, as CSS.
  * @property {string | null} font Names of its fonts, as CSS.

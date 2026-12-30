@@ -67,7 +67,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/create-pr-artifacts.mjs" <command>
 | 1    | Something failed                     | Report the message                                |
 | 2    | Wrong command, option, or run folder | Correct the command                               |
 | 3    | A tool is missing                    | Give the user the printed command, and stop       |
-| 4    | The data file has mistakes           | Fix all of them in one edit, and run it again     |
+| 4    | Mistakes in the data or the answers  | Fix all of them in one edit, and run it again     |
 | 5    | The user has to agree first          | Ask the printed question, and wait                |
 | 6    | The pull request has a new commit    | Start again with `collect`                        |
 | 7    | Another build is running             | Wait until it ends, then run it again             |
@@ -141,7 +141,7 @@ Write for a reviewer who has not seen the change: short sentences, plain words, 
 
 - **`scene`** makes the comparison fair, for the visual diff, the demo, and the performance `page` alike. **Both commits start from the same state, and each step touches the same thing on both.** Two maps in different places, or a drag that meets a depot on one side and empty ground on the other, tell a reader nothing. `forms` lists what the project has for this. Open the tests that the pull request changes first, because they often set up its very situation.
 - **`visual-diff`**: up to three states that look different after the change, each one in which a behaviour can be seen, all on one page where the reviewer picks between them by `title`. A state that cannot be shown is left out, and `build` says why. `steps` lead from a fresh page to the state. Prefer selectors by role and name, such as `role=button[name="Menu"]`, that exist in both commits. Where the page remembers a tutorial, a banner, or saved data, begin with a `store` step holding the key and made-up value that the code reads, or use `scene`.
-- **`code-tour`**: `verify` holds the risks a reviewer has to check, each naming the behaviour it could break and the stops that show it. `flow` is how a request or an action moves through the change. `stops` are in the order that explains the change best, not in file order. Each names a file and at most 40 lines of the head commit, and its `note` says why the lines are as they are. Every code name in a note stands in the lines shown, or `build` refuses it. Add `"side": "base"` for removed code.
+- **`code-tour`**: `verify` holds the risks a reviewer has to check, each naming the behaviour it could break and the stops that show it. `flow` is how a request or an action moves through the change. `stops` are in the order that explains the change best, not in file order. Each names a file and at most 40 lines of the head commit, and its `note` says why the lines are as they are. Every code name in a note stands in the lines shown, or in a source that the sentence names, or `build` refuses it. Add `"side": "base"` for removed code.
 - **`architecture`**: a page from which a reviewer learns the change, not only sees it. They select a part, zoom in, and walk through it step by step. Skip it only when the parts, the data, and the rules below all stay the same.
     - **A rule that the parts follow is architecture too, however few lines it takes**: which source wins, the order in which things happen, a default, a fallback, when something runs, what is cached, and what is accepted or refused. The parts can then be the same on both sides: mark the one that follows the new rule as `changed`, and let `walk` show what it does before and after.
     - `before` and `after` show the same system, using the same `id` for a part that is in both, which keeps its box in one place. `kind` is `new`, `changed`, `context`, or `removed`. A part that replaces another keeps that part's `id`, as `removed` before and `new` after, and the page says which replaced which.
@@ -201,16 +201,16 @@ Allow this command ten minutes, or run it in the background and wait for it. An 
 
 If it pauses at ten minutes of work, tell the user what is left and ask whether to go on.
 
-If it needs the headless browser or the code highlighter, ask the user before running `setup --yes`. It installs the `playwright-core` and `highlight.js` packages into their cache and downloads the headless Chromium that belongs to the first. Each version was scanned before it shipped, so never scan them again. Without `highlight.js`, code has no colours and nothing else changes.
+If it needs the headless browser or the code highlighter, ask the user before running `setup --yes`. It installs the `playwright-core` and `highlight.js` packages into their cache and downloads the headless Chromium and the FFmpeg video encoder that belong to the first. Each version was scanned before it shipped, so never scan them again. Without `highlight.js`, code has no colours and nothing else changes.
 
-A finished `build` makes drafts, and ends with exit code 9.
+A `build` whose drafts wait for an audit ends with exit code 9. It ends with 1 or 8 when an artifact also failed or was stopped, and the other drafts still need the audit.
 
 ### 5. Audit
 
 `build` writes `audit.md` into the run folder: every statement of the drafts, each beside the very lines that are meant to prove it. Some stand beside evidence that is not theirs, to find out whether the evidence is read.
 
 1. Let one agent answer it that has not seen how the pages were written, when your host can start one:
-    - Use the bundled [`statement-auditor`](agents/statement-auditor.md) where your host lists it, because it starts with three tools and costs the least. Any other new agent does the same work.
+    - Use the bundled [`statement-auditor`](agents/statement-auditor.md) where your host lists it, because it starts with only the three tools that it needs. Any other new agent does the same work.
     - Give it only the path of `audit.md`, which tells it all that it needs. Start one agent for all artifacts, never one for each.
     - In a later round, continue with the same agent, since a new one loads its whole setup again.
     - Without an agent, answer it yourself, and say `same` in `context`. Read the file in parts when your tool cuts long output.
@@ -220,7 +220,7 @@ A finished `build` makes drafts, and ends with exit code 9.
     node "${CLAUDE_SKILL_DIR}/scripts/create-pr-artifacts.mjs" audit --run "<run folder>"
     ```
 
-3. Correct or remove each statement that was found wrong, or name the source that proves it. Then run `build` again, and audit again. Only what changed is asked again. An answer that you hold to be mistaken is a reason for a clearer source, never for a yes.
+3. Correct or remove each statement that was found wrong, or name the source that proves it. Until then, `audit` accepts no answers. Then run `build` again, and audit again. Only what changed is asked again. An answer that you hold to be mistaken is a reason for a clearer source, never for a yes.
 
 When a yes was given to evidence that is not its own, the command refuses all answers, and the audit starts again with other questions. After three rounds, leave out the artifact that still does not pass, and tell the user why.
 

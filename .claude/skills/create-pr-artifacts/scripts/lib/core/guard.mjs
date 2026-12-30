@@ -3,6 +3,7 @@
 import { realpathSync } from 'node:fs';
 import { homedir, hostname, networkInterfaces } from 'node:os';
 import { basename } from 'node:path';
+import { decodeEntities } from './entities.mjs';
 
 /** GitHub's own recipe refuses to embed more than 4 MiB, so a page stays under 4,000,000 bytes. */
 export const MAX_HTML_BYTES = 4_000_000;
@@ -264,7 +265,10 @@ export function cleanOutput(text, folders, env = {}, home = homedir(), machine =
 }
 
 /** Attributes through which a tag loads something. A link's `href` is absent, because a link loads nothing. */
-const LOADING_ATTRIBUTE = /\s(?:src|srcset|poster|data|background|action)\s*=\s*["']?\s*(?!data:|#)[^\s"'>]/i;
+const LOADING_ATTRIBUTE = /^(?:src|srcset|poster|data|background|action)$/i;
+
+/** The start of an address that is in the page itself. */
+const INSIDE = /^\s*(?:data:|#|$)/i;
 
 /** Tags that GitHub's frame does not run or load. */
 const BLOCKED_TAG = /^<(script|link|iframe|object|embed|base|form)\b/i;
@@ -272,29 +276,31 @@ const BLOCKED_TAG = /^<(script|link|iframe|object|embed|base|form)\b/i;
 const EXTERNAL_STYLE = /url\((?!\s*["']?(?:data:|#))|@import\b/i;
 
 /**
- * What a page may do. It loads nothing and sends nothing, so that nobody learns who reads it. Handlers in attributes are
- * its only code, because the frame that shows it runs no other.
+ * What a page may do: it loads and sends nothing, so that nobody learns who reads it. Handlers in attributes are its only
+ * code, because the frame that shows it runs no other.
  */
 export const POLICY =
 	"default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src-attr 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
-/** A handler in an attribute. */
-const HANDLER = /\son[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+/**
+ * A tag as a browser reads it: a `>` in the quotes of a value does not end it. The lookahead keeps each choice, so that a
+ * tag without an end takes no longer to refuse.
+ */
+const TAG = /<[a-z](?:[^>=]|(?=(=\s*(?:"[^"]*"|'[^']*')|=))\1)*>/gi;
+
+/** An attribute with its value. Nothing has to stand between a value in quotes and the next attribute. */
+const ATTRIBUTE = /([^\s"'>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*))/g;
 
 /** What code needs in order to reach the network, to keep something about a reader, or to run other code. */
 const REACHES_OUT =
 	/\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|RTC\w+|sendBeacon|navigator|cookie(?:Store)?|(?:local|session)Storage|indexedDB|caches|\w*Worker|postMessage|location|eval|Function|Image|submit)\b|\b(?:import|open)\s*\(/;
 
-/** Returns the text of an attribute, as `escapeHtml` and a browser know it. */
-function unescapeHtml(text) {
-	return text
-		.replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-		.replace(/&#x([\da-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
-		.replace(/&quot;/g, '"')
-		.replace(/&lt;/g, '<')
-		.replace(/&gt;/g, '>')
-		.replace(/&amp;/g, '&');
-}
+/** Returns the attributes of a tag that have a value, as a browser reads them. */
+const attributesOf = (tag) =>
+	[...tag.matchAll(ATTRIBUTE)].map(([, name, double, single, bare]) => ({
+		name,
+		value: decodeEntities(double ?? single ?? bare),
+	}));
 
 /**
  * Returns why an HTML page cannot be published: a private value, a part GitHub's frame blocks, no rule that keeps it from
@@ -317,26 +323,29 @@ export function pageProblems(html) {
 	}
 
 	const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(([, css]) => css);
-	const tags = html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '').match(/<[a-z][^<>]*>/gi) ?? [];
+	const tags = html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '').match(TAG) ?? [];
 
 	for (const tag of tags) {
 		const blocked = BLOCKED_TAG.exec(tag);
+		const attributes = attributesOf(tag);
 
 		if (blocked) {
 			problems.push(`contains <${blocked[1].toLowerCase()}>, which GitHub does not run or load`);
-		} else if (LOADING_ATTRIBUTE.test(tag.replace(HANDLER, ''))) {
+		} else if (attributes.some(({ name, value }) => LOADING_ATTRIBUTE.test(name) && !INSIDE.test(value))) {
 			problems.push(`loads an outside file: ${tag.slice(0, 80)}`);
 		}
 
-		for (const [, ...values] of tag.matchAll(HANDLER)) {
-			const [reached] = REACHES_OUT.exec(unescapeHtml(values.find((value) => value !== undefined))) ?? [];
+		for (const { name, value } of attributes) {
+			const [reached] = (/^on/i.test(name) && REACHES_OUT.exec(value)) || [];
 
 			if (reached) {
 				problems.push(`holds a handler that uses ${reached.replace(/\s*\($/, '()')}`);
 			}
-		}
 
-		styles.push(/\sstyle\s*=\s*"([^"]*)"/i.exec(tag)?.[1] ?? '');
+			if (/^style$/i.test(name)) {
+				styles.push(value);
+			}
+		}
 	}
 
 	if (styles.some((css) => EXTERNAL_STYLE.test(css))) {

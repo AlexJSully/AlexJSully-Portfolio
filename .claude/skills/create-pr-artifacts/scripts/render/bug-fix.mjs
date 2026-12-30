@@ -84,6 +84,7 @@ function renderSide(side, { title, pictures, ...item }, output) {
 function renderCase(run, item, given, isFirst) {
 	const { before, after } = cutOutputs(item.base.outcome.text, item.head.outcome.text);
 	const output = renderBeside(before || '(nothing)', after || '(nothing)', {
+		name: item.title,
 		before: placeOfText(before),
 		after: placeOfText(after),
 	});

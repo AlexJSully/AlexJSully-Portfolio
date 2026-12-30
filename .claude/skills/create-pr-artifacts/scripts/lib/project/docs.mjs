@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { decodeEntities } from '../core/entities.mjs';
 
 /** The most bytes of a page, the longest wait for one, in milliseconds, and the most times that it may lead elsewhere. */
 const LIMIT = { bytes: 8 * 1024 * 1024, wait: 20_000, moves: 5 };
@@ -12,27 +13,6 @@ const HEADERS = {
 	accept: 'text/html,text/plain;q=0.9',
 	'accept-language': 'en',
 	'user-agent': 'Mozilla/5.0 (compatible; create-pr-artifacts)',
-};
-
-/** The characters that pages write by name, other than those that are also in every text. */
-const NAMED = {
-	amp: '&',
-	apos: "'",
-	copy: '©',
-	gt: '>',
-	hellip: '…',
-	ldquo: '“',
-	lsquo: '‘',
-	lt: '<',
-	mdash: '\u2014',
-	middot: '·',
-	nbsp: ' ',
-	ndash: '\u2013',
-	quot: '"',
-	rarr: '→',
-	rdquo: '”',
-	rsquo: '’',
-	times: '×',
 };
 
 /** Characters that a page sets in place of the ones that a keyboard has. */
@@ -49,9 +29,15 @@ const PLAIN = {
 };
 
 /** Elements whose content no reader sees, and those that stand on lines of their own. */
-const UNSEEN = /<(script|style|template|noscript|svg|head)\b[\s\S]*?<\/\1\s*>/gi;
+const UNSEEN = /<(script|style|template|noscript|svg|head)(?=[\s>/])[\s\S]*?<\/\1\s*>/gi;
 const BLOCK =
-	/<\/?(?:address|article|aside|blockquote|br|dd|div|dl|dt|figcaption|footer|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|td|th|tr|ul)\b[^>]*>/gi;
+	/^<\/?(?:address|article|aside|blockquote|br|dd|div|dl|dt|figcaption|footer|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|td|th|tr|ul)(?=[\s>/])/i;
+
+/** A tag, in whose quoted values a `>` can stand. */
+const TAG = /<[a-z/!?](?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+
+/** The letters of the alphabets that separate words with spaces. */
+const WORD = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}_]/u;
 
 /** The most characters of a title. */
 const MAX_TITLE = 90;
@@ -67,26 +53,13 @@ const MAX_TITLE = 90;
  * @property {string} date The day on which it was read.
  */
 
-/** Returns text with each character that a page writes by name or number as itself. */
-const decode = (text) =>
-	text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (whole, number, hex, name) => {
-		const code = number ? Number(number) : Number.parseInt(hex, 16);
-
-		if (name) {
-			return Object.hasOwn(NAMED, name) ? NAMED[name] : whole;
-		}
-
-		return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-	});
-
 /** Returns the text of a page of HTML, with a new line at each block. */
 const textOf = (html) =>
-	decode(
+	decodeEntities(
 		html
 			.replace(/<!--[\s\S]*?-->/g, '')
 			.replace(UNSEEN, ' ')
-			.replace(BLOCK, '\n')
-			.replace(/<[^>]*>/g, ''),
+			.replace(TAG, (tag) => (BLOCK.test(tag) ? '\n' : '')),
 	)
 		.replace(/[^\S\n]+/g, ' ')
 		.replace(/ ?\n[ \n]*/g, '\n')
@@ -103,8 +76,8 @@ function titleOf(html, url) {
 const placeOf = (place) => new URL(`https://page.invalid/#${place}`).hash;
 
 /** Reads the body of an answer, and stops at one that is too large. Returns `null` for that. */
-async function bodyOf(response) {
-	const decoder = new TextDecoder();
+async function bodyOf(response, type) {
+	const decoder = new TextDecoder(/charset=["']?([\w-]+)/i.exec(type)?.[1]);
 	let text = '';
 	let size = 0;
 
@@ -173,7 +146,7 @@ async function download(address, allows, request, today) {
 			return `is ${type || 'of an unknown type'}, and only a page of text can be quoted`;
 		}
 
-		const body = await bodyOf(response);
+		const body = await bodyOf(response, type);
 
 		if (body === null) {
 			return `is larger than ${LIMIT.bytes / 1024 / 1024} MB; name a page about this subject alone`;
@@ -187,7 +160,7 @@ async function download(address, allows, request, today) {
 			title: titleOf(isHtml ? body : '', url),
 			text: isHtml ? textOf(body) : body,
 			places: isHtml
-				? [...new Set(places.map(([, double, single, bare]) => decode(double ?? single ?? bare)))]
+				? [...new Set(places.map(([, double, single, bare]) => decodeEntities(double ?? single ?? bare)))]
 				: [],
 			date: today,
 		};
@@ -259,7 +232,7 @@ function lettersOf(text) {
 	for (let index = 0; index < text.length; index += 1) {
 		const character = text[index];
 
-		if (!/[\s\u200b-\u200d\ufeff]/.test(character)) {
+		if (!/[\s\u00ad\u200b-\u200d\ufeff]/.test(character)) {
 			for (const letter of PLAIN[character] ?? character) {
 				letters += letter;
 				places.push(index);
@@ -270,8 +243,11 @@ function lettersOf(text) {
 	return { letters, places };
 }
 
+/** Returns whether a place in a text is inside a word. */
+const splitsWord = (text, at) => at > 0 && at < text.length && WORD.test(text[at - 1]) && WORD.test(text[at]);
+
 /**
- * Finds words in the text of a page. Spaces, and the forms of quotation marks and hyphens, may differ.
+ * Finds whole words in the text of a page. Spaces, and the forms of quotation marks and hyphens, may differ.
  *
  * @param {string} text The text of the page.
  * @param {string} words The words.
@@ -280,7 +256,14 @@ function lettersOf(text) {
 export function findWords(text, words) {
 	const { letters, places } = lettersOf(text);
 	const wanted = lettersOf(words).letters;
-	const first = wanted ? letters.indexOf(wanted) : -1;
 
-	return first === -1 ? null : { start: places[first], end: places[first + wanted.length - 1] + 1 };
+	for (let at = wanted ? letters.indexOf(wanted) : -1; at !== -1; at = letters.indexOf(wanted, at + 1)) {
+		const [start, end] = [places[at], places[at + wanted.length - 1] + 1];
+
+		if (!splitsWord(text, start) && !splitsWord(text, end)) {
+			return { start, end };
+		}
+	}
+
+	return null;
 }

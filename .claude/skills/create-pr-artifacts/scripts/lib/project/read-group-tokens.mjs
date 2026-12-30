@@ -66,9 +66,9 @@ export function sortGroupTokens(properties) {
 	const colours = properties
 		.map(([name, value]) => ({ name: plainName(name), colour: parseColour(value) }))
 		.filter(({ name, colour }) => colour && !NOT_ITSELF.test(name));
-	const pick = (patterns) => {
-		const found = patterns
-			.flatMap((pattern) => colours.filter(({ name }) => pattern.test(name)))
+	const pick = (pattern) => {
+		const found = colours
+			.filter(({ name }) => pattern.test(name))
 			// The shortest name is the colour itself, and a longer one is a step of its scale.
 			.sort((one, other) => one.name.length - other.name.length)
 			.find(({ colour }) => colourfulness(colour) >= BRAND_COLOUR);
@@ -76,9 +76,7 @@ export function sortGroupTokens(properties) {
 		return found && hexOf(found.colour);
 	};
 	const keep = (entries) => Object.fromEntries(entries.filter(([, colour]) => colour));
-	const names = keep(
-		Object.entries(NAMES).map(([group, patterns]) => [group, patterns.map((each) => pick([each])).find(Boolean)]),
-	);
+	const names = keep(Object.entries(NAMES).map(([group, patterns]) => [group, patterns.map(pick).find(Boolean)]));
 	const syntax = keep(
 		Object.entries(SYNTAX).map(([kind, pattern]) => {
 			const found = colours.find(({ name }) => pattern.test(name));
@@ -103,6 +101,9 @@ export function sortGroupTokens(properties) {
 		: null;
 }
 
+/** Returns code without its comments. The two slashes of an address start none. */
+const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s,{])\/\/.*$/gm, '$1');
+
 /**
  * Reads the colours of a theme that is written as code, such as that of a component library. The file is text here and
  * never runs.
@@ -111,6 +112,4 @@ export function sortGroupTokens(properties) {
  * @returns {[string, string][]} The name and the value of each colour.
  */
 export const readThemeFiles = (files) =>
-	files.flatMap((text) =>
-		[...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(IN_THEME)].map(([, name, value]) => [name, value]),
-	);
+	files.flatMap((text) => [...withoutComments(text).matchAll(IN_THEME)].map(([, name, value]) => [name, value]));

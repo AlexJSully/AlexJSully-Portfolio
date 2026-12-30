@@ -28,14 +28,14 @@ function zoomDiagram(event) {
 	const STEP = 1.25;
 	const REST_MS = 300;
 	const LEAST_DRAG = 4;
-	/** How long a glide takes to get about two thirds of the way, and how little of it is left when it ends. */
+	// How long a glide takes to get about two thirds of the way, and how little of it is left when it ends.
 	const GLIDE_MS = 70;
 	const LEAST_LEFT = 0.002;
 	const FRAME_MS = 16;
-	/** How far the wheel turns to zoom by about 2.7 times, alone and with Ctrl or ⌘, which a pinch on a trackpad sends. */
+	// How far the wheel turns to zoom by about 2.7 times, alone and with Ctrl or ⌘, which a pinch on a trackpad sends.
 	const TURN = 600;
 	const PINCH_TURN = 100;
-	/** The most that one event of the wheel zooms, as a logarithm. */
+	// The most that one event of the wheel zooms, as a logarithm.
 	const MOST_TURN = 0.18;
 	const viewer = event.currentTarget;
 	const frame = viewer.querySelector('.compare-view,.diagram');
@@ -220,6 +220,12 @@ function zoomDiagram(event) {
 		}
 	} else if (type === 'pointermove') {
 		const at = `${event.screenX} ${event.screenY}`;
+
+		// A button that is let go outside of the viewer is not reported here.
+		if (!(event.buttons & 1)) {
+			viewer.drag = null;
+		}
+
 		const { drag } = viewer;
 
 		// A page that scrolls under a pointer reports a move as well, at the same place on the screen.

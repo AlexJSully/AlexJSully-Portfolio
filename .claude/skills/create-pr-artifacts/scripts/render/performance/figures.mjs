@@ -138,11 +138,11 @@ export function limitsOf({ base, head }) {
 }
 
 /**
- * Judges repeated runs by the two that are closest to each other. They are the same unless every run of one commit is above
- * every run of the other.
+ * Judges repeated runs by the two that are farthest apart, so that every difference that is said in words has a tone. They
+ * are the same unless every run of one commit is above every run of the other.
  */
 export function toneOfRuns(series) {
-	return isClear(series) ? toneOf(...limitsOf(series).closest, series.better) : 'same';
+	return isClear(series) ? toneOf(...limitsOf(series).farthest, series.better) : 'same';
 }
 
 /**

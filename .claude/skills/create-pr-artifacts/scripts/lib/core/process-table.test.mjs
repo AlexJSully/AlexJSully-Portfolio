@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { SELF, isAlive, isProven, memoryOf } from './process-table.mjs';
 
@@ -17,6 +20,34 @@ async function ended() {
 	return { pid: child.pid, startedAt };
 }
 
+/** Returns what some code says in a process that finds only one program, a `ps` with a made-up body, or none. */
+function readWithout(code, ps) {
+	const folder = mkdtempSync(join(tmpdir(), 'process-table-'));
+
+	try {
+		if (ps) {
+			writeFileSync(join(folder, 'ps'), `#!/bin/sh\n${ps}\n`, { mode: 0o755 });
+		}
+
+		const { stdout, stderr } = spawnSync(
+			process.execPath,
+			[
+				'--input-type=module',
+				'-e',
+				`import { SELF, isAlive, memoryOf } from ${JSON.stringify(import.meta.resolve('./process-table.mjs'))};
+				console.log(JSON.stringify(await (async () => { ${code} })()));`,
+			],
+			{ env: { PATH: folder }, encoding: 'utf8' },
+		);
+
+		assert.equal(stderr, '');
+
+		return JSON.parse(stdout);
+	} finally {
+		rmSync(folder, { recursive: true });
+	}
+}
+
 describe('isAlive and isProven', () => {
 	it('recognize a process that runs, and one that has ended', { skip: WITHOUT_PS }, async () => {
 		const gone = await ended();
@@ -30,9 +61,21 @@ describe('isAlive and isProven', () => {
 
 		assert.deepEqual([isAlive(earlier), isProven(earlier)], [false, false]);
 	});
+
+	it('tell this process from an earlier one with its id where no program lists processes', () => {
+		assert.deepEqual(readWithout('return [isAlive(SELF), isAlive({ ...SELF, startedAt: 1 })]'), [true, false]);
+	});
 });
 
 describe('memoryOf', () => {
+	it('is unknown where `ps` is missing, refuses, or prints no numbers', { skip: WITHOUT_PS }, () => {
+		const answers = [undefined, 'exit 1', 'echo "PID PPID RSS"; echo "1 0 1.2m"'].map((ps) =>
+			readWithout('return [await memoryOf(1)]', ps),
+		);
+
+		assert.deepEqual(answers, [[null], [null], [null]]);
+	});
+
 	it('counts a process with what it started', { skip: WITHOUT_PS }, async () => {
 		const alone = await memoryOf(SELF.pid);
 		const child = spawn(process.execPath, [

@@ -145,4 +145,26 @@ describe('openCommits', () => {
 
 		assert.equal(await commits.hasAddress('head', 'https://kit.example.com'), false);
 	});
+
+	it('knows a repository on GitHub in each form that a manifest gives it', async () => {
+		const { commits, dir } = await setUp('forms');
+		const forms = {
+			short: 'octo/short',
+			named: 'github:octo/named',
+			git: 'git://github.com/octo/git.git',
+			ssh: 'git+ssh://git@github.com/octo/ssh.git#main',
+			copied: 'git@github.com:octo/copied.git',
+		};
+
+		for (const [name, repository] of Object.entries(forms)) {
+			const folder = join(dir, 'base', 'node_modules', name);
+
+			mkdirSync(folder, { recursive: true });
+			writeFileSync(join(folder, 'package.json'), JSON.stringify({ repository }));
+		}
+
+		for (const name of Object.keys(forms)) {
+			assert.equal(await commits.hasAddress('base', `https://github.com/octo/${name}`), true, name);
+		}
+	});
 });

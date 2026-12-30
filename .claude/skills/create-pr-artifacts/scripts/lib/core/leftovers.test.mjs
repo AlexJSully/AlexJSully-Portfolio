@@ -107,8 +107,16 @@ describe('stopLeftovers', () => {
 		}
 	});
 
+	it('names a damaged record, because what it recorded can still run', async () => {
+		const file = join(folder, '1-1.json');
+
+		writeFileSync(file, '');
+		await assert.rejects(stopLeftovers(folder), ({ message }) => message.startsWith(`${file} is damaged`));
+		assert.equal(existsSync(file), true);
+	});
+
 	it('passes over a record that its owner is writing', async () => {
-		writeFileSync(join(folder, '1-1.json'), '');
+		writeFileSync(join(folder, '1-1.json.new'), '{"pid"');
 
 		assert.equal(await stopLeftovers(folder), 0);
 	});

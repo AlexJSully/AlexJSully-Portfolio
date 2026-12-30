@@ -24,9 +24,10 @@ const isProved = (text) => partsOf(text).every(({ ids }) => ids.length > 0);
 
 /** Checks that the simple words of a term need no other term, and no code. */
 function checkSimple(check, { term, simple }, path, terms) {
+	const isForm = (form) => typeof form === 'string' && form.trim() !== '';
 	const other = terms
-		.filter((each) => each.term !== term)
-		.find((each) => typeof each.term === 'string' && each.term && patternOf(each).test(simple));
+		.filter((each) => each.term !== term && isForm(each.term))
+		.find((each) => patternOf({ ...each, also: listOf(each.also).filter(isForm) }).test(simple));
 
 	if (simple.includes('`')) {
 		check.add(path, 'holds code, which somebody who writes none cannot read');

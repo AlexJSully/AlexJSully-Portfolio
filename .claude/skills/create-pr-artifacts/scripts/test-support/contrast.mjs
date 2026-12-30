@@ -166,7 +166,7 @@ const WITHOUT_TEXT =
  * @returns {Promise<{ found: string[], texts: number, marks: number }>} Each part that is too faint or too small, and how
  *     many were measured.
  */
-export async function measureClarity(page) {
+async function measureClarity(page) {
 	// The ring around what has the focus is measured with the palette, and would hide the edge of a control here. A bar that
 	// sticks to the top covers what is under it on a page that is scrolled.
 	await page.evaluate(() => {

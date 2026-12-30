@@ -42,7 +42,11 @@ describe('describeCalls', () => {
 
 	it('tells another order from other addresses, and from no difference', () => {
 		assert.equal(describeCalls(compared({}, {}, ['order'], ['moved', 'same'])), 'the same calls in another order');
-		assert.equal(describeCalls(compared({}, {}, ['order'], ['only'])), '1 call, to other addresses');
+		assert.equal(describeCalls(compared({}, {}, ['order'], ['only'])), '1 call, to another address');
+		assert.equal(
+			describeCalls(compared({}, { calls: 2 }, ['order'], ['only', 'only'])),
+			'2 calls, to other addresses',
+		);
 		assert.equal(describeCalls(compared({}, {}, [])), 'the same call on both commits');
 	});
 });

@@ -5,7 +5,7 @@ import { sayStep } from '../lib/browser/say-step.mjs';
 import { nameThings } from '../lib/browser/scene-setup.mjs';
 import { holdCode } from './code.mjs';
 import { markSamples } from './diagram/sample.mjs';
-import { MADE_UP, escapeHtml, inlineCode, plural, renderMadeUp } from './html.mjs';
+import { MADE_UP, escapeHtml, inlineCode, plural, renderMadeUp, scrollable } from './html.mjs';
 import { PORT, quote, serveCommands, setUp } from './methods.mjs';
 import { renderFold, renderSection } from './section.mjs';
 
@@ -217,7 +217,7 @@ export function renderServices(services, cases) {
 
 	return renderSection(
 		`Who answered the calls ${MADE_UP}`,
-		`<ul class="played">${rows.join('')}</ul><p class="muted">${limits.join(' ')}</p>${renderFold('The made-up answers', `<pre class="listing" tabindex="0" translate="no">${escapeHtml(text)}</pre>`)}`,
+		`<ul class="played">${rows.join('')}</ul><p class="muted">${limits.join(' ')}</p>${renderFold('The made-up answers', `<pre class="listing"${scrollable('The made-up answers')} translate="no">${escapeHtml(text)}</pre>`)}`,
 	);
 }
 
@@ -235,7 +235,7 @@ export function renderAdded(files) {
 					.map(({ path, text }) =>
 						renderFold(
 							`<code translate="no">${escapeHtml(path)}</code>`,
-							`<pre class="listing" tabindex="0" translate="no">${holdCode({ path }, escapeHtml(text))}</pre>`,
+							`<pre class="listing"${scrollable(`Source of ${path}`)} translate="no">${holdCode({ path }, escapeHtml(text))}</pre>`,
 						),
 					)
 					.join(''),

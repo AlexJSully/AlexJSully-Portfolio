@@ -2,7 +2,7 @@
 // and field with the code.
 import { listOf } from '../forms/checker.mjs';
 import { SHAPES } from '../shapes.mjs';
-import { numberedLines } from './locate.mjs';
+import { cut, numberedLines } from './locate.mjs';
 
 /** The most lines of code that are shown for one box. */
 const MAX_LINES = 14;
@@ -106,11 +106,10 @@ export async function proveDiagrams(data, commits) {
 			const evidence = await Promise.all(
 				places.map(async ({ label, file, lines }) => {
 					const content = await commits.getFile(side, file);
-					const [first, last] = lines ?? [1, MAX_LINES];
 
 					return {
 						name: `${label}: ${file}`,
-						text: numberedLines(content, [first, Math.min(last, first + MAX_LINES - 1)], 0),
+						text: cut(numberedLines(content, lines ?? [1, content.split('\n').length], 0), MAX_LINES),
 					};
 				}),
 			);

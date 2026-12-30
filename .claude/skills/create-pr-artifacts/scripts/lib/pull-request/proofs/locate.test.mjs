@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { commitsOf } from '../../../test-support/commits.mjs';
 import { FAKE_CREDENTIALS, FAKE_SECRET } from '../../../test-support/fake-secret.mjs';
 import { REQUEST } from '../../../test-support/forms.mjs';
-import { locate, numberedLines } from './locate.mjs';
+import { cut, locate, numberedLines } from './locate.mjs';
 
 const CODE = [
 	'function load() {',
@@ -18,7 +18,7 @@ const CODE = [
 const FILES = {
 	'head:a.ts': CODE,
 	'head:key.ts': `const apiKey = "${FAKE_SECRET}";`,
-	'head:long.ts': `const all = [${'1, '.repeat(200)}];`,
+	'head:long.ts': `const all = [${'1, '.repeat(200)}]; // the end`,
 };
 
 const find = (source, options) => locate(source, { pull: REQUEST, commits: commitsOf(FILES, options) });
@@ -53,6 +53,15 @@ describe('locate', () => {
 		assert.equal((await find({ file: 'long.ts', quote: 'const all = [1' })).source.quote, 'const all = [1');
 	});
 
+	it('shows an auditor the quoted words that stand where a long line is cut', async () => {
+		const { evidence } = await find({ file: 'long.ts', quote: '// the end' });
+
+		assert.match(
+			evidence.text,
+			/^> 1: const all = \[1, [\s\S]*\nLong lines are cut above\. The quoted words:\n\/\/ the end$/,
+		);
+	});
+
 	it('finds words in the title, and names an issue of another repository in full', async () => {
 		const pull = { ...REQUEST, issues: [{ name: 'octo/site#3', title: 'Menu', body: 'It is shut all day.' }] };
 		const commits = commitsOf(FILES);
@@ -76,12 +85,29 @@ describe('locate', () => {
 		);
 	});
 
+	it('claims nothing about the files before the change when not all of them were searched', async () => {
+		const { search, ...commits } = commitsOf({ 'base:a.py': 'old()', 'head:a.py': 'new()' });
+		const partly = async (side, words) => ({ ...(await search(side, words)), isComplete: side === 'head' });
+
+		assert.match(
+			await locate({ absent: 'old' }, { pull: REQUEST, commits: { ...commits, search: partly } }),
+			/cannot be proved, because not every file/,
+		);
+	});
+
 	it('says how many files had the words before', async () => {
 		const commits = commitsOf({ 'base:a.py': 'old()', 'head:a.py': 'new()' });
 		const { source, evidence } = await locate({ absent: 'old' }, { pull: REQUEST, commits });
 
 		assert.match(source.about, /After the change, no file holds it\. .* Before the change, 1 file held it\./);
 		assert.match(evidence.text, /before the change: a\.py, line 1$/);
+	});
+});
+
+describe('cut', () => {
+	it('says how many lines it leaves out, and leaves a short text as it is', () => {
+		assert.equal(cut('1\n2\n3', 2), '1\n2\n(1 more line)');
+		assert.equal(cut('1\n2', 2), '1\n2');
 	});
 });
 

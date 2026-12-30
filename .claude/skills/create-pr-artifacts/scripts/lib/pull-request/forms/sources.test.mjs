@@ -37,6 +37,7 @@ describe('the sources', () => {
 			{ says: 'It is slow.', from: 'me' },
 			/from: must be one of description, title, issue, commits/,
 		],
+		['words of a person that are in every text', { says: 'e', from: 'description' }, /says: needs 5 characters/],
 		['a field of another kind', { absent: 'x', name: 'x' }, /name: is not a known field/],
 		[
 			'an address that is not encrypted',

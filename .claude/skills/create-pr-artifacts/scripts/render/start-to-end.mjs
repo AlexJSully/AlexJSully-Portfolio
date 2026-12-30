@@ -47,7 +47,7 @@ function cellsOf(texts) {
 }
 
 /** Renders rows as a table, of which the first one names the columns. */
-function renderTable(rows, lines) {
+function renderTable(rows, lines, name) {
 	const cells = rows.map((row, index) => {
 		const { change = '' } = lines[index];
 		const tag = index === 0 ? 'th' : 'td';
@@ -55,7 +55,7 @@ function renderTable(rows, lines) {
 		return `<tr${change && ` class="${change}"`}><td class="sign">${escapeHtml(signLine({ text: '', change: change || undefined }).trim())}</td>${row.map((cell) => `<${tag}>${escapeHtml(cell)}</${tag}>`).join('')}</tr>`;
 	});
 
-	return `<div class="scroll"${scrollable('What is in the file')}><table>${cells.join('')}</table></div>`;
+	return `<div class="scroll"${scrollable(name)}><table>${cells.join('')}</table></div>`;
 }
 
 /** Renders lines with the name of each value, and the first line of a request or an answer, in bold. */
@@ -72,14 +72,14 @@ function renderNamed(lines) {
 }
 
 /** Renders one version of a sample as a table when it is one, and as text otherwise. */
-function renderForm(lines) {
+function renderForm(lines, name) {
 	if (lines.length === 0) {
 		return '<p class="muted">Nothing.</p>';
 	}
 
 	const rows = cellsOf(lines.map(({ text }) => text));
 
-	return rows ? renderTable(rows, lines) : renderNamed(lines);
+	return rows ? renderTable(rows, lines, name) : renderNamed(lines);
 }
 
 /**
@@ -97,7 +97,7 @@ export function renderStartToEnd(nodes, ends) {
 	}
 
 	const panel = (heading, node, lines, style = '') =>
-		`<div${style}><h3>${heading} <span>${escapeHtml(shownFace(node).label)}</span></h3>${renderForm(lines)}</div>`;
+		`<div${style}><h3>${heading} <span>${escapeHtml(shownFace(node).label)}</span></h3>${renderForm(lines, heading)}</div>`;
 	const [earlierIn, laterIn] = markSamples(start.faces);
 	const [out, outNow] = markSamples(end.faces);
 	const isSameInput = [...earlierIn, ...laterIn].every(({ change }) => !change) && start.faces.every(Boolean);

@@ -62,5 +62,12 @@ describe('renderBeside', () => {
 		assert.deepEqual(linesOf(after), ['+A1 total [15]', ' A2 total 30']);
 	});
 
+	it('says of both sides which case they are of', () => {
+		const { before, after } = renderBeside('a', 'b', { name: 'An empty cart' });
+
+		assert.match(before, /aria-label="Before: An empty cart"/);
+		assert.match(after, /aria-label="After: An empty cart"/);
+	});
+
 	it('leaves the side empty that has no lines', () => assert.deepEqual(linesOf(renderBeside('', 'x').before), []));
 });

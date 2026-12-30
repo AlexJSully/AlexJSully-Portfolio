@@ -277,8 +277,8 @@ export function readTokens(sheets) {
  *
  * @param {string[]} sheets Text of the style sheets.
  * @param {string[]} [themes] Text of the files that hold a theme as code.
- * @returns {Record<'light' | 'dark', import('../../render/group-colours.mjs').GroupTokens> | null} The colours of each
- *     theme, or `null` when there are none.
+ * @returns {Record<'light' | 'dark', import('../../render/group-colours.mjs').GroupTokens | null> | null} The
+ *     colours of each theme, or `null` when neither has any.
  */
 export function readGroups(sheets, themes = []) {
 	const { disputed, ...found } = propertiesOf(sheets);
@@ -293,5 +293,5 @@ export function readGroups(sheets, themes = []) {
 		]);
 	});
 
-	return light && dark ? { light, dark } : null;
+	return light || dark ? { light, dark } : null;
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { commitsOf } from '../../../test-support/commits.mjs';
 import { COMMITS, GOOD } from '../../../test-support/forms.mjs';
 import { proveEdits, proveHeadings } from './labels.mjs';
 
@@ -43,6 +44,15 @@ describe('proveEdits', () => {
 			"A caller has this, and changes it.\nBefore:\nimport { x } from 'gone';\nAfter:\n(nothing)\nWho does nothing: Build fails.",
 		);
 		assert.deepEqual(edit.evidence, [{ name: 'gone.ts, lines 1 to 1, before the change', text: '> 1: x' }]);
+	});
+
+	it('says when a definition is longer than what an auditor is shown', async () => {
+		const [entry] = GOOD.contract.entries;
+		const before = { ...entry.before, lines: [1, 50] };
+		const commits = commitsOf({ 'base:gone.ts': 'x\n'.repeat(50) });
+		const [edit] = await proveEdits({ contract: { entries: [{ ...entry, before }] } }, commits);
+
+		assert.match(edit.evidence[0].text, /\n> 40: x\n\(10 more lines\)$/);
 	});
 
 	it('says that the result differs where the call stays, and leaves out what asks nothing of a caller', async () => {

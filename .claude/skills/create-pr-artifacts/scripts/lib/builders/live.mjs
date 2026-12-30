@@ -14,6 +14,7 @@ import { SIDES, servesPage } from '../project/workspace.mjs';
  * @property {(side: string) => string | null} failureOf Why a commit did not build, or `null` when it did.
  * @property {(side: string) => boolean} lacksProject Whether that is because the commit does not have the application.
  * @property {() => boolean} mayContinue Whether there is time for optional work.
+ * @property {() => boolean} isStopped Whether everything that runs was stopped because memory ran low.
  * @property {boolean} [usesServiceWorkers] Whether its pages may use service workers.
  * @property {(run: Record<string, any>, side: string) => Promise<import('../project/workspace.mjs').Site>} serve Starts
  *     a site of a commit with the settings of a run.
@@ -163,6 +164,7 @@ export function createLive(run, services) {
 				failureOf,
 				lacksProject: (side) => Boolean(sides[side].isMissing),
 				mayContinue: () => clock(run).optionalWork,
+				isStopped: () => memory.reason() !== null,
 				urlOf: (side) => served.app(side),
 				sceneUrlOf: served.scene && ((side) => served.scene(side)),
 				serve: services.serveSide,

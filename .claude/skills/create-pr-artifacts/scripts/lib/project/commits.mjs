@@ -103,12 +103,23 @@ function installedAddresses(folder) {
 		return ADDRESS_FIELDS.map((field) => manifest[field]?.url ?? manifest[field]);
 	});
 
-	return new Set(values.filter((value) => typeof value === 'string').map(plainAddress));
+	return new Set(
+		values
+			.filter((value) => typeof value === 'string')
+			// A manifest names a branch, or a heading of the page, after a number sign.
+			.flatMap((value) => [value, value.replace(/#.*$/, '')])
+			.map(plainAddress),
+	);
 }
 
-/** Returns an address as a browser opens it: a manifest can name the program that reads it first, and a folder of Git. */
+/**
+ * Returns an address as a browser opens it. A manifest can name a repository on GitHub by its owner and name alone, or as
+ * Git opens it.
+ */
 const plainAddress = (address) =>
 	address
+		.replace(/^(?:github:)?([\w-]+\/[\w.-]+)$/, 'https://github.com/$1')
+		.replace(/^(?:(?:git\+)?(?:git|ssh|https?):\/\/)?(?:git@)?github\.com[/:]/, 'https://github.com/')
 		.replace(/^git\+/, '')
 		.replace(/\.git$/, '')
 		.replace(/\/$/, '');

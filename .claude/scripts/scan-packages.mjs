@@ -1,9 +1,7 @@
 #!/usr/bin/env node
-// Scans the packages that a skill installs on the computers of its users: their signatures, their known problems, what
-// they run when they are installed, their licences and their age. The maintainer runs it before a version ships, and no
-// command of a skill does. It asks npm, installs into a temporary folder and runs none of the packages.
-//
-// Run with no arguments. It changes nothing in the repository: after a clean scan, write its date into the list.
+// Scans the packages that a skill installs, for the maintainer before a version ships: signatures, known problems, install
+// scripts, licences and age. It runs none of them and changes nothing in the repository, so the date of a clean scan has to
+// be written into the list by hand.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,9 +96,9 @@ function scan(root) {
 		return [
 			...checkThirdParty(root),
 			...judgeAll(packages.length, askNpm(dir, 'audit', 'signatures'), askNpm(dir, 'audit')),
-			...packages.flatMap(({ name, version }) => {
-				const manifest = JSON.parse(readFileSync(join(dir, 'node_modules', name, 'package.json'), 'utf8'));
-				const entry = list.find((each) => each.name === name);
+			...packages.flatMap(({ path, name, version }) => {
+				const manifest = JSON.parse(readFileSync(join(dir, path, 'package.json'), 'utf8'));
+				const entry = list.find((each) => each.name === name && each.version === version);
 
 				return entry
 					? judge(entry, { manifest, published: askNpm(dir, 'view', name, 'time')[version] }, new Date())

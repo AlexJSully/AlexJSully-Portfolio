@@ -51,6 +51,21 @@ describe('openDocs', () => {
 		assert.ok(places.includes('dead-letter'));
 	});
 
+	it('reads a page whose attributes, elements and characters are less usual', async () => {
+		const page =
+			'<html><body><head-line>Limits</head-line><p title="a > b">x &le; 5&sup2;, y &ne; 3</p><style-guide>Use&shy;ful</style-guide></body></html>';
+		const { docs } = open({ [ADDRESS]: () => new Response(page, HTML) });
+
+		assert.equal((await docs.read(ADDRESS, everywhere)).text, 'Limits\nx ≤ 5², y ≠ 3\nUseful');
+	});
+
+	it('reads the letters of a page as its site says they are written', async () => {
+		const headers = { 'content-type': 'text/html; charset=iso-8859-1' };
+		const { docs } = open({ [ADDRESS]: () => new Response(Buffer.from('<p>caf\xe9</p>', 'latin1'), { headers }) });
+
+		assert.equal((await docs.read(ADDRESS, everywhere)).text, 'café');
+	});
+
 	it('asks once for a page, whatever place in it is meant, and never again in the same run', async () => {
 		const { docs, asked, dir } = open({ [ADDRESS]: () => new Response(PAGE, HTML) });
 
@@ -148,6 +163,14 @@ describe('findWords', () => {
 		const { start, end } = findWords(text, 'It\'s a "dead-letter" queue...');
 
 		assert.equal(text.slice(start, end), 'It’s a “dead\u2011letter”\nqueue\u2026');
+	});
+
+	it('finds whole words only, further on where the first place splits one', () => {
+		const page = 'It is unsafe for use. It is safe for users. It is safe for use.';
+
+		assert.equal(findWords('It is unsafe for concurrent use.', 'safe for concurrent use'), null);
+		assert.equal(findWords(page, 'safe for use')?.start, page.lastIndexOf('safe'));
+		assert.deepEqual(findWords('配列を返す関数', '返す'), { start: 3, end: 5 });
 	});
 
 	it('finds nothing where one word differs, in another case, or without a word', () => {

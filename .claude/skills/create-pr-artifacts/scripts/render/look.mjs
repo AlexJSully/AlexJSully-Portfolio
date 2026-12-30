@@ -27,6 +27,9 @@ const GENERIC =
 /** The most fonts named before the reader's own. */
 const MAX_FONTS = 3;
 
+/** Makes lines easier to see for a reader who asked for more contrast. It has to stand after the colours of a look. */
+const MORE_CONTRAST = '@media (prefers-contrast:more){:root{--line:var(--muted);--edge:var(--muted)}}';
+
 /**
  * Computes every colour of a page from the few that a project names.
  *
@@ -144,7 +147,7 @@ export function lookStyle(look) {
 
 		rules.push(
 			`:root{color-scheme:${scheme};${declare(light, dark)}}`,
-			'@media (prefers-contrast:more){:root{--line:var(--muted);--edge:var(--muted)}}',
+			MORE_CONTRAST,
 			...(radius === null ? [] : [`.card{border-radius:${radius}px}`]),
 			// The boxes of a diagram are measured for the reader's own font.
 			...(fonts ? [`body{font-family:${fonts}}`, 'svg{font-family:system-ui,sans-serif}'] : []),
@@ -152,7 +155,7 @@ export function lookStyle(look) {
 	} else if (look.groups) {
 		const [onLight, onDark] = ['light', 'dark'].map((theme) => standardPalette(theme, look.groups[theme]));
 
-		rules.push(`:root{${declare(onLight, onDark)}}`);
+		rules.push(`:root{${declare(onLight, onDark)}}`, MORE_CONTRAST);
 	}
 
 	if (look.icon) {

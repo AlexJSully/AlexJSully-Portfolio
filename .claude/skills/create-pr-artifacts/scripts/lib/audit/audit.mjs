@@ -6,7 +6,7 @@ import { plural } from '../../render/html.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { pageProblems, privateValueProblems } from '../core/guard.mjs';
 import { drawRecord, fileNameOf } from '../records/draw.mjs';
-import { keep, readKept, sumOf } from '../records/record.mjs';
+import { fileOf, keep, readKept, sumOf } from '../records/record.mjs';
 import { makeDecoys, mixIn } from './decoys.mjs';
 import { auditFiles, writeQuestions } from './questions.mjs';
 import { collectStatements } from './statements.mjs';
@@ -36,6 +36,25 @@ function readStated({ dir, results, stated, approved = {} }) {
 		pages,
 		waiting: statements.filter(({ id }) => wanted.has(id) && !Object.hasOwn(approved, id)),
 	};
+}
+
+/**
+ * Lists the statements that an audit found wrong and that no build has changed since, each with its place in the data.
+ *
+ * @param {Record<string, any>} run The run.
+ * @returns {string[]} Lines, none when every such statement was corrected.
+ */
+export function describeWrong(run) {
+	const { refuted = {}, dir } = run;
+	const wrong = readStated(run).waiting.filter(({ id }) => Object.hasOwn(refuted, id));
+
+	return wrong.length === 0
+		? []
+		: [
+				`Found wrong (${wrong.length}):`,
+				...wrong.map(({ id, path, text }) => `- ${path}: "${text}"\n  ${refuted[id]}`),
+				`Correct or remove each in the data file, or name a better source for it, then run: build --run "${dir}". Never answer yes only to get on.`,
+			];
 }
 
 /**
@@ -138,7 +157,7 @@ export async function openAudit(run, entries, commits) {
 	const drafts = draftsOf(run.results).map(([name, result]) => ({
 		record: readKept(dir, name, result.record),
 		result,
-		file: join(dir, 'records', `${name}.json`),
+		file: fileOf(dir, name),
 		text: readFileSync(result.file, 'utf8'),
 	}));
 
@@ -179,6 +198,7 @@ export function describeWaiting(run) {
 
 	const { pages, waiting } = readStated(run);
 	const files = auditFiles(run.dir);
+	const wrong = describeWrong(run);
 
 	return [
 		`Drafts (${drafts.length}), which nobody may see before their audit:`,
@@ -187,7 +207,14 @@ export function describeWaiting(run) {
 				`- ${name}: ${plural(pages[name].statements.length, 'statement')}${reason ? `; ${reason}` : ''}`,
 		),
 		'',
-		`Now audit them: ${plural(waiting.length, 'statement')} ${waiting.length === 1 ? 'waits' : 'wait'} for an answer. Read ${files.questions}, write ${files.answers} as it says, and run: audit --run "${run.dir}"`,
+		...(wrong.length > 0 ? wrong : askFor(waiting, files, run.dir)),
+	];
+}
+
+/** Says how to answer the questions that wait. */
+function askFor(waiting, files, dir) {
+	return [
+		`Now audit them: ${plural(waiting.length, 'statement')} ${waiting.length === 1 ? 'waits' : 'wait'} for an answer. Read ${files.questions}, write ${files.answers} as it says, and run: audit --run "${dir}"`,
 		'Let one agent that has not seen how the pages were written do it, when your host can start one, and give it nothing but that file. In a later round, continue with the same agent.',
 	];
 }

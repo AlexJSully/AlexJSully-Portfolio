@@ -38,7 +38,8 @@ Commands
   publish --run <folder> --yes [--only name,name]
       Publishes to the pull request. --yes means the user has seen the files and agreed.
   setup --yes
-      Downloads the headless browser into the user's cache, once.
+      Downloads the headless browser and the code highlighter into the user's cache, once
+      for each version.
   prepare --run <folder> [--trust-code]
       Installs and builds both commits. --trust-code means the user agreed to run code
       by this pull request's author, and prepares in the background.
@@ -48,7 +49,7 @@ Exit codes
   1  something failed, and the message says what
   2  wrong command, option or run folder
   3  a tool is missing, and the message has the command that installs it
-  4  data.json has mistakes, all of them listed
+  4  data.json or the answers to the audit have mistakes, all of them listed
   5  the user has to agree first
   6  the pull request has a new commit, so start again with collect
   7  another build is running, so wait until it ends

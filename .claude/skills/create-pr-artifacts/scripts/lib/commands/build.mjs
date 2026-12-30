@@ -70,19 +70,26 @@ async function readData(run, commits, services) {
 	return proofs;
 }
 
+/** Returns whether the files of a result are still what these scripts wrote. */
+const isUntouched = ({ status, file, drawn, video, sums = {} }) =>
+	[
+		[file, status === 'ready' ? sums.file : drawn],
+		[video, sums.video],
+	].every(([path, sum]) => !path || (existsSync(path) && sumOf(readFileSync(path)) === sum));
+
 /** Returns what an earlier build of this run measured for an artifact, when only the words around it are different now. */
 function measuredBefore({ dir }, name, earlier, measureKey) {
-	const { status, record, video, sums, isPartial } = earlier ?? {};
+	const { status, record, video, sums, failures, isPartial } = earlier ?? {};
 	const isSame = MADE.includes(status) && !isPartial && earlier.measureKey === measureKey;
 
-	if (!isSame || !isKept(dir, name, record) || (video && !existsSync(video))) {
+	if (!isSame || !isKept(dir, name, record) || !isUntouched({ video, sums })) {
 		return null;
 	}
 
 	const { measured, pr } = readKept(dir, name, record);
 	const { reason: summary, review, covers } = earlier;
 
-	return { measured, versions: pr.versions, served: pr.served, summary, review, covers, video, sums };
+	return { measured, versions: pr.versions, served: pr.served, summary, review, covers, video, failures };
 }
 
 /** Says what to know about an artifact, in one line. */
@@ -152,7 +159,14 @@ async function attempt(step, earlier, services) {
 	}
 
 	try {
-		return await draft(step.run, step, earlier ?? (await step.measure()), services);
+		const made = earlier ?? (await step.measure());
+
+		// A step that goes on after its programs were stopped leaves things out.
+		if (!earlier && memory.reason()) {
+			return { status: 'stopped', reason: memory.reason() };
+		}
+
+		return await draft(step.run, step, made, services);
 	} catch (error) {
 		if (memory.reason() || error.exitCode === EXIT.lowMemory) {
 			return { status: 'stopped', reason: memory.reason() ?? error.message };
@@ -181,7 +195,7 @@ function canStay({ dir }, name, earlier, key, isInstalled) {
 		!(earlier.isPlain && isInstalled()) &&
 		earlier.key === key &&
 		isKept(dir, name, earlier.record) &&
-		[earlier.file, earlier.video].every((file) => !file || existsSync(file)) &&
+		isUntouched(earlier) &&
 		sumOf(drawRecord(readKept(dir, name, earlier.record))) === earlier.drawn
 	);
 }
@@ -236,6 +250,8 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	const asked = run.asked ?? [];
 
 	run.change = data.change;
+	// The statements of the last build are not those of the drafts to come, so no audit goes on until this build ends.
+	run.stated = undefined;
 	// The screen matters only to an artifact that opens a page.
 	run.screen = Object.entries(data).some(([name, form]) => opensPage(name, form)) ? settings.screen : null;
 	run.questions = questionsAbout(data).filter((question) => !asked.includes(question));

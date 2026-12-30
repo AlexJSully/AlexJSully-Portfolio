@@ -98,6 +98,13 @@ describe('checkThirdParty', () => {
 		]);
 	});
 
+	it('reports a file in the folder of an entry that the entry does not list', () => {
+		write('scripts/vendor/icons/LICENSE.txt', 'MIT');
+		write('scripts/vendor/icons/more/new.svg', ICON);
+
+		assert.deepEqual(checkThirdParty(root), [`${join('scripts/vendor/icons', 'more', 'new.svg')} was not scanned`]);
+	});
+
 	it('reports what the README leaves out, and an entry without a scan or a licence', () => {
 		write('README.md', 'tool 1.2.3, Browser 160, Icons');
 		write(LIST, [PACKAGE, PINNED, { ...DRAWING, licence: '', scan: undefined }]);

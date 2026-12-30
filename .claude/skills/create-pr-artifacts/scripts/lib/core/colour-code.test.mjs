@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -82,6 +82,26 @@ for (const { path } of JSON.parse(readFileSync(process.argv[3], 'utf8'))) {
 
 		assert.deepEqual(words, [[[0, 1, 'keyword']], null, [[0, 1, 'keyword']]]);
 		assert.deepEqual(problems, ['slow.ts: it took more than 0.7 seconds']);
+	});
+
+	it('keeps the words of a file that was finished before the next one ended the process', async () => {
+		const long = 'const a = 1;\n'.repeat(12_000);
+		const source = readFileSync(join(import.meta.dirname, 'colour-worker.mjs'), 'utf8').replace(
+			'const language = languageOf(path, library);',
+			"if (path === 'bad.ts') { process.abort(); }\n$&",
+		);
+		const { words, problems } = await readWith(source, [
+			{ path: 'long.ts', text: long },
+			{ path: 'bad.ts', text: CODE },
+			{ path: 'last.ts', text: CODE },
+		]);
+
+		assert.deepEqual(
+			words.map((found) => found && found.length > 0),
+			[true, null, true],
+		);
+		assert.equal(problems.length, 1);
+		assert.match(problems[0], /^bad\.ts: /);
 	});
 
 	it('gives up after three problems, and names what it did not try', async () => {

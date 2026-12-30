@@ -156,6 +156,43 @@ describe('renderPerformance', () => {
 		);
 	});
 
+	it('credits a benchmark that was added only to a command that runs it', () => {
+		const printed = (target, path) => {
+			const [card] = renderPerformance(PULL, 'x', {
+				...MEASUREMENT,
+				timings: MEASUREMENT.timings.map((figure) => ({ ...figure, isOwn: true })),
+				methods: [
+					{
+						kind: 'command',
+						name: 'Start',
+						target,
+						calls: 'x',
+						input: 'x',
+						perRun: 'x',
+						leavesOut: 'x',
+						inputFiles: [],
+						output: null,
+						runs: { base: 3, head: 3 },
+					},
+				],
+				added: [{ path, text: 'x' }],
+			}).split('Every run:');
+
+			return card.includes('a benchmark written for this comparison');
+		};
+
+		assert.deepEqual(
+			[
+				['node bench/day.mjs', 'bench/day.mjs'],
+				['cd app && node ./bench/day.mjs', 'app/bench/day.mjs'],
+				['go test ./bench -bench .', 'bench/day_test.go'],
+				['node scripts/bench-report.mjs', 'bench/day.mjs'],
+				['npm run test', 'test/day.mjs'],
+			].map(([target, path]) => printed(target, path)),
+			[true, true, true, false, false],
+		);
+	});
+
 	it('shows the totals, the change of each file, and how it was measured', () => {
 		assert.match(
 			html,
@@ -259,7 +296,7 @@ describe('renderPerformance', () => {
 		});
 
 		assert.match(sizes, /First load by kind/);
-		assert.ok(!/every run as a table/.test(sizes));
+		assert.doesNotMatch(sizes, /Every run as a table/);
 		assert.match(sizes, /Timing was skipped\./);
 	});
 });

@@ -58,7 +58,7 @@ export const codeTour = {
 		stops: [{ title: '', file: '', lines: [1, 20], note: '' }],
 	},
 	rules: [
-		`Code tour: up to ${MAX_STOPS} stops of ${MAX_EXCERPT_LINES} lines each, with 600 characters in a note, whose lines hold every code name in it, and 1 to ${MAX_RISKS} risks in \`verify\`, with 400 characters in a detail. Each risk \`covers\` the behaviours that it could break. Add "side":"base" to a stop for removed code.`,
+		`Code tour: up to ${MAX_STOPS} stops of ${MAX_EXCERPT_LINES} lines each, with 600 characters in a note, whose lines, or a source that the sentence names, hold every code name in it, and 1 to ${MAX_RISKS} risks in \`verify\`, with 400 characters in a detail. Each risk \`covers\` the behaviours that it could break. Add "side":"base" to a stop for removed code.`,
 		GRAPH_RULE,
 	],
 	/** Returns the behaviours it shows. */

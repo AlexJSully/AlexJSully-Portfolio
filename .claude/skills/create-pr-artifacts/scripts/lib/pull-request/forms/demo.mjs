@@ -200,7 +200,7 @@ function checkScenes(check, scenes, path, files) {
 }
 
 /** Checks what gets a demo ready off camera, and that its video says which data is made up. */
-function checkPreparation(check, { files, prepare = [], env, start, madeUp, scenes }, path, { hasScene }) {
+function checkPreparation(check, { files, prepare = [], env, start, madeUp, scenes }, path, { hasScene, setup }) {
 	check
 		.list(prepare, `${path}.prepare`, 0, MAX_PREPARE)
 		.forEach((command, index) => checkCommand(check, command, `${path}.prepare[${index}]`));
@@ -214,9 +214,9 @@ function checkPreparation(check, { files, prepare = [], env, start, madeUp, scen
 		}
 	}
 
-	const isStored = scenes.some(({ steps }) => Array.isArray(steps) && steps.some((step) => step?.action === 'store'));
+	const stored = scenes.flatMap(({ steps }) => listOf(steps)).filter((step) => step?.action === 'store');
 	const isSet = hasScene && scenes.some(({ kind }) => kind === 'ui');
-	const hasMadeUp = files?.length > 0 || Object.keys(env ?? {}).length > 0 || isStored || isSet;
+	const hasMadeUp = files?.length > 0 || Object.keys(env ?? {}).length > 0 || stored.length > 0 || isSet;
 
 	if (hasMadeUp && !madeUp) {
 		check.add(
@@ -224,7 +224,9 @@ function checkPreparation(check, { files, prepare = [], env, start, madeUp, scen
 			'is missing: say which data in the video is not real, as in "The patient is made up"',
 		);
 	} else if (madeUp) {
-		check.statement(madeUp, `${path}.madeUp`, MAX_MADE_UP, { beside: [{ form: { files, prepare, env, start } }] });
+		check.statement(madeUp, `${path}.madeUp`, MAX_MADE_UP, {
+			beside: [{ form: { files, prepare, env, start, stored } }, ...(isSet ? setup : [])],
+		});
 	}
 }
 

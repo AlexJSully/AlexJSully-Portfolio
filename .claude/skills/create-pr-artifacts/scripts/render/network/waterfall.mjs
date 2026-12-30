@@ -73,7 +73,7 @@ export function groupCalls(calls, marks, nameOf) {
 			call.method,
 			shapeOf(nameOf(call)),
 			change,
-			sayEnd(call).tone,
+			sayEnd(call).text,
 			nameBehaviour(call)?.label,
 		]);
 		const last = runs.at(-1);

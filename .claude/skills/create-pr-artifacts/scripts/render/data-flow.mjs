@@ -60,7 +60,7 @@ function renderRecord(record) {
 		return `<tr class="is-${status}"><th scope="row" class="${tone}">${sign ? `${sign} ` : ''}${word}${alsoRetyped}</th>${renderField(before)}${renderField(after)}</tr>`;
 	});
 
-	return `<div class="scroll"${scrollable('Fields')}><table class="fields"><caption>${describeRecord(record)}</caption><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+	return `<div class="scroll"${scrollable(`Fields of ${record.name}`)}><table class="fields"><caption>${describeRecord(record)}</caption><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
 /** Says that the examples are not real, when there are any. */

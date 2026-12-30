@@ -68,7 +68,7 @@ export function renderSizes(heading, base, head) {
 			`<tr><th scope="row">${name}</th>${['gzip', 'raw'].map((unit) => cell(base, name, unit) + cell(head, name, unit)).join('')}</tr>`,
 	);
 
-	const table = `<div class="scroll"${scrollable('Built files by kind')}><table><thead><tr><th>Kind</th><th class="num">Before, gzip</th><th class="num">After, gzip</th><th class="num">Before, raw</th><th class="num">After, raw</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+	const table = `<div class="scroll"${scrollable(heading)}><table><thead><tr><th>Kind</th><th class="num">Before, gzip</th><th class="num">After, gzip</th><th class="num">Before, raw</th><th class="num">After, raw</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 
 	return renderSection(
 		heading,

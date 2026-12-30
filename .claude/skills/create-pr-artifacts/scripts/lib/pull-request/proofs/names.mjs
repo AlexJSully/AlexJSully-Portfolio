@@ -54,11 +54,11 @@ async function isInProject(name, { commits }) {
 async function isKnown(code, { text, isAnywhere = false }, places) {
 	const plain = code.replace(/\(\)$/, '');
 
-	if (VALUES.has(plain) || holdsName(text, plain) || (await isPlace(plain, places))) {
+	const names = (plain.match(NAME) ?? [plain]).filter((name) => !VALUES.has(name) && !holdsName(text, name));
+
+	if (names.length === 0 || holdsName(text, plain) || (await isPlace(plain, places))) {
 		return true;
 	}
-
-	const names = (plain.match(NAME) ?? [plain]).filter((name) => !VALUES.has(name) && !holdsName(text, name));
 
 	for (const name of names) {
 		if (!isAnywhere || !(await isInProject(name, places))) {

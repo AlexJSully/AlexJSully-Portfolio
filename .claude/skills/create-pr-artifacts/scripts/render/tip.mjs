@@ -78,7 +78,10 @@ export function showTip(event) {
 	box.markTop = place.top;
 }
 
-/** Runs in the page when it scrolls: keeps the box beside what it explains, and closes it once that is out of view. */
+/**
+ * Runs in the page when it scrolls, or a part of it that calls this: keeps the box beside what it explains, and closes it
+ * once that is out of view.
+ */
 export function followTip() {
 	const box = document.getElementById('preview');
 
@@ -87,8 +90,9 @@ export function followTip() {
 	}
 
 	const { top, bottom } = box.mark.getBoundingClientRect();
+	const part = box.mark.closest('[onscroll]:not(body)')?.getBoundingClientRect();
 
-	if (bottom < 0 || top > innerHeight) {
+	if (bottom < Math.max(0, part?.top ?? 0) || top > Math.min(innerHeight, part?.bottom ?? innerHeight)) {
 		box.hidePopover();
 
 		return;

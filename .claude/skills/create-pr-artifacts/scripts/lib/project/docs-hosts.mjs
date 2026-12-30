@@ -61,9 +61,22 @@ const OWNERS = {
 	'whatwg.org': 'the WHATWG',
 };
 
-/** The parts of these sites on which everybody writes, such as a forum or the archive of a mailing list. */
-const OPEN_PLACE =
-	/^(?:bugs|community|cwiki|discuss|forums?|issues|lists|mail|mailarchive|wiki)\.|\/(?:answers|community|discussions|forums?|message-id|questions|threads?)(?:\/|$)/i;
+/**
+ * The parts of these sites on which others write as well, such as a forum, the archive of a mailing list, the pages of a
+ * person, or the packages that anyone publishes.
+ */
+const OPEN_PLACE = new RegExp(
+	[
+		String.raw`^(?:bugs|bz|community|cwiki|discuss|forums?|home|issues|lists|mail|mail-archives|mailarchive|people|wiki)\.`,
+		String.raw`^pkg\.go\.dev\/(?!golang\.org\/)[^/]*\.`,
+		String.raw`^[^/]+\/(?:list|play|playground)(?:\/|$)`,
+		String.raw`\/(?:answers|community|discussions|forums?|message-id|questions|threads?)(?:\/|$)`,
+	].join('|'),
+	'i',
+);
+
+/** A site that has none of these parts, and that describes some of them. */
+const NEVER_OPEN = 'docs.github.com';
 
 /** Sites on which everybody writes, so that naming one of them vouches for nobody's page there. */
 const SHARED = ['github.com', 'gitlab.com', 'www.npmjs.com', 'medium.com', 'stackoverflow.com'];
@@ -79,7 +92,7 @@ export function ownerOf(address) {
 	const { hostname, pathname } = new URL(address);
 	const site = Object.keys(OWNERS).find((name) => hostname === name || hostname.endsWith(`.${name}`));
 
-	return OPEN_PLACE.test(`${hostname}${pathname}`) ? undefined : OWNERS[site];
+	return hostname !== NEVER_OPEN && OPEN_PLACE.test(`${hostname}${pathname}`) ? undefined : OWNERS[site];
 }
 
 /**

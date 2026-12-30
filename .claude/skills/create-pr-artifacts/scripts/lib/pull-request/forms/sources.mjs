@@ -1,7 +1,7 @@
 // The sources that prove what the texts say, and the checks of what the data says about each.
+import { RUN } from '../../core/markers.mjs';
 
-/** The names of the sources that every page has by itself, and how the others of the scripts start. */
-export const OWN_SOURCES = ['run'];
+/** How the names of the sources start that the scripts add. */
 const OWN_STARTS = /^(?:gh|skill)-/i;
 
 /** The most characters of a quote, the fewest, and the most lines of one from code. */
@@ -65,7 +65,9 @@ const CHECKS = {
 		}
 	},
 	says(check, { says, from }, path) {
-		check.text(says, `${path}.says`, QUOTE.max);
+		if (check.text(says, `${path}.says`, QUOTE.max) && says.trim().length < QUOTE.min) {
+			check.add(`${path}.says`, `needs ${QUOTE.min} characters or more, so that it says something by itself`);
+		}
 
 		if (!SAID_IN.includes(from)) {
 			check.add(`${path}.from`, `must be one of ${SAID_IN.join(', ')}`);
@@ -116,7 +118,7 @@ export const sources = {
 			const at = `${path}.${id}`;
 			const kind = kindOfSource(source);
 
-			if (!ID.test(id) || OWN_SOURCES.includes(id) || OWN_STARTS.test(id)) {
+			if (!ID.test(id) || id === RUN || OWN_STARTS.test(id)) {
 				check.add(
 					at,
 					'needs another name: letters, digits and hyphens, with a letter first, and neither run nor gh- or skill- at its start',

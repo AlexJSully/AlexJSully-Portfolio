@@ -241,6 +241,10 @@ describe('pageProblems', () => {
 		assert.deepEqual(problemsOf('<pre>&lt;script src="https://cdn.example.com/a.js"&gt; url(https://x)</pre>'), []);
 	});
 
+	it('accepts text in an attribute that looks like another attribute', () => {
+		assert.deepEqual(problemsOf('<b title="set src=https://x.example or onclick=fetch()">x</b>'), []);
+	});
+
 	for (const [label, html, expected] of [
 		['a script', '<script>alert(1)</script>', /<script>, which GitHub does not run/],
 		['a stylesheet link', '<link rel="stylesheet" href="a.css">', /<link>/],
@@ -251,6 +255,15 @@ describe('pageProblems', () => {
 		['an escaped request in a handler', '<b onclick="&#102;etch(&quot;/a&quot;)">', /a handler that uses fetch/],
 		['a cookie in a handler', '<b onfocus="x=document.cookie">', /a handler that uses cookie/],
 		['storage in a handler without quotes', '<b onblur=localStorage.clear()>', /a handler that uses localStorage/],
+		['a request in a handler behind a slash', '<svg/onload="fetch(\'/a\')">', /a handler that uses fetch/],
+		[
+			'a request in a handler that touches a value',
+			'<b id="a"onclick="fetch(\'/a\')">',
+			/a handler that uses fetch/,
+		],
+		['a request in a handler after a value with a sign', '<b title="a > b" onclick="fetch()">', /uses fetch/],
+		['an outside picture behind a slash', '<img/src="https://x.example/a.png">', /loads an outside file/],
+		['an outside background in single quotes', "<p style='background:url(//x.example/a.png)'>", /from its styles/],
 		['another page in a handler', "<b onclick='open(&quot;//x.example&quot;)'>", /a handler that uses open\(\)/],
 		['code that is loaded', '<b onclick="import(\'a\')">', /a handler that uses import\(\)/],
 		['a private value', '<p>jo@company.io</p>', /contains an email address/],

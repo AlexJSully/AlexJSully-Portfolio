@@ -22,12 +22,15 @@ export const ENTRY_STYLE = `
 `;
 
 /**
- * Returns the `id` of a term in the glossary.
+ * Returns the `id` of a term in the glossary, which no other term has and which an address holds as it is.
  *
  * @param {{ term: string }} term The term.
  * @returns {string} The `id`.
  */
-export const idOf = ({ term }) => `term-${term.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')}`;
+export const idOf = ({ term }) =>
+	`term-${term
+		.toLowerCase()
+		.replace(/[^a-z\d]/gu, (sign) => (sign === ' ' ? '-' : `_${sign.codePointAt(0).toString(16)}_`))}`;
 
 /** Renders a part of a term under its name. */
 const part = (name, html, label = '') => `<section><h4>${name}${label}</h4>${html}</section>`;

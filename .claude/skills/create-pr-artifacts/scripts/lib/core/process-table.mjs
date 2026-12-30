@@ -53,6 +53,11 @@ export function isProven({ pid, startedAt }) {
  * @param {Identity} recorded The process.
  */
 export function isAlive({ pid, startedAt }) {
+	// The ids of a container start over, so an earlier process can have had the id of this one.
+	if (pid === SELF.pid) {
+		return startedAt === SELF.startedAt;
+	}
+
 	if (!isTaken(pid)) {
 		return false;
 	}
@@ -66,15 +71,16 @@ export function isAlive({ pid, startedAt }) {
  * Adds up the memory of a process and of everything it started. What several processes share counts for each of them.
  *
  * @param {number} pid The process.
- * @returns {Promise<number | null>} Bytes, or `null` where there is no `ps`.
+ * @returns {Promise<number | null>} Bytes, or `null` where there is no `ps`, or one that cannot tell, such as that of Alpine Linux.
  */
 export async function memoryOf(pid) {
 	let printed;
 
 	try {
-		printed = await promisify(execFile)('ps', ['-axo', 'pid=,ppid=,rss='], { env: ENV });
+		printed = await promisify(execFile)('ps', ['-A', '-o', 'pid=,ppid=,rss='], { env: ENV });
 	} catch (error) {
-		if (error.code === 'ENOENT') {
+		// A number is the exit code of a `ps` that does not know these options.
+		if (error.code === 'ENOENT' || typeof error.code === 'number') {
 			return null;
 		}
 
@@ -85,6 +91,11 @@ export async function memoryOf(pid) {
 		.trim()
 		.split('\n')
 		.map((line) => line.trim().split(/\s+/).map(Number));
+
+	if (!rows.flat().every(Number.isFinite)) {
+		return null;
+	}
+
 	const startedBy = Map.groupBy(rows, ([, parent]) => parent);
 	const own = rows.filter(([id]) => id === pid);
 

@@ -49,7 +49,13 @@ export function describeCalls({ base, head, differences }) {
 	if (differences.includes('order')) {
 		const isMoved = head.marks.every(({ change }) => change !== 'only');
 
-		return isMoved ? 'the same calls in another order' : `${plural(head.calls.length, 'call')}, to other addresses`;
+		if (isMoved) {
+			return 'the same calls in another order';
+		}
+
+		return head.calls.length === 1
+			? '1 call, to another address'
+			: `${plural(head.calls.length, 'call')}, to other addresses`;
 	}
 
 	return `the same ${head.calls.length === 1 ? 'call' : plural(head.calls.length, 'call')} on both commits`;

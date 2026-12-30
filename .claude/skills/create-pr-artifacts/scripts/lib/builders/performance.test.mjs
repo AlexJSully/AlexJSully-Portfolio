@@ -63,6 +63,19 @@ describe('measurePerformance', () => {
 		assert.match(text, /&quot;Fail&quot; was not measured: .* exited with code 3 on the base commit/);
 	});
 
+	it('gives up at the first error after everything was stopped, and blames no command for it', async () => {
+		const run = { ...live.run, app: none };
+		const timing = [
+			{ name: 'Count', command: 'node -p 1', ...METHOD },
+			{ name: 'Fail', command: 'node -e "process.exit(3)"', ...METHOD },
+		];
+
+		await assert.rejects(
+			measurePerformance({ ...live, run, isStopped: () => true }, { note: 'x', timing }),
+			/exited with code 3/,
+		);
+	});
+
 	it('keeps the output of a program out of the page when it served nothing', async () => {
 		const urlOf = async () => {
 			throw new CliError('`npm start` did not serve a page on the base commit:\nFailed for record 42');

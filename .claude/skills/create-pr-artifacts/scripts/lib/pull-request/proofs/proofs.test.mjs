@@ -43,6 +43,54 @@ describe('a statement', () => {
 		]);
 	});
 
+	it('may name what the setup of a page holds at the start of a line', async () => {
+		const page = {
+			path: '/',
+			input: 'One menu.',
+			madeUp: null,
+			covers: ['menu'],
+			leavesOut: '`openMenu` runs before.',
+		};
+		const performance = { ...GOOD.performance, page };
+		const setup = (set) =>
+			problemsOf({ scene: { about: 'One menu.', madeUp: true, set, ready: 'window.menu' }, performance });
+
+		assert.deepEqual(await setup('const menu = 1;\nopenMenu(menu);'), []);
+		assert.match((await setup('const menu = 1;')).join(), /leavesOut: names openMenu, which/);
+	});
+
+	it('is refused beside lines that do not hold a name of several words, a flag or a path', async () => {
+		const [stop] = GOOD['code-tour'].stops;
+		const noted = (note) => problemsOf({ 'code-tour': { ...GOOD['code-tour'], stops: [{ ...stop, note }] } });
+
+		assert.deepEqual(await noted('`main` returns `two(menu)`.'), []);
+
+		for (const name of ['menu.openAll', '--dry-run', 'src/none.ts']) {
+			assert.deepEqual(await noted(`It reads \`${name}\`.`), [
+				`code-tour.stops[0].note: names ${name}, which its sources do not hold; quote the code that does, or say it in words`,
+			]);
+		}
+	});
+
+	it('is refused with an issue that the author names in another repository', async () => {
+		const stated = async (body) => {
+			const pull = { ...PLACES.pull, body, issues: [] };
+			const architecture = { ...ARCHITECTURE, summary: 'It closes #5.[^menu]' };
+			const sources = { menu: PROVED_BY.menu };
+
+			return (await checkData({ ...GOOD, architecture, sources, 'bug-fix': { skip: 'x' } }, { ...PLACES, pull }))
+				.problems;
+		};
+
+		for (const body of ['Closes #5.', 'See octo/app#5.', 'See https://github.com/octo/app/issues/5.']) {
+			assert.deepEqual(await stated(body), [], body);
+		}
+
+		for (const body of ['See other/lib#5.', 'See https://github.com/other/lib/pull/5.', 'It is &#5; here.']) {
+			assert.match((await stated(body)).join(), /architecture\.summary: names #5, which neither/, body);
+		}
+	});
+
 	it('is refused with an address, or with an issue that nobody else names', async () => {
 		assert.deepEqual(await problemsWith('See https://example.com for more.[^menu]'), [
 			'architecture.summary: holds an address; describe it in `sources` as a `link`, and put its mark here',

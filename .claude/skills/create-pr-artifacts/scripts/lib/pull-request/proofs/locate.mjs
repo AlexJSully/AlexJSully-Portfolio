@@ -86,6 +86,21 @@ export function numberedLines(content, [first, last], around = AROUND) {
 		.join('\n');
 }
 
+/**
+ * Cuts text after some lines, and says so.
+ *
+ * @param {string} text The text.
+ * @param {number} most The most lines to keep.
+ * @returns {string} The text.
+ */
+export function cut(text, most) {
+	const rows = text.split('\n');
+
+	return rows.length > most
+		? [...rows.slice(0, most), `(${plural(rows.length - most, 'more line')})`].join('\n')
+		: text;
+}
+
 /** Returns lines without the spaces that all of them start with. */
 function dedent(rows) {
 	const indents = rows.filter((row) => row.trim()).map((row) => /^\s*/.exec(row)[0].length);
@@ -129,17 +144,22 @@ async function locateCode({ file, side = 'head', quote }, { pull, commits }) {
 		.slice(first - 1, last);
 	const name = `${file}, ${first === last ? `line ${first}` : `lines ${first} to ${last}`}`;
 	const about = COMMITS[side];
+	const words = rows.some((row) => row.length > MAX_LINE) ? redact(quoted.join('\n')).text : null;
+	const shown = numberedLines(content, [first, last]);
 
 	return {
 		source: {
 			kind: 'code',
 			name,
 			url: fileUrl(pull.repo, pull[`${side}Sha`], file, [first, last]),
-			quote: rows.some((row) => row.length > MAX_LINE) ? redact(quoted.join('\n')).text : dedent(rows),
+			quote: words ?? dedent(rows),
 			about: `${about.charAt(0).toUpperCase()}${about.slice(1)}.`,
 			place: { path: file, side, line: first },
 		},
-		evidence: { name: `${name}, ${about}`, text: numberedLines(content, [first, last]) },
+		evidence: {
+			name: `${name}, ${about}`,
+			text: words === null ? shown : `${shown}\nLong lines are cut above. The quoted words:\n${words}`,
+		},
 		holds: content,
 	};
 }
@@ -209,7 +229,7 @@ async function locateNothing({ absent, except = [] }, { commits }) {
 		return `leaves out ${idle.join(', ')}, which ${idle.length === 1 ? 'does' : 'do'} not hold "${absent}" in the head commit`;
 	}
 
-	if (!head.isComplete) {
+	if (!head.isComplete || !base.isComplete) {
 		return `cannot be proved, because not every file of the project was searched for "${absent}"; say it without that claim`;
 	}
 

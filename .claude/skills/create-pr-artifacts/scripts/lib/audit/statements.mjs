@@ -56,6 +56,13 @@ function describeRecorded({ record, result, file }) {
 	};
 }
 
+/**
+ * Returns the sum of all that was recorded for a page, or `null` for a statement that is not about a recording. The
+ * evidence leaves out pictures and shortens the rest.
+ */
+const sumOfRecorded = ({ recorded }, { record, result }) =>
+	recorded ? sumOf(JSON.stringify([record.measured, result.sums?.video])) : null;
+
 /** Returns whether a page shows what an entry of the data states. */
 function isOn({ record, text }, { path }) {
 	const term = TERM.exec(path)?.[1];
@@ -85,7 +92,7 @@ export function collectStatements(pages, entries) {
 			.filter((entry) => isOn(page, entry))
 			.map((entry) => {
 				const evidence = entry.recorded ? [...entry.evidence, describeRecorded(page)] : entry.evidence;
-				const id = sumOf(JSON.stringify([entry.text, entry.about, evidence]));
+				const id = sumOf(JSON.stringify([entry.text, entry.about, evidence, sumOfRecorded(entry, page)]));
 
 				return { ...entry, evidence, id };
 			});

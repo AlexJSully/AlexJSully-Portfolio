@@ -1,6 +1,7 @@
 // Renders what was measured on the base and head commits: sizes, speed, memory, and counts.
 import { posix } from 'node:path';
 import { median } from '../../lib/measure/series.mjs';
+import { readCommandLine } from '../../lib/pull-request/forms/command-line.mjs';
 import { renderChip } from '../chip.mjs';
 import { escapeHtml, inlineCode, plural } from '../html.mjs';
 import { renderPage } from '../page.mjs';
@@ -76,11 +77,27 @@ function renderCard(heading, stats, from) {
 	});
 }
 
-/** Returns whether a command runs one of the files that were written for the comparison. */
-const runsAdded = (target, added) =>
-	added.some(({ path }) =>
-		[posix.basename(path), posix.dirname(path)].some((part) => part !== '.' && target.includes(part)),
+/** Returns the files and folders that a command line runs, from the folder that it starts in. */
+const filesRun = (line) =>
+	readCommandLine(line).flatMap(({ files, folder }) =>
+		files
+			.filter(({ word, isFile }) => isFile || word.includes('/'))
+			.map(({ word }) => posix.join(folder, word).replace(/^(?:\.\.\/)+|\/$/g, '')),
 	);
+
+/** Returns the names by which a command can run a file: its own, that without its ending, and that of its folder. */
+function namesOf(path) {
+	const { dir, name } = posix.parse(path);
+
+	return [path, posix.join(dir, name), dir].filter(Boolean);
+}
+
+/** Returns whether a command runs one of the files that were written for the comparison. */
+function runsAdded(target, added) {
+	const names = added.flatMap(({ path }) => namesOf(path));
+
+	return filesRun(target).some((file) => names.some((name) => `/${name}`.endsWith(`/${file}`)));
+}
 
 /** Says who took the figures of a card. */
 function describeSource(figures, target, added) {

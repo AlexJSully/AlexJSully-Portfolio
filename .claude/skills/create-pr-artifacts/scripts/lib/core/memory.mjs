@@ -1,6 +1,8 @@
 // Watches how much memory is left on this computer while heavy work runs, and stops that work before it runs out.
 import { execFile } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { CliError, EXIT } from './cli-error.mjs';
 import { SELF, memoryOf } from './process-table.mjs';
@@ -54,6 +56,66 @@ async function isPressureCritical() {
 	return Number(stdout) === CRITICAL_PRESSURE;
 }
 
+/** The kinds of pages that `vm_stat` counts and that macOS gives to a program that asks for memory. */
+const REUSABLE = ['free', 'speculative', 'inactive', 'purgeable'];
+
+/**
+ * Adds up what programs can still use, from what `vm_stat` prints.
+ *
+ * @param {string} printed Its output.
+ * @returns {number} Bytes.
+ * @throws {Error} When a count is missing.
+ */
+export function countReusable(printed) {
+	const numberAfter = (pattern) => {
+		const found = pattern.exec(printed);
+
+		if (!found) {
+			throw new Error(`vm_stat printed nothing that matches ${pattern}`);
+		}
+
+		return Number(found[1]);
+	};
+	const pageSize = numberAfter(/page size of (\d+) bytes/);
+
+	return REUSABLE.reduce(
+		(sum, kind) => sum + numberAfter(new RegExp(`^Pages ${kind}:\\s+(\\d+)`, 'm')) * pageSize,
+		0,
+	);
+}
+
+/**
+ * Returns how much of the memory that a container uses holds files that nothing read again lately. Linux gives it to a
+ * program that asks for memory.
+ *
+ * @param {{ own?: string, root?: string }} [places] The file that names the group of this process, and the folder of all
+ *     groups.
+ * @returns {number} Bytes, 0 where the system does not say.
+ */
+export function readFileCache({ own = '/proc/self/cgroup', root = '/sys/fs/cgroup' } = {}) {
+	if (!existsSync(own)) {
+		return 0;
+	}
+
+	const [, group = '/'] = /^0::(.*)$/m.exec(readFileSync(own, 'utf8')) ?? [];
+	// A container can see its own group as the root, whatever its name is outside.
+	const file = [join(root, group), root].map((folder) => join(folder, 'memory.stat')).find(existsSync);
+
+	return Number((file && /^inactive_file (\d+)$/m.exec(readFileSync(file, 'utf8'))?.[1]) ?? 0);
+}
+
+/**
+ * Returns the bytes that programs can still use. On macOS, Node.js 22 and early versions of 24 count only free pages, and
+ * in a container every version counts the files that Linux keeps in memory as used.
+ */
+async function readAvailable(isLimited) {
+	if (process.platform === 'darwin') {
+		return countReusable((await promisify(execFile)('/usr/bin/vm_stat')).stdout);
+	}
+
+	return process.availableMemory() + (isLimited ? readFileCache() : 0);
+}
+
 /**
  * Reads the memory of this computer, or of the container that limits this process.
  *
@@ -61,12 +123,10 @@ async function isPressureCritical() {
  */
 export async function readMemory() {
 	const limit = process.constrainedMemory();
+	const isLimited = limit > 0 && limit < totalmem();
+	const [available, isCritical] = await Promise.all([readAvailable(isLimited), isPressureCritical()]);
 
-	return {
-		available: process.availableMemory(),
-		total: limit > 0 && limit < totalmem() ? limit : totalmem(),
-		isCritical: await isPressureCritical(),
-	};
+	return { available, total: isLimited ? limit : totalmem(), isCritical };
 }
 
 /**
@@ -83,7 +143,7 @@ export const inGigabytes = (bytes) => `${(bytes / GB).toFixed(1)} GB`;
  * @param {{ read?: typeof readMemory, measure?: () => Promise<number | null>, everyMs?: number }} [services] Replacements
  *     for reading the computer's memory and that of this process with all it started, and how often to do so.
  * @returns {Promise<MemoryWatch & { end: () => { peak: number | null, available: number } }>} The watch. `end` stops it and
- *     returns the most memory that this process and all it started used, and what is available now, in bytes.
+ *     returns the most memory that this process and all it started used, and what was available last, in bytes.
  */
 export async function watchMemory({ read = readMemory, measure = () => memoryOf(SELF.pid), everyMs = EVERY_MS } = {}) {
 	const stops = [];
@@ -151,7 +211,7 @@ export async function watchMemory({ read = readMemory, measure = () => memoryOf(
 			hasEnded = true;
 			clearTimeout(timer);
 
-			return { peak, available: process.availableMemory() };
+			return { peak, available: latest.available };
 		},
 	};
 }

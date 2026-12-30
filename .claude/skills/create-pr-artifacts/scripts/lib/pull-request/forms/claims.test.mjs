@@ -17,6 +17,7 @@ describe('findClaim', () => {
 			['Takes half the time.', 'half the time'],
 			['Cuts the work by about 40 percent.', 'by about 40 percent'],
 			['Asks three times less.', 'three times less'],
+			['Asks three times as often.', 'three times as often'],
 			['A 3x speedup.', '3x speedup'],
 		]) {
 			assert.deepEqual(findClaim(text, known), { words, isCompared: true }, text);
@@ -73,6 +74,7 @@ describe('findClaim', () => {
 			'Version 2.5 of the format, from the 1990s.',
 			'At 1280 x 800, with 3 more dishes.',
 			'Called twice as the page opens.',
+			'Keeps the first two as long as the menu is open.',
 			'HTTP/1.1 200',
 		]) {
 			assert.equal(findClaim(text), null, text);

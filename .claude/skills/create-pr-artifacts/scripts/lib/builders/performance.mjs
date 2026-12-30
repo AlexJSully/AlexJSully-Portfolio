@@ -38,13 +38,13 @@ async function onBothSides(measure) {
 
 /**
  * Returns the value of `measure`, or `null` after noting why there is none: the reason for the page, and all of what the
- * project printed for whoever runs this.
+ * project printed for whoever runs this. An error after everything was stopped says nothing about the project.
  */
-async function measureOrNote({ notes, failures }, missing, measure) {
+async function measureOrNote({ notes, failures, isStopped }, missing, measure) {
 	try {
 		return await measure();
 	} catch (error) {
-		if (!(error instanceof CliError) || error.isUnfair) {
+		if (!(error instanceof CliError) || error.isUnfair || isStopped()) {
 			throw error;
 		}
 
@@ -272,7 +272,7 @@ export async function measurePerformance(live, form) {
 	const { page, timing = [] } = form;
 	const target = targetOf(run, page);
 	const outputs = SIDES.map((side) => findOutput(appDir(run, side), app));
-	const missed = { notes: [], failures: [] };
+	const missed = { notes: [], failures: [], isStopped: live.isStopped };
 	const { notes, failures } = missed;
 	let built = null;
 

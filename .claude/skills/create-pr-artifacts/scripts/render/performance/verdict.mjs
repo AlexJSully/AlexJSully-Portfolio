@@ -22,7 +22,7 @@ function findingOf(series) {
 		return 'unclear';
 	}
 
-	if (shareOf(...limitsOf(series).closest) < SMALLEST_SHARE) {
+	if (shareOf(...limitsOf(series).farthest) < SMALLEST_SHARE) {
 		return 'same';
 	}
 

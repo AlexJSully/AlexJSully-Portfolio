@@ -5,16 +5,24 @@ import { sumOf } from './record.mjs';
 /** Whether a statement is repeated by what was recorded. The video of a demo and the notes about it hold all but two. */
 const isRecorded = (name, path) => name === 'demo' && !['demo.summary', 'demo.chosen'].includes(path);
 
+/**
+ * Returns the keys that lead to a value in the data.
+ *
+ * @param {string} path Its path, such as `architecture.walk[0].before`.
+ * @returns {string[]} The keys, from the outside in.
+ */
+export const keysOnPath = (path) =>
+	path
+		.replace(/\[(\d+)\]/g, '.$1')
+		.split('.')
+		.filter(Boolean);
+
 /** Returns a copy of a value without the texts at some paths, each of which starts with `root`. */
 function without(value, root, paths) {
 	const copy = structuredClone(value);
 
 	for (const path of paths) {
-		const keys = path
-			.slice(root.length + 1)
-			.replace(/\[(\d+)\]/g, '.$1')
-			.split('.')
-			.filter(Boolean);
+		const keys = keysOnPath(path.slice(root.length));
 		const last = keys.pop();
 		const parent = keys.reduce((inner, key) => inner?.[key], copy);
 

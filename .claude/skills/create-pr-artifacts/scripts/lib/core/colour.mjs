@@ -111,13 +111,17 @@ export const hexOf = (colour) =>
 /** Returns the colour that is `part` of the way from one to another. */
 export const mix = (from, to, part) => from.map((channel, index) => channel + (to[index] - channel) * part);
 
-/** Returns how light a colour is, from 0 to 1, as contrast counts it. */
-function luminance(colour) {
-	const [red, green, blue] = colour.map((channel) => {
+/** Returns the amounts of light in a colour, each from 0 to 1. */
+const toLinear = (colour) =>
+	colour.map((channel) => {
 		const share = channel / 255;
 
 		return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
 	});
+
+/** Returns how light a colour is, from 0 to 1, as contrast counts it. */
+function luminance(colour) {
+	const [red, green, blue] = toLinear(colour);
 
 	return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
@@ -171,11 +175,7 @@ export function makeReadable(colour, backgrounds, least = READABLE) {
  * @returns {[number, number, number]} How light it is, and its place from green to red and from blue to yellow.
  */
 export function toOklab(colour) {
-	const [red, green, blue] = colour.map((channel) => {
-		const share = channel / 255;
-
-		return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
-	});
+	const [red, green, blue] = toLinear(colour);
 	const long = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
 	const medium = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
 	const short = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);

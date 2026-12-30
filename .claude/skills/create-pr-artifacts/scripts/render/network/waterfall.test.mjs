@@ -26,6 +26,17 @@ describe('groupCalls', () => {
 			[4, 1],
 		);
 	});
+
+	it('keeps calls that fail in another way apart, because one row says how all of its calls ended', () => {
+		const calls = readCalls(
+			[404, 404, 404, 404, 403].map((status, id) => madeCall(`/users/${id}`, id * 20, { status })),
+		);
+
+		assert.deepEqual(
+			groupCalls(calls, only(calls), nameOf).map((row) => row.calls.length),
+			[4, 1],
+		);
+	});
 });
 
 describe('groupCalls, for calls that do something specific', () => {

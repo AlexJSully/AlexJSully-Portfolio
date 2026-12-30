@@ -6,6 +6,7 @@ import { MAKING, PULL, SOURCES } from '../test-support/pull-request.mjs';
 import { allTerms, isExplained, markTerms, patternOf, renderGlossary, termLine } from './glossary.mjs';
 import { renderPage } from './page.mjs';
 import { SKILL_TERMS } from './skill-terms.mjs';
+import { RECORDED } from './sources.mjs';
 
 const term = (name, rest = {}) => ({
 	term: name,
@@ -82,6 +83,12 @@ describe('allTerms', () => {
 		assert.equal(allTerms([own]).length, SKILL_TERMS.length);
 		assert.equal(allTerms([own])[0], own);
 	});
+
+	it('keeps a term of the scripts of which the data explains only a word', () => {
+		const names = allTerms([term('base')]).map((item) => item.term.toLowerCase());
+
+		assert.ok(names.includes('merge base'));
+	});
 });
 
 describe('renderGlossary', () => {
@@ -120,19 +127,19 @@ describe('the glossary in a browser', () => {
 	const listed = () => dialog().locator('.terms a:visible').allTextContents();
 	const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.textContent);
 	const press = (name) => dialog().getByRole('button', { name, exact: true }).click();
-	const open = async (options = {}) => {
+	const open = async (options = {}, { terms = [LIFT, RETRY], body = '' } = {}) => {
 		await page?.context().close();
 		page = await browser.newPage({ viewport: { width: 1000, height: 600 }, ...options });
 		page.setDefaultTimeout(5000);
 		await page.setContent(
 			renderPage(
-				{ ...PULL, sources: SOURCES, terms: [LIFT, RETRY] },
+				{ ...PULL, sources: SOURCES, terms },
 				{
 					kind: 'Code tour',
 					heading: 'x',
 					summary: 'The call is idempotent, and a retry follows.',
 					style: '',
-					body: '',
+					body,
 					making: MAKING,
 				},
 			),
@@ -195,6 +202,41 @@ describe('the glossary in a browser', () => {
 		);
 	});
 
+	it('leaves an entry where it is when the reader goes from the search to it', async () => {
+		await open({ viewport: { width: 1000, height: 320 } });
+		await page.getByRole('button', { name: 'Glossary' }).click();
+		await dialog().getByRole('searchbox').pressSequentially('retry');
+
+		const entries = dialog().locator('.entries');
+
+		await entries.evaluate((part) => part.scrollTo(0, 60));
+
+		const place = await entries.evaluate((part) => part.scrollTop);
+
+		assert.ok(place > 0);
+		await dialog().getByRole('searchbox').blur();
+		assert.equal(await entries.evaluate((part) => part.scrollTop), place);
+	});
+
+	it('closes the box of a source once an entry scrolls it out of view', async () => {
+		await open({ viewport: { width: 1000, height: 320 } });
+		await page.getByRole('link', { name: 'retry', exact: true }).click();
+
+		const box = page.locator('#preview');
+		const mark = dialog().locator('.entry:visible [data-source]').first();
+
+		await mark.scrollIntoViewIfNeeded();
+		await mark.focus();
+		await box.waitFor();
+		await dialog()
+			.locator('.entries')
+			.evaluate((part) => {
+				part.querySelector('.entry:not([hidden])').style.paddingBottom = '900px';
+				part.scrollTo(0, 800);
+			});
+		await box.waitFor({ state: 'hidden' });
+	});
+
 	it('starts with an empty search each time', async () => {
 		await page.getByRole('button', { name: 'Glossary' }).click();
 		await dialog().getByRole('searchbox').fill('retry');
@@ -235,6 +277,30 @@ describe('the glossary in a browser', () => {
 			.getByRole('link', { name: /commit object/ })
 			.click();
 		assert.equal(await page.getByRole('dialog', { name: 'This link leaves the pull request' }).isVisible(), true);
+	});
+
+	it('closes for a source that is on the page behind it, and goes there', async () => {
+		await open(
+			{},
+			{
+				terms: [term('lease', { technical: 'One holds it.[^run]' })],
+				body: `<p>One lease.</p><section id="${RECORDED}">Recorded</section>`,
+			},
+		);
+
+		const mark = dialog().locator('.entry:visible [data-source]').first();
+
+		for (const follow of [
+			() => mark.click(),
+			async () => {
+				await mark.hover();
+				await page.locator('#preview').getByRole('link').first().click();
+			},
+		]) {
+			await page.getByRole('link', { name: 'lease', exact: true }).click();
+			await follow();
+			assert.deepEqual([await dialog().isVisible(), await focused()], [false, RECORDED]);
+		}
 	});
 
 	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>

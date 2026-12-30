@@ -32,7 +32,7 @@ describe('renderPipeline', () => {
 	it('says first what it comes to, and in a note what the records are', () => {
 		assert.match(
 			html,
-			/1 of 2 records is treated differently; 1 reach the end, and 2 did before\. Made-up orders\./,
+			/1 of 2 records is treated differently; 1 reaches the end, and 2 did before\. Made-up orders\./,
 		);
 		assert.match(notes[0], /`node a\.js` on both commits/);
 	});
@@ -101,7 +101,10 @@ describe('renderPipeline', () => {
 
 describe('describeFlow', () => {
 	it('counts the records that differ, and those that reach the end', () => {
-		assert.equal(describeFlow(records), '1 of 2 records is treated differently; 1 reach the end, and 2 did before');
-		assert.match(describeFlow(records.slice(0, 1)), /^0 of 1 record are .*1 reach the end, as many as before$/);
+		assert.equal(
+			describeFlow(records),
+			'1 of 2 records is treated differently; 1 reaches the end, and 2 did before',
+		);
+		assert.match(describeFlow(records.slice(0, 1)), /^0 of 1 record are .*1 reaches the end, as many as before$/);
 	});
 });

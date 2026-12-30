@@ -16,6 +16,7 @@ import { SERVICE, STAGE } from '../../test-support/forms.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { UNWATCHED } from '../core/memory.mjs';
 import { loadRun } from '../core/run-state.mjs';
+import { sumOf } from '../records/record.mjs';
 
 /** How data goes, with what it is at each place. */
 const FLOW = {
@@ -193,7 +194,7 @@ describe('build', () => {
 			[
 				['draft', '"It fails": 2 calls instead of 1; 1 retry after a failure, and none before', ['menu']],
 				['draft', '"It fails": wrong in 3 of 3 runs before, right in all 3 after', ['menu']],
-				['draft', '1 of 2 records is treated differently; 1 reach the end, and 2 did before', ['close']],
+				['draft', '1 of 2 records is treated differently; 1 reaches the end, and 2 did before', ['close']],
 			],
 		);
 	});
@@ -305,6 +306,53 @@ describe('build', () => {
 		]);
 	});
 
+	it('makes a page again when it, its draft or its video was changed by hand', async () => {
+		await buildWith(run, DATA);
+		writeFileSync(run.results.architecture.file, 'x');
+		assert.equal((await buildWith(run, DATA)).architecture.reused, undefined);
+
+		await auditWith(run);
+		writeFileSync(run.results['code-tour'].file, 'x');
+
+		const again = await buildWith(run, DATA);
+
+		assert.deepEqual(keptOf(again).slice(0, 2), [
+			['code-tour', false],
+			['architecture', true],
+		]);
+		assert.equal(again['code-tour'].status, 'ready', 'what it states was approved before');
+		assert.match(readFileSync(again['code-tour'].file, 'utf8'), /Adds a parser/);
+
+		const video = join(run.dir, 'out', 'demo.mp4');
+
+		writeFileSync(video, 'filmed');
+		Object.assign(run.results['code-tour'], {
+			video,
+			sums: { ...again['code-tour'].sums, video: sumOf('filmed') },
+		});
+		assert.equal((await buildWith(run, DATA))['code-tour'].reused, true);
+		writeFileSync(video, 'another');
+
+		const { isRedrawn, video: kept } = (await buildWith(run, DATA))['code-tour'];
+
+		assert.deepEqual([isRedrawn, kept], [false, undefined], 'nothing of the old video is taken');
+	});
+
+	it('lets no audit finish the drafts of a build that was stopped halfway', async () => {
+		await buildWith(run, DATA);
+
+		const changed = { ...DATA, 'code-tour': { ...DATA['code-tour'], summary: 'Fixes all.[^parser]' } };
+		const stopped = (line) => {
+			if (line.includes('performance')) {
+				throw new Error('stopped');
+			}
+		};
+
+		await assert.rejects(buildWith(run, changed, {}, {}, stopped), /stopped/);
+		run = loadRun(run.dir);
+		await assert.rejects(auditWith(run), /statements\.json is not what build wrote\. Run build again\./);
+	});
+
 	it('draws a page again without measuring it when only a statement is corrected', async () => {
 		for (const side of ['base', 'head']) {
 			mkdirSync(join(run.dir, side), { recursive: true });
@@ -313,10 +361,18 @@ describe('build', () => {
 		}
 
 		run.trusted = true;
-		run.app = NODE_APP;
+		run.app = { ...NODE_APP, start: 'npm start' };
 		run.verdicts = { performance: { applies: true, reason: 'x' } };
 
 		const { madeWith, change, sources, performance } = DATA;
+		const { command: _command, perRun: _perRun, ...method } = performance.timing[0];
+		const failing = { ...method, name: 'Answer', request: '/' };
+		const services = {
+			...RUNNING,
+			serveSide: async () => {
+				throw new CliError('`npm start` did not serve a page:\nport 80 is taken');
+			},
+		};
 		const withNote = (note, command = 'node a.cjs') =>
 			buildWith(
 				run,
@@ -324,20 +380,23 @@ describe('build', () => {
 					madeWith,
 					change,
 					sources,
-					performance: { chosen: 'asked', note, timing: [{ ...performance.timing[0], command }] },
+					performance: { chosen: 'asked', note, timing: [{ ...performance.timing[0], command }, failing] },
 				},
 				{},
-				RUNNING,
+				services,
 			);
 		const runs = () => readFileSync(join(run.dir, 'runs'), 'utf8').length;
 
-		assert.equal((await withNote('Adds a parser.[^parser]')).performance.status, 'draft');
+		const first = (await withNote('Adds a parser.[^parser]')).performance;
+
+		assert.deepEqual([first.status, first.failures.length], ['draft', 1]);
 
 		const measured = runs();
 		const corrected = await withNote('Adds one parser.[^parser]');
 
 		assert.equal(runs(), measured);
 		assert.equal(corrected.performance.isRedrawn, true);
+		assert.deepEqual(corrected.performance.failures, first.failures);
 		assert.match(readFileSync(corrected.performance.file, 'utf8'), /Adds one parser\./);
 		await withNote('Adds one parser.[^parser]', 'node a.cjs again');
 		assert.ok(runs() > measured);
@@ -449,6 +508,44 @@ describe('build', () => {
 		);
 
 		assert.deepEqual([performance.status, performance.reason], ['stopped', reason]);
+	});
+
+	it('makes no page of what was measured until memory ran low', async () => {
+		let reason = null;
+		const memory = { ...UNWATCHED, reason: () => reason };
+		const { madeWith, change, sources, performance } = DATA;
+		const timing = [{ ...performance.timing[0], command: 'node a.cjs' }];
+
+		for (const side of ['base', 'head']) {
+			mkdirSync(join(run.dir, side), { recursive: true });
+			writeFileSync(join(run.dir, side, 'a.cjs'), '');
+		}
+
+		run.trusted = true;
+		run.app = NODE_APP;
+		run.verdicts = { performance: { applies: true, reason: 'x' } };
+
+		const results = await buildWith(
+			run,
+			{
+				madeWith,
+				change,
+				sources,
+				performance: { chosen: 'asked', note: 'Adds one.[^parser]', timing },
+			},
+			{},
+			{
+				openBrowser: RUNNING.openBrowser,
+				memory,
+				ensurePrepared: () => {
+					reason = 'it was stopped to protect this computer';
+
+					return RUNNING.ensurePrepared();
+				},
+			},
+		);
+
+		assert.deepEqual([results.performance.status, results.performance.reason], ['stopped', reason]);
 	});
 
 	it('reports a mistake in these scripts as failed, with its stack', async () => {

@@ -1,6 +1,7 @@
 // Records what heavy work starts, so that a later command can stop what is left of work that was killed.
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CliError } from './cli-error.mjs';
 import { SELF, isAlive, isProven } from './process-table.mjs';
 import { onChildren, stopLeader } from './processes.mjs';
 
@@ -25,7 +26,11 @@ export function recordWork(folder, work) {
 
 	mkdirSync(folder, { recursive: true });
 
-	const forget = onChildren((children) => writeFileSync(file, JSON.stringify({ ...work, ...SELF, children })));
+	const forget = onChildren((children) => {
+		// A rename puts the whole record in place at once, so that nobody reads a part of it.
+		writeFileSync(`${file}.new`, JSON.stringify({ ...work, ...SELF, children }));
+		renameSync(`${file}.new`, file);
+	});
 
 	return () => {
 		forget();
@@ -33,7 +38,7 @@ export function recordWork(folder, work) {
 	};
 }
 
-/** Returns the records of a folder with their files. One that its owner removes meanwhile is left out. */
+/** Returns the records of a folder with their files, without one that its owner removes meanwhile. A damaged one throws. */
 function readRecords(folder) {
 	mkdirSync(folder, { recursive: true });
 
@@ -45,9 +50,14 @@ function readRecords(folder) {
 			try {
 				return [{ file, record: JSON.parse(readFileSync(file, 'utf8')) }];
 			} catch (error) {
-				// A record is empty for the moment in which its owner writes it.
-				if (error.code === 'ENOENT' || error instanceof SyntaxError) {
+				if (error.code === 'ENOENT') {
 					return [];
+				}
+
+				if (error instanceof SyntaxError) {
+					throw new CliError(
+						`${file} is damaged, so what its command left running is unknown. Look for such programs, and then delete the file.`,
+					);
 				}
 
 				throw error;

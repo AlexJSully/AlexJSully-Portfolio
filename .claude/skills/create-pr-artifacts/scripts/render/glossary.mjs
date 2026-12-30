@@ -158,6 +158,12 @@ function markIn(text, isText, waiting, named) {
  */
 function showTerm(event) {
 	const dialog = event.currentTarget;
+
+	// The search reports a change of its own when the reader leaves it.
+	if (event.target !== dialog) {
+		return;
+	}
+
 	const { shown } = dialog.dataset;
 
 	for (const entry of dialog.querySelectorAll('.entry')) {
@@ -298,7 +304,7 @@ export function renderGlossary(pr, terms, sources = {}) {
 		? `<button type="button" class="press back" onclick="${handler(showList)}">All terms</button>`
 		: '';
 
-	return `<dialog class="glossary${hasList ? ' glossary--many' : ''}" id="glossary" aria-labelledby="glossary-title" closedby="any" data-view="list" onchange="${handler(showTerm)}"><div class="glossary-head">${back}<h2 id="glossary-title" tabindex="-1">Glossary</h2><button type="button" class="press" onclick="this.closest('dialog').close()">Close</button></div><div class="glossary-body">${hasList ? renderList(terms) : ''}<div class="entries">${terms.map((term, index) => renderEntry(pr, term, sources, index === 0)).join('')}</div></div></dialog>`;
+	return `<dialog class="glossary${hasList ? ' glossary--many' : ''}" id="glossary" aria-labelledby="glossary-title" closedby="any" data-view="list" onchange="${handler(showTerm)}"><div class="glossary-head">${back}<h2 id="glossary-title" tabindex="-1">Glossary</h2><button type="button" class="press" onclick="this.closest('dialog').close()">Close</button></div><div class="glossary-body">${hasList ? renderList(terms) : ''}<div class="entries" onscroll="document.body.onscroll()">${terms.map((term, index) => renderEntry(pr, term, sources, index === 0)).join('')}</div></div></dialog>`;
 }
 
 /**
@@ -309,7 +315,10 @@ export function renderGlossary(pr, terms, sources = {}) {
  * @returns {Term[]} All terms.
  */
 export function allTerms(terms = []) {
-	return [...terms, ...SKILL_TERMS.filter(({ term }) => !terms.some((own) => patternOf(own).test(term)))];
+	return [
+		...terms,
+		...SKILL_TERMS.filter(({ term }) => !terms.some((own) => patternOf(own).exec(term)?.[0] === term)),
+	];
 }
 
 /**

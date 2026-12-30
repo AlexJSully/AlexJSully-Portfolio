@@ -60,6 +60,28 @@ describe('the terms', () => {
 		});
 	}
 
+	it('report other forms that are no list of texts, beside a term that uses one', async () => {
+		const problems = await problemsOf({
+			terms: [
+				{ ...TERM, also: null },
+				{ ...TERM, term: 'reader', simple: 'It uses a parser.', also: [null, ''] },
+			],
+		});
+
+		assert.ok(
+			problems.some((problem) => problem.startsWith('terms[0].also: ')),
+			problems.join('\n'),
+		);
+		assert.ok(
+			problems.some((problem) => problem.startsWith('terms[1].also[0]: ')),
+			problems.join('\n'),
+		);
+		assert.ok(
+			problems.some((problem) => problem.startsWith('terms[1].simple: uses "parser"')),
+			problems.join('\n'),
+		);
+	});
+
 	it('may draw an idea, with steps that go through its boxes', async () => {
 		assert.deepEqual(await problemsWith({ diagram: DIAGRAM }), []);
 	});

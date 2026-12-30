@@ -1,6 +1,6 @@
 // Finds the coloured words of code with `highlight.js`. `colour-code.mjs` starts it as a process of its own, which can
 // read this file, its input and the installed packages, and nothing else.
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 /** The kind of word that each scope of `highlight.js` is shown as. A scope that is not here looks as what is around it. */
@@ -77,5 +77,6 @@ for (const { path, text } of JSON.parse(readFileSync(input, 'utf8'))) {
 	const language = languageOf(path, library);
 	const words = language ? wordsOf(library.highlight(text, { language, ignoreIllegals: true }).value) : [];
 
-	process.stdout.write(`${JSON.stringify(words)}\n`);
+	// `process.stdout` would lose what still waits there when the next file ends the process.
+	writeFileSync(1, `${JSON.stringify(words)}\n`);
 }

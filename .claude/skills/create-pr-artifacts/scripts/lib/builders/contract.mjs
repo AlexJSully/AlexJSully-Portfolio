@@ -1,8 +1,7 @@
 // Looks for what still uses the names that a change takes away, and draws the contract.
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { describeContract, renderContract } from '../../render/contract.mjs';
-import { sideDir } from '../project/workspace.mjs';
+import { commitDir } from '../project/commits.mjs';
 import { findLeft } from '../pull-request/find-callers.mjs';
 
 /** Returns whether an entry takes a name away. */
@@ -18,13 +17,14 @@ const isGone = ({ before, after, stillWorks }) => before && before.name !== afte
  */
 export function measureContract({ dir }, { entries }) {
 	const summary = describeContract(entries);
+	const folder = commitDir(dir, 'head');
 
-	if (!existsSync(join(dir, 'head.downloaded'))) {
+	if (!existsSync(folder)) {
 		return { measured: { left: entries.map(() => null) }, summary };
 	}
 
 	const { left, isComplete } = findLeft(
-		sideDir(dir, 'head'),
+		folder,
 		entries.filter(isGone).map(({ before }) => before.name),
 	);
 	const places = entries.map((entry) => {

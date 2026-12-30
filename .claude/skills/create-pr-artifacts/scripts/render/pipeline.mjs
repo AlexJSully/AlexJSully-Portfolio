@@ -223,10 +223,8 @@ function renderRecord(record, stages, number) {
 export function describeFlow(records) {
 	const parted = records.filter(({ isAlike }) => !isAlike);
 	const reaches = (side) => records.filter(({ end }) => end[side]).length;
-	const ends =
-		reaches('base') === reaches('head')
-			? `${reaches('head')} reach the end, as many as before`
-			: `${reaches('head')} reach the end, and ${reaches('base')} did before`;
+	const [before, after] = [reaches('base'), reaches('head')];
+	const ends = `${after} ${after === 1 ? 'reaches' : 'reach'} the end, ${before === after ? 'as many as before' : `and ${before} did before`}`;
 
 	return `${parted.length} of ${plural(records.length, 'record')} ${parted.length === 1 ? 'is' : 'are'} treated differently; ${ends}`;
 }

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { totalmem } from 'node:os';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir, totalmem } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { EXIT } from './cli-error.mjs';
-import { readMemory, watchMemory } from './memory.mjs';
+import { countReusable, readFileCache, readMemory, watchMemory } from './memory.mjs';
 
 const GB = 2 ** 30;
 
@@ -14,6 +16,30 @@ async function watchMadeUp(first) {
 
 	return { reading, watch };
 }
+
+describe('readFileCache', () => {
+	it('reads the group of this process, or the root where a container sees that as its own', () => {
+		const root = mkdtempSync(join(tmpdir(), 'memory-'));
+		const own = join(root, 'own');
+
+		try {
+			writeFileSync(join(root, 'memory.stat'), 'file 900\ninactive_file 700\nactive_file 200\n');
+			mkdirSync(join(root, 'build.slice'));
+			writeFileSync(join(root, 'build.slice', 'memory.stat'), 'anon 5\ninactive_file 30\n');
+
+			const read = (line) => {
+				writeFileSync(own, line);
+
+				return readFileCache({ own, root });
+			};
+
+			assert.deepEqual(['0::/\n', '0::/build.slice\n', '0::/docker/1a\n'].map(read), [700, 30, 700]);
+			assert.equal(readFileCache({ own: join(root, 'none'), root }), 0);
+		} finally {
+			rmSync(root, { recursive: true });
+		}
+	});
+});
 
 describe('watchMemory', () => {
 	it('lets work start while there is enough memory, and two things at once while there is plenty', async () => {
@@ -108,12 +134,34 @@ describe('watchMemory', () => {
 		});
 
 		await sleep(60);
-		assert.equal(watch.end().peak, 9);
+		assert.deepEqual(watch.end(), { peak: 9, available: 12 * GB });
 
 		const atEnd = reads;
 
 		await sleep(30);
 		assert.ok(reads <= atEnd + 1, 'one reading can still be under way');
+	});
+});
+
+describe('countReusable', () => {
+	const PRINTED = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                4590.
+Pages active:                            431021.
+Pages inactive:                          330000.
+Pages speculative:                       100410.
+Pages throttled:                              0.
+Pages wired down:                        180000.
+Pages purgeable:                           5000.
+"Translation faults":                 900000000.
+Pages occupied by compressor:            400000.
+`;
+
+	it('counts every kind of page that macOS gives to a program that asks for memory', () => {
+		assert.equal(countReusable(PRINTED), (4590 + 330000 + 100410 + 5000) * 16384);
+	});
+
+	it('refuses output without one of the counts', () => {
+		assert.throws(() => countReusable(PRINTED.replace('Pages inactive', 'Pages idle')), /Pages inactive/);
 	});
 });
 

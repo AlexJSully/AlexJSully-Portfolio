@@ -131,7 +131,12 @@ export function followLink(event) {
 	// What opens and closes takes the focus on its heading, which the keyboard reaches by itself.
 	const reached = place.tagName === 'DETAILS' ? place.querySelector('summary') : place;
 
-	place.closest('dialog')?.close();
+	// What is outside an open dialog cannot be reached. The link can be in the box above the dialog.
+	for (const dialog of document.querySelectorAll('dialog[open]')) {
+		if (!dialog.contains(place)) {
+			dialog.close();
+		}
+	}
 
 	if (reached === place) {
 		place.tabIndex = -1;

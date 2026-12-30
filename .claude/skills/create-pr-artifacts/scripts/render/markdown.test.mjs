@@ -10,6 +10,22 @@ describe('escapeMarkdown', () => {
 	});
 });
 
+describe('code in Markdown', () => {
+	it('keeps two parts of code apart, and an entity as it was written', () => {
+		assert.equal(escapeMarkdown('`a`@octocat'), '`a` `@octocat`');
+		assert.equal(escapeMarkdown('@octo@cat &lt;b&gt;'), '`@octo@cat` \\&lt;b\\&gt;');
+	});
+
+	it('quotes code that holds backticks inside more of them', () => {
+		const { cite, list } = createCitations(PULL, {
+			why: { ...SOURCES.retry, quote: 'say ``@octocat`` twice', file: 'a.md', from: 1, to: 1 },
+		});
+
+		cite('One[^why].');
+		assert.match(list()[0], /``` say ``@octocat`` twice ```/);
+	});
+});
+
 describe('fence and fold', () => {
 	it('uses more backticks than the text holds', () => {
 		assert.equal(fence('a ```` b\n', 'sh'), '`````sh\na ```` b\n`````');

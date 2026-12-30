@@ -17,7 +17,13 @@ const headingsOf = (html) => [...html.matchAll(/<h4>(.*?)<\/h4>/g)].map(([, name
 describe('idOf', () => {
 	it('is a name that an address can hold, in any script', () => {
 		assert.equal(idOf({ term: 'Merge base' }), 'term-merge-base');
-		assert.equal(idOf({ term: 'Größe (px)' }), 'term-größe-px-');
+		assert.equal(idOf({ term: 'Größe (px)' }), 'term-gr_f6__df_e-_28_px_29_');
+	});
+
+	it('is another one for each term, one that differs only in a sign included', () => {
+		const ids = ['C', 'C++', 'C#', 'C-', 'C _'].map((term) => idOf({ term }));
+
+		assert.equal(new Set(ids).size, ids.length);
 	});
 });
 

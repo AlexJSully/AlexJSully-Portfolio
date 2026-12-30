@@ -26,6 +26,11 @@ describe('describeVerdict', () => {
 			},
 			'2 figures: 1 neither better nor worse, 1 the same.',
 		],
+		[
+			'a figure by the two runs that are farthest apart, as its card does',
+			{ timings: [{ ...TIME, head: [120.05, 125, 130] }] },
+			'1 figure: 1 worse.',
+		],
 		['a figure that was 0', { timings: [{ ...QUERIES, base: [0, 0], head: [2, 2] }] }, '1 figure: 1 worse.'],
 		[
 			'sizes, and leaves out the time around the measured part',

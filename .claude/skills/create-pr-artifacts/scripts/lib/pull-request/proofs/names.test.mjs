@@ -25,6 +25,16 @@ describe('unknownNames', () => {
 		assert.deepEqual(await unknownIn('`src/menu/shut.ts`'), ['src/menu/shut.ts']);
 	});
 
+	it('asks for no file under a name that the lines hold', async () => {
+		const asked = [];
+		const commits = { ...PLACES.commits, getFile: async (_side, path) => asked.push(path) && null };
+
+		assert.deepEqual(await unknownNames('`retry limit` and `retry.most`', { text: TEXT }, { ...PLACES, commits }), [
+			'retry.most',
+		]);
+		assert.deepEqual([...new Set(asked)], ['retry.most']);
+	});
+
 	it('looks in both commits only where a name may be anywhere', async () => {
 		assert.deepEqual(await unknownIn('`close_menu`'), ['close_menu']);
 		assert.deepEqual(await unknownIn('`close_menu` and `shut_menu`', { isAnywhere: true }), ['shut_menu']);

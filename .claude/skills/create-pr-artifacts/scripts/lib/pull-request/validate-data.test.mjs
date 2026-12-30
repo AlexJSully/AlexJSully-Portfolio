@@ -48,6 +48,23 @@ describe('validateData', () => {
 		}
 	});
 
+	it('reports a change and files that are null in place of failing on them', async () => {
+		const performance = { ...GOOD.performance, files: [null, { path: 'demo/a.mjs', text: 'x' }] };
+		const problems = await problemsOf({
+			change: null,
+			performance: { ...performance, chosen: 'It shows a cost.' },
+		});
+
+		assert.ok(
+			problems.some((problem) => problem.startsWith('change')),
+			problems.join('\n'),
+		);
+		assert.ok(
+			problems.some((problem) => problem.startsWith('performance.files[0]')),
+			problems.join('\n'),
+		);
+	});
+
 	it('asks for the form of an artifact that applies, and only that one', async () => {
 		const problems = await validateData(
 			{ madeWith: GOOD.madeWith, change: GOOD.change },

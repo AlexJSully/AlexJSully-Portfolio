@@ -2,7 +2,7 @@
 // skill's README names it. `scan-packages.mjs` does the scan.
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { isDirectory, isFile } from './file-system.mjs';
 
 /** The file of a skill that lists what others made. */
@@ -17,18 +17,22 @@ const VENDOR = 'scripts/vendor';
 /** What an entry of the list says. */
 const FIELDS = ['name', 'version', 'licence', 'url', 'does', 'arrives', 'reaches'];
 
+/** What a folder there also holds: where its files are from, and their licence. */
+const ABOUT_VENDOR = ['LICENSE.txt', 'SOURCE.txt'];
+
 const INSTALLED = /^.*node_modules\//;
 
 /**
  * Lists the packages that a lockfile installs.
  *
  * @param {{ packages?: Record<string, { version: string, integrity?: string }> }} lock The lockfile.
- * @returns {{ name: string, version: string, integrity?: string }[]} The packages, those that others bring included.
+ * @returns {{ path: string, name: string, version: string, integrity?: string }[]} The packages with the folder of each,
+ *     those that others bring included.
  */
 export const lockedPackages = (lock) =>
 	Object.entries(lock.packages ?? {})
 		.filter(([path]) => path)
-		.map(([path, { version, integrity }]) => ({ name: path.replace(INSTALLED, ''), version, integrity }));
+		.map(([path, { version, integrity }]) => ({ path, name: path.replace(INSTALLED, ''), version, integrity }));
 
 /** Returns what is wrong with an entry by itself. */
 function problemsOfEntry(entry, packages, readme) {
@@ -89,6 +93,15 @@ export function checkThirdParty(root) {
 		...folders
 			.filter((folder) => list.every(({ vendor }) => vendor !== folder))
 			.map((folder) => `${VENDOR}/${folder} is in no entry`),
+		...list
+			.filter(({ vendor }) => folders.includes(vendor))
+			.flatMap(({ vendor, files = {} }) =>
+				readdirSync(join(root, VENDOR, vendor), { recursive: true, withFileTypes: true })
+					.filter((entry) => !entry.isDirectory())
+					.map((entry) => relative(join(root, VENDOR, vendor), join(entry.parentPath, entry.name)))
+					.filter((file) => !Object.hasOwn(files, file) && !ABOUT_VENDOR.includes(file))
+					.map((file) => `${VENDOR}/${vendor}/${file} was not scanned`),
+			),
 		...list.flatMap(({ vendor, files = {} }) =>
 			Object.entries(files)
 				.filter(([file, sum]) => {

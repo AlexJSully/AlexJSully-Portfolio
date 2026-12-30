@@ -76,10 +76,15 @@ function fromOthers({ id, text, files = [] }, statements, taken) {
 	return best && best.shared <= MAX_SHARED ? best.evidence : null;
 }
 
-/** Returns lines of a file of the project that no statement is about, or `null` when none was found. */
-async function fromProject({ text }, statements, commits, seed) {
+/**
+ * Returns lines of a file of the project that no statement is about, or `null` when none was found. Ones that another decoy
+ * has are taken only in a project without others.
+ */
+async function fromProject({ text }, statements, taken, commits, seed) {
 	const named = new Set(statements.flatMap(({ files = [] }) => files));
 	const paths = (await commits.list('head')).filter((path) => !named.has(path) && !NOT_CODE.test(path));
+
+	let shared = null;
 
 	for (const path of shuffled(paths, seed, String).slice(0, MAX_TRIES)) {
 		const content = (await commits.getFile('head', path)) ?? '';
@@ -98,12 +103,18 @@ async function fromProject({ text }, statements, commits, seed) {
 			},
 		];
 
-		if (sharedWords(text, evidence) <= MAX_SHARED) {
+		if (sharedWords(text, evidence) > MAX_SHARED) {
+			continue;
+		}
+
+		if (!taken.has(evidence[0].name)) {
 			return evidence;
 		}
+
+		shared ??= evidence;
 	}
 
-	return null;
+	return shared;
 }
 
 /**
@@ -148,7 +159,7 @@ export async function makeDecoys(waiting, statements, attempt, commits, behaviou
 
 		const evidence =
 			fromOthers(statement, statements, taken) ??
-			(await fromProject(statement, statements, commits, `${seed} ${statement.id}`));
+			(await fromProject(statement, statements, taken, commits, `${seed} ${statement.id}`));
 
 		if (evidence) {
 			decoys.push({ ...statement, evidence });

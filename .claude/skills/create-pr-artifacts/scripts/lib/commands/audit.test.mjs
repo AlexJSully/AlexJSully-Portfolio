@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { DATA, GITHUB, auditWith, buildWith, newRun } from '../../test-support/build-run.mjs';
-import { auditFiles } from '../audit/questions.mjs';
+import { questionsOf } from '../audit/audit.mjs';
+import { auditFiles, auditId } from '../audit/questions.mjs';
 import { EXIT } from '../core/cli-error.mjs';
+import { openCommits } from '../project/commits.mjs';
 import { audit } from './audit.mjs';
 
 let run;
@@ -31,14 +33,17 @@ describe('audit', () => {
 		assert.deepEqual(inOut().toSorted(), ['architecture.html', 'code-tour.html']);
 	});
 
-	it('approves nothing when one decoy was approved, and asks again with other questions', async () => {
+	it('approves nothing when one decoy was approved, and asks again with other questions, without naming the decoys', async () => {
 		const before = questions();
 
 		await assert.rejects(
 			auditWith(run, () => 'yes'),
 			({ exitCode, message }) => {
 				assert.equal(exitCode, EXIT.needsAudit);
-				assert.match(message, /^Nothing was approved\. The evidence beside \d+, \d+ is about something else/);
+				assert.match(
+					message,
+					/^Nothing was approved\. 2 of the answers are yes to a statement whose evidence is/,
+				);
 
 				return true;
 			},
@@ -48,6 +53,27 @@ describe('audit', () => {
 		assert.notEqual(questions(), before);
 		await assert.rejects(audit(run, GITHUB), { exitCode: EXIT.needsAudit, message: /^Answer \S+ first/ });
 		assert.equal((await auditWith(run)).isDone, true);
+	});
+
+	it('never asks the same again after a decoy was approved, also when a single statement waits', async () => {
+		const { pages } = JSON.parse(readFileSync(join(run.dir, 'records', 'statements.json'), 'utf8'));
+		const [, ...others] = Object.values(pages).flatMap(({ statements }) => statements);
+		const idNow = async () => auditId(await questionsOf(run, openCommits(run, GITHUB)));
+
+		run.approved = Object.fromEntries(others.map((id) => [id, { by: 'Model 2', isFresh: true }]));
+
+		for (let redone = 0; redone < 30; redone += 1) {
+			run.audits = { redone };
+
+			const asked = await idNow();
+
+			await assert.rejects(
+				auditWith(run, () => 'yes'),
+				{ message: /^Nothing was approved\. 1 of the answers is yes/ },
+			);
+			assert.notEqual(await idNow(), asked);
+			assert.equal(existsSync(auditFiles(run.dir).answers), false);
+		}
 	});
 
 	it('names each statement that does not hold, finishes the other pages, and asks only about the rest', async () => {
@@ -62,7 +88,7 @@ describe('audit', () => {
 			/Found wrong \(1\):\n- architecture\.summary: "New part\."\n {2}the code only splits a line/,
 		);
 		assert.match(text, /Correct or remove each in the data file/);
-		assert.match(text, /1 statement waits for an answer/);
+		assert.doesNotMatch(text, /Now audit them/);
 		assert.deepEqual(inOut(), ['code-tour.html']);
 
 		const corrected = { ...DATA, architecture: { ...DATA.architecture, summary: 'Splits a line.[^parser]' } };
@@ -72,6 +98,25 @@ describe('audit', () => {
 		assert.doesNotMatch(questions(), /Reads input\./);
 		assert.equal((await auditWith(run)).isDone, true);
 		assert.deepEqual(inOut().toSorted(), ['architecture.html', 'code-tour.html']);
+	});
+
+	it('does not ask about a statement that was found wrong until the data says something else', async () => {
+		const isSummary = ({ path }) => path === 'architecture.summary';
+		const approveAll = ({ isDecoy }) => (isDecoy ? 'no: it is about something else' : 'yes');
+
+		await auditWith(run, ({ statement, isDecoy }) =>
+			isDecoy || isSummary(statement) ? 'no: the code only splits a line' : 'yes',
+		);
+
+		const refused = {
+			exitCode: EXIT.needsAudit,
+			message: /^Found wrong \(1\):\n- architecture\.summary: "New part/,
+		};
+
+		await assert.rejects(auditWith(run, approveAll), refused);
+		await buildWith(run, DATA);
+		await assert.rejects(auditWith(run, approveAll), refused);
+		assert.deepEqual(inOut(), ['code-tour.html']);
 	});
 
 	it('says so when the project had nothing to test the audit with', async () => {

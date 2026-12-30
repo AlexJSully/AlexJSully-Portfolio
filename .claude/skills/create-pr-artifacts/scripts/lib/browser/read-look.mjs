@@ -248,7 +248,7 @@ export async function readPageLook(browser, url, report) {
 	}
 
 	return themes.light || themes.dark
-		? { ...themes, ...first, groups: groups.light && groups.dark ? groups : null }
+		? { ...themes, ...first, groups: groups.light || groups.dark ? groups : null }
 		: null;
 }
 
@@ -265,11 +265,14 @@ function joinGroups(shown, written) {
 		return shown ?? written ?? null;
 	}
 
-	const join = ({ named, palette, syntax }, other) => ({
-		named: { ...other.named, ...named },
-		palette: [...new Set([...palette, ...other.palette])],
-		syntax: { ...other.syntax, ...syntax },
-	});
+	const join = (one, other) =>
+		one && other
+			? {
+					named: { ...other.named, ...one.named },
+					palette: [...new Set([...one.palette, ...other.palette])],
+					syntax: { ...other.syntax, ...one.syntax },
+				}
+			: (one ?? other);
 
 	return { light: join(shown.light, written.light), dark: join(shown.dark, written.dark) };
 }

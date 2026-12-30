@@ -2,7 +2,7 @@
 // what an auditor compares it with.
 import { NOTICES } from '../../../render/contract-map.mjs';
 import { listOf } from '../forms/checker.mjs';
-import { numberedLines } from './locate.mjs';
+import { cut, numberedLines } from './locate.mjs';
 
 /** The labels of diagrams, which are audited with their diagram, and what only names a term or a source. */
 const ELSEWHERE = /^(?:terms|sources)\b|\.(?:nodes|edges|groups)\[/;
@@ -47,7 +47,7 @@ async function readDefinition(entry, side, when, commits) {
 	return [
 		{
 			name: `${file}, lines ${first} to ${last}, ${when} the change`,
-			text: numberedLines(await commits.getFile(side, file), [first, Math.min(last, first + MAX_LINES - 1)], 0),
+			text: cut(numberedLines(await commits.getFile(side, file), [first, last], 0), MAX_LINES),
 		},
 	];
 }

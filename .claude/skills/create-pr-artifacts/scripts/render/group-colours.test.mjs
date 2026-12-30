@@ -83,4 +83,15 @@ describe('pickGroupColours', () => {
 
 		assert.deepEqual(own, ['made']);
 	});
+
+	it('takes no warning colour on which neither dark nor light text can be read', () => {
+		const tokens = { named: { attention: '#ea580c' }, palette: [], syntax: {} };
+
+		for (const theme of ['light', 'dark']) {
+			const picked = pickGroupColours(SURFACES[theme], tokens);
+
+			assert.equal(picked.own.includes('attention'), false);
+			checkSet(theme, picked);
+		}
+	});
 });

@@ -139,6 +139,23 @@ describe('combineLooks', () => {
 		assert.deepEqual([look.light, look.dark, look.source], [page.light, null, 'its running page']);
 	});
 
+	it('joins the colours of tags, also where one side has none for a theme', () => {
+		const group = (named, palette = []) => ({ named, palette, syntax: {} });
+		const look = combineLooks(
+			{ ...page, groups: { light: group({ new: '#008800' }, ['#111111']), dark: null } },
+			{
+				...files,
+				groups: { light: group({ new: '#00ff00', removed: '#aa0000' }), dark: group({ new: '#55ff55' }) },
+			},
+			'web',
+		);
+
+		assert.deepEqual(look.groups, {
+			light: group({ new: '#008800', removed: '#aa0000' }, ['#111111']),
+			dark: group({ new: '#55ff55' }),
+		});
+	});
+
 	it('keeps what the files say without a page', () => {
 		assert.equal(combineLooks(null, files, 'web'), files);
 		assert.equal(combineLooks(page, null, 'web').light, page.light);

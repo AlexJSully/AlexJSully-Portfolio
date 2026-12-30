@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { commitsOf } from '../../../test-support/commits.mjs';
 import { ARCHITECTURE, COMMITS, GOOD } from '../../../test-support/forms.mjs';
 import { proveDiagrams } from './diagrams.mjs';
 
@@ -93,6 +94,20 @@ describe('proveDiagrams', () => {
 
 		assert.match(before.text, /Arrows:\n- A -> B: saves$/);
 		assert.equal(before.evidence[0].name, 'No code');
+	});
+
+	it('says when a box stands for more code than an auditor is shown', async () => {
+		const nodes = [
+			{ id: 'a', label: 'A', shape: 'function', files: [{ path: 'long.ts' }] },
+			{ id: 'b', label: 'B', shape: 'function', files: [{ path: 'long.ts', lines: [3, 4] }] },
+		];
+		const [{ evidence }] = await proveDiagrams(
+			{ architecture: { after: { nodes, edges: [] } } },
+			commitsOf({ 'head:long.ts': Array(20).fill('x').join('\n') }),
+		);
+
+		assert.match(evidence[0].text, /\n> 14: x\n\(6 more lines\)$/);
+		assert.equal(evidence[1].text, '> 3: x\n> 4: x');
 	});
 
 	it('returns none for artifacts that are left out or skipped', async () => {

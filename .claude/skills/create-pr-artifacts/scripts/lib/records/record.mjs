@@ -78,8 +78,13 @@ export function recordOf(name, run, { form, measured }) {
 	return { name, pr: { ...Object.fromEntries(ABOUT.map((key) => [key, run[key]])), files }, form, measured };
 }
 
-/** Returns the path of a file with something that a run keeps. */
-const fileOf = (dir, name) => join(dir, 'records', `${name}.json`);
+/**
+ * Returns the path of a file with something that a run keeps.
+ *
+ * @param {string} dir The run's folder.
+ * @param {string} name What it is called.
+ */
+export const fileOf = (dir, name) => join(dir, 'records', `${name}.json`);
 
 /**
  * Writes something that a run keeps.

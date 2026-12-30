@@ -54,6 +54,17 @@ describe('readThemeFiles', () => {
 	});
 });
 
+describe('readThemeFiles, with comments', () => {
+	it('leaves out a colour that is commented out, and none after an address', () => {
+		assert.deepEqual(
+			readThemeFiles([
+				`{ // success: '#00ff00',\n docs: 'https://a.example.com', error: '#c62828',\n// warning: '#ffb300'\n}`,
+			]),
+			[['error', '#c62828']],
+		);
+	});
+});
+
 describe('readGroups', () => {
 	it('reads each theme, follows references, and adds a theme that is written as code', () => {
 		const groups = readGroups(
@@ -66,6 +77,13 @@ describe('readGroups', () => {
 
 		assert.deepEqual(groups.light.named, { new: '#0a7d33', removed: '#c62828' });
 		assert.deepEqual(groups.dark.named, { new: '#5ee08a', removed: '#c62828' });
+	});
+
+	it('keeps the colours of a theme when the other one has none', () => {
+		const groups = readGroups(['@media (prefers-color-scheme:dark){:root{--success:#5ee08a}}']);
+
+		assert.equal(groups.light, null);
+		assert.deepEqual(groups.dark.named, { new: '#5ee08a' });
 	});
 
 	it('returns nothing for a project without colours', () => {

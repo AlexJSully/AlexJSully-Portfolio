@@ -97,6 +97,9 @@ const WHITE = [255, 255, 255];
 /** How many steps a colour takes on its way to black or white. */
 const STEPS = 20;
 
+/** Returns the colour of text on a filled background that is easier to read there. */
+const inkOn = (colour) => (contrast(DARK_INK, colour) >= contrast(WHITE, colour) ? DARK_INK : WHITE);
+
 /** Returns the background of a tag, which has a little of the colour of its text. */
 const tintOf = (card, colour) => mix(card, colour, TINT);
 
@@ -188,8 +191,13 @@ export function pickGroupColours(surfaces, tokens) {
 	const [page, card, inset, fg] = ['page', 'card', 'inset', 'fg'].map((name) => parseColour(surfaces[name]));
 	const theme = isDark(card) ? 'dark' : 'light';
 	const none = { named: {}, palette: [], syntax: {} };
-	const write = (group, colour) =>
-		group === 'attention' ? colour : readableOnTint(colour, [page, card, inset], card);
+	const write = (group, colour) => {
+		if (group !== 'attention') {
+			return readableOnTint(colour, [page, card, inset], card);
+		}
+
+		return contrast(inkOn(colour), colour) >= READABLE ? colour : null;
+	};
 	const found = pickApart(DEFAULTS[theme], tokens ?? none, write) ?? pickApart(DEFAULTS[theme], none, write);
 
 	if (!found) {
@@ -197,7 +205,6 @@ export function pickGroupColours(surfaces, tokens) {
 	}
 
 	const { picked, own } = found;
-	const ink = contrast(DARK_INK, picked.attention) >= contrast(WHITE, picked.attention) ? DARK_INK : WHITE;
 	const tints = Object.fromEntries(TINTED.map((group) => [group, tintOf(card, picked[group])]));
 	const behindCode = [inset, card, tints.new, tints.removed, tints.changed];
 	const syntax = SYNTAX_KINDS.map((kind) => {
@@ -213,7 +220,7 @@ export function pickGroupColours(surfaces, tokens) {
 			]),
 		),
 		attention: picked.attention,
-		'on-attention': ink,
+		'on-attention': inkOn(picked.attention),
 		...Object.fromEntries(syntax),
 	};
 

@@ -147,6 +147,32 @@ describe('the zoom of a diagram', () => {
 		assert.equal(await width(), wide);
 	});
 
+	it('ends a drag whose button was let go outside of the diagram', async () => {
+		await press('Zoom in');
+		await first().evaluate((frame) => {
+			const send = (type, x, buttons) =>
+				frame.dispatchEvent(
+					new PointerEvent(type, {
+						bubbles: true,
+						pointerId: 1,
+						isPrimary: true,
+						button: 0,
+						buttons,
+						clientX: x,
+						clientY: 150,
+						screenX: x,
+						screenY: 150,
+					}),
+				);
+
+			frame.scrollTo(100, 0);
+			send('pointerdown', 300, 1);
+			send('pointermove', 290, 0);
+			send('pointermove', 200, 0);
+		});
+		assert.equal(await first().evaluate((frame) => frame.scrollLeft), 100);
+	});
+
 	it('zooms both sides together with its buttons, and leaves another diagram alone', async () => {
 		await press('Zoom in');
 		assert.deepEqual([await width(), await width('two'), await width('other')], [1000, 1000, 800]);

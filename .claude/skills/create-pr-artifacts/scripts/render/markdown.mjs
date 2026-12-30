@@ -4,7 +4,7 @@ import { escapeHtml } from './html.mjs';
 import { isOutside } from './link.mjs';
 
 /** Text between two single backticks, a web address, or a name that GitHub would notify. */
-const SHOWN_AS_CODE = /((?<!`)`[^`]+`(?!`)|(?:https?:\/\/|www\.)[^\s`]+|(?<![\w`])@[\w/-]+)/i;
+const SHOWN_AS_CODE = /((?<!`)`[^`]+`(?!`)|(?:https?:\/\/|www\.)[^\s`]+|(?<!\w)@[\w@/-]+)/i;
 
 /**
  * Puts text on one line and escapes the characters that Markdown or HTML would read as markup. Code stays code, and
@@ -17,14 +17,31 @@ export function escapeMarkdown(text) {
 	return text
 		.replace(/\s+/g, ' ')
 		.split(SHOWN_AS_CODE)
-		.map((part, index) => {
+		.map((part, index, parts) => {
 			if (index % 2 === 0) {
-				return part.replace(/[\\`*_~[\]<>#|]/g, '\\$&');
+				// Two parts of code in a row need a space, because their backticks would join.
+				return part === '' && index > 0 && index < parts.length - 1
+					? ' '
+					: part.replace(/[\\`*_~[\]<>#|&]/g, '\\$&');
 			}
 
 			return part.startsWith('`') ? part : `\`${part}\``;
 		})
 		.join('');
+}
+
+/** Returns backticks that no run of them in a text is as long as, and at least some. */
+function marksAround(text, least) {
+	const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+
+	return '`'.repeat(Math.max(least, longest + 1));
+}
+
+/** Writes a line of code between backticks. */
+function codeSpan(line) {
+	const marks = marksAround(line, 2);
+
+	return `${marks} ${line.trim()} ${marks}`;
 }
 
 /**
@@ -35,8 +52,7 @@ export function escapeMarkdown(text) {
  * @returns {string} Markdown.
  */
 export function fence(text, language = '') {
-	const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-	const marks = '`'.repeat(longest + 1);
+	const marks = marksAround(text, 3);
 
 	return `${marks}${language}\n${text.trimEnd()}\n${marks}`;
 }
@@ -78,14 +94,7 @@ export function createCitations({ repo }, sources = {}) {
 		const named = url ? `[${escapeMarkdown(name)}](${url})` : escapeMarkdown(name);
 		const outside = url && isOutside(url, repo) ? ' (external: not checked, and may be dangerous)' : '';
 		const words = quote
-			? `: ${
-					kind === 'code'
-						? quote
-								.split('\n')
-								.map((line) => `\`\` ${line.trim()} \`\``)
-								.join(' ')
-						: `"${escapeMarkdown(quote)}"`
-				}`
+			? `: ${kind === 'code' ? quote.split('\n').map(codeSpan).join(' ') : `"${escapeMarkdown(quote)}"`}`
 			: '';
 
 		return `${named}${outside}${about ? `. ${escapeMarkdown(about)}` : ''}${words}`;

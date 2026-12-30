@@ -150,7 +150,7 @@ function checkMadeWith(check, madeWith) {
 }
 
 /** Checks why an artifact was made, which rests on what the data says about the change. */
-function checkChosen(check, chosen, name, { purpose, usedBy, behaviours } = {}) {
+function checkChosen(check, chosen, name, { purpose, usedBy, behaviours }) {
 	if (chosen !== ASKED) {
 		check.statement(chosen, `${name}.chosen`, MAX_CHOSEN, {
 			beside: [{ form: { purpose, usedBy, behaviours }, name: 'What the change does' }],
@@ -281,7 +281,7 @@ export async function checkData(data, { applies, ruledOut, pull, commits, docs =
 		} else {
 			const { chosen, ...own } = form;
 
-			checkChosen(check, chosen, name, data.change);
+			checkChosen(check, chosen, name, data.change ?? {});
 			await FORMS[name].check(check, own, name, {
 				...context,
 				behaviours,
@@ -298,7 +298,7 @@ export async function checkData(data, { applies, ruledOut, pull, commits, docs =
 
 	for (const [path, files] of filesIn(data)) {
 		files.forEach((file, index) => {
-			const kept = added.find(({ path }) => path === file?.path);
+			const kept = added.find((each) => each?.path === file?.path);
 
 			if (kept && kept.text !== file.text) {
 				check.add(`${path}[${index}]`, `"${file.path}" is also in another artifact, with another text`);

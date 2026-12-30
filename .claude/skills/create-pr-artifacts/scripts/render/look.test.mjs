@@ -116,6 +116,24 @@ describe('the groups of a look', () => {
 
 		assert.match(style, /--made:light-dark\(/);
 		assert.match(style, /--page:light-dark\(#f6f8fa,#010409\)/);
+		assert.match(style, /--made:[^\n]*\n@media \(prefers-contrast:more\)/, 'the setting of the reader wins');
+	});
+});
+
+describe('a look whose warning colour hides every text on it', () => {
+	const attention = { named: { attention: '#ea580c' }, palette: [], syntax: {} };
+	const groups = { light: attention, dark: attention };
+
+	it('keeps its own page, with the standard warning colour', () => {
+		assert.ok(standardGroups({ ...LOOK, groups }).includes('attention'));
+		assert.match(lookStyle({ ...LOOK, groups }), /--page:light-dark\(#f4f1ea,#14171b\)/);
+	});
+
+	it('gives the standard page its groups', () => {
+		assert.match(
+			lookStyle({ dir: '', source: null, light: null, dark: null, icon: null, name: null, groups }),
+			/--attention:light-dark\(#ffd33d,#ffd33d\)/,
+		);
 	});
 });
 

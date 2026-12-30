@@ -69,7 +69,13 @@ const RUNNERS = new Map([
 	['php', { readsInput: true, comment: '//|#', inline: ['-r'], takes: ['-d', '-c'] }],
 	['lua', { readsInput: true, comment: '--', inline: ['-e'], loads: ['-l'] }],
 	['rscript', { inline: ['-e'] }],
-	['go', { words: ['run'], takes: ['-tags', '-C'] }],
+	[
+		'go',
+		{
+			words: ['run', 'test'],
+			takes: ['-tags', '-C', '-bench', '-benchtime', '-count', '-cpu', '-run', '-timeout'],
+		},
+	],
 	['java', { takes: ['-cp', '-classpath', '--class-path'] }],
 	...['bash', 'sh', 'zsh', 'fish', 'dash', 'ksh', 'pwsh', 'powershell'].map((name) => [name, SHELL]),
 	...['source', '.'].map((name) => [name, {}]),

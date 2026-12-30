@@ -11,7 +11,7 @@ const COMPARED =
 /** A comparison, such as `3 times faster`, `67% lower`, `twice as fast` or `by 40%`. */
 const COMPARISON = new RegExp(
 	[
-		String.raw`(?:${NUMBER}\s*(?:%|percent|x|×|times|-?fold)|\b(?:twice|two|three|four|five|ten|many)(?:\s+times)?|\bhalf)\s+(?:as\s+(?:fast|slow|quick|small|large|big|light|heavy|long|short|much|many|often|high|low)|the\s+(?:time|size|memory|cost))\b`,
+		String.raw`(?:${NUMBER}\s*(?:%|percent|x|×|times|-?fold)|\b(?:twice|(?:two|three|four|five|ten|many)\s+times)|\bhalf)\s+(?:as\s+(?:fast|slow|quick|small|large|big|light|heavy|long|short|much|many|often|high|low)|the\s+(?:time|size|memory|cost))\b`,
 		String.raw`(?:${NUMBER}\s*(?:%|percent|x|×|times|-?fold)|\b(?:two|three|four|five|ten|many)\s+times)\s+${COMPARED}\b`,
 		String.raw`\bby\s+(?:(?:about|around|almost|nearly|over|up to|more than)\s+)?${NUMBER}\s*(?:%|percent\b)`,
 		String.raw`${NUMBER}\s*(?:x|×|-?fold)\s+(?:speed-?up|improvement|increase|decrease|reduction)\b`,
