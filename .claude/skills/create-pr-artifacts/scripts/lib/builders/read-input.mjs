@@ -4,9 +4,9 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix, relative, sep } from 'node:path';
 import { CliError } from '../core/cli-error.mjs';
-import { code } from '../core/code-span.mjs';
-import { cleanOutput } from '../core/guard.mjs';
-import { run as runProgram } from '../core/processes.mjs';
+import { run as runProgram } from '../core/processes/processes.mjs';
+import { code } from '../core/text/code-span.mjs';
+import { cleanOutput } from '../core/text/guard.mjs';
 import { isFileInside, sideDir } from '../project/workspace.mjs';
 
 /** How many rows of the list a scene shows, unless the opened files need more, and the most lines of a file. */

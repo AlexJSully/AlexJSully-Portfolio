@@ -1,8 +1,8 @@
 // Explains one term: in simple words first, then as a drawing where it has one, in technical words, and with an example.
 // The pages on which a reader can go on stand at the end.
-import { MARKER } from '../../lib/core/markers.mjs';
-import { LEAST_TOUCH, MADE_UP, escapeHtml, inlineCode } from '../html.mjs';
-import { renderLink } from '../link.mjs';
+import { MARKER } from '../../lib/core/text/markers.mjs';
+import { LEAST_TOUCH, MADE_UP, escapeHtml, inlineCode } from '../text/html.mjs';
+import { renderLink } from '../text/link.mjs';
 import { renderIdea } from './idea.mjs';
 
 /** Style of one term. */
@@ -48,8 +48,8 @@ function renderReads(pr, technical, sources) {
  * Renders one term.
  *
  * @param {Parameters<typeof renderLink>[0]} pr The repository of the pull request.
- * @param {import('../glossary.mjs').Term} term The term.
- * @param {Record<string, import('../sources.mjs').Source>} sources The sources by name.
+ * @param {import('./glossary.mjs').Term} term The term.
+ * @param {Record<string, import('../page/sources.mjs').Source>} sources The sources by name.
  * @param {boolean} isShown Whether it is the one that the glossary shows at first.
  * @returns {string} HTML.
  */

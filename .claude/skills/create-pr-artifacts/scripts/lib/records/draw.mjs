@@ -32,8 +32,8 @@ export const fileNameOf = (name) => `${name}.${name === 'demo' ? 'md' : 'html'}`
  * Draws a page.
  *
  * @param {import('./record.mjs').PageRecord} record What the page is drawn from.
- * @param {import('../../render/page.mjs').PullRequest['audit']} [audit] Who checked it. A page without it is a draft.
- * @param {import('../../render/code.mjs').Wanted[]} [wanted] Takes the code on the page that could have colours.
+ * @param {import('../../render/page/page.mjs').PullRequest['audit']} [audit] Who checked it. A page without it is a draft.
+ * @param {import('../../render/text/code.mjs').Wanted[]} [wanted] Takes the code on the page that could have colours.
  * @returns {string} HTML, or Markdown for a demo.
  */
 export const drawRecord = ({ name, pr, form, measured }, audit, wanted) =>

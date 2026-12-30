@@ -1,6 +1,6 @@
 // Finds what a project looks like, from its own files: its colours, corner radius, font, icon and name. Doubt means no look.
 import { posix } from 'node:path';
-import { BRAND_COLOUR, colourfulness, hexOf, isDark, parseColour } from '../core/colour.mjs';
+import { BRAND_COLOUR, colourfulness, hexOf, isDark, parseColour } from '../core/colour/colour.mjs';
 import { kindOf } from '../pull-request/applicability.mjs';
 import { PROJECT_FILE, folderOf, foldersAbove, parseManifest } from './detect-app.mjs';
 import { readGroups, readTokens } from './read-tokens.mjs';
@@ -19,7 +19,7 @@ import { readGroups, readTokens } from './read-tokens.mjs';
  * @property {string | null} source Where the colours are from, or `null` without any.
  * @property {Colours | null} light Colours of the light theme, if it has one.
  * @property {Colours | null} dark Colours of the dark theme, if it has one.
- * @property {Record<'light' | 'dark', import('../../render/group-colours.mjs').GroupTokens | null> | null} [groups] The colours with
+ * @property {Record<'light' | 'dark', import('../../render/colours/group-colours.mjs').GroupTokens | null> | null} [groups] The colours with
  *     which it tells things apart, if it has any.
  * @property {string | null} radius Radius of its corners, as CSS.
  * @property {string | null} font Names of its fonts, as CSS.

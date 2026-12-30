@@ -1,5 +1,5 @@
 // Counts in one sentence what a performance comparison found, above the cards that name each figure.
-import { plural } from '../html.mjs';
+import { plural } from '../text/html.mjs';
 import { SMALLEST_SHARE, isClear, isUnchanged, limitsOf, shareOf, toneOfRuns } from './figures.mjs';
 import { total } from './sizes.mjs';
 

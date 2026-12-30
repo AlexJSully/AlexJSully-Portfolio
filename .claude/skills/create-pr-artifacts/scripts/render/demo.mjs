@@ -1,19 +1,19 @@
 // Writes the Markdown of the demo. GitHub plays an attached video only in a Markdown artifact.
-import { redact } from '../lib/core/guard.mjs';
-import { shortSha } from '../lib/core/short-sha.mjs';
-import { allTerms, patternOf, termLine } from './glossary.mjs';
-import { plural } from './html.mjs';
-import { createCitations, escapeMarkdown, fence, fold } from './markdown.mjs';
-import { describeCheck, quote, serveCommands, setUp } from './methods.mjs';
-import { describeOrigin, explainKind } from './origin.mjs';
-import { SKILL_SOURCES } from './skill-terms.mjs';
-import { describeThirdParty, nameThirdParty, splitThirdParty } from './third-party.mjs';
+import { redact } from '../lib/core/text/guard.mjs';
+import { shortSha } from '../lib/core/text/short-sha.mjs';
+import { allTerms, patternOf, termLine } from './glossary/glossary.mjs';
+import { SKILL_SOURCES } from './glossary/skill-terms.mjs';
+import { describeCheck, quote, serveCommands, setUp } from './page/methods.mjs';
+import { describeOrigin, explainKind } from './page/origin.mjs';
+import { describeThirdParty, nameThirdParty, splitThirdParty } from './page/third-party.mjs';
+import { plural } from './text/html.mjs';
+import { createCitations, escapeMarkdown, fence, fold } from './text/markdown.mjs';
 
 /**
  * Renders the demo's text. The video stands in a paragraph of its own, which is the form that
  * `gh pr-artifact` turns into a player.
  *
- * @param {import('./page.mjs').PullRequest & { app: import('../lib/project/detect-app.mjs').App }} pr The pull request.
+ * @param {import('./page/page.mjs').PullRequest & { app: import('../lib/project/detect-app.mjs').App }} pr The pull request.
  * @param {object} demo
  * @param {string} demo.title What the video shows.
  * @param {string} demo.summary What to notice in it.

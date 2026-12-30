@@ -1,6 +1,6 @@
 // Draws the sizes of files on both commits: by kind, and for each file that changed.
-import { escapeHtml, plural, scrollable } from '../html.mjs';
-import { renderFold, renderSection } from '../section.mjs';
+import { renderFold, renderSection } from '../parts/section.mjs';
+import { escapeHtml, plural, scrollable } from '../text/html.mjs';
 import { formatBytes, formatChange, toneOf } from './figures.mjs';
 
 /** The most files listed one by one. */

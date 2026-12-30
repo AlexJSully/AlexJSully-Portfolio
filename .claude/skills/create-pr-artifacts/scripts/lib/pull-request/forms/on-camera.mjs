@@ -1,7 +1,7 @@
 // Keeps what the agent made for a demo out of its video: every command, page and line of output on screen has to be one
 // that the project has without the demo's own files.
 import { posix } from 'node:path';
-import { escapePattern } from '../../core/guard.mjs';
+import { escapePattern } from '../../core/text/guard.mjs';
 import { SERVER_COMMAND } from '../../project/detect-app.mjs';
 import { readCommandLine } from './command-line.mjs';
 

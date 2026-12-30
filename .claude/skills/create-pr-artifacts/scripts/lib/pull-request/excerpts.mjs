@@ -1,5 +1,5 @@
 // Reads which lines a patch changes, and cuts the lines a tour stop shows out of a file.
-import { redactFile } from '../core/guard.mjs';
+import { redactFile } from '../core/text/guard.mjs';
 
 /** The most lines one stop shows. The rest is one click away on GitHub. */
 export const MAX_EXCERPT_LINES = 40;

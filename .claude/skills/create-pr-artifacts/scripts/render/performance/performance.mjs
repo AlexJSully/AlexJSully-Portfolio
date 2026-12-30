@@ -2,11 +2,11 @@
 import { posix } from 'node:path';
 import { median } from '../../lib/measure/series.mjs';
 import { readCommandLine } from '../../lib/pull-request/forms/command-line.mjs';
-import { renderChip } from '../chip.mjs';
-import { escapeHtml, inlineCode, plural } from '../html.mjs';
-import { renderPage } from '../page.mjs';
-import { renderSection } from '../section.mjs';
-import { RECORDED } from '../sources.mjs';
+import { renderChip } from '../colours/chip.mjs';
+import { renderPage } from '../page/page.mjs';
+import { RECORDED } from '../page/sources.mjs';
+import { renderSection } from '../parts/section.mjs';
+import { escapeHtml, inlineCode, plural } from '../text/html.mjs';
 import {
 	FORMATS,
 	TONE_STYLE,
@@ -332,7 +332,7 @@ function renderSizeCharts({ built, pageLoad }) {
 /**
  * Renders the performance comparison.
  *
- * @param {import('../page.mjs').PullRequest} pr The pull request.
+ * @param {import('../page/page.mjs').PullRequest} pr The pull request.
  * @param {string} note What the change does that could affect size, speed, or memory.
  * @param {Measurement} measurement What was measured.
  * @returns {string} HTML.

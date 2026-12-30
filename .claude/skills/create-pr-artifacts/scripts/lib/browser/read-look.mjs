@@ -1,6 +1,6 @@
 // Reads what an application looks like from its running page, where every style sheet has already been combined.
-import { code } from '../core/code-span.mjs';
-import { BRAND_COLOUR, LEAST_PAIR, colourfulness, contrast, hexOf, isDark } from '../core/colour.mjs';
+import { BRAND_COLOUR, LEAST_PAIR, colourfulness, contrast, hexOf, isDark } from '../core/colour/colour.mjs';
+import { code } from '../core/text/code-span.mjs';
 import { iconAddress, nameToShow } from '../project/find-look.mjs';
 import { sortGroupTokens } from '../project/read-group-tokens.mjs';
 import { openPage } from './browser.mjs';

@@ -2,7 +2,7 @@
 import { statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { describeWaiting } from '../audit/audit.mjs';
-import { describeMemory } from '../core/heavy-work.mjs';
+import { describeMemory } from '../core/processes/heavy-work.mjs';
 import { clock } from '../core/run-state.mjs';
 import { settle } from '../pull-request/applicability.mjs';
 import { describeScreen } from '../pull-request/screen.mjs';

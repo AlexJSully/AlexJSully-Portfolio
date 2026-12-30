@@ -3,11 +3,10 @@
 import { sentOf } from '../../lib/runs/compare-runs.mjs';
 import { placeCalls } from '../../lib/runs/place-calls.mjs';
 import { MAX_SENT } from '../../lib/runs/stand-in.mjs';
-import { renderChip } from '../chip.mjs';
-import { escapeHtml, inlineCode, plural } from '../html.mjs';
-import { LINES_STYLE, placeOfText, renderEdit } from '../marked-lines.mjs';
-import { renderPage } from '../page.mjs';
-import { renderFold, renderSection } from '../section.mjs';
+import { renderChip } from '../colours/chip.mjs';
+import { renderPage } from '../page/page.mjs';
+import { RECORDED } from '../page/sources.mjs';
+import { renderFold, renderSection } from '../parts/section.mjs';
 import {
 	SITUATION_STYLE,
 	countRuns,
@@ -17,8 +16,9 @@ import {
 	renderAdded,
 	renderServices,
 	renderWay,
-} from '../situation.mjs';
-import { RECORDED } from '../sources.mjs';
+} from '../parts/situation.mjs';
+import { escapeHtml, inlineCode, plural } from '../text/html.mjs';
+import { LINES_STYLE, placeOfText, renderEdit } from '../text/marked-lines.mjs';
 import { nameAddresses } from './address.mjs';
 import { explainBehaviours } from './behaviour.mjs';
 import { describeCalls, listFigures } from './say-calls.mjs';

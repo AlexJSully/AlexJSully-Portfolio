@@ -9,7 +9,7 @@ import { describeResults } from './lib/commands/describe-results.mjs';
 import { forms } from './lib/commands/forms.mjs';
 import { publish } from './lib/commands/publish.mjs';
 import { CliError, EXIT, describeError } from './lib/core/cli-error.mjs';
-import { doAlone } from './lib/core/heavy-work.mjs';
+import { doAlone } from './lib/core/processes/heavy-work.mjs';
 import { cacheDir, loadRun, resumeClock, saveRun, stopClock } from './lib/core/run-state.mjs';
 import { completeApp } from './lib/project/detect-app.mjs';
 import { ensurePrepared } from './lib/project/workspace.mjs';

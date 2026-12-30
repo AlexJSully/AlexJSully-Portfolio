@@ -1,7 +1,7 @@
 // Names the calls that do something specific: a retry, a repeat, or a turn to another service. Any other call has no name.
-import { renderChip } from '../chip.mjs';
-import { escapeHtml } from '../html.mjs';
+import { renderChip } from '../colours/chip.mjs';
 import { formatMs } from '../performance/figures.mjs';
+import { escapeHtml } from '../text/html.mjs';
 
 /** What each behaviour means, in the order of the legend. */
 const MEANS = {

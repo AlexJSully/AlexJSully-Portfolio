@@ -4,17 +4,17 @@ import { describeStored, describeTyped, isStored, isTyped } from '../lib/browser
 import { choosePins } from '../lib/browser/compare-images.mjs';
 import { sayStep } from '../lib/browser/say-step.mjs';
 import { describeSetup } from '../lib/browser/scene-setup.mjs';
-import { shortSha } from '../lib/core/short-sha.mjs';
+import { shortSha } from '../lib/core/text/short-sha.mjs';
 import { kindOf } from '../lib/pull-request/applicability.mjs';
-import { renderChip } from './chip.mjs';
-import { compareStyle, renderChoices, renderComparison, renderModes } from './compare.mjs';
-import { escapeHtml, inlineCode, plural, renderMadeUp, scrollable } from './html.mjs';
-import { PORT, serveCommands, setUp } from './methods.mjs';
-import { renderPage } from './page.mjs';
-import { renderFold, renderSection } from './section.mjs';
-import { RECORDED } from './sources.mjs';
-import { ON_FOCUS } from './tip.mjs';
-import { renderViewer } from './viewer.mjs';
+import { renderChip } from './colours/chip.mjs';
+import { PORT, serveCommands, setUp } from './page/methods.mjs';
+import { renderPage } from './page/page.mjs';
+import { RECORDED } from './page/sources.mjs';
+import { compareStyle, renderChoices, renderComparison, renderModes } from './parts/compare.mjs';
+import { renderFold, renderSection } from './parts/section.mjs';
+import { ON_FOCUS } from './parts/tip.mjs';
+import { renderViewer } from './parts/viewer.mjs';
+import { escapeHtml, inlineCode, plural, renderMadeUp, scrollable } from './text/html.mjs';
 
 /** Limits that keep a page with many requests readable. */
 const MAX_LOG_ROWS = 25;
@@ -417,7 +417,7 @@ function describeMaking(pr, states) {
 /**
  * Renders the visual states of a pull request.
  *
- * @param {import('./page.mjs').PullRequest & { files: import('../lib/pull-request/github.mjs').ChangedFile[] }} pr The pull request.
+ * @param {import('./page/page.mjs').PullRequest & { files: import('../lib/pull-request/github.mjs').ChangedFile[] }} pr The pull request.
  * @param {CapturedState[]} states The states, each with the same sizes.
  * @param {'desktop' | 'mobile'} [preferred] The size to begin at.
  * @returns {string} HTML.

@@ -5,10 +5,10 @@ import { browserEnv } from '../browser/browser.mjs';
 import { recordCommand } from '../browser/record-demo.mjs';
 import { nameThings } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { code } from '../core/code-span.mjs';
-import { cleanOutput, privateValueProblems } from '../core/guard.mjs';
-import { insideThis } from '../core/heavy-work.mjs';
-import { withoutMarkers } from '../core/markers.mjs';
+import { insideThis } from '../core/processes/heavy-work.mjs';
+import { code } from '../core/text/code-span.mjs';
+import { cleanOutput, privateValueProblems } from '../core/text/guard.mjs';
+import { withoutMarkers } from '../core/text/markers.mjs';
 import {
 	appDir,
 	isFileInside,

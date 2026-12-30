@@ -1,5 +1,5 @@
 // The form of the performance comparison, and its checks.
-import { code } from '../../core/code-span.mjs';
+import { code } from '../../core/text/code-span.mjs';
 import { PAGE_FIGURES, USE_FIGURES, USUAL_FIGURES } from '../../measure/measure-page.mjs';
 import { findFixedWait, findTypedFigure } from './benchmark.mjs';
 import { MAX_CONTROL, checkScope } from './change.mjs';

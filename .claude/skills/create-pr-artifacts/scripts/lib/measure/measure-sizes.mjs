@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { openPage } from '../browser/browser.mjs';
 import { openingOf, visit } from '../browser/capture.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { run } from '../core/processes.mjs';
+import { run } from '../core/processes/processes.mjs';
 
 /** Where build tools put the files a visitor downloads, the most specific first. */
 export const OUTPUT_DIRS = [

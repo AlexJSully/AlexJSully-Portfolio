@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CliError } from '../core/cli-error.mjs';
-import { escapePattern, redact } from '../core/guard.mjs';
+import { escapePattern, redact } from '../core/text/guard.mjs';
 
 /** The most characters of a call that are kept: its address, by which calls are told apart, and one header. */
 const MAX_PATH = 4000;

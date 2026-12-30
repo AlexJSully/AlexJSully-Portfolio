@@ -1,5 +1,5 @@
 // Reads the colours of a design system that say something, such as success and error, and the rest of its palette.
-import { BRAND_COLOUR, colourfulness, hexOf, parseColour } from '../core/colour.mjs';
+import { BRAND_COLOUR, colourfulness, hexOf, parseColour } from '../core/colour/colour.mjs';
 
 /** What stands around the part of a name that says something: where a colour is used, and which step of a scale it is. */
 const BEFORE = '(?:(?:status|state|semantic|feedback|palette|fg|text|sys|ref|notification|alert)-)*';
@@ -60,7 +60,7 @@ const plainName = (name) =>
  * Sorts the colours of a design system by what their names say.
  *
  * @param {[string, string][]} properties The name and the value of each, without a reference to another one.
- * @returns {import('../../render/group-colours.mjs').GroupTokens | null} The colours, or `null` when there are none.
+ * @returns {import('../../render/colours/group-colours.mjs').GroupTokens | null} The colours, or `null` when there are none.
  */
 export function sortGroupTokens(properties) {
 	const colours = properties

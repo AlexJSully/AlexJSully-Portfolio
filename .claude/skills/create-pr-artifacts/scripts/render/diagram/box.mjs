@@ -1,5 +1,5 @@
 // Draws a box of a diagram: its shape, its text, and the data in it.
-import { escapeHtml } from '../html.mjs';
+import { escapeHtml } from '../text/html.mjs';
 import { markSamples, signLine } from './sample.mjs';
 import { LINE, drawShape, round, sizeOfShape, textAreaOf } from './shapes.mjs';
 
@@ -117,7 +117,7 @@ function rowsOf(faces, version) {
 /**
  * Returns the size of a box, which has room for every version of it.
  *
- * @param {{ faces: (import('../diagram.mjs').DiagramNode | null)[] }} node The box.
+ * @param {{ faces: (import('./diagram.mjs').DiagramNode | null)[] }} node The box.
  * @returns {{ width: number, height: number }} The size in pixels.
  */
 export function sizeOfBox({ faces }) {
@@ -150,7 +150,7 @@ function drawPaper(rows, { x, y }, width) {
 /**
  * Draws one version of a box.
  *
- * @param {{ faces: (import('../diagram.mjs').DiagramNode | null)[] }} node The box.
+ * @param {{ faces: (import('./diagram.mjs').DiagramNode | null)[] }} node The box.
  * @param {number} version Position of the version.
  * @param {{ x: number, y: number, width: number, height: number }} cell Its middle and its size.
  * @param {{ index: number, attributes: string }} options Its position among the boxes, and attributes for its group.

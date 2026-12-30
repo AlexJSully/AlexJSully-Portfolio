@@ -1,7 +1,7 @@
 // Follows records through the changed code of both commits where the data says how, and draws the architecture page.
-import { renderArchitecture } from '../../render/architecture.mjs';
-import { describeFlow, renderPipeline } from '../../render/pipeline.mjs';
-import { countRuns } from '../../render/situation.mjs';
+import { renderArchitecture } from '../../render/architecture/architecture.mjs';
+import { describeFlow, renderPipeline } from '../../render/architecture/pipeline.mjs';
+import { countRuns } from '../../render/parts/situation.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { SIDES } from '../project/workspace.mjs';
 import { stagesOf } from '../pull-request/forms/recorded.mjs';

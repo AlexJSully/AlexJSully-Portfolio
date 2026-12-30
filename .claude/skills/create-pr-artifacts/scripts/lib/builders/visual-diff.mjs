@@ -7,8 +7,8 @@ import { choosePins, compareCaptures, drawContactSheet, toWebp } from '../browse
 import { requireSameScene, shiftOfView, thingsApart } from '../browser/same-start.mjs';
 import { distance, nameThings, setupsOf } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { MAX_HTML_BYTES } from '../core/guard.mjs';
 import { closeAll, openAll } from '../core/open-all.mjs';
+import { MAX_HTML_BYTES } from '../core/text/guard.mjs';
 import { SIDES } from '../project/workspace.mjs';
 import { sizeOf, sizesOf } from '../pull-request/screen.mjs';
 import { inScene } from './live.mjs';

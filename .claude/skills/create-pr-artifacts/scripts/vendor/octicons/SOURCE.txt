@@ -4,7 +4,7 @@ Commit:  35b70b19ae02abf88ae6d91af1e523ac44b9d9eb
 Path:    icons/mark-github-16.svg
 Licence: MIT, in LICENSE.txt beside this file
 
-scripts/render/link.mjs draws this mark before each link that leads to GitHub.
+scripts/render/text/link.mjs draws this mark before each link that leads to GitHub.
 https://brand.github.com/foundations/logo lists that use: "Use a permitted
 GitHub logo to link to GitHub." It also says that the mark "should only appear
 in white, black, or in few cases grey or green", so it is drawn in black on a

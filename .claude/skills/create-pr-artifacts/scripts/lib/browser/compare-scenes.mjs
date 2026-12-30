@@ -1,7 +1,7 @@
 // Finds where a scene of a demo first looks or prints different on the base and the head commit.
 import { CliError } from '../core/cli-error.mjs';
-import { withoutPort } from '../core/guard.mjs';
 import { closeAll, openAll } from '../core/open-all.mjs';
+import { withoutPort } from '../core/text/guard.mjs';
 import { describeRegions, describeStep, failedStep, followSteps, settle, takeShot, visit } from './capture.mjs';
 import { compareCaptures } from './compare-images.mjs';
 import { FILMED, openPages, showPicture } from './record-scenes.mjs';

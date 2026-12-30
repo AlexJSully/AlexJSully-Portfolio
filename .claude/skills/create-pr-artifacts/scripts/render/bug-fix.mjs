@@ -1,11 +1,9 @@
 // Renders a bug fix: what went wrong beside what happens now, why it happened, and what keeps it from coming back.
-import { renderChip } from './chip.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural } from './html.mjs';
-import { renderLink } from './link.mjs';
-import { LINES_STYLE, placeOfText, renderBeside, renderEdit } from './marked-lines.mjs';
+import { renderChip } from './colours/chip.mjs';
 import { describeCalls } from './network/say-calls.mjs';
-import { renderPage } from './page.mjs';
-import { renderFold, renderSection } from './section.mjs';
+import { renderPage } from './page/page.mjs';
+import { RECORDED } from './page/sources.mjs';
+import { renderFold, renderSection } from './parts/section.mjs';
 import {
 	SITUATION_STYLE,
 	countRuns,
@@ -15,8 +13,10 @@ import {
 	renderAdded,
 	renderServices,
 	renderWay,
-} from './situation.mjs';
-import { RECORDED } from './sources.mjs';
+} from './parts/situation.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural } from './text/html.mjs';
+import { renderLink } from './text/link.mjs';
+import { LINES_STYLE, placeOfText, renderBeside, renderEdit } from './text/marked-lines.mjs';
 
 const STYLE = `
 .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px;align-items:start}

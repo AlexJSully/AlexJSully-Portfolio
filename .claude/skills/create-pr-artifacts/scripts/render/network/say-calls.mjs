@@ -1,6 +1,6 @@
 // Says in words how the calls of both commits compare.
-import { plural } from '../html.mjs';
 import { formatMs } from '../performance/figures.mjs';
+import { plural } from '../text/html.mjs';
 
 /** Writes a number of retries. */
 const sayRetries = (count) => (count === 1 ? '1 retry' : `${count} retries`);

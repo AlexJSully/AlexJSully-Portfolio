@@ -1,15 +1,15 @@
 // Renders the code tour: what to verify, how the change flows, and ordered stops that show the code.
 import { quoteNames } from '../lib/pull-request/code-names.mjs';
-import { renderChip } from './chip.mjs';
-import { dedent, holdCode } from './code.mjs';
-import { DIAGRAM_STYLE, renderDiagram } from './diagram.mjs';
+import { renderChip } from './colours/chip.mjs';
+import { DIAGRAM_STYLE, renderDiagram } from './diagram/diagram.mjs';
 import { renderShapes } from './diagram/shapes.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural } from './html.mjs';
-import { renderLink } from './link.mjs';
-import { readBoth } from './methods.mjs';
-import { renderPage } from './page.mjs';
-import { renderFold, renderSection } from './section.mjs';
-import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from './viewer.mjs';
+import { readBoth } from './page/methods.mjs';
+import { renderPage } from './page/page.mjs';
+import { renderFold, renderSection } from './parts/section.mjs';
+import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from './parts/viewer.mjs';
+import { dedent, holdCode } from './text/code.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural } from './text/html.mjs';
+import { renderLink } from './text/link.mjs';
 
 /**
  * One stop of the tour.
@@ -87,11 +87,11 @@ function renderStop(pr, stop, index, count) {
 /**
  * Renders the code tour.
  *
- * @param {import('./page.mjs').PullRequest} pr The pull request.
+ * @param {import('./page/page.mjs').PullRequest} pr The pull request.
  * @param {object} tour
  * @param {string} tour.summary What the change does.
  * @param {{ title: string, detail: string, stops: number[] }[]} tour.verify What a reviewer checks, with the stops that show it.
- * @param {{ title: string, nodes: import('./diagram.mjs').DiagramNode[], edges: import('./diagram.mjs').DiagramEdge[] } | null} tour.flow The flow diagram.
+ * @param {{ title: string, nodes: import('./diagram/diagram.mjs').DiagramNode[], edges: import('./diagram/diagram.mjs').DiagramEdge[] } | null} tour.flow The flow diagram.
  * @param {Stop[]} tour.stops The stops, in order.
  * @param {{ path: string, additions: number, deletions: number, status: string }[]} reviewable Every changed file a person reviews.
  * @returns {string} HTML.

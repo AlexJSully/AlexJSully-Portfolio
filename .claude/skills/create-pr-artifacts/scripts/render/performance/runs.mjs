@@ -1,7 +1,7 @@
 // Draws figures that were measured repeatedly on both commits: one dot for each run, beside what they come to.
 import { median } from '../../lib/measure/series.mjs';
-import { escapeHtml, inlineCode, scrollable } from '../html.mjs';
-import { renderFold, renderSection } from '../section.mjs';
+import { renderFold, renderSection } from '../parts/section.mjs';
+import { escapeHtml, inlineCode, scrollable } from '../text/html.mjs';
 import { FORMATS, renderName, renderRunsBadge, sayName, sayRuns, toneOfRuns } from './figures.mjs';
 import { TIMELINE_STYLE, renderTimeline } from './timeline.mjs';
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { pageProblems } from '../../lib/core/guard.mjs';
+import { pageProblems } from '../../lib/core/text/guard.mjs';
 import { assertClear } from '../../test-support/contrast.mjs';
 import { PULL, textOf } from '../../test-support/pull-request.mjs';
 import { describeMeasurement, hasDifference, renderPerformance, sizesDiffer } from './performance.mjs';

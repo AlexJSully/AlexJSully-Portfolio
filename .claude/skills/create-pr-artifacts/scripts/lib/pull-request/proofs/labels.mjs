@@ -1,6 +1,6 @@
 // Pairs what a page shows apart from its sentences, which are its headings and the edits that callers have to make, with
 // what an auditor compares it with.
-import { NOTICES } from '../../../render/contract-map.mjs';
+import { NOTICES } from '../../../render/contract/contract-map.mjs';
 import { listOf } from '../forms/checker.mjs';
 import { cut, numberedLines } from './locate.mjs';
 

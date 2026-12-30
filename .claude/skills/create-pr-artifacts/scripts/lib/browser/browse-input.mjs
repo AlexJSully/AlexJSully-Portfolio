@@ -1,5 +1,5 @@
 // Draws a file browser that shows the input of a demo, and uses it as a person would.
-import { escapeHtml } from '../../render/html.mjs';
+import { escapeHtml } from '../../render/text/html.mjs';
 import { requireSteps } from './capture.mjs';
 import { followVisibly } from './film-steps.mjs';
 

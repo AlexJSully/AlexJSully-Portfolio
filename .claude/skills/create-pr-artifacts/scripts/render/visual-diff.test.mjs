@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { pageProblems } from '../lib/core/guard.mjs';
+import { pageProblems } from '../lib/core/text/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
 import { assertClear } from '../test-support/contrast.mjs';
 import { PULL } from '../test-support/pull-request.mjs';

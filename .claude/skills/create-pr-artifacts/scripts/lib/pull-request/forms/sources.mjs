@@ -1,5 +1,5 @@
 // The sources that prove what the texts say, and the checks of what the data says about each.
-import { RUN } from '../../core/markers.mjs';
+import { RUN } from '../../core/text/markers.mjs';
 
 /** How the names of the sources start that the scripts add. */
 const OWN_STARTS = /^(?:gh|skill)-/i;

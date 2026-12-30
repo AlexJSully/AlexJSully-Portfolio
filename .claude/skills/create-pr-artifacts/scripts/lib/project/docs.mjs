@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { decodeEntities } from '../core/entities.mjs';
+import { decodeEntities } from '../core/text/entities.mjs';
 
 /** The most bytes of a page, the longest wait for one, in milliseconds, and the most times that it may lead elsewhere. */
 const LIMIT = { bytes: 8 * 1024 * 1024, wait: 20_000, moves: 5 };

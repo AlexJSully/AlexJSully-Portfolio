@@ -1,6 +1,6 @@
 // Finds what proves each text that a page states as a fact, and pairs the two for an audit.
-import { escapePattern, privateValueProblems, redactFile } from '../../core/guard.mjs';
-import { RUN, outsideCode, partsOf } from '../../core/markers.mjs';
+import { escapePattern, privateValueProblems, redactFile } from '../../core/text/guard.mjs';
+import { RUN, outsideCode, partsOf } from '../../core/text/markers.mjs';
 import { keysOnPath } from '../../records/keys.mjs';
 import { runsCode } from '../applicability.mjs';
 import { describeMissing } from '../code-names.mjs';
@@ -40,7 +40,7 @@ const TERM = /^terms\[\d+\]/;
  *
  * @typedef {object} Proofs
  * @property {Record<string, any>} data The data, in which every issue that a text names carries a mark.
- * @property {Record<string, import('../../../render/sources.mjs').Source>} sources What the marks stand for on a page.
+ * @property {Record<string, import('../../../render/page/sources.mjs').Source>} sources What the marks stand for on a page.
  * @property {Entry[]} entries What the pages state.
  * @property {string[]} paths The path of every text in the data that a page states as a fact.
  */

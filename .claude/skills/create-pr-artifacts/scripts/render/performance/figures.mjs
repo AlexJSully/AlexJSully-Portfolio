@@ -1,7 +1,7 @@
 // Formats measured figures and says whether a change is better or worse.
 import { median } from '../../lib/measure/series.mjs';
-import { renderChip } from '../chip.mjs';
-import { inlineCode } from '../html.mjs';
+import { renderChip } from '../colours/chip.mjs';
+import { inlineCode } from '../text/html.mjs';
 
 /** The smallest share, in percent, that does not read as 0.0%. */
 export const SMALLEST_SHARE = 0.05;

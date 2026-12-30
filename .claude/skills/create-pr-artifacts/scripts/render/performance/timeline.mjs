@@ -1,6 +1,6 @@
 // Draws a figure over the time of one run, for each commit, so that a stutter or a leak shows as a shape. A reader who
 // points at it, or moves along it with the keyboard, reads each measured value with its time.
-import { escapeHtml, handler } from '../html.mjs';
+import { escapeHtml, handler } from '../text/html.mjs';
 import { FORMATS } from './figures.mjs';
 
 /** Size of one drawing in its own units, which stretch to the width of the page. */

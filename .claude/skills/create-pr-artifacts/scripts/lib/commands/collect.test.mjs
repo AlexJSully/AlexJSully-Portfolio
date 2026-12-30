@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { preparing, workFolder } from '../core/heavy-work.mjs';
+import { preparing, workFolder } from '../core/processes/heavy-work.mjs';
 import { loadRun } from '../core/run-state.mjs';
 import { collect, numberLines, startPreparing } from './collect.mjs';
 
@@ -346,7 +346,7 @@ describe('startPreparing', () => {
 			process.env.CREATE_PR_ARTIFACTS_CACHE = cache;
 
 			const code = `
-				import { recordWork } from ${JSON.stringify(import.meta.resolve('../core/leftovers.mjs'))};
+				import { recordWork } from ${JSON.stringify(import.meta.resolve('../core/processes/leftovers.mjs'))};
 				recordWork(${JSON.stringify(workFolder())}, ${JSON.stringify(preparing(run))});
 				console.log('ready');
 				setInterval(() => {}, 1000);`;

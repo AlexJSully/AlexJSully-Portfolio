@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { termLine } from '../../render/glossary.mjs';
+import { termLine } from '../../render/glossary/glossary.mjs';
 import { SOURCES } from '../../test-support/pull-request.mjs';
 import { collectStatements } from './statements.mjs';
 

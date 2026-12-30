@@ -3,8 +3,8 @@
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CliError } from '../core/cli-error.mjs';
-import { cleanOutput } from '../core/guard.mjs';
-import { run } from '../core/processes.mjs';
+import { run } from '../core/processes/processes.mjs';
+import { cleanOutput } from '../core/text/guard.mjs';
 import { openPage } from './browser.mjs';
 
 /** The published video is smaller than this. */

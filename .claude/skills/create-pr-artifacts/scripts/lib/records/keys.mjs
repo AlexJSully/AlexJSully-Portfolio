@@ -1,5 +1,5 @@
 // Says when what is done can stay: a page while nothing about it changes, and what was measured while only words change.
-import { MARKER } from '../core/markers.mjs';
+import { MARKER } from '../core/text/markers.mjs';
 import { sumOf } from './record.mjs';
 
 /** Whether a statement is repeated by what was recorded. The video of a demo and the notes about it hold all but two. */
@@ -38,8 +38,8 @@ function without(value, root, paths) {
  * Returns the sources that the texts of an artifact name.
  *
  * @param {any[]} texts What holds the texts.
- * @param {Record<string, import('../../render/sources.mjs').Source>} sources All sources.
- * @returns {Record<string, import('../../render/sources.mjs').Source>} The ones that are named.
+ * @param {Record<string, import('../../render/page/sources.mjs').Source>} sources All sources.
+ * @returns {Record<string, import('../../render/page/sources.mjs').Source>} The ones that are named.
  */
 export function namedSources(texts, sources) {
 	const named = new Set([...JSON.stringify(texts).matchAll(MARKER)].map(([, id]) => id));

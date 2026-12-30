@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { problemsOf } from '../audit/audit.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { shortSha } from '../core/short-sha.mjs';
+import { shortSha } from '../core/text/short-sha.mjs';
 import { currentHead, firstLine, runGh } from '../pull-request/github.mjs';
 import { sumOf } from '../records/record.mjs';
 

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { openTestBrowser } from '../../test-support/browser.mjs';
-import { DIAGRAM_STYLE } from '../diagram.mjs';
-import { STANDARD_PROPERTIES } from '../palette.mjs';
-import { VIEWER_STYLE } from '../viewer.mjs';
+import { STANDARD_PROPERTIES } from '../colours/palette.mjs';
+import { DIAGRAM_STYLE } from '../diagram/diagram.mjs';
+import { VIEWER_STYLE } from '../parts/viewer.mjs';
 import { IDEA_STYLE, renderIdea } from './idea.mjs';
 
 const IDEA = {

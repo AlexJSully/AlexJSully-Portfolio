@@ -1,9 +1,9 @@
 // Says what each measurement ran, on what data, how often, and how to repeat it.
-import { holdCode } from '../code.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp, scrollable } from '../html.mjs';
-import { renderLink } from '../link.mjs';
-import { PORT, quote, renderTerms, serveCommands, setUp } from '../methods.mjs';
-import { renderFold } from '../section.mjs';
+import { PORT, quote, renderTerms, serveCommands, setUp } from '../page/methods.mjs';
+import { renderFold } from '../parts/section.mjs';
+import { holdCode } from '../text/code.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp, scrollable } from '../text/html.mjs';
+import { renderLink } from '../text/link.mjs';
 import { formatBytes } from './figures.mjs';
 
 /** What only a shell understands, so that a command holding it has to go through one: a variable set first, or a character. */
@@ -107,7 +107,7 @@ function describeFigures(runs) {
  * Renders how everything was measured: the way of each measurement from its data to its figures, then, folded, its details,
  * what holds for all of them, and the source that was written for it.
  *
- * @param {import('../page.mjs').PullRequest} pr The pull request.
+ * @param {import('../page/page.mjs').PullRequest} pr The pull request.
  * @param {Method[]} methods The measurements.
  * @param {{ path: string, text: string }[]} added Files added to both commits to measure them.
  * @param {import('../../lib/measure/series.mjs').Series[]} runs The figures that were measured repeatedly.
@@ -170,7 +170,7 @@ function commandsOf({ kind, target, runs }) {
 /**
  * Returns the commands with which a reader repeats the measurement.
  *
- * @param {import('../page.mjs').PullRequest} pr The pull request.
+ * @param {import('../page/page.mjs').PullRequest} pr The pull request.
  * @param {import('../../lib/project/detect-app.mjs').App} app How both commits were built and served.
  * @param {Method[]} methods The measurements.
  * @param {{ path: string }[]} added Files added to both commits to measure them.

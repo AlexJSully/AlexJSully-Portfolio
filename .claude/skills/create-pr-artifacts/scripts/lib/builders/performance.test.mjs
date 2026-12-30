@@ -7,7 +7,7 @@ import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { makePage } from '../../test-support/recorded.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { pageProblems } from '../core/guard.mjs';
+import { pageProblems } from '../core/text/guard.mjs';
 import { describeDoubt, measurePerformance } from './performance.mjs';
 
 const METHOD = { calls: 'The `main` function.', input: 'No data.', perRun: 'Starts once.', leavesOut: 'Nothing.' };

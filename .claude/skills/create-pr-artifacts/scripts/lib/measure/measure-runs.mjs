@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CliError } from '../core/cli-error.mjs';
-import { code } from '../core/code-span.mjs';
-import { run } from '../core/processes.mjs';
+import { run } from '../core/processes/processes.mjs';
+import { code } from '../core/text/code-span.mjs';
 import { ownSeries, readOwnFigures, withoutOwnFigures } from './own-figures.mjs';
 import { alternate, median, toSeries } from './series.mjs';
 

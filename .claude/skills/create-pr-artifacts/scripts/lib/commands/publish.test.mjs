@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { POLICY } from '../core/guard.mjs';
+import { POLICY } from '../core/text/guard.mjs';
 import { sumOf } from '../records/record.mjs';
 import { publish } from './publish.mjs';
 

@@ -1,6 +1,6 @@
 // Starts what the artifacts that run the application share: the browser, and a site for each commit.
 import { CliError } from '../core/cli-error.mjs';
-import { UNWATCHED } from '../core/memory.mjs';
+import { UNWATCHED } from '../core/processes/memory.mjs';
 import { clock } from '../core/run-state.mjs';
 import { SIDES, servesPage } from '../project/workspace.mjs';
 

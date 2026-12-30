@@ -1,7 +1,7 @@
 // Reads and searches the two commits as GitHub has them, in folders apart from those in which they are installed and built.
 import { existsSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { escapePattern } from '../core/guard.mjs';
+import { escapePattern } from '../core/text/guard.mjs';
 import { downloadArchive, listFiles as listOnGitHub, readFileAt } from '../pull-request/github.mjs';
 import { MAX_FILES, isOwn, listFiles } from './list-files.mjs';
 import { extract, isFileInside, sideDir } from './workspace.mjs';

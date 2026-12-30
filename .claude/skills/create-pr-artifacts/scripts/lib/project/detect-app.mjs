@@ -1,7 +1,7 @@
 // Works out, from a commit's file list, how to install, build and serve the application a pull
 // request changes. Whoever fills in the data can replace any of it.
 import { posix } from 'node:path';
-import { OUTWARD_COMMAND } from '../core/guard.mjs';
+import { OUTWARD_COMMAND } from '../core/text/guard.mjs';
 
 /** Lockfiles that name a package manager, with the install command that changes no lockfile and runs no package's scripts. */
 const PACKAGE_MANAGERS = [

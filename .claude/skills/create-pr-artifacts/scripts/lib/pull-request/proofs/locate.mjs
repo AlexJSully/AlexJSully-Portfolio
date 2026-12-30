@@ -1,6 +1,6 @@
 // Finds what a source of the data quotes, so that a page names a place that a script saw and never one that a model gave.
-import { fileUrl, plural } from '../../../render/html.mjs';
-import { privateValueProblems, redact, redactFile } from '../../core/guard.mjs';
+import { fileUrl, plural } from '../../../render/text/html.mjs';
+import { privateValueProblems, redact, redactFile } from '../../core/text/guard.mjs';
 import { addressesAbove, ownerOf } from '../../project/docs-hosts.mjs';
 import { findWords } from '../../project/docs.mjs';
 import { isInside } from '../forms/checker.mjs';
@@ -24,7 +24,7 @@ const NOT_SEARCHED =
  * A source that was found, with the text that proves it.
  *
  * @typedef {object} Located
- * @property {import('../../../render/sources.mjs').Source} source What the page shows.
+ * @property {import('../../../render/page/sources.mjs').Source} source What the page shows.
  * @property {{ name: string, text: string }} evidence What an auditor compares the statement with.
  * @property {string} holds The text in which the names of a statement are looked for.
  */

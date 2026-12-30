@@ -1,13 +1,13 @@
 // Films the demo, one video that shows how to use what the pull request changes, and writes the text beside it.
 import { copyFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { stageColours } from '../../render/colours/look.mjs';
 import { renderDemo } from '../../render/demo.mjs';
-import { stageColours } from '../../render/look.mjs';
 import { slideshowProblem } from '../browser/measure-motion.mjs';
 import { MAX_SECONDS, MAX_VIDEO_BYTES, drawFrames, toPublishedVideo } from '../browser/record-demo.mjs';
 import { makeVideo } from '../browser/stage.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { withoutMarkers } from '../core/markers.mjs';
+import { withoutMarkers } from '../core/text/markers.mjs';
 import { filmDemo } from './film-demo.mjs';
 
 /** The fewest frames to review, of a whole demo and of each scene, where two can miss what happens between them. */

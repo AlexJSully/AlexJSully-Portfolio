@@ -4,7 +4,7 @@ import { FILMED, PANE, filmScenes, replayOf } from '../browser/record-scenes.mjs
 import { sayStep } from '../browser/say-step.mjs';
 import { describeSetup } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { code } from '../core/code-span.mjs';
+import { code } from '../core/text/code-span.mjs';
 import { SIDES, withFiles } from '../project/workspace.mjs';
 import { isElsewhere, otherScreen } from '../pull-request/screen.mjs';
 import { stopSites, withOwn } from './live.mjs';

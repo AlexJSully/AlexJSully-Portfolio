@@ -12,7 +12,7 @@ import { VIEWPORTS, nameSize } from '../browser/capture.mjs';
 import { sayStep } from '../browser/say-step.mjs';
 import { describeSetup, nameThings, setupsOf } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { cleanOutput } from '../core/guard.mjs';
+import { cleanOutput } from '../core/text/guard.mjs';
 import { measurePage } from '../measure/measure-page.mjs';
 import { REQUESTS_PER_RUN, measureCommand, measureRequest } from '../measure/measure-runs.mjs';
 import {

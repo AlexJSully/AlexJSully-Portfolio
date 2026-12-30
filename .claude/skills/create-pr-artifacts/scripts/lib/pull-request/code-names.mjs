@@ -1,5 +1,5 @@
 // Finds the names of code in a text, so that a page can check them against the lines it shows and set them as code.
-import { escapePattern } from '../core/guard.mjs';
+import { escapePattern } from '../core/text/guard.mjs';
 
 /** A name in backticks on its own. A path, a command or a value in backticks is none. */
 const QUOTED = /`([A-Za-z_$][\w$]*)(?:\(\))?`/g;

@@ -1,5 +1,5 @@
 // Collects what the pages of a run state, each with what proves it, for an audit to compare.
-import { isExplained } from '../../render/glossary.mjs';
+import { isExplained } from '../../render/glossary/glossary.mjs';
 import { sumOf } from '../records/record.mjs';
 
 /** The most of a recorded run that an auditor is shown: characters of one text, items of one list, and lines. */

@@ -1,7 +1,7 @@
 // Writes the questions of an audit into a file that an AI agent answers, and reads the answers.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fence } from '../../render/markdown.mjs';
+import { fence } from '../../render/text/markdown.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { commitDir } from '../project/commits.mjs';
 import { sumOf } from '../records/record.mjs';

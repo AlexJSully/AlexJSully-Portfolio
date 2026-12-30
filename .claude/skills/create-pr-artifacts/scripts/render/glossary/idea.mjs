@@ -1,16 +1,16 @@
 // Draws the idea behind a term, and lets a reader go through it in steps. Each step lights its part of the drawing.
-import { MARKER } from '../../lib/core/markers.mjs';
-import { renderDiagram } from '../diagram.mjs';
-import { QUIET } from '../focus.mjs';
-import { LEAST_TOUCH, MADE_UP, escapeHtml, handler, inlineCode, plural } from '../html.mjs';
+import { MARKER } from '../../lib/core/text/markers.mjs';
+import { renderDiagram } from '../diagram/diagram.mjs';
+import { QUIET } from '../diagram/focus.mjs';
+import { LEAST_TOUCH, MADE_UP, escapeHtml, handler, inlineCode, plural } from '../text/html.mjs';
 
 /**
  * The drawing of an idea.
  *
  * @typedef {object} Idea
  * @property {string} title What it shows.
- * @property {Omit<import('../diagram.mjs').DiagramNode, 'kind'>[]} nodes Its boxes.
- * @property {import('../diagram.mjs').DiagramEdge[]} edges Its arrows.
+ * @property {Omit<import('../diagram/diagram.mjs').DiagramNode, 'kind'>[]} nodes Its boxes.
+ * @property {import('../diagram/diagram.mjs').DiagramEdge[]} edges Its arrows.
  * @property {{ id: string, label: string }[]} [groups] The frames around boxes.
  * @property {{ text: string, boxes: string[] }[]} steps What happens, one after the other, and the boxes of each step in
  *     the order in which it goes through them.

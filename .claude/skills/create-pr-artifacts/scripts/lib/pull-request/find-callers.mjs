@@ -2,7 +2,7 @@
 // a commit still has the name.
 import { readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { escapePattern } from '../core/guard.mjs';
+import { escapePattern } from '../core/text/guard.mjs';
 import { MAX_FILES, listFiles } from '../project/list-files.mjs';
 import { NOT_REVIEWED, kindOf } from './applicability.mjs';
 import { holdsName } from './code-names.mjs';

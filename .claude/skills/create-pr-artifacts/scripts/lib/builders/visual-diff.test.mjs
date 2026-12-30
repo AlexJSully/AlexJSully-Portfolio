@@ -6,7 +6,7 @@ import { countPages, serve } from '../../test-support/browser.mjs';
 import { OPEN, startExample } from '../../test-support/example-site.mjs';
 import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { makePage } from '../../test-support/recorded.mjs';
-import { pageProblems } from '../core/guard.mjs';
+import { pageProblems } from '../core/text/guard.mjs';
 import { measureVisualDiff } from './visual-diff.mjs';
 
 const STATE = { covers: ['menu'], title: 'Open menu', summary: 'Turns green.', path: '/', steps: OPEN };

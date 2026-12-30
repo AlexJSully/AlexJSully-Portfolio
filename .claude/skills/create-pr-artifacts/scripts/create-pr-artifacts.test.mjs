@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { lock } from './lib/core/lock.mjs';
-import { run as runProcess } from './lib/core/processes.mjs';
+import { lock } from './lib/core/processes/lock.mjs';
+import { run as runProcess } from './lib/core/processes/processes.mjs';
 import { createRun, loadRun } from './lib/core/run-state.mjs';
 import { DATA as PAGES, newRun } from './test-support/build-run.mjs';
 import { CHANGE } from './test-support/forms.mjs';

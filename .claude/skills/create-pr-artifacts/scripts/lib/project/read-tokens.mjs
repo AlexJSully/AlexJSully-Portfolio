@@ -1,5 +1,13 @@
 // Reads the colours, the corner radius and the font of a design system from the custom properties of its style sheets.
-import { BRAND_COLOUR, LEAST_PAIR, colourfulness, contrast, hexOf, isDark, parseColour } from '../core/colour.mjs';
+import {
+	BRAND_COLOUR,
+	LEAST_PAIR,
+	colourfulness,
+	contrast,
+	hexOf,
+	isDark,
+	parseColour,
+} from '../core/colour/colour.mjs';
 import { readThemeFiles, sortGroupTokens } from './read-group-tokens.mjs';
 
 /** The names that design systems give each role, the most telling first, without the prefixes and endings of {@link plainName}. */
@@ -277,7 +285,7 @@ export function readTokens(sheets) {
  *
  * @param {string[]} sheets Text of the style sheets.
  * @param {string[]} [themes] Text of the files that hold a theme as code.
- * @returns {Record<'light' | 'dark', import('../../render/group-colours.mjs').GroupTokens | null> | null} The
+ * @returns {Record<'light' | 'dark', import('../../render/colours/group-colours.mjs').GroupTokens | null> | null} The
  *     colours of each theme, or `null` when neither has any.
  */
 export function readGroups(sheets, themes = []) {

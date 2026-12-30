@@ -22,10 +22,10 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, posix, relative, sep } from 'node:path';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { lock } from '../core/lock.mjs';
-import { UNWATCHED } from '../core/memory.mjs';
-import { SELF, isAlive } from '../core/process-table.mjs';
-import { run, start } from '../core/processes.mjs';
+import { lock } from '../core/processes/lock.mjs';
+import { UNWATCHED } from '../core/processes/memory.mjs';
+import { SELF, isAlive } from '../core/processes/process-table.mjs';
+import { run, start } from '../core/processes/processes.mjs';
 import { cacheDir } from '../core/run-state.mjs';
 import { downloadArchive } from '../pull-request/github.mjs';
 import { outwardScript } from './detect-app.mjs';
@@ -583,7 +583,7 @@ function lastLines(text, count) {
  *
  * @param {Record<string, any>} state The run.
  * @param {typeof downloadArchive} [download] Fetches a commit's archive.
- * @param {import('../core/memory.mjs').MemoryWatch} [memory] Says how much memory there is.
+ * @param {import('../core/processes/memory.mjs').MemoryWatch} [memory] Says how much memory there is.
  * @returns {Promise<Record<string, SideStatus>>} The status of each commit.
  * @throws {CliError} When memory runs low.
  */

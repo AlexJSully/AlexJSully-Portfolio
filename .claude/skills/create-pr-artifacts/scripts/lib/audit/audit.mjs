@@ -2,9 +2,9 @@
 // states was approved.
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { plural } from '../../render/html.mjs';
+import { plural } from '../../render/text/html.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { pageProblems, privateValueProblems } from '../core/guard.mjs';
+import { pageProblems, privateValueProblems } from '../core/text/guard.mjs';
 import { drawRecord, fileNameOf } from '../records/draw.mjs';
 import { fileOf, keep, readKept, sumOf } from '../records/record.mjs';
 import { makeDecoys, mixIn } from './decoys.mjs';

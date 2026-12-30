@@ -14,7 +14,7 @@ import {
 } from '../../test-support/build-run.mjs';
 import { SERVICE, STAGE } from '../../test-support/forms.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { UNWATCHED } from '../core/memory.mjs';
+import { UNWATCHED } from '../core/processes/memory.mjs';
 import { loadRun } from '../core/run-state.mjs';
 import { sumOf } from '../records/record.mjs';
 

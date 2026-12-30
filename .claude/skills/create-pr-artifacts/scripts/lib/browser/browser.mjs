@@ -4,10 +4,10 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { redact } from '../core/guard.mjs';
-import { run } from '../core/processes.mjs';
+import { run } from '../core/processes/processes.mjs';
 import { cacheDir } from '../core/run-state.mjs';
 import { RUNTIME_SOURCE, runtimeDir } from '../core/runtime.mjs';
+import { redact } from '../core/text/guard.mjs';
 
 /** Resolves every name but localhost to nothing, which also stops requests that a route handler does not see. */
 const LAUNCH_ARGS = [

@@ -1,6 +1,6 @@
 // Opens a page, follows the steps that lead to one state of it, and takes a screenshot.
 import { CliError } from '../core/cli-error.mjs';
-import { redact } from '../core/guard.mjs';
+import { redact } from '../core/text/guard.mjs';
 import { openPage, usesTouch } from './browser.mjs';
 import { coverEmails } from './cover-emails.mjs';
 import { pointerOf } from './pointer.mjs';

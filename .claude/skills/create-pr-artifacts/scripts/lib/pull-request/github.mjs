@@ -1,9 +1,9 @@
 // Reads a pull request through the signed-in `gh` command line. Nothing here changes GitHub.
 import { statSync } from 'node:fs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { redact } from '../core/guard.mjs';
-import { run } from '../core/processes.mjs';
-import { shortSha } from '../core/short-sha.mjs';
+import { run } from '../core/processes/processes.mjs';
+import { redact } from '../core/text/guard.mjs';
+import { shortSha } from '../core/text/short-sha.mjs';
 
 /** The oldest major version of Node.js that the skill runs on. */
 const MIN_NODE_MAJOR = 22;
@@ -20,7 +20,7 @@ const EXTENSION = 'github/gh-pr-artifact';
  * @callback Gh
  * @param {string[]} args Arguments.
  * @param {{ stdoutFile?: string, cwd?: string }} [options] Where to write binary output, and the folder to run in.
- * @returns {Promise<import('../core/processes.mjs').RunResult>} The result.
+ * @returns {Promise<import('../core/processes/processes.mjs').RunResult>} The result.
  */
 
 /** @type {Gh} */

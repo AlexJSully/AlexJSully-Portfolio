@@ -1,7 +1,7 @@
 // The terms that the pages explain in a glossary, for readers who write code and for those who do not, and their checks.
-import { patternOf } from '../../../render/glossary.mjs';
-import { SKILL_TERMS } from '../../../render/skill-terms.mjs';
-import { partsOf, withoutMarkers } from '../../core/markers.mjs';
+import { patternOf } from '../../../render/glossary/glossary.mjs';
+import { SKILL_TERMS } from '../../../render/glossary/skill-terms.mjs';
+import { partsOf, withoutMarkers } from '../../core/text/markers.mjs';
 import { listOf } from './checker.mjs';
 import { GRAPH_RULE, checkGraph } from './graph.mjs';
 import { SAMPLE, checkSamples } from './samples.mjs';

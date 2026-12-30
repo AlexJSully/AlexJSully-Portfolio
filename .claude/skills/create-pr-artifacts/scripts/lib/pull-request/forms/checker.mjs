@@ -1,7 +1,7 @@
 // Collects the mistakes of a data file, and holds the checks that several forms share.
 import { ACTION_NAMES, POINTING_ACTIONS } from '../../browser/capture.mjs';
-import { OUTWARD_COMMAND } from '../../core/guard.mjs';
-import { partsOf, withoutMarkers } from '../../core/markers.mjs';
+import { OUTWARD_COMMAND } from '../../core/text/guard.mjs';
+import { partsOf, withoutMarkers } from '../../core/text/markers.mjs';
 import { lineCount } from '../excerpts.mjs';
 import { findClaim } from './claims.mjs';
 

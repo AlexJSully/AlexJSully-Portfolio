@@ -3,7 +3,7 @@ import { compareLooks, compareText, playOnce } from '../browser/compare-scenes.m
 import { FILMED } from '../browser/record-scenes.mjs';
 import { isAimed } from '../browser/same-start.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { code } from '../core/code-span.mjs';
+import { code } from '../core/text/code-span.mjs';
 import { isElsewhere } from '../pull-request/screen.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
 import { findElsewhere } from './try-screens.mjs';

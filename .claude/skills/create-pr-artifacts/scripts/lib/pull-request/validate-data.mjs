@@ -1,6 +1,6 @@
 // The data file that a model fills in: its blank form, its rules, and the check that reports every mistake at once.
-import { ASKED } from '../../render/origin.mjs';
-import { privateValueProblems } from '../core/guard.mjs';
+import { ASKED } from '../../render/page/origin.mjs';
+import { privateValueProblems } from '../core/text/guard.mjs';
 import { openDocs } from '../project/docs.mjs';
 import { architecture } from './forms/architecture.mjs';
 import { bugFix } from './forms/bug-fix.mjs';

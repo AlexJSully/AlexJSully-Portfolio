@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { run } from '../core/processes.mjs';
+import { run } from '../core/processes/processes.mjs';
 import { commitDir, openCommits } from './commits.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'commits-test-'));

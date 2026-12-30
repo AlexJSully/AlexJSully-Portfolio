@@ -1,8 +1,8 @@
 // Measures the contrast of everything on a page against the pixels that are drawn behind it, in both themes and while it is
 // pointed at and pressed, for the tests of each kind of page. The limits are those of WCAG 2.2, level AA.
 import assert from 'node:assert/strict';
-import { contrast } from '../lib/core/colour.mjs';
-import { lookStyle } from '../render/look.mjs';
+import { contrast } from '../lib/core/colour/colour.mjs';
+import { lookStyle } from '../render/colours/look.mjs';
 import { openTestBrowser } from './browser.mjs';
 
 /** Looks of made-up projects: one without colours, one with a pale accent, and one whose lines and greys are faint. */

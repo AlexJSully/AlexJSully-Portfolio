@@ -1,6 +1,6 @@
 // Shows made-up data as it is at one box, with a sign on each line that is gone, new or moved.
-import { renderBothSides } from '../focus.mjs';
-import { escapeHtml } from '../html.mjs';
+import { escapeHtml } from '../text/html.mjs';
+import { renderBothSides } from './focus.mjs';
 
 /** The sign of a line that is gone or moved, in the version before, and of one that is new or moved, in the one after. */
 const SIGNS = { removed: '−', added: '+' };

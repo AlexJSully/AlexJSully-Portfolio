@@ -18,8 +18,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
-import { UNWATCHED } from '../core/memory.mjs';
-import { run } from '../core/processes.mjs';
+import { UNWATCHED } from '../core/processes/memory.mjs';
+import { run } from '../core/processes/processes.mjs';
 import {
 	ensurePrepared,
 	isolatedEnv,

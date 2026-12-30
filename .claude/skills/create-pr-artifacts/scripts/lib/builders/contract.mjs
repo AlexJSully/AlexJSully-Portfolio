@@ -1,6 +1,6 @@
 // Looks for what still uses the names that a change takes away, and draws the contract.
 import { existsSync } from 'node:fs';
-import { describeContract, renderContract } from '../../render/contract.mjs';
+import { describeContract, renderContract } from '../../render/contract/contract.mjs';
 import { commitDir } from '../project/commits.mjs';
 import { findLeft } from '../pull-request/find-callers.mjs';
 
@@ -11,7 +11,7 @@ const isGone = ({ before, after, stillWorks }) => before && before.name !== afte
  * Finds where the head commit still has each name that is gone, when its code is there to search.
  *
  * @param {{ dir: string }} run The run.
- * @param {{ entries: import('../../render/contract.mjs').Entry[] }} form The filled-in form.
+ * @param {{ entries: import('../../render/contract/contract.mjs').Entry[] }} form The filled-in form.
  * @returns {{ measured: { left: ({ path: string, line: number }[] | null)[] }, summary: string }} The places for each entry,
  *     or `null` where nothing can be said, and what the contract asks of callers.
  */

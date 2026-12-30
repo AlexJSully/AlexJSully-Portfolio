@@ -1,9 +1,9 @@
 // Draws the calls of one commit in the order in which they were made, each as a bar on numbered steps that both commits
 // share. The steps show which calls were open together, and no time.
 import { placeCalls } from '../../lib/runs/place-calls.mjs';
-import { renderChip } from '../chip.mjs';
-import { escapeHtml, plural } from '../html.mjs';
-import { renderFold } from '../section.mjs';
+import { renderChip } from '../colours/chip.mjs';
+import { renderFold } from '../parts/section.mjs';
+import { escapeHtml, plural } from '../text/html.mjs';
 import { shapeOf } from './address.mjs';
 import { nameBehaviour, renderBehaviour } from './behaviour.mjs';
 import { sayEnd } from './say-calls.mjs';

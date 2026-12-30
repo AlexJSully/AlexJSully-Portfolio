@@ -1,5 +1,5 @@
 // Decides which look each artifact takes: that of the application on screen, or that of the project that changes.
-import { standardGroups } from '../../render/look.mjs';
+import { standardGroups } from '../../render/colours/look.mjs';
 import { combineLooks, readPageLook } from '../browser/read-look.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { servesPage } from '../project/workspace.mjs';
