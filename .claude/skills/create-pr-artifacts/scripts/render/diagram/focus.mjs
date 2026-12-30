@@ -30,7 +30,7 @@ export const QUIET = [
 ].join(';');
 
 /** Gives a part of a drawing its colours again, over `QUIET`. */
-export const LIT = [...INKS, ...BACKGROUNDS].map((name) => `--${name}:inherit`).join(';');
+const LIT = [...INKS, ...BACKGROUNDS].map((name) => `--${name}:inherit`).join(';');
 
 /** Height in pixels that a diagram leaves free under the bar, so that the start of the text about a pick is in view. */
 const ROOM_BELOW = 170;
@@ -208,7 +208,7 @@ function onPick(event) {
 const PICK = `r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}))`;
 
 /**
- * Renders a button that goes to a pick of another comparison.
+ * Renders a button that goes to a pick of another comparison, and opens the sections around that.
  *
  * @param {string} view Name of that comparison.
  * @param {number} index Position of the pick.
@@ -216,7 +216,7 @@ const PICK = `r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}))
  * @returns {string} HTML.
  */
 export function renderJump(view, index, text) {
-	const handler = `var r=document.getElementById('${idOf(view, index)}');r.focus({preventScroll:true});${PICK};r.closest('.viewer').scrollIntoView()`;
+	const handler = `var r=document.getElementById('${idOf(view, index)}'),d=r;while(d=d.parentElement)if(d.tagName==='DETAILS')d.open=true;r.focus({preventScroll:true});${PICK};r.closest('.viewer').scrollIntoView()`;
 
 	return `<button type="button" class="move" onclick="${escapeHtml(handler)}">${escapeHtml(text)}</button>`;
 }

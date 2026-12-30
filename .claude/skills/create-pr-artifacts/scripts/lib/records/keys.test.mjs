@@ -56,6 +56,7 @@ describe('keysOf', () => {
 		assert.deepEqual(compare({}, { headSha: 'c' }), [false, false]);
 		assert.deepEqual(compare({}, { scene: { ...RUN.scene, set: 'look(9)' } }), [false, false]);
 		assert.deepEqual(compare({}, { app: null }), [false, false]);
+		assert.deepEqual(compare({}, { added: [{ path: 'fixture.json', text: '{}' }] }), [false, false]);
 	});
 
 	it('keeps what was measured when another reason than the wish of the user is given for the artifact', () => {

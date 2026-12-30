@@ -8,6 +8,7 @@ const SAID = {
 	better: 'better',
 	worse: 'worse',
 	neither: 'neither better nor worse',
+	tiny: 'changed by under 0.1%',
 	same: 'the same',
 	unclear: 'with no clear difference',
 };
@@ -23,7 +24,7 @@ function findingOf(series) {
 	}
 
 	if (shareOf(...limitsOf(series).farthest) < SMALLEST_SHARE) {
-		return 'same';
+		return 'tiny';
 	}
 
 	if (series.better === 'neither') {

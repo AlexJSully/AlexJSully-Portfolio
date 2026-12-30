@@ -62,15 +62,18 @@ const OWNERS = {
 };
 
 /**
- * The parts of these sites on which others write as well, such as a forum, the archive of a mailing list, the pages of a
- * person, or the packages that anyone publishes.
+ * The parts of these sites on which others write as well, such as a forum, the archive of a mailing list, a wiki, the pages
+ * of a person, the packages that anyone publishes, or a draft that anyone hands in to the IETF.
  */
 const OPEN_PLACE = new RegExp(
 	[
-		String.raw`^(?:bugs|bz|community|cwiki|discuss|forums?|home|issues|lists|mail|mail-archives|mailarchive|people|wiki)\.`,
+		String.raw`^(?:author-tools|bugs|bz|community|confluence|cwiki|discuss|discussions|forums?|home|issues|lists|mail|mail-archives|mailarchive|people|wiki)\.`,
 		String.raw`^pkg\.go\.dev\/(?!golang\.org\/)[^/]*\.`,
-		String.raw`^[^/]+\/(?:list|play|playground)(?:\/|$)`,
-		String.raw`\/(?:answers|community|discussions|forums?|message-id|questions|threads?)(?:\/|$)`,
+		String.raw`^[^/]*\bietf\.org\/(?:.*\/)?draft-`,
+		String.raw`^[^/]+\/(?:list|play|playground|wiki)(?:\/|$)`,
+		String.raw`\/(?:answers|community|discussions|forums?|message-id|questions)(?:\/|$)`,
+		// The manual of a language has pages about threads, and a forum numbers its own.
+		String.raw`\/threads?\/\d`,
 	].join('|'),
 	'i',
 );
@@ -80,6 +83,12 @@ const NEVER_OPEN = 'docs.github.com';
 
 /** Sites on which everybody writes, so that naming one of them vouches for nobody's page there. */
 const SHARED = ['github.com', 'gitlab.com', 'www.npmjs.com', 'medium.com', 'stackoverflow.com'];
+
+/** The parts of a repository on these sites in which strangers write, and which its address does not vouch for. */
+const COMMENTS = /^(?:\/[^/]+\/[^/]+|(?:\/[^/]+){2,}\/-)\/(?:commit|discussions|issues|merge_requests|pulls?)(?:\/|$)/;
+
+/** The wiki of a repository on these sites, in which others can write, so that only its own address vouches for it. */
+const WIKI = /^(?:\/[^/]+\/[^/]+|(?:\/[^/]+){2,}\/-)\/wikis?(?=\/|$)/;
 
 /**
  * Returns whose documentation an address leads to.
@@ -96,7 +105,8 @@ export function ownerOf(address) {
 }
 
 /**
- * Lists an address and every one above it, up to its site, unless that is one on which everybody writes.
+ * Lists an address and every one above it, up to its site, unless that is one on which everybody writes. A page of comments
+ * there has none, and one of a wiki goes up to that wiki.
  *
  * @param {string} address The address.
  * @returns {string[]} The addresses, the longest first.
@@ -106,5 +116,11 @@ export function addressesAbove(address) {
 	const folders = pathname.split('/').filter(Boolean);
 	const paths = folders.map((_, index) => `${origin}/${folders.slice(0, folders.length - index).join('/')}`);
 
-	return SHARED.includes(hostname) ? paths.slice(0, -1) : [...paths, origin];
+	if (SHARED.includes(hostname)) {
+		const [wiki = ''] = WIKI.exec(pathname) ?? [];
+
+		return COMMENTS.test(pathname) ? [] : paths.slice(0, -1).filter((path) => path.startsWith(`${origin}${wiki}`));
+	}
+
+	return [...paths, origin];
 }

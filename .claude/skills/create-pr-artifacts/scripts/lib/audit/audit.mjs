@@ -6,9 +6,9 @@ import { plural } from '../../render/text/html.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { pageProblems, privateValueProblems } from '../core/text/guard.mjs';
 import { drawRecord, fileNameOf } from '../records/draw.mjs';
-import { fileOf, keep, readKept, sumOf } from '../records/record.mjs';
+import { keep, readKept, sumOf } from '../records/record.mjs';
 import { makeDecoys, mixIn } from './decoys.mjs';
-import { auditFiles, writeQuestions } from './questions.mjs';
+import { auditFiles, writeEvidence, writeQuestions } from './questions.mjs';
 import { collectStatements } from './statements.mjs';
 
 /** What the statements of a run are kept as. */
@@ -154,12 +154,16 @@ export function finishPages(run) {
  */
 export async function openAudit(run, entries, commits) {
 	const { dir } = run;
-	const drafts = draftsOf(run.results).map(([name, result]) => ({
-		record: readKept(dir, name, result.record),
-		result,
-		file: fileOf(dir, name),
-		text: readFileSync(result.file, 'utf8'),
-	}));
+	const drafts = draftsOf(run.results).map(([name, result]) => {
+		const record = readKept(dir, name, result.record);
+
+		return {
+			record,
+			result,
+			file: writeEvidence(dir, `${name}.json`, JSON.stringify(record.measured, null, 1)),
+			text: readFileSync(result.file, 'utf8'),
+		};
+	});
 
 	if (drafts.length === 0) {
 		return;

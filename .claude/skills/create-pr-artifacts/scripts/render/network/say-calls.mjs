@@ -47,15 +47,18 @@ export function describeCalls({ base, head, differences }) {
 	}
 
 	if (differences.includes('order')) {
-		const isMoved = head.marks.every(({ change }) => change !== 'only');
+		const calls = plural(head.calls.length, 'call');
+		const others = head.marks.filter(({ change }) => change === 'only').length;
 
-		if (isMoved) {
+		if (others === 0) {
 			return 'the same calls in another order';
 		}
 
-		return head.calls.length === 1
-			? '1 call, to another address'
-			: `${plural(head.calls.length, 'call')}, to other addresses`;
+		if (others < head.calls.length) {
+			return `${others} of ${calls} to another method or address`;
+		}
+
+		return `${calls}, to ${others === 1 ? 'another method or address' : 'other methods or addresses'}`;
 	}
 
 	return `the same ${head.calls.length === 1 ? 'call' : plural(head.calls.length, 'call')} on both commits`;

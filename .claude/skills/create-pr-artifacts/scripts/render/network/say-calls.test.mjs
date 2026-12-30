@@ -40,12 +40,16 @@ describe('describeCalls', () => {
 		assert.equal(describeCalls(compared({ calls: 0 }, {}, ['calls'])), '1 call instead of none');
 	});
 
-	it('tells another order from other addresses, and from no difference', () => {
+	it('tells another order from other addresses or methods, and from no difference', () => {
 		assert.equal(describeCalls(compared({}, {}, ['order'], ['moved', 'same'])), 'the same calls in another order');
-		assert.equal(describeCalls(compared({}, {}, ['order'], ['only'])), '1 call, to another address');
+		assert.equal(describeCalls(compared({}, {}, ['order'], ['only'])), '1 call, to another method or address');
 		assert.equal(
 			describeCalls(compared({}, { calls: 2 }, ['order'], ['only', 'only'])),
-			'2 calls, to other addresses',
+			'2 calls, to other methods or addresses',
+		);
+		assert.equal(
+			describeCalls(compared({}, { calls: 3 }, ['order'], ['same', 'only', 'same'])),
+			'1 of 3 calls to another method or address',
 		);
 		assert.equal(describeCalls(compared({}, {}, [])), 'the same call on both commits');
 	});

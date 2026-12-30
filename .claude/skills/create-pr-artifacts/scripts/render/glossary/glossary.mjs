@@ -72,16 +72,30 @@ const LABEL = /\bclass="[^"]*\b(?:about-kind|chip|kicker|sr|role|at)\b/;
 /** Tags without an end. */
 const VOID = new Set(['area', 'br', 'col', 'hr', 'img', 'input', 'meta', 'source', 'wbr']);
 
+/** Returns whether a form is an abbreviation, which can be a word of its own in small letters, such as REST. */
+const isAbbreviation = (form) => /\p{Lu}/u.test(form) && !/\p{Ll}/u.test(form);
+
+/** Returns the source of a pattern that finds a form of a term, which matches in any case unless it is an abbreviation. */
+function sourceOf(form) {
+	const source = escapePattern(escapeHtml(form));
+
+	return isAbbreviation(form)
+		? source
+		: source.replace(/\p{Cased}/gu, (letter) => `(?:${letter.toLowerCase()}|${letter.toUpperCase()})`);
+}
+
 /**
- * Returns a pattern that finds a term, in any of its forms and in the plural, as whole words.
+ * Returns a pattern that finds a term, in any of its forms and in the plural, as whole words. An abbreviation has to stand
+ * there in capitals.
  *
  * @param {Term} term The term.
  * @returns {RegExp} The pattern, which matches the text of HTML.
  */
 export function patternOf({ term, also = [] }) {
-	const forms = [term, ...also].map((form) => escapePattern(escapeHtml(form))).join('|');
+	const forms = [term, ...also].map(sourceOf).join('|');
 
-	return new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${forms})s?(?![\\p{L}\\p{N}_-])`, 'iu');
+	// HTML writes some characters by a name or a number, such as `&amp;` and `&#39;`, which are no words.
+	return new RegExp(`(?<![\\p{L}\\p{N}_-]|&#?)(?:${forms})s?(?![\\p{L}\\p{N}_-])`, 'u');
 }
 
 /**

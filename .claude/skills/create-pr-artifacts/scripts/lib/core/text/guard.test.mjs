@@ -45,6 +45,12 @@ describe('redact', () => {
 		assert.equal(redact('C:\\Users\\jolee\\app').text, '[REDACTED]\\app');
 	});
 
+	it('keeps a route that names its parameter where a folder of a person could stand', () => {
+		const text = 'get("/Users/{id}"), get("/Users/{id}/roles") and get("/home/{room}/lights")';
+
+		assert.deepEqual(redact(text), { text, found: [] });
+	});
+
 	it('replaces the home folder of the person running it, wherever it is', () => {
 		assert.equal(
 			redact('in /srv/people/jolee and /srv/people/joleen', '/srv/people/jolee').text,

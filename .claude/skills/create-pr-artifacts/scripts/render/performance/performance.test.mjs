@@ -71,6 +71,21 @@ describe('describeMeasurement', () => {
 	});
 });
 
+describe('two figures that are close', () => {
+	it('read as different wherever they are named', () => {
+		const time = { group: 'Start', name: 'Time', unit: 'ms', base: [17.4, 17.4], head: [16.6, 16.6] };
+		const sized = (gzip) => ({ groups: { JavaScript: { raw: 9, gzip } }, files: {} });
+		const measured = {
+			...MEASUREMENT,
+			timings: [time],
+			built: { base: sized(1_204_000), head: sized(1_196_000) },
+		};
+
+		assert.match(describeMeasurement(measured), /Time 17\.4 ms → 16\.6 ms .*built files 1\.204 MB → 1\.196 MB/);
+		assert.match(renderPerformance(PULL, 'x', measured), /<h2>Size[\s\S]*1\.196 MB[\s\S]*1\.204 MB/);
+	});
+});
+
 describe('sizesDiffer', () => {
 	it('compares the totals and each file', () => {
 		const { base } = MEASUREMENT.built;

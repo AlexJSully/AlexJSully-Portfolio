@@ -50,6 +50,8 @@ export const PLAY_RULES = [
 	...STEP_RULES,
 	`A situation has one of three ways to play it, best first: a \`page\` with its \`path\` and \`steps\` where a person meets it, or up to ${MAX_REQUESTS} \`requests\` to the project's own server, such as \`{"call":"POST /orders","body":{"id":1}}\`, or a \`command\`. Each runs two or three times on both commits, from the same start, after one run that is not counted. Where no command of the project reaches the changed code, run a small program from \`files\`, up to ${MAX_FILES}, that calls it on either commit and prints what it returns, without a copy of the project's code.`,
 ];
+
+/** How the services that a project calls, and their answers, are described. */
 export const SERVICE_RULES = [
 	`\`services\` are what the project calls over HTTP and does not hold: a cloud store, an API of another company (\`third-party\`), or another service of the same people (\`internal\`). A local stand-in plays each. \`env\` holds the variables from which the project, or its cloud library, takes the address, such as \`AWS_ENDPOINT_URL\`, with \`{url}\` for that of the stand-in, and fake values for a key. When the address is a parameter, a program in \`files\` passes it on. When it is fixed in the code, that program first leads the project's HTTP client to the stand-in, such as by an interceptor. For what a page itself calls, give \`hosts\` in place of \`env\`, or the kind \`own\` for the project's own server, where a call without an answer reaches the real code.`,
 	`\`answers\` say what a service sends, with made-up values. \`call\` is a method, or \`*\`, and an address in which \`*\` stands for anything. The first that fits is taken, at most \`times\` times: \`{"call":"GET /v1/items*","status":503,"times":2}\` fails twice. \`"drops":true\` closes the connection. Every answer takes the same short time, and no page shows how long a call takes, because that would be made up as well. \`afterMs\`, from ${LATE_MS.least} to ${LATE_MS.most}, is only for a caller that gives up on a slow answer. A situation can put its own \`answers\`, each with its \`service\`, before these.`,
@@ -171,8 +173,9 @@ function checkRequests(check, requests, path) {
  * @param {{ behaviours: unknown[], things: string[] }} context The pull request.
  * @param {{ services?: unknown, fields?: string[] }} [form] The services, and the fields that only this form has.
  */
-export function checkSituation(check, item, path, context, { services, fields = [] } = {}) {
+function checkSituation(check, item, path, context, { services, fields = [] } = {}) {
 	const ways = WAYS.filter((way) => item[way] !== undefined);
+	const { answers = [] } = item;
 
 	check.keys(item, path, ['covers', 'control', 'title', ...WAYS, 'answers', ...fields]);
 	check.prose(item.title, `${path}.title`, 90);
@@ -186,10 +189,11 @@ export function checkSituation(check, item, path, context, { services, fields = 
 		checkRequests(check, item.requests, `${path}.requests`);
 	} else {
 		const { page } = item;
+		const { loads = [] } = page ?? {};
 
 		check.keys(page, `${path}.page`, ['path', 'steps', 'loads', 'colorScheme']);
-		checkPage(check, { ...page, steps: page?.steps ?? [] }, `${path}.page`, { things: context.things });
-		check.list(page?.loads ?? [], `${path}.page.loads`, 0, LOADS.length).forEach((name, index) => {
+		checkPage(check, { steps: [], ...page }, `${path}.page`, { things: context.things });
+		check.list(loads, `${path}.page.loads`, 0, LOADS.length).forEach((name, index) => {
 			if (!LOADS.includes(name)) {
 				check.add(`${path}.page.loads[${index}]`, `must be one of ${LOADS.join(', ')}`);
 			}
@@ -198,7 +202,7 @@ export function checkSituation(check, item, path, context, { services, fields = 
 
 	checkAnswers(
 		check,
-		item.answers ?? [],
+		answers,
 		`${path}.answers`,
 		listOf(services).map((service) => service?.name),
 	);

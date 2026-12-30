@@ -4,9 +4,12 @@ import { escapePattern } from '../core/text/guard.mjs';
 /** A name in backticks on its own. A path, a command or a value in backticks is none. */
 const QUOTED = /`([A-Za-z_$][\w$]*)(?:\(\))?`/g;
 
-/** A word with a capital or an underscore inside, and a word that opens a sentence with a small letter, outside backticks. */
+/**
+ * A word with a capital or an underscore inside, and a word that opens a sentence with a small letter, outside backticks. The
+ * dot of an abbreviation ends no sentence.
+ */
 const JOINED = /(?<![\w`$./-])(?:[a-z][a-z\d]*[A-Z]\w*|[A-Za-z]+_\w+)(?![\w`/-])/g;
-const OPENING = /(?:^|[.!?]\s+)([a-z][\w$]*)(?=[\s,;:.])/g;
+const OPENING = /(?:^|(?<!\b(?:e\.g|i\.e|etc|vs|cf|approx|incl))[.!?]\s+)([a-z][\w$]*)(?=[\s,;:.])/g;
 
 /** Words in backticks that every language has. */
 export const VALUES = new Set(['true', 'false', 'null', 'nil', 'None', 'True', 'False', 'undefined']);

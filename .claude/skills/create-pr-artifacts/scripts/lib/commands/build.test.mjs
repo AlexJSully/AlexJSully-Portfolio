@@ -266,6 +266,19 @@ describe('build', () => {
 		assert.deepEqual(run.results, {});
 	});
 
+	it('remembers the data of the last build that finished, and not that of one that was refused', async () => {
+		const sumNow = () => sumOf(readFileSync(join(run.dir, 'data.json')));
+
+		await buildWith(run, DATA);
+
+		const built = sumNow();
+
+		assert.equal(loadRun(run.dir).builtFrom, built);
+		await assert.rejects(buildWith(run, { ...DATA, change: {} }), { exitCode: EXIT.invalidData });
+		assert.notEqual(sumNow(), built);
+		assert.equal(loadRun(run.dir).builtFrom, built);
+	});
+
 	it('explains a broken build of the application once per artifact, without stopping the others', async () => {
 		run.trusted = true;
 

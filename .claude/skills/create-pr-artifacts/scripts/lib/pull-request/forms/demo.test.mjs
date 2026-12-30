@@ -18,6 +18,13 @@ async function assertProblem(scenes, expected) {
 }
 
 describe('the demo form', () => {
+	it('refuses null in place of the steps on a file, and takes a file without steps', async () => {
+		const { steps: _steps, ...unused } = PAGE;
+
+		await assertProblem([{ ...PAGE, steps: null }], /scenes\[0\]\.steps: must be a list/);
+		assert.doesNotMatch((await problemsOf(demoOf(unused))).join('\n'), /steps: must be a list/);
+	});
+
 	it('refuses a command, a page or a file that names no part of the change', async () => {
 		assert.deepEqual(await problemsOf(demoOf(MAKE, PAGE)), []);
 		await assertProblem(

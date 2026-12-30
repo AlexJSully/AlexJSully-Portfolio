@@ -51,6 +51,18 @@ describe('renderStartToEnd', () => {
 		assert.match(html, /<b>400 Bad Request<\/b>/);
 	});
 
+	it('takes neither a grouped number nor an "or" of code apart', () => {
+		for (const lines of [
+			['1,234', '5,678'],
+			['a || b', 'c || d'],
+		]) {
+			assert.ok(!stripOf(lines, ['x'], ['y']).includes('<table>'), lines[0]);
+		}
+
+		assert.match(stripOf(['id,name', '1,234'], ['x'], ['y']), /<td>1<\/td><td>234<\/td>/);
+		assert.match(stripOf(['id | n', '1 | 1,234'], ['x'], ['y']), /<td>1<\/td><td>1,234<\/td>/);
+	});
+
 	it('leaves any other text as it is', () => {
 		const html = stripOf(['Read a, then b', 'Skip c, then d'], ['x(a,b)', 'y(c,d)']);
 

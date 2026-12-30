@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { problemsOf } from '../audit/audit.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
+import { DATA } from '../core/run-state.mjs';
 import { shortSha } from '../core/text/short-sha.mjs';
 import { currentHead, firstLine, runGh } from '../pull-request/github.mjs';
 import { sumOf } from '../records/record.mjs';
@@ -57,6 +58,18 @@ async function publishOne(run, name, { file, video }, gh) {
 	return { status: outcome.status, url };
 }
 
+/** Throws when the data is not what the last build that finished was made from, because the pages can still say the old. */
+function checkBuiltFrom({ dir, builtFrom }) {
+	const file = join(dir, DATA);
+
+	if (!existsSync(file) || sumOf(readFileSync(file)) !== builtFrom) {
+		throw new CliError(
+			`Nothing was published, because ${DATA} changed after the last build that finished. Run build and audit again.`,
+			EXIT.usage,
+		);
+	}
+}
+
 /** Throws when a finished file is missing, is not what the audit finished, or may not be published. */
 function checkAgain(name, { file, video, sums = {} }) {
 	if (!existsSync(file) || (video && !existsSync(video))) {
@@ -105,6 +118,8 @@ export async function publish(run, { yes = false, only }, gh = runGh) {
 	if (chosen.length === 0) {
 		throw new CliError('Nothing is ready to publish. Run build and audit first.', EXIT.usage);
 	}
+
+	checkBuiltFrom(run);
 
 	if (!yes) {
 		throw new CliError(

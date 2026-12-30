@@ -32,8 +32,10 @@ beforeEach(() => {
 	);
 	writeFileSync(join(out, 'demo.md'), '# Demo\n');
 	writeFileSync(join(out, 'demo.mp4'), 'video');
+	writeFileSync(join(dir, 'data.json'), '{}');
 	run = {
 		dir,
+		builtFrom: sumOf('{}'),
 		repo: 'o/r',
 		number: 7,
 		headSha: HEAD,
@@ -82,6 +84,17 @@ describe('publish', () => {
 			publish(run, {}, gh),
 			({ exitCode, message }) => exitCode === 5 && message.includes('code-tour.html'),
 		);
+		assert.deepEqual(published, []);
+	});
+
+	it('publishes nothing that was built from other data than there is now', async () => {
+		const { gh, published } = fakeGh();
+
+		writeFileSync(join(run.dir, 'data.json'), '{"change":{}}');
+		await assert.rejects(publish(run, { yes: true }, gh), {
+			exitCode: 2,
+			message: /data\.json changed after the last build that finished/,
+		});
 		assert.deepEqual(published, []);
 	});
 

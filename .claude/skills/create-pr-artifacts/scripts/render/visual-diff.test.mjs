@@ -253,6 +253,26 @@ describe('the pins of a page', () => {
 		assert.equal(await pins(), 1);
 	});
 
+	it('says which pin is picked, on the picture and in the list alike', async () => {
+		await page.setContent(renderVisualDiff(PR, [state([view('desktop')])]));
+
+		const pressed = () =>
+			page
+				.locator('[data-pin]')
+				.evaluateAll((parts) => parts.map((part) => [part.tagName, part.getAttribute('aria-pressed')]));
+		const both = (value) => [
+			['SPAN', null],
+			['BUTTON', value],
+			['BUTTON', value],
+		];
+
+		assert.deepEqual(await pressed(), both('false'));
+		await page.locator('.pin').click();
+		assert.deepEqual(await pressed(), both('true'));
+		await page.locator('.pin-list button').click();
+		assert.deepEqual(await pressed(), both('false'));
+	});
+
 	it('opens at the preferred size when something changed there, else at the other', async () => {
 		const shownAt = async (views, preferred) => {
 			await page.setContent(renderVisualDiff(PR, [state(views)], preferred));

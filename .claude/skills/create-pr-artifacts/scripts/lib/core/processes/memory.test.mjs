@@ -103,6 +103,56 @@ describe('watchMemory', () => {
 		assert.match(watch.reason(), /the system reports that memory is running out/);
 	});
 
+	it('goes on after a reading that failed once, and says that it did', async () => {
+		const reports = [];
+		let reads = 0;
+		const watch = await watchMemory({
+			read: async () => {
+				reads += 1;
+
+				if (reads % 3 === 0) {
+					throw new Error('spawn EAGAIN');
+				}
+
+				return { total: 16 * GB, available: 12 * GB, isCritical: false };
+			},
+			measure: async () => null,
+			everyMs: 5,
+			report: (line) => reports.push(line),
+		});
+
+		await sleep(60);
+		watch.end();
+		assert.ok(reads > 6);
+		assert.equal(watch.reason(), null);
+		assert.equal(reports[0], 'Memory could not be read, 1 of 3 times in a row: spawn EAGAIN');
+	});
+
+	it('takes no notice of a reading that was under way at the end', async () => {
+		let fail;
+		let reads = 0;
+		const watch = await watchMemory({
+			read: () => {
+				reads += 1;
+
+				return reads > 2
+					? new Promise((_, reject) => {
+							fail = () => reject(new Error('killed'));
+						})
+					: Promise.resolve({ total: 16 * GB, available: 12 * GB, isCritical: false });
+			},
+			measure: async () => null,
+			everyMs: 1,
+			report: assert.fail,
+		});
+
+		await sleep(20);
+		watch.end();
+		fail();
+		await sleep(5);
+		assert.equal(watch.reason(), null);
+	});
+
 	it('stops the work when memory cannot be read any more', async () => {
 		let reads = 0;
 		const watch = await watchMemory({

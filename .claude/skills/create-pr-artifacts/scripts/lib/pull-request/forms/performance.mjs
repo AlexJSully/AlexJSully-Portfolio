@@ -109,7 +109,9 @@ async function checkTiming(check, timing, path, context) {
 		check.add(`${path}.outputFiles`, 'is only for a command');
 	}
 
-	check.list(timing.outputFiles ?? [], `${path}.outputFiles`, 0, MAX_OUTPUT_FILES).forEach((file, index) => {
+	const { outputFiles = [] } = timing;
+
+	check.list(outputFiles, `${path}.outputFiles`, 0, MAX_OUTPUT_FILES).forEach((file, index) => {
 		if (!isInside(file)) {
 			check.add(`${path}.outputFiles[${index}]`, 'must be a path inside `app.dir`');
 		}
@@ -160,7 +162,7 @@ export const performance = {
 		`\`files\` holds up to ${MAX_FILES} benchmark sources of ${MAX_FILE_TEXT} characters, for a \`command\` that is too long for one line. They are added to both commits before the build, inside \`app.dir\`, and the page shows them.`,
 	],
 	/** Returns the behaviours it shows. */
-	covers: ({ timing = [], page }) => [...timing, page ?? {}].flatMap(({ covers }) => covers ?? []),
+	covers: ({ timing, page }) => [...listOf(timing), page ?? {}].flatMap(({ covers }) => covers ?? []),
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
 		const own = { ...context, added: data.files };
@@ -176,7 +178,9 @@ export const performance = {
 		checkAddedFiles(check, data.files, `${path}.files`, MAX_FILES);
 		listOf(data.files).forEach((file, index) => checkHonest(check, file?.text, `${path}.files[${index}].text`));
 
-		for (const [index, timing] of check.list(data.timing ?? [], `${path}.timing`, 0, MAX_TIMINGS).entries()) {
+		for (const [index, timing] of check
+			.list(data.timing === undefined ? [] : data.timing, `${path}.timing`, 0, MAX_TIMINGS)
+			.entries()) {
 			await checkTiming(check, timing, `${path}.timing[${index}]`, own);
 		}
 
@@ -202,7 +206,7 @@ export const performance = {
 				...own,
 				before: context.setup,
 			});
-			checkPage(check, { ...data.page, steps: data.page?.steps ?? [] }, `${path}.page`, {
+			checkPage(check, { steps: [], ...data.page }, `${path}.page`, {
 				things: context.things,
 			});
 		}

@@ -1,7 +1,7 @@
 // Draws the sizes of files on both commits: by kind, and for each file that changed.
 import { renderFold, renderSection } from '../parts/section.mjs';
 import { escapeHtml, plural, scrollable } from '../text/html.mjs';
-import { formatBytes, formatChange, toneOf } from './figures.mjs';
+import { formatBytes, formatChange, sayPair, toneOf } from './figures.mjs';
 
 /** The most files listed one by one. */
 const MAX_FILES = 5;
@@ -40,14 +40,16 @@ function renderBars(base, head, unit) {
 	const names = [...new Set([...Object.keys(base), ...Object.keys(head)])];
 	const size = (groups, name) => groups[name]?.[unit] ?? 0;
 	const scale = Math.max(1, ...names.flatMap((name) => [size(base, name), size(head, name)]));
-	const line = (side, name, bytes) =>
-		`<div class="line" data-tip="${escapeHtml(`${name}, ${side === 'base' ? 'before' : 'after'}: ${bytes.toLocaleString('en-CA')} bytes`)}"><div class="bar bar--${side}" style="--w:${((bytes / scale) * 100).toFixed(2)}%"></div><span>${formatBytes(bytes)}</span></div>`;
+	const line = (side, name, bytes, said) =>
+		`<div class="line" data-tip="${escapeHtml(`${name}, ${side === 'base' ? 'before' : 'after'}: ${bytes.toLocaleString('en-CA')} bytes`)}"><div class="bar bar--${side}" style="--w:${((bytes / scale) * 100).toFixed(2)}%"></div><span>${said}</span></div>`;
 	const groups = names
 		.sort((a, b) => size(head, b) - size(head, a))
-		.map(
-			(name) =>
-				`<div class="group"><h3>${name}</h3><div class="pair tone--${toneOf(size(base, name), size(head, name))}">${line('base', name, size(base, name))}${line('head', name, size(head, name))}</div></div>`,
-		);
+		.map((name) => {
+			const sizes = [size(base, name), size(head, name)];
+			const [before, after] = sayPair(sizes, formatBytes);
+
+			return `<div class="group"><h3>${name}</h3><div class="pair tone--${toneOf(...sizes)}">${line('base', name, sizes[0], before)}${line('head', name, sizes[1], after)}</div></div>`;
+		});
 
 	return `<div class="bars bars--${unit}">${groups.join('')}</div>`;
 }
@@ -62,17 +64,21 @@ function renderBars(base, head, unit) {
  */
 export function renderSizes(heading, base, head) {
 	const names = [...new Set([...Object.keys(base), ...Object.keys(head)])];
-	const cell = (groups, name, unit) => `<td class="num">${formatBytes(groups[name]?.[unit] ?? 0)}</td>`;
+	const cells = (name, unit) =>
+		sayPair(
+			[base, head].map((groups) => groups[name]?.[unit] ?? 0),
+			formatBytes,
+		).map((said) => `<td class="num">${said}</td>`);
 	const rows = names.map(
 		(name) =>
-			`<tr><th scope="row">${name}</th>${['gzip', 'raw'].map((unit) => cell(base, name, unit) + cell(head, name, unit)).join('')}</tr>`,
+			`<tr><th scope="row">${name}</th>${['gzip', 'raw'].flatMap((unit) => cells(name, unit)).join('')}</tr>`,
 	);
 
 	const table = `<div class="scroll"${scrollable(heading)}><table><thead><tr><th>Kind</th><th class="num">Before, gzip</th><th class="num">After, gzip</th><th class="num">Before, raw</th><th class="num">After, raw</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 
 	return renderSection(
 		heading,
-		`<input class="sr" type="radio" name="unit" id="unit-gzip" checked><input class="sr" type="radio" name="unit" id="unit-raw"><div class="head-row"><div class="tabs"><label for="unit-gzip">Compressed</label><label for="unit-raw">Uncompressed</label></div></div>${renderBars(base, head, 'gzip')}${renderBars(base, head, 'raw')}${renderFold('The same as a table', table)}`,
+		`<input class="sr" type="radio" name="unit" id="unit-gzip" aria-label="Size of the files: Compressed" checked><input class="sr" type="radio" name="unit" id="unit-raw" aria-label="Size of the files: Uncompressed"><div class="head-row"><div class="tabs"><label for="unit-gzip">Compressed</label><label for="unit-raw">Uncompressed</label></div></div>${renderBars(base, head, 'gzip')}${renderBars(base, head, 'raw')}${renderFold('The same as a table', table)}`,
 	);
 }
 
@@ -167,7 +173,9 @@ export function renderFiles(files) {
 		const bar = `<div class="delta" aria-hidden="true"><i class="${head < base ? 'less' : 'more'} tone--${toneOf(base, head)}" style="--w:${width}%"></i></div>`;
 		const label = `<code translate="no">${escapeHtml(name)}</code>${count > 1 ? ` <span class="muted">(${count} files)</span>` : ''}`;
 
-		return `<tr data-tip="${escapeHtml(`Before ${formatBytes(base)}, after ${formatBytes(head)}`)}"><th scope="row">${label}</th><td>${bar}</td><td class="num"><span class="change change--${toneOf(base, head)}">${describeFile(base, head)}</span></td></tr>`;
+		const [before, after] = sayPair([base, head], formatBytes);
+
+		return `<tr data-tip="${escapeHtml(`Before ${before}, after ${after}`)}"><th scope="row">${label}</th><td>${bar}</td><td class="num"><span class="change change--${toneOf(base, head)}">${describeFile(base, head)}</span></td></tr>`;
 	});
 	const more = files.length - shown.length;
 

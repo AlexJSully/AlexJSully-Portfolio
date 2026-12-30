@@ -16,6 +16,13 @@ describe('renderFigures', () => {
 		assert.match(html, /<h2>Every run: Parse <code translate="no">a &lt;b&gt;<\/code><\/h2>/);
 	});
 
+	it('writes each run with the digits that tell the two commits apart, in the chart and in the table', () => {
+		const close = [series([17.4, 17.5], [16.5, 16.6])];
+
+		assert.match(renderFigures(GROUP, close), /data-tip="Before, run 1 of 2: 17\.4 ms"/);
+		assert.match(renderTable(close), /<td>17\.4 ms, 17\.5 ms<\/td><td>16\.5 ms, 16\.6 ms<\/td>/);
+	});
+
 	it('puts the verdict and the values beside the dots, and a range where the runs support no difference', () => {
 		const html = renderFigures(GROUP, [series([20, 22], [10, 12]), series([5, 9], [6, 8], { name: 'Wait' })]);
 

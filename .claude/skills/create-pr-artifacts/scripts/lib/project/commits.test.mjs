@@ -72,6 +72,16 @@ describe('openCommits', () => {
 		assert.ok(existsSync(join(commitDir(dir, 'head'), 'src/a.ts')));
 	});
 
+	it('finds an address also where it is the start of a longer one, but not as a part of another name', async () => {
+		const { commits } = await setUp('search-address');
+		const pathsOf = async (address) => (await commits.search('head', address)).places.map(({ path }) => path);
+
+		assert.deepEqual(await pathsOf('https://docs.example.com'), ['README.md']);
+		assert.deepEqual(await pathsOf('https://docs.example.com/more'), ['README.md']);
+		assert.deepEqual(await pathsOf('https://docs.example.co'), []);
+		assert.equal(await commits.hasAddress('head', 'https://docs.example.com/more'), false);
+	});
+
 	it("lists the project's own files in one order", async () => {
 		const { commits } = await setUp('list');
 		const paths = await commits.list('head');
@@ -118,6 +128,15 @@ describe('openCommits', () => {
 		assert.equal(await commits.getFile('head', 'hosts'), null);
 		assert.equal(await commits.getFile('head', 'none.ts'), null);
 		assert.ok(!asked.includes('src/a.ts h'));
+	});
+
+	it('knows a file only by the exact spelling of its path, whatever the disk does', async () => {
+		const { commits } = await setUp('spelling');
+
+		await commits.search('head', 'one');
+		assert.equal(await commits.getFile('head', 'SRC/a.ts'), null);
+		assert.equal(await commits.getFile('head', 'src/A.ts'), null);
+		assert.equal(await commits.getFile('head', 'src/a.ts'), FILES['src/a.ts']);
 	});
 
 	it('knows an address of the project or of an installed package, and no part of a longer one', async () => {

@@ -6,7 +6,7 @@ import { openBrowser } from '../browser/browser.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { preparing, workFolder } from '../core/processes/heavy-work.mjs';
 import { stopEarlier } from '../core/processes/leftovers.mjs';
-import { createRun } from '../core/run-state.mjs';
+import { DATA, createRun } from '../core/run-state.mjs';
 import { redact } from '../core/text/guard.mjs';
 import { shortSha } from '../core/text/short-sha.mjs';
 import { detectApp, findProject } from '../project/detect-app.mjs';
@@ -274,7 +274,7 @@ function report(run) {
 	const page = [
 		...lines,
 		'',
-		`First understand the change. Read everything below, then write ${join(run.dir, 'data.json')} in this form:`,
+		`First understand the change. Read everything below, then write ${join(run.dir, DATA)} in this form:`,
 		JSON.stringify(CHANGE.form),
 		...CHANGE.rules,
 		...(about.includes('other')

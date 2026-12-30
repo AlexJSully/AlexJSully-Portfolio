@@ -14,7 +14,7 @@ export const ZOOM_STYLE = `
 .dragging,.dragging *{cursor:grabbing!important;scroll-behavior:auto!important}
 .dragging .drawing{pointer-events:none}
 @media (pointer:coarse){.zooms{padding:0}.zooms button{min-width:${LEAST_TOUCH}px;min-height:${LEAST_TOUCH}px}}
-@media print{.drawing{width:auto;max-width:100%}}
+@media print{.drawing{width:auto;max-width:100%}.viewer:has(.drawing) :is(.compare-view,.diagram){height:auto!important;max-height:none!important;overflow:visible!important}}
 `;
 
 /**

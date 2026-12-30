@@ -15,6 +15,9 @@ const MOST_NEEDED = 2 * GB;
 /** How often memory is read. */
 const EVERY_MS = 1000;
 
+/** How many readings in a row may fail. A computer that is out of memory cannot start the programs that read it. */
+const MOST_FAILED = 3;
+
 /** What macOS calls its pressure level once it is about to stop programs. */
 const CRITICAL_PRESSURE = 4;
 
@@ -140,17 +143,26 @@ export const inGigabytes = (bytes) => `${(bytes / GB).toFixed(1)} GB`;
  * Watches memory until `end`. When it runs low, everything that was added with `onLow` is stopped at once, and nothing
  * heavy can start any more.
  *
- * @param {{ read?: typeof readMemory, measure?: () => Promise<number | null>, everyMs?: number }} [services] Replacements
- *     for reading the computer's memory and that of this process with all it started, and how often to do so.
+ * @param {object} [services] Replacements for tests, and who hears of a reading that failed.
+ * @param {typeof readMemory} [services.read] Reads the computer's memory.
+ * @param {() => Promise<number | null>} [services.measure] Reads the memory of this process with all it started.
+ * @param {number} [services.everyMs] How often to do so.
+ * @param {(line: string) => void} [services.report] Receives what went wrong with a reading.
  * @returns {Promise<MemoryWatch & { end: () => { peak: number | null, available: number } }>} The watch. `end` stops it and
  *     returns the most memory that this process and all it started used, and what was available last, in bytes.
  */
-export async function watchMemory({ read = readMemory, measure = () => memoryOf(SELF.pid), everyMs = EVERY_MS } = {}) {
+export async function watchMemory({
+	read = readMemory,
+	measure = () => memoryOf(SELF.pid),
+	everyMs = EVERY_MS,
+	report = console.error,
+} = {}) {
 	const stops = [];
 	let latest = await read();
 	let peak = null;
 	let reason = null;
 	let hasEnded = false;
+	let failed = 0;
 	let timer;
 
 	const needed = Math.min(MOST_NEEDED, latest.total / 4);
@@ -167,6 +179,11 @@ export async function watchMemory({ read = readMemory, measure = () => memoryOf(
 		try {
 			const [reading, used] = await Promise.all([read(), measure()]);
 
+			if (hasEnded) {
+				return;
+			}
+
+			failed = 0;
 			latest = reading;
 			peak = used === null ? peak : Math.max(peak ?? 0, used);
 
@@ -174,11 +191,20 @@ export async function watchMemory({ read = readMemory, measure = () => memoryOf(
 				giveUp(describe());
 			}
 		} catch (error) {
-			// A computer that is out of memory cannot start the programs that read it.
-			giveUp(`its memory could not be read: ${error.message}`);
+			// Everything is stopped at the end, the programs of a reading that is under way included.
+			if (hasEnded) {
+				return;
+			}
+
+			failed += 1;
+			report(`Memory could not be read, ${failed} of ${MOST_FAILED} times in a row: ${error.message}`);
+
+			if (failed === MOST_FAILED) {
+				giveUp(`its memory could not be read: ${error.message}`);
+			}
 		}
 
-		if (!hasEnded && !reason) {
+		if (!reason) {
 			timer = setTimeout(look, everyMs);
 		}
 	};

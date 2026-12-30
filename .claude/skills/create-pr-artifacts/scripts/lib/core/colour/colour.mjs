@@ -174,7 +174,7 @@ export function makeReadable(colour, backgrounds, least = READABLE) {
  * @param {Colour} colour The colour.
  * @returns {[number, number, number]} How light it is, and its place from green to red and from blue to yellow.
  */
-export function toOklab(colour) {
+function toOklab(colour) {
 	const [red, green, blue] = toLinear(colour);
 	const long = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
 	const medium = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);

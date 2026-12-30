@@ -19,6 +19,10 @@ describe('onCommit', () => {
 			/^CliError: it broke on the head commit$/,
 		);
 		await assert.rejects(
+			onCommit('head', () => Promise.reject(new CliError('it broke:\nline 1\nline 2'))),
+			({ message }) => message === 'it broke on the head commit:\nline 1\nline 2',
+		);
+		await assert.rejects(
 			onCommit('head', () => Promise.reject(defect)),
 			(error) => error === defect,
 		);

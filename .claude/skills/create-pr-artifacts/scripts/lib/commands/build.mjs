@@ -52,7 +52,7 @@ const MADE = ['draft', 'ready'];
 
 /** Reads the data file and checks it, reporting every mistake at once. */
 async function readData(run, commits, services) {
-	const { file, data } = readDataFile(run);
+	const { file, text, data } = readDataFile(run);
 	const verdicts = settle(run.verdicts, data?.change);
 	const named = (key) => Object.keys(verdicts).filter((name) => verdicts[name][key]);
 	const { problems, proofs } = await checkData(data, {
@@ -67,7 +67,7 @@ async function readData(run, commits, services) {
 		throw new CliError(`Fix these in ${file}, then run build again:\n- ${problems.join('\n- ')}`, EXIT.invalidData);
 	}
 
-	return proofs;
+	return { ...proofs, sum: sumOf(text) };
 }
 
 /** Returns whether the files of a result are still what these scripts wrote. */
@@ -232,7 +232,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 		...services,
 	};
 	const commits = openCommits(run, services);
-	const { data, sources, entries, paths } = await readData(run, commits, services);
+	const { data, sources, entries, paths, sum } = await readData(run, commits, services);
 	const settings = {
 		...run,
 		madeWith: withEffort(data.madeWith, used.env),
@@ -299,6 +299,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	}
 
 	run.results = results;
+
 	if (Object.values(results).some(({ isPlain }) => isPlain)) {
 		report(
 			'Code has no colours, because highlight.js is not installed. Ask the user whether to download it; if yes, run setup --yes and build again.',
@@ -308,6 +309,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	run.look = describeLooks(Object.fromEntries(looks.filter(([name]) => MADE.includes(results[name].status))));
 	await openAudit(run, entries, commits);
 	['draft', 'out'].forEach((folder) => removeOthers(join(run.dir, folder), run.results));
+	run.builtFrom = sum;
 	saveRun(run);
 
 	return run.results;

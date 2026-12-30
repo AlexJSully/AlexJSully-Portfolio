@@ -49,6 +49,17 @@ describe('changedFiles, when a build renames files', () => {
 });
 
 describe('renderSizes', () => {
+	it('writes two different sizes so that they read as different, and says what its switch is for', () => {
+		const size = (gzip) => ({ JavaScript: { raw: 9_000_000, gzip } });
+		const html = renderSizes('By kind', size(1_204_000), size(1_196_000));
+
+		assert.equal(html.match(/1\.204 MB/g).length, 2);
+		assert.equal(html.match(/1\.196 MB/g).length, 2);
+		assert.equal(html.match(/9\.00 MB/g).length, 4);
+		assert.match(html, /id="unit-gzip" aria-label="Size of the files: Compressed"/);
+		assert.match(html, /id="unit-raw" aria-label="Size of the files: Uncompressed"/);
+	});
+
 	it('draws both commits on one scale, and colours each kind by how it changed', () => {
 		const html = renderSizes(
 			'By kind',

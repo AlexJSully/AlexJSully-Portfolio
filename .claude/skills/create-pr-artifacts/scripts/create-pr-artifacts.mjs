@@ -20,10 +20,11 @@ const HELP = `Builds GitHub pull request artifacts, and publishes them when told
 Usage: node create-pr-artifacts.mjs <command> [options]
 
 Commands
-  collect <number|url> [--repo owner/name] [--with names] [--without names] [--only names]
+  collect <number|url> [--repo owner/name] [--with names] [--without names] | [--only names]
       Reads the pull request, says which artifacts could apply, and prints the form that
-      says what the pull request changes. --with names what the user asked for, --without what the user ruled out,
-      and --only rules out all the others. The pull request decides about the rest.
+      says what the pull request changes. --with names what the user asked for, and --without
+      what the user ruled out. The pull request decides about the rest. --only stands in
+      place of both: it asks for its names and rules out all others.
       Names: ${ARTIFACTS.join(', ')}. Join several with commas.
   forms --run <folder>
       Checks what <folder>/data.json says about the change, then prints the form of each
@@ -58,7 +59,8 @@ Exit codes
 
 The browser library is in ${cacheDir()}.
 The browser itself is in the folder that every Playwright on this computer shares. Set
-CREATE_PR_ARTIFACTS_CACHE to a folder to keep both there.`;
+CREATE_PR_ARTIFACTS_CACHE to a folder to keep both there, unless PLAYWRIGHT_BROWSERS_PATH
+already says where the browser is.`;
 
 const OPTIONS = {
 	help: { type: 'boolean', short: 'h' },

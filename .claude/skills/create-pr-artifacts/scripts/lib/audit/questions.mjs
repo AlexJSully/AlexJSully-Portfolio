@@ -1,17 +1,15 @@
 // Writes the questions of an audit into a file that an AI agent answers, and reads the answers.
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fence } from '../../render/text/markdown.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { commitDir } from '../project/commits.mjs';
+import { MODEL_NAME } from '../pull-request/validate-data.mjs';
 import { sumOf } from '../records/record.mjs';
 
 /** The files that hold the questions and the answers. */
 const QUESTIONS = 'audit.md';
 const ANSWERS = 'audit.json';
-
-/** The name of a model, which leaves no room for a sentence. */
-const MODEL_NAME = /^[\p{L}\d][\p{L}\d .:()/_-]{0,59}$/u;
 
 /** What an answer may be. */
 const YES = /^yes$/i;
@@ -41,11 +39,37 @@ export const auditId = (questions) =>
 /** Returns the paths of the two files of an audit. */
 export const auditFiles = (dir) => ({ questions: join(dir, QUESTIONS), answers: join(dir, ANSWERS) });
 
+/**
+ * Writes all of a piece of evidence into a file that holds nothing else, because the data and the records also tell which
+ * statements are real.
+ *
+ * @param {string} dir The folder of the run.
+ * @param {string} name The name of the file.
+ * @param {string} text The evidence.
+ * @returns {string} The path of the file.
+ */
+export function writeEvidence(dir, name, text) {
+	const folder = join(dir, 'evidence');
+	const file = join(folder, name);
+
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(file, text);
+
+	return file;
+}
+
+/** Returns a piece of evidence as it stands below its label, with the file that holds all of it when it is cut. */
+const showPiece = (dir, { label, text, whole }) => [
+	`**${label}**`,
+	fence(text),
+	...(whole === undefined ? [] : [`All of it is in \`${writeEvidence(dir, `${label}.txt`, whole)}\`.`]),
+];
+
 /** Writes the statements of one part of the data. Evidence that was shown before is only named again. */
-function writePart(title, questions, shown) {
+function writePart(dir, title, questions, shown) {
 	const written = questions.map(({ statement: { text, about, evidence }, number }) => {
 		const named = evidence.map((piece) => {
-			const key = `${piece.name}\n${piece.text}`;
+			const key = JSON.stringify([piece.name, piece.text, piece.whole]);
 			const isNew = !shown.has(key);
 
 			if (isNew) {
@@ -59,8 +83,10 @@ function writePart(title, questions, shown) {
 			`### ${number}`,
 			...(about ? [`Stands under the title: ${about.replace(/\s+/g, ' ')}`] : []),
 			fence(text, 'text'),
-			`Evidence: ${named.map(({ label, name }) => `${label}, ${name}`).join('; ')}`,
-			...named.filter(({ isNew }) => isNew).flatMap((piece) => [`**${piece.label}**`, fence(piece.text)]),
+			'Evidence:',
+			// A pull request chooses the names of its files and commits, so they are material to judge as well.
+			fence(named.map(({ label, name }) => `${label}, ${name.replace(/\s+/g, ' ')}`).join('\n'), 'text'),
+			...named.filter(({ isNew }) => isNew).flatMap((piece) => showPiece(dir, piece)),
 		].join('\n\n');
 	});
 
@@ -111,7 +137,7 @@ export function writeQuestions({ dir }, questions) {
 - Change no other file. Whoever wrote the pages corrects them.`,
 			`Write the answers to \`${files.answers}\`, one for every number. \`context\` is \`fresh\` only when you have not seen how the pages were written:`,
 			fence(JSON.stringify(example, null, '\t'), 'json'),
-			...[...parts].map(([name, own]) => writePart(TITLES[name] ?? name, own, shown)),
+			...[...parts].map(([name, own]) => writePart(dir, TITLES[name] ?? name, own, shown)),
 		].join('\n\n')}\n`,
 	);
 

@@ -146,7 +146,7 @@ function renderStages(run, { stages, records, ids }) {
 		)
 		.map(([is, [, words]]) => `<span>${renderMark(is)}${words}</span>`);
 
-	return `<div style="--lanes:${records.length}"><p class="legend">${legend.join('')}<span>Each number is a record. The underlined ones end up different.</span></p>${head}<ol class="stages">${rows.join('')}</ol></div>`;
+	return `<div style="--lanes:${records.length}"><p class="legend">${legend.join('')}<span>Each number is a record. The underlined ones are treated differently at some stage.</span></p>${head}<ol class="stages">${rows.join('')}</ol></div>`;
 }
 
 /** Writes a text as code. */

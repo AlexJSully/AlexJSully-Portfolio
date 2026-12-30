@@ -1,5 +1,5 @@
 // A data file that is complete and correct, for the tests that break one part of it at a time.
-import { ARTIFACTS, validateData } from '../lib/pull-request/validate-data.mjs';
+import { ARTIFACTS, checkData } from '../lib/pull-request/validate-data.mjs';
 import { commitsOf } from './commits.mjs';
 
 /** The two commits of the pull request. */
@@ -261,6 +261,15 @@ export const GOOD = askedFor({
 		],
 	},
 });
+
+/**
+ * Checks a data file without keeping its proofs.
+ *
+ * @param {any} data The parsed file.
+ * @param {Parameters<typeof checkData>[1]} pullRequest The pull request.
+ * @returns {Promise<string[]>} Every problem.
+ */
+export const validateData = async (data, pullRequest) => (await checkData(data, pullRequest)).problems;
 
 /**
  * Returns the problems of the complete data file with some of its forms replaced. A form that says nothing of why it was made

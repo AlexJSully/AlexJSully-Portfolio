@@ -42,6 +42,28 @@ describe('measureCodeTour', () => {
 		assert.doesNotMatch(text, /class="changed" data-line="1"/);
 	});
 
+	it('marks what the change removes from a file under the path that it had before a move', async () => {
+		const moved = { ...FILES[0], path: 'src/a.ts', previousPath: 'a.ts', status: 'renamed' };
+		const { measured } = await measureCodeTour(
+			{ ...run, files: [moved] },
+			{
+				stops: [
+					{ ...STOP, side: 'base' },
+					{ ...STOP, file: 'src/a.ts' },
+				],
+			},
+			async (side) => (side === 'head' ? 'one\nthree\n' : 'one\ntwo\n'),
+		);
+
+		assert.deepEqual(
+			measured.stops.map(({ excerpt }) => excerpt.rows.map(({ changed }) => changed)),
+			[
+				[false, true],
+				[false, true],
+			],
+		);
+	});
+
 	it('lists the files to review, without what a tool writes', async () => {
 		const { text } = await make(STOP);
 

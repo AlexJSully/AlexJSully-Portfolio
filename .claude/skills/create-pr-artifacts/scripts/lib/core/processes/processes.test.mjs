@@ -86,6 +86,12 @@ describe('run, with a program that leaves something running', () => {
 		assert.equal(status, 0);
 		await until(() => isGone(Number(stdout)));
 	});
+
+	it('takes the time of the program alone', { skip: WITHOUT_SHELL }, async () => {
+		const { ms } = await run('sleep 60 & sleep 0.2', [], { shell: true });
+
+		assert.ok(ms >= 190 && ms < 2000, `${ms} ms`);
+	});
 });
 
 describe('start', () => {

@@ -21,6 +21,7 @@ before(() => {
 		...PULL,
 		dir: mkdtempSync(join(tmpdir(), 'plan-')),
 		app: APP,
+		added: [{ path: 'fixture.json', text: '{}' }],
 		files: [],
 		homepage: 'https://app.example.com/start',
 		scene: SCENE,
@@ -78,6 +79,7 @@ describe('planArtifacts', () => {
 		const [tour, performance] = ['code-tour', 'performance'].map((name) => named(steps, name).run);
 
 		assert.deepEqual([tour.app, tour.screen, tour.scene], [null, null, undefined]);
+		assert.deepEqual([tour.added, performance.added], [[], settings.added]);
 		assert.deepEqual([performance.app, performance.scene], [APP, SCENE]);
 		assert.equal(performance.screen.show, 'desktop');
 	});

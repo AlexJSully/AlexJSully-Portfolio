@@ -63,7 +63,7 @@ function writeValue(value, others) {
 	const shared = countShared(others);
 	const rest = value.slice(shared);
 
-	if (shared < LEAST_SHARED) {
+	if (others.length < 2 || shared < LEAST_SHARED) {
 		return cut(value, MAX_VALUE);
 	}
 

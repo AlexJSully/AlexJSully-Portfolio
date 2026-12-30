@@ -116,9 +116,12 @@ describe('describeMemory', () => {
 	it('gives the most that was used and what is free, and leaves out what could not be measured', () => {
 		assert.equal(
 			describeMemory({ peak: 1.5 * GB, available: 6 * GB }),
-			'Memory: this build used about 1.5 GB at most, and 6.0 GB is free now.',
+			'Memory: this build used about 1.5 GB at most, and 6.0 GB was free when it ended.',
 		);
-		assert.equal(describeMemory({ peak: null, available: 6 * GB }), 'Memory: 6.0 GB is free now.');
+		assert.equal(
+			describeMemory({ peak: null, available: 6 * GB }),
+			'Memory: 6.0 GB was free when the build ended.',
+		);
 	});
 });
 

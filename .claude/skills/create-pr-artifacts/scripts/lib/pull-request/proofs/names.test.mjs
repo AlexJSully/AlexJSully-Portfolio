@@ -25,6 +25,19 @@ describe('unknownNames', () => {
 		assert.deepEqual(await unknownIn('`src/menu/shut.ts`'), ['src/menu/shut.ts']);
 	});
 
+	it('returns a wrong value that stands beside a name which is there', async () => {
+		const held = { text: 'const timeout = 5000;\nconst most = 10_000;\nconst mask = 0x1F;' };
+
+		assert.deepEqual(await unknownIn('`timeout: 5000`, `most: 10_000` and `mask: 0x1F`', held), []);
+		assert.deepEqual(await unknownIn('`timeout: 500` and `most: 10`', held), ['timeout: 500', 'most: 10']);
+	});
+
+	it('knows a folder in which the pull request changes nothing', async () => {
+		const places = { files: [], commits: commitsOf({ 'base:lib/old/a.py': '', 'head:src/b.py': '' }) };
+
+		assert.deepEqual(await unknownNames('`lib/old/`, `src/` and `src/new/`', { text: '' }, places), ['src/new/']);
+	});
+
 	it('asks for no file under a name that the lines hold', async () => {
 		const asked = [];
 		const commits = { ...PLACES.commits, getFile: async (_side, path) => asked.push(path) && null };

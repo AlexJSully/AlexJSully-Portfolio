@@ -2,7 +2,7 @@
 import { median } from '../../lib/measure/series.mjs';
 import { renderFold, renderSection } from '../parts/section.mjs';
 import { escapeHtml, inlineCode, scrollable } from '../text/html.mjs';
-import { FORMATS, renderName, renderRunsBadge, sayName, sayRuns, toneOfRuns } from './figures.mjs';
+import { formatOf, renderName, renderRunsBadge, sayName, sayRuns, toneOfRuns } from './figures.mjs';
 import { TIMELINE_STYLE, renderTimeline } from './timeline.mjs';
 
 /** Styles of the repeated runs. */
@@ -24,8 +24,8 @@ ${TIMELINE_STYLE}`;
 
 /** Draws every run of one figure as a dot on one scale, with a line at each median, and says how they compare. */
 function renderFigure(series) {
-	const { group, unit, base, head, trace } = series;
-	const format = FORMATS[unit];
+	const { group, base, head, trace } = series;
+	const format = formatOf(series);
 	const [before, after] = [sayRuns(series, 'base'), sayRuns(series, 'head')];
 	const largest = Math.max(...base, ...head) || 1;
 	const at = (value) => `--x:${((value / largest) * 100).toFixed(1)}%`;
@@ -76,8 +76,8 @@ export function renderTable(list) {
 	}
 
 	const rows = list.map((series) => {
-		const { group, unit, base, head } = series;
-		const cell = (values) => `<td>${values.map(FORMATS[unit]).join(', ')}</td>`;
+		const { group, base, head } = series;
+		const cell = (values) => `<td>${values.map(formatOf(series)).join(', ')}</td>`;
 
 		return `<tr><th scope="row">${inlineCode(group)}</th><td>${renderName(series)}</td>${cell(base)}${cell(head)}</tr>`;
 	});

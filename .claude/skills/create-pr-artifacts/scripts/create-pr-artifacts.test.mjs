@@ -197,7 +197,7 @@ describe('create-pr-artifacts', () => {
 
 			assert.equal(status, 0);
 			assert.match(stdout, /Skipped, as the data says:\n- demo: Nothing moves\./);
-			assert.match(stdout, /Memory: .*GB is free now\./);
+			assert.match(stdout, /Memory: .*GB was free when it ended\./);
 			assert.equal(loadRun(saved.dir).results.demo.status, 'skipped');
 		} finally {
 			rmSync(cache, { recursive: true, force: true });

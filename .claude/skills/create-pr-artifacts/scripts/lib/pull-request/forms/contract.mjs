@@ -1,6 +1,6 @@
 // The form of the contract, which says what the people who use this project have to change, and its checks.
 import { holdsName, lettersOf } from '../code-names.mjs';
-import { changedLines } from '../excerpts.mjs';
+import { changedFileAt, changedLines } from '../excerpts.mjs';
 import { checkCovers } from './change.mjs';
 import { checkPlace, isInside, listOf } from './checker.mjs';
 
@@ -110,11 +110,13 @@ async function checkSide(check, place, side, path, context) {
 	}
 }
 
-/** Checks that a name which an entry calls removed or renamed is gone from its place. */
+/** Checks that a name which an entry calls removed or renamed is gone from its place, or from where its file moved to. */
 async function checkGone(check, { before, stillThere }, path, { files, getFile }) {
 	const { name, file, lines } = before;
 	const base = (await getFile('base', file))?.split('\n');
-	const patch = files.find((changed) => changed.path === file)?.patch;
+	const changed = changedFileAt(files, 'base', file);
+	const place = changed?.path ?? file;
+	const patch = changed?.patch;
 
 	if (!base || !Array.isArray(lines)) {
 		return;
@@ -134,10 +136,10 @@ async function checkGone(check, { before, stillThere }, path, { files, getFile }
 			`${path}.before`,
 			`"${name}" is not on a line there that the pull request removes, so it is not gone`,
 		);
-	} else if (!stillThere && holdsName((await getFile('head', file)) ?? '', name)) {
+	} else if (!stillThere && holdsName((await getFile('head', place)) ?? '', name)) {
 		check.add(
 			`${path}.stillThere`,
-			`is missing: "${name}" is still in ${file} on the head commit. Say what has that name there, or correct the entry`,
+			`is missing: "${name}" is still in ${place} on the head commit. Say what has that name there, or correct the entry`,
 		);
 	}
 }
@@ -310,6 +312,11 @@ async function checkEntry(check, entry, path, context) {
 		check.add(`${path}.notice`, `must be one of ${NOTICES.join(', ')}`);
 	} else if (notice !== 'safe') {
 		await checkCalls(check, entry, path, context);
+	} else if (entry.calls) {
+		check.add(
+			`${path}.calls`,
+			'is for code that has to change or gives another result; leave it out of a safe entry',
+		);
 	}
 
 	if (!before && !after) {

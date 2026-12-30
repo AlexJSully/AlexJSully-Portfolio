@@ -1,7 +1,7 @@
 // Draws a figure over the time of one run, for each commit, so that a stutter or a leak shows as a shape. A reader who
 // points at it, or moves along it with the keyboard, reads each measured value with its time.
 import { escapeHtml, handler } from '../text/html.mjs';
-import { FORMATS } from './figures.mjs';
+import { FORMATS, sayPair } from './figures.mjs';
 
 /** Size of one drawing in its own units, which stretch to the width of the page. */
 const [WIDTH, HEIGHT] = [600, 60];
@@ -116,8 +116,12 @@ export function renderTimeline({ name, unit, trace }) {
 	const top = Math.max(...all.map(([, value]) => value), (limit?.value ?? 0) * LEAST_SCALE) || 1;
 	const across = (time) => ((time / lasted) * WIDTH).toFixed(1);
 	const up = (value) => (HEIGHT - (value / top) * (HEIGHT - 2)).toFixed(1);
-	const row = (label, colour, points) => {
-		const most = `most ${format(Math.max(...points.map(([, value]) => value)))}`;
+	const [mostBefore, mostAfter] = sayPair(
+		[trace.base, trace.head].map((points) => Math.max(...points.map(([, value]) => value))),
+		format,
+	);
+	const row = (label, colour, points, reached) => {
+		const most = `most ${reached}`;
 		const line = limit ? `<line x1="0" x2="${WIDTH}" y1="${up(limit.value)}" y2="${up(limit.value)}"/>` : '';
 		const path = points.map(([time, value], index) => `${index ? 'L' : 'M'}${across(time)} ${up(value)}`).join('');
 		const readable = points.map(([time, value]) => [
@@ -129,5 +133,5 @@ export function renderTimeline({ name, unit, trace }) {
 		return `<span>${label}</span><div class="plot" style="--side:var(${colour})" data-points="${escapeHtml(JSON.stringify(readable))}"><svg viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(`${name} over time, ${label.toLowerCase()}: ${most}`)}">${line}<path d="${path}"/></svg><i></i><b></b></div><span class="most">${most}</span>`;
 	};
 
-	return `<div class="timeline"${READABLE}>${row('Before', '--older', trace.base)}${row('After', '--tone', trace.head)}<div class="axis"><span>0 s</span><span>${(lasted / 1000).toFixed(1)} s</span></div><input type="range" min="0" max="${lasted}" step="any" value="0" autocomplete="off" aria-label="${escapeHtml(`Time in the run, for ${name}`)}"><p class="read">Point at the chart, or move the handle, to read each value.</p><p class="muted">One run of each commit while the steps run, the one with the middle figure. Only measured points are read, each with its own time.${limit ? ` Dashed line: ${limit.text}.` : ''}</p></div>`;
+	return `<div class="timeline"${READABLE}>${row('Before', '--older', trace.base, mostBefore)}${row('After', '--tone', trace.head, mostAfter)}<div class="axis"><span>0 s</span><span>${(lasted / 1000).toFixed(1)} s</span></div><input type="range" min="0" max="${lasted}" step="any" value="0" autocomplete="off" aria-label="${escapeHtml(`Time in the run, for ${name}`)}"><p class="read">Point at the chart, or move the handle, to read each value.</p><p class="muted">One run of each commit while the steps run, the one with the middle figure. Only measured points are read, each with its own time.${limit ? ` Dashed line: ${limit.text}.` : ''}</p></div>`;
 }

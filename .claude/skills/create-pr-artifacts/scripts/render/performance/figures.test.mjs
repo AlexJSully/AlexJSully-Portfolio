@@ -7,12 +7,14 @@ import {
 	formatChange,
 	formatCount,
 	formatMs,
+	formatOf,
 	formatRange,
 	isClear,
 	renderBadge,
 	renderName,
 	renderRunsBadge,
 	sayName,
+	sayPair,
 	sayRuns,
 	toneOf,
 	toneOfRuns,
@@ -65,6 +67,26 @@ describe('sayRuns', () => {
 		assert.deepEqual([sayRuns(apart, 'base'), sayRuns(apart, 'head')], ['12 ms', '21 ms']);
 		assert.equal(sayRuns({ ...series([3, 3], [3, 3]), unit: 'count' }, 'head'), '3');
 		assert.equal(sayRuns({ ...series([10, 14], [12, 15]), unit: 'ms' }, 'base'), '10 ms to 14 ms');
+	});
+});
+
+describe('formatOf and sayPair', () => {
+	it('write as many digits as two different figures need to read as different', () => {
+		const close = { ...series([17.3, 17.4, 17.5], [16.5, 16.6, 16.7]), unit: 'ms' };
+
+		assert.deepEqual([sayRuns(close, 'base'), sayRuns(close, 'head')], ['17.4 ms', '16.6 ms']);
+		assert.equal(formatOf(close)(17.44), '17.4 ms');
+		assert.deepEqual(sayPair([1_204_000, 1_196_000], formatBytes), ['1.204 MB', '1.196 MB']);
+		assert.deepEqual(sayPair([59.94, 59.86], FORMATS.fps), ['59.94 fps', '59.86 fps']);
+		assert.deepEqual(sayPair([1.2341, 1.2342], formatMs), ['1.2341 ms', '1.2342 ms']);
+		assert.deepEqual(sayPair([1504, 1496], formatMs), ['1.504 s', '1.496 s']);
+	});
+
+	it('write no more digits for figures that are the same, already differ, or are too close to tell apart', () => {
+		assert.deepEqual(sayPair([17.4, 17.4], formatMs), ['17 ms', '17 ms']);
+		assert.deepEqual(sayPair([17.4, 12.2], formatMs), ['17 ms', '12 ms']);
+		assert.deepEqual(sayPair([17.400001, 17.4], formatMs), ['17 ms', '17 ms']);
+		assert.equal(formatOf({ ...series([17.4, 19], [16.6, 18]), unit: 'ms' })(17.4), '17 ms');
 	});
 });
 

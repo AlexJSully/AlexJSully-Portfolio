@@ -5,7 +5,8 @@ const TYPED_FIGURE = /\bmeasure [^\n:]{1,60}: ?\d+(?:\.\d+)?[ \t]*(?:(?:simulate
 
 /** Ways in which common languages and shells wait for a time. A timer of 0 only lets other work go first. */
 const FIXED_WAITS = [
-	/\b\w*sleep\w*\s*\(/i,
+	// A name that goes on, such as `calculateSleepScore`, or that ends in `asleep` is no wait.
+	/(?:(?<![Aa])sleep|(?<!A)S(?:leep|LEEP))(?:_?(?:[Ff]or|[Uu]ntil|[Aa]?[Ss]ync|[MmUuNn]?[Ss]|[Mm]illis|[Mm]icros|[Nn]anos|(?:[Mm]illi)?[Ss]econds))?\s*\(/,
 	/(?:^|[\s;&|"'`])(?:start-)?sleep\s+(?:-\w+\s+)?[\d.$]/i,
 	/\bset(?:Timeout|Interval)\s*\((?!\s*[A-Za-z_]\w*\s*\)|.*,\s*0\s*\))/,
 	/\btimers\/promises\b/,

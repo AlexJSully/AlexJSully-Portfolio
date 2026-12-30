@@ -34,6 +34,16 @@ describe('patternOf', () => {
 		assert.ok(patternOf(term('C++')).test('In C++ it is'));
 		assert.ok(patternOf(term('R&D')).test('Our R&amp;D team'));
 	});
+
+	it('finds an abbreviation only in capitals, and no term in the name of a character', () => {
+		const rest = patternOf(term('REST', { also: ['web service'] }));
+
+		assert.ok(['a REST call', 'Web Services'].every((text) => rest.test(text)));
+		assert.ok(['the rest of it', 'Rest assured'].every((text) => !rest.test(text)));
+		assert.ok(patternOf(term('API')).test('Two APIs'));
+		assert.ok(!patternOf(term('AMP', { also: ['amp'] })).test('Tom &amp; Jo'));
+		assert.ok(!patternOf(term('39', { also: ['quot'] })).test('It&#39;s &quot;it&quot;'));
+	});
 });
 
 describe('markTerms', () => {

@@ -1,9 +1,9 @@
 // Checks that the code which a sentence names exists, because an invented name reads just like a real one.
 import { VALUES, holdsName, namesNotShown } from '../code-names.mjs';
 
-/** What stands in backticks, and a name of code in it. */
+/** What stands in backticks, and a number or a name of code in it. */
 const CODE = /`([^`]+)`/g;
-const NAME = /[A-Za-z_$][\w$]*/g;
+const NAME = /(?<![\w.])\d\w*(?:\.\d\w*)?|[A-Za-z_$][\w$]*/g;
 
 /** What looks like a file or a folder. */
 const PLACE = /^[\w@.[\]()+-]+(?:\/[\w@.[\]()+-]+)*\/?$/;
@@ -34,7 +34,18 @@ async function isPlace(path, { files, commits }) {
 		? []
 		: await Promise.all(['head', 'base'].map((side) => commits.getFile(side, path)));
 
-	return contents.some((content) => content !== null);
+	if (contents.some((content) => content !== null)) {
+		return true;
+	}
+
+	// Every file is listed only for a path, because a name alone can stand for much else.
+	if (!path.includes('/')) {
+		return false;
+	}
+
+	const lists = await Promise.all(['head', 'base'].map((side) => commits.list(side)));
+
+	return lists.flat().some((file) => file.startsWith(folder));
 }
 
 /** Returns whether a name stands anywhere in either commit. */

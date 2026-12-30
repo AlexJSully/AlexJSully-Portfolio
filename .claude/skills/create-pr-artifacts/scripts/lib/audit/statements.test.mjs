@@ -11,7 +11,7 @@ const EVIDENCE = [{ name: 'a.ts, line 1, after the change', text: '> 1: one' }];
 const pageOf = (name, { measured = {}, result = {}, text = '', ...pr } = {}) => ({
 	record: { name, pr: { terms: TERMS, sources: SOURCES, ...pr }, form: {}, measured },
 	result,
-	file: `/run/records/${name}.json`,
+	file: `/run/evidence/${name}.json`,
 	text,
 });
 const entry = (path, rest) => ({ path, text: `Text of ${path}`, evidence: EVIDENCE, cites: ['retry'], ...rest });
@@ -90,7 +90,7 @@ describe('collectStatements', () => {
 		assert.equal(name, 'What the scripts recorded for network');
 		assert.match(text, /^2 calls instead of 1\nOpen this picture as well: \/run\/review\/a\.jpg\n/);
 		assert.match(text, /"\(a picture\)"[\s\S]*x{160}\.\.\. \(200 characters\)[\s\S]*"\(6 more\)"/);
-		assert.match(text, /All of it is in \/run\/records\/network\.json, under "measured"\.$/);
+		assert.match(text, /All of it is in \/run\/evidence\/network\.json\.$/);
 		assert.ok(!text.includes('base64'));
 	});
 });

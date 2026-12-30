@@ -57,8 +57,8 @@ const EMAIL =
 const HARMLESS_EMAIL =
 	/(?:@|\.)(?:example\.(?:com|net|org)|[^@]+\.(?:example|test|invalid|localhost))$|^git@|@\d+(?:\.\d+)?x\.|\.(?:png|jpe?g|gif|svg|webp|avif|css|js|ts)$/i;
 
-/** Names in a home folder's path that belong to nobody. */
-const SHARED_NAME = '(?!(?:runner|Shared|user|username)\\b)';
+/** Names in a home folder's path that belong to nobody, and the parameter of a route, such as that of `/Users/{id}`. */
+const SHARED_NAME = '(?!(?:runner|Shared|user|username)\\b|\\{)';
 
 /**
  * An absolute path into a home folder. A Linux one counts only with something inside it, because `/home/list` is

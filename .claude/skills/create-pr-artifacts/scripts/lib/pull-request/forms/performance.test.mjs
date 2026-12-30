@@ -13,6 +13,18 @@ describe('the performance form', () => {
 		assert.deepEqual(await problemsWith(timing), []);
 	});
 
+	it('refuses null in place of a list that may only be left out', async () => {
+		const timing = { name: 'Export', command: 'make export', ...METHOD, outputFiles: null };
+		const page = { path: '/', ...METHOD, figures: ['load'], steps: null };
+
+		assert.deepEqual(await problemsWith(timing), ['performance.timing[0].outputFiles: must be a list']);
+		assert.ok(
+			(await problemsOf({ performance: { note: NOTE, page } })).includes(
+				'performance.page.steps: must be a list',
+			),
+		);
+	});
+
 	it('takes a measurement that has to stay the same, beside one that shows the change', async () => {
 		const { covers: _covers, ...same } = METHOD;
 		const control = { name: 'Plain', command: 'make', ...same, control: 'Input that the change leaves alone.' };

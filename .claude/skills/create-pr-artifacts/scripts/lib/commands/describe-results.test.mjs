@@ -163,7 +163,7 @@ describe('describeResults', () => {
 			low,
 			/Stopped, because memory is low:\n- performance: only 1\.0 GB of memory is free\n.*Tell the user/,
 		);
-		assert.match(low, /Memory: this build used about 3\.0 GB at most, and 1\.0 GB is free now\./);
+		assert.match(low, /Memory: this build used about 3\.0 GB at most, and 1\.0 GB was free when it ended\./);
 
 		run.results.performance = { status: 'waiting' };
 		assert.match(

@@ -5,8 +5,10 @@ import { escapePattern } from '../../core/text/guard.mjs';
 import { SERVER_COMMAND } from '../../project/detect-app.mjs';
 import { readCommandLine } from './command-line.mjs';
 
-/** The most characters of a command that a viewer can read, and of one that calls a function of a library. */
+/** The most characters of a command that a viewer can read. */
 export const MAX_COMMAND = 120;
+
+/** The most characters of a command that calls a function of a library. */
 export const MAX_CALL = 200;
 
 /** Endings of files that hold data, which a command can take as its input. */

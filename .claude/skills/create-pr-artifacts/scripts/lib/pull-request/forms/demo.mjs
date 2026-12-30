@@ -96,7 +96,7 @@ const SCENES = {
 				check.add(`${path}.file`, 'must be a path inside `app.dir`; let a command copy the file there');
 			}
 
-			checkPage(check, { path: '/', steps: scene.steps ?? [] }, path);
+			checkPage(check, { steps: [], ...scene, path: '/' }, path);
 		},
 	},
 };

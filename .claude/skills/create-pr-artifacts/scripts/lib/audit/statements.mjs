@@ -51,7 +51,7 @@ function describeRecorded({ record, result, file }) {
 			...pictures.map((picture) => `Open this picture as well: ${picture}`),
 			...rows.slice(0, MOST.lines),
 			...(rows.length > MOST.lines ? [`(${rows.length - MOST.lines} more lines)`] : []),
-			`All of it is in ${file}, under "measured".`,
+			`All of it is in ${file}.`,
 		].join('\n'),
 	};
 }
@@ -78,7 +78,7 @@ function isOn({ record, text }, { path }) {
  * Collects what pages state.
  *
  * @param {{ record: import('../records/record.mjs').PageRecord, result: Record<string, any>, file: string, text: string }[]} pages
- *     The pages, each with the path of its record and its own text.
+ *     The pages, each with the path of a file that holds what was recorded for it, and its own text.
  * @param {import('../pull-request/proofs/proofs.mjs').Entry[]} entries What the data states, with what proves it.
  * @returns {Stated} The statements.
  */

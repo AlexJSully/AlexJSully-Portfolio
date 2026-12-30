@@ -29,7 +29,7 @@ export const openingOf = (size) => ({ viewport: VIEWPORTS[size], mobile: size ==
 export const nameSize = ({ width, height }) => `${width} by ${height}${height > width ? ', as on a phone' : ''}`;
 
 /** The longest one step may wait for its element, on a page that has already settled. */
-export const STEP_TIMEOUT_MS = 5000;
+const STEP_TIMEOUT_MS = 5000;
 
 /** The longest a page may take to load. */
 const LOAD_LIMIT_MS = 60_000;

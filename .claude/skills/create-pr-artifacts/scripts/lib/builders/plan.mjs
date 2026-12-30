@@ -98,6 +98,8 @@ export function planArtifacts(settings, data, { getFile, live, lookFor }) {
 			look,
 			site: siteOf(settings.homepage, look),
 			app: isRun ? settings.app : null,
+			// The files that any artifact adds are in both commits, so each one that runs them can be another with them.
+			added: isRun ? settings.added : [],
 			screen: isRun ? { ...settings.screen, reason: null } : null,
 			scene,
 			sources: namedSources([form, scene, settings.terms], settings.sources),

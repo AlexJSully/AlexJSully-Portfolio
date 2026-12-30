@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { openTestBrowser } from '../../test-support/browser.mjs';
 import {
 	besideStyle,
 	focusStyle,
 	pickOnClick,
 	renderBothSides,
 	renderFocus,
+	renderJump,
 	renderMoves,
 	renderVersions,
 } from './focus.mjs';
@@ -88,6 +90,28 @@ describe('renderFocus', () => {
 	it('names the place of a pick, which its frame shows: the arrow of a step, and the box of a part', () => {
 		assert.match(html, /id="parts-0"[^>]* data-place="\.shot--after \.link\.e4"/);
 		assert.match(html, /id="parts-1"[^>]* data-place="\.n0"/);
+	});
+});
+
+describe('renderJump', () => {
+	it('opens the sections around the part that it goes to', async () => {
+		const browser = await openTestBrowser();
+
+		try {
+			const page = await browser.newPage();
+			const inside = renderFocus('data', [STEP], '<svg></svg>');
+
+			await page.setContent(
+				`<details><summary>All</summary><details><summary>Data</summary><div class="viewer">${inside}</div></details></details>${renderJump('data', 0, 'See it')}`,
+			);
+			await page.getByRole('button', { name: 'See it' }).click();
+
+			assert.equal(await page.locator('details[open]').count(), 2);
+			assert.equal(await page.evaluate(() => document.activeElement.id), 'data-0');
+			assert.equal(await page.locator('#data-0').isChecked(), true);
+		} finally {
+			await browser.close();
+		}
 	});
 });
 

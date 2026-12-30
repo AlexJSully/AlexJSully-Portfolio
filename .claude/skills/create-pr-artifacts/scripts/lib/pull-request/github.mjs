@@ -124,6 +124,7 @@ export function firstLine(stderr) {
  *
  * @typedef {object} ChangedFile
  * @property {string} path Path in the head commit, or in the base commit for a removed file.
+ * @property {string} [previousPath] Path in the base commit, for a renamed file.
  * @property {string} status `added`, `modified`, `removed`, or `renamed`.
  * @property {number} additions Lines added.
  * @property {number} deletions Lines removed.
@@ -210,8 +211,9 @@ export async function fetchPullRequest(repo, number, gh = runGh) {
 		headSha: view.headRefOid,
 		files: JSON.parse(filesText)
 			.flat()
-			.map(({ filename, status, additions, deletions, patch = '' }) => ({
+			.map(({ filename, previous_filename: previousPath, status, additions, deletions, patch = '' }) => ({
 				path: filename,
+				...(status === 'renamed' && { previousPath }),
 				status,
 				additions,
 				deletions,

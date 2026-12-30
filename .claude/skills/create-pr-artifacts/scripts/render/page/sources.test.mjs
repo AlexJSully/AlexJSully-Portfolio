@@ -135,6 +135,17 @@ describe('a source in a browser', () => {
 			assert.equal(page.context().pages().length, 1);
 		});
 
+		it('stays where it is on a link to a place that the page does not have', async () => {
+			const errors = [];
+
+			page.on('pageerror', (error) => errors.push(error.message));
+			await page.evaluate(() =>
+				document.querySelector('header').insertAdjacentHTML('beforeend', '<a href="#gone">Gone</a>'),
+			);
+			await page.getByRole('link', { name: 'Gone' }).click();
+			assert.deepEqual(errors, []);
+		});
+
 		it('asks before an external source opens, on a middle click too, and says external in the box', async () => {
 			for (const button of ['left', 'middle']) {
 				await cite(3).hover();

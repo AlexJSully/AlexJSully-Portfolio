@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { serve } from '../../test-support/browser.mjs';
+import { PRINTED_SECRETS } from '../../test-support/fake-secret.mjs';
 import { measureCommand, measureRequest } from './measure-runs.mjs';
 import { median } from './series.mjs';
 
@@ -175,7 +176,27 @@ describe('measureCommand', () => {
 
 		await assert.rejects(
 			measureCommand({ name: 'x', command: 'node -e "process.exit(4)"' }, sides, () => true),
-			/exited with code 4 on the base commit/,
+			({ message }) => message.endsWith('exited with code 4 on the base commit'),
+		);
+
+		const failing = `node -e "for (let i = 0; i < 20; i += 1) console.error('line ' + i); process.exit(4)"`;
+
+		await assert.rejects(
+			measureCommand({ name: 'x', command: failing }, sides, () => true),
+			/exited with code 4 on the base commit:\nline 12\n[\s\S]*line 19$/,
+		);
+	});
+
+	it('hides the private values and the folder in what a failed command printed', async () => {
+		const [[line]] = PRINTED_SECRETS;
+		const [name, secret] = line.split('=');
+		const { cwd, env } = side(1);
+		const sides = { base: { cwd, env: { ...env, [name]: secret } }, head: side(1) };
+		const command = `node -e "console.error(process.env.${name} + ' in ' + process.cwd()); process.exit(4)"`;
+
+		await assert.rejects(
+			measureCommand({ name: 'x', command }, sides, () => true),
+			({ message }) => message.endsWith('on the base commit:\n[REDACTED] in .'),
 		);
 	});
 });

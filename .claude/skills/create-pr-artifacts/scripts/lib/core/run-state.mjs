@@ -124,22 +124,27 @@ export function clock(run, now = Date.now()) {
 	return { ms, optionalWork: ms < OPTIONAL_WORK_MS, pause: ms >= PAUSE_MS };
 }
 
+/** The file of a run that holds the words and the choices of whoever makes the artifacts. */
+export const DATA = 'data.json';
+
 /**
  * Reads the data file of a run.
  *
  * @param {{ dir: string }} run The run.
- * @returns {{ file: string, data: any }} Its path, and what it holds.
+ * @returns {{ file: string, text: string, data: any }} Its path, its text, and what it holds.
  * @throws {CliError} When there is no such file, or it is not JSON.
  */
 export function readDataFile({ dir }) {
-	const file = join(dir, 'data.json');
+	const file = join(dir, DATA);
 
 	if (!existsSync(file)) {
 		throw new CliError(`Write ${file} first, in the form that \`collect\` printed.`, EXIT.usage);
 	}
 
+	const text = readFileSync(file, 'utf8');
+
 	try {
-		return { file, data: JSON.parse(readFileSync(file, 'utf8')) };
+		return { file, text, data: JSON.parse(text) };
 	} catch (error) {
 		throw new CliError(`${file} is not valid JSON: ${error.message}`, EXIT.invalidData);
 	}

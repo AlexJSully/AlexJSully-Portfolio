@@ -106,7 +106,17 @@ describe('fetchPullRequest', () => {
 			{
 				stdout: JSON.stringify([
 					[{ filename: 'a.ts', status: 'added', additions: 1, deletions: 0, patch: '+a' }],
-					[{ filename: 'logo.png', status: 'modified', additions: 0, deletions: 0 }],
+					[
+						{ filename: 'logo.png', status: 'modified', additions: 0, deletions: 0 },
+						{
+							filename: 'b.ts',
+							previous_filename: 'old/b.ts',
+							status: 'renamed',
+							additions: 0,
+							deletions: 0,
+						},
+						{ filename: 'c.ts', previous_filename: 'a.ts', status: 'copied', additions: 0, deletions: 0 },
+					],
 				]),
 			},
 		],
@@ -125,7 +135,14 @@ describe('fetchPullRequest', () => {
 			[
 				['a.ts', '+a'],
 				['logo.png', ''],
+				['b.ts', ''],
+				['c.ts', ''],
 			],
+		);
+		// A copied file leaves the one that it is from where it was.
+		assert.deepEqual(
+			pr.files.map(({ previousPath }) => previousPath),
+			[undefined, undefined, 'old/b.ts', undefined],
 		);
 	});
 

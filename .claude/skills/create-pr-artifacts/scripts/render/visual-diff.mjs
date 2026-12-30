@@ -67,7 +67,7 @@ const SIZE_NAMES = { desktop: 'Desktop', mobile: 'Phone' };
 
 /** Highlights a pin, its outline, and its row together, or stops highlighting them. */
 const SELECT_PIN = escapeHtml(
-	"var id=this.dataset.pin,on=this.dataset.active!=='true';this.closest('.size').querySelectorAll('[data-pin]').forEach(function(e){e.dataset.active=on&&e.dataset.pin===id})",
+	"var id=this.dataset.pin,on=this.dataset.active!=='true';this.closest('.size').querySelectorAll('[data-pin]').forEach(function(e){var is=on&&e.dataset.pin===id;e.dataset.active=is;if(e.ariaPressed)e.ariaPressed=String(is)})",
 );
 
 /**
@@ -131,7 +131,7 @@ function renderPins({ width, height, regions, names }) {
 				: `${names[index]}${isShared ? `, ${partOf(region, { width, height })}` : ''}`;
 		const x = percent(isMost ? region.x : region.x + region.width / 2, width, PIN_MARGIN);
 		const y = percent(region.y, height, PIN_MARGIN);
-		const control = `type="button" data-pin="${number}" data-active="false" onclick="${SELECT_PIN}"`;
+		const control = `type="button" data-pin="${number}" data-active="false" aria-pressed="false" onclick="${SELECT_PIN}"`;
 
 		if (!isMost) {
 			pins.push(

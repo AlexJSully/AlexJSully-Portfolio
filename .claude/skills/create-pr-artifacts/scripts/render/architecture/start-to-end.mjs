@@ -19,6 +19,9 @@ export const ENDS_STYLE = `
 .ends .sign{width:1ch;padding-right:0}
 `;
 
+/** A number whose digits are grouped by commas, such as `1,234`. */
+const GROUPED = /(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])/g;
+
 /**
  * Returns the cells of each line when all of them are the rows of one table.
  *
@@ -27,9 +30,10 @@ export const ENDS_STYLE = `
  */
 function cellsOf(texts) {
 	for (const [separator, isPlain] of [
-		[/\s*\|\s*/, () => true],
+		// Two of them are the "or" of code.
+		[/\s*(?<!\|)\|(?!\|)\s*/, () => true],
 		// A comma with a space after it, or beside a name or a bracket, is part of a sentence or of code.
-		[',', (text) => !/, |[:{}[\]()]/.test(text)],
+		[',', (text) => !/, |[:{}[\]()]/.test(text) && texts.some((other) => other.replace(GROUPED, '').includes(','))],
 	]) {
 		const rows = texts.map((text) => text.replace(/^\s*\|\s*|\s*\|\s*$/g, '').split(separator));
 

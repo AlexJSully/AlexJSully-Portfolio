@@ -4,7 +4,7 @@ import { renderFold } from '../parts/section.mjs';
 import { holdCode } from '../text/code.mjs';
 import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp, scrollable } from '../text/html.mjs';
 import { renderLink } from '../text/link.mjs';
-import { formatBytes } from './figures.mjs';
+import { formatBytes, sayPair } from './figures.mjs';
 
 /** What only a shell understands, so that a command holding it has to go through one: a variable set first, or a character. */
 const SHELL_SYNTAX = /^\s*\w+=|[;&|<>$`'"*?()]/;
@@ -41,8 +41,16 @@ export const METHOD_STYLE = `
 /** Lists the files a measurement reads, with their measured sizes. */
 function renderInputFiles(pr, files) {
 	const describe = (bytes) => (bytes === null ? 'absent' : formatBytes(bytes));
-	const sizeOf = ({ base, head }) =>
-		base === head ? describe(head) : `${describe(base)} before, ${describe(head)} after`;
+	const sizeOf = ({ base, head }) => {
+		if (base === head) {
+			return describe(head);
+		}
+
+		const sizes = [base, head];
+		const [before, after] = sizes.includes(null) ? sizes.map(describe) : sayPair(sizes, formatBytes);
+
+		return `${before} before, ${after} after`;
+	};
 	const items = files.map((file) => {
 		const url = fileUrl(pr.repo, file.head === null ? pr.baseSha : pr.headSha, file.path);
 

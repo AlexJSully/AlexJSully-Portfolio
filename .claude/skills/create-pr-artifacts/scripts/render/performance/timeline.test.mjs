@@ -27,6 +27,13 @@ describe('renderTimeline', () => {
 		assert.match(html, /<span>2\.0 s<\/span>/);
 	});
 
+	it('says the most of each commit so that two that differ do not read as the same', () => {
+		const html = renderTimeline({ ...SERIES, trace: { base: [[0, 17.4]], head: [[0, 16.6]] } });
+
+		assert.match(html, /before: most 17\.4 ms"/);
+		assert.match(html, /after: most 16\.6 ms"/);
+	});
+
 	it('keeps an even run low, and draws no limit for memory', () => {
 		const trace = { base: [[0, 16.7]], head: [[100, 16.7]] };
 

@@ -48,6 +48,7 @@ describe('renderPipeline', () => {
 		assert.match(html, /aria-label="Before: a passes as it is, b passes as it is"/);
 		assert.match(html, /aria-label="After: a passes as it is, b refused"/);
 		assert.match(html, /Before: there is no such stage\./);
+		assert.match(html, /The underlined ones are treated differently at some stage\./);
 		assert.match(html, /1 out<br>1 refused/);
 	});
 

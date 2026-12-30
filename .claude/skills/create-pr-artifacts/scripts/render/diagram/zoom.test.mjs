@@ -199,6 +199,20 @@ describe('the zoom of a diagram', () => {
 		);
 	});
 
+	it('prints all of a drawing that is zoomed', async () => {
+		await page.mouse.move(300, 200);
+		await page.mouse.move(310, 210);
+		await page.mouse.wheel(0, -300);
+		await settle();
+		assert.ok((await width()) > 800);
+		await page.emulateMedia({ media: 'print' });
+
+		const [frame, inside] = await Promise.all([first(), page.locator('#two')].map((part) => part.boundingBox()));
+
+		assert.ok(inside.width <= 600);
+		assert.ok(inside.y + inside.height <= frame.y + frame.height + 1, 'the end of it is cut off');
+	});
+
 	it('stops at a quarter and at four times its size', async () => {
 		for (let count = 0; count < 12; count += 1) {
 			await press('Zoom in');

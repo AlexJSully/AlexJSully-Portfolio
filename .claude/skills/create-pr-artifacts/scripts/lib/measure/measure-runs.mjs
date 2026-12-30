@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { CliError } from '../core/cli-error.mjs';
 import { run } from '../core/processes/processes.mjs';
 import { code } from '../core/text/code-span.mjs';
+import { cleanOutput } from '../core/text/guard.mjs';
 import { ownSeries, readOwnFigures, withoutOwnFigures } from './own-figures.mjs';
 import { alternate, median, toSeries } from './series.mjs';
 
@@ -16,6 +17,9 @@ const RUNS = { fewest: 5, most: 7 };
 
 /** How long one run of a command may take before it is stopped. */
 const COMMAND_LIMIT_MS = 60_000;
+
+/** The most lines that are repeated of what a failed command printed. */
+const MOST_LINES = 8;
 
 /** One run of a request asks this many times in a row, or for this long when it is slow. */
 export const REQUESTS_PER_RUN = 10;
@@ -72,6 +76,13 @@ async function runMeasured(command, options, folder) {
 	}
 
 	return result.status === 0 ? { ...result, ...reader.read(readFileSync(report, 'utf8')) } : result;
+}
+
+/** Returns the end of what a failed command printed, without private values, below the line that says how it failed. */
+function lastLines({ stdout, stderr }, { cwd, env }) {
+	const printed = cleanOutput(stderr.trim() || stdout.trim(), { [cwd]: '.' }, env).text;
+
+	return printed && `:\n${printed.split('\n').slice(-MOST_LINES).join('\n')}`;
 }
 
 const statOf = (cwd, file) => statSync(join(cwd, file), { throwIfNoEntry: false });
@@ -163,7 +174,7 @@ export async function measureCommand({ name, command, outputFiles = [] }, sides,
 			if (result.status !== 0) {
 				const cause = result.timedOut ? 'ran for over a minute' : `exited with code ${result.status}`;
 
-				throw new CliError(`${shown} ${cause}`);
+				throw new CliError(`${shown} ${cause}${lastLines(result, sides[side])}`);
 			}
 
 			return {

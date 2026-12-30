@@ -8,7 +8,7 @@ const OWN_STARTS = /^(?:gh|skill)-/i;
 export const QUOTE = { max: 400, min: 5, lines: 5 };
 
 /** Where words of a person are quoted from. */
-export const SAID_IN = ['description', 'title', 'issue', 'commits'];
+const SAID_IN = ['description', 'title', 'issue', 'commits'];
 
 /** The most files in which words may stand that are found in no other. */
 const MAX_EXCEPT = 5;

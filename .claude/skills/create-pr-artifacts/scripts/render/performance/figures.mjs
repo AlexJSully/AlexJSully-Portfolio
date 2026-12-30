@@ -16,38 +16,41 @@ export const TONE_STYLE = `
 /** The group of the tag that carries each tone. */
 const GROUPS = { better: 'better', worse: 'worse', same: 'fact' };
 
-/** Returns a size with a unit, in steps of 1000 as browsers show it. */
-export function formatBytes(bytes) {
+/** The most digits that are added to tell two figures apart. */
+const MORE_DIGITS = 3;
+
+/** Returns a size with a unit, in steps of 1000 as browsers show it, with more digits where they are asked for. */
+export function formatBytes(bytes, more = 0) {
 	const size = Math.abs(bytes);
 
 	if (size < 1000) {
 		return `${bytes} B`;
 	}
 
-	return size < 1_000_000 ? `${(bytes / 1000).toFixed(1)} kB` : `${(bytes / 1_000_000).toFixed(2)} MB`;
+	return size < 1_000_000 ? `${(bytes / 1000).toFixed(1 + more)} kB` : `${(bytes / 1_000_000).toFixed(2 + more)} MB`;
 }
 
-/** Returns a time in milliseconds, with three digits below 10, or in seconds. */
-export function formatMs(ms) {
+/** Returns a time in milliseconds, with three digits below 10, or in seconds, with more digits where they are asked for. */
+export function formatMs(ms, more = 0) {
 	if (ms < 1000) {
-		return `${ms < 10 ? Number(ms.toPrecision(3)) : Math.round(ms)} ms`;
+		return `${Number(ms < 10 ? ms.toPrecision(3 + more) : ms.toFixed(more))} ms`;
 	}
 
-	return `${(ms / 1000).toFixed(2)} s`;
+	return `${(ms / 1000).toFixed(2 + more)} s`;
 }
 
-/** Returns a number of things, with at most one decimal. */
-export function formatCount(count) {
-	return count.toLocaleString('en-CA', { maximumFractionDigits: 1 });
+/** Returns a number of things, with at most one decimal, or more where they are asked for. */
+export function formatCount(count, more = 0) {
+	return count.toLocaleString('en-CA', { maximumFractionDigits: 1 + more });
 }
 
-/** Returns a frame rate, with at most one decimal. */
-const formatFps = (rate) => `${formatCount(rate)} fps`;
+/** Returns a frame rate, with at most one decimal, or more where they are asked for. */
+const formatFps = (rate, more = 0) => `${formatCount(rate, more)} fps`;
 
-/** Returns a number without a unit that is mostly far below 1. */
-const formatScore = (score) => score.toLocaleString('en-CA', { maximumFractionDigits: 3 });
+/** Returns a number without a unit that is mostly far below 1, with more digits where they are asked for. */
+const formatScore = (score, more = 0) => score.toLocaleString('en-CA', { maximumFractionDigits: 3 + more });
 
-/** The format of each unit a series can have. */
+/** The format of each unit a series can have, which takes a figure and how many more digits than usual to write. */
 export const FORMATS = {
 	ms: formatMs,
 	'simulated ms': formatMs,
@@ -56,6 +59,36 @@ export const FORMATS = {
 	fps: formatFps,
 	score: formatScore,
 };
+
+/** Returns a format with as many digits as two figures need to read as different, or the usual ones when none are enough. */
+function apart([before, after], format) {
+	const digits = Array.from({ length: MORE_DIGITS + 1 }, (_, more) => more);
+	const enough = digits.find((more) => format(before, more) !== format(after, more)) ?? 0;
+
+	return (value) => format(value, enough);
+}
+
+/**
+ * Writes the figures of both commits, so that two that differ do not read as the same.
+ *
+ * @param {[number, number]} figures The figure before and the one after.
+ * @param {(value: number, more?: number) => string} format One of {@link FORMATS}.
+ * @returns {string[]} Both figures.
+ */
+export const sayPair = (figures, format) => figures.map(apart(figures, format));
+
+/**
+ * Returns the format in which the runs of a figure are written: with more digits than usual where the medians of runs that
+ * support a difference would read as the same.
+ *
+ * @param {import('../../lib/measure/series.mjs').Series} series The runs of both commits.
+ * @returns {(value: number) => string} The format.
+ */
+export function formatOf(series) {
+	const { unit, base, head } = series;
+
+	return isClear(series) ? apart([median(base), median(head)], FORMATS[unit]) : (value) => FORMATS[unit](value);
+}
 
 /** Returns the name of a figure as text, which says so when its time passes only inside a simulation. */
 export const sayName = ({ name, unit }) => (unit === 'simulated ms' ? `${name} (simulated time)` : name);
@@ -67,7 +100,7 @@ export function renderName({ name, unit }) {
 
 /** Describes the lowest and highest of several values, or the one value they all show. */
 export function formatRange(values, format) {
-	const [low, high] = [Math.min(...values), Math.max(...values)].map(format);
+	const [low, high] = [Math.min(...values), Math.max(...values)].map((value) => format(value));
 
 	return low === high ? low : `${low} to ${high}`;
 }
@@ -153,7 +186,7 @@ export function toneOfRuns(series) {
  * @param {[string, string]} words What to call less and more.
  * @returns {string} For example `35% less`.
  */
-export function sayShare(before, after, [less, more]) {
+function sayShare(before, after, [less, more]) {
 	if (before === 0) {
 		return 'up from 0';
 	}
@@ -207,7 +240,7 @@ const arrowOf = (before, after) => (after < before ? '▼' : '▲');
  * @returns {string} The figure with its unit.
  */
 export function sayRuns(series, side) {
-	const format = FORMATS[series.unit];
+	const format = formatOf(series);
 
 	return isClear(series) || isUnchanged(series) ? format(median(series[side])) : formatRange(series[side], format);
 }

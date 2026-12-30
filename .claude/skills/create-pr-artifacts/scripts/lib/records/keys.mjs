@@ -58,17 +58,18 @@ export function namedSources(texts, sources) {
  *     only a statement is worded differently.
  */
 export function keysOf(name, run, form, statements) {
-	const { app, madeWith, headSha, look, site, screen, scene, sources, terms } = run;
+	const { app, added, madeWith, headSha, look, site, screen, scene, sources, terms } = run;
 	const sum = (...parts) => sumOf(JSON.stringify(parts));
 	// That a user asked for an artifact is no statement, and nothing that is recorded depends on it.
 	const free = [...statements, `${name}.chosen`].filter((path) => !isRecorded(name, path));
 	const startingWith = (start) => free.filter((path) => path.startsWith(`${start}.`));
 
 	return {
-		key: sum(form, app, madeWith, headSha, look, site, screen, scene, sources, terms),
+		key: sum(form, app, added, madeWith, headSha, look, site, screen, scene, sources, terms),
 		measureKey: sum(
 			without(form, name, startingWith(name)),
 			app,
+			added,
 			headSha,
 			look,
 			screen,

@@ -47,7 +47,7 @@ export const preparing = (run) => ({ name: 'prepare', about: pullRequestOf(run) 
  * @param {(memory: import('./memory.mjs').MemoryWatch) => Promise<T>} work The work.
  * @param {(line: string) => void} report Receives progress.
  * @returns {Promise<{ result: T, memory: { peak: number | null, available: number } }>} What the work returned, the most
- *     memory that it used, and what is available now.
+ *     memory that it used, and what was available when it ended.
  * @throws {CliError} When another build is running.
  */
 export async function doAlone(name, run, work, report) {
@@ -58,17 +58,25 @@ export async function doAlone(name, run, work, report) {
 	let release = () => {};
 
 	try {
-		const left = await stopLeftovers(folder);
+		const { stopped, unsure } = await stopLeftovers(folder);
 
-		if (left > 0) {
-			report(`Stopped ${left} ${left === 1 ? 'process' : 'processes'} that an earlier command left running.`);
+		if (stopped > 0) {
+			report(
+				`Stopped ${stopped} ${stopped === 1 ? 'process' : 'processes'} that an earlier command left running.`,
+			);
+		}
+
+		if (unsure.length > 0) {
+			report(
+				`An earlier command was killed, and what it started can still run as process ${unsure.join(', ')}. This computer does not say when a process started, so none was stopped. Look at each one, and stop it if it belongs to that command.`,
+			);
 		}
 
 		if (holderOf(path)?.pid !== Number(process.env[WITHIN])) {
 			release = await lock(path, { about: { name, about, dir: run.dir }, onHeld: refuseOrWait(name, report) });
 		}
 
-		const memory = await watchMemory();
+		const memory = await watchMemory({ report });
 		let used;
 		let result;
 
@@ -113,7 +121,9 @@ function refuseOrWait(name, report) {
  * @returns {string} One line.
  */
 export function describeMemory({ peak, available }) {
-	const used = peak === null ? '' : `this build used about ${inGigabytes(peak)} at most, and `;
+	const free = `${inGigabytes(available)} was free when`;
 
-	return `Memory: ${used}${inGigabytes(available)} is free now.`;
+	return peak === null
+		? `Memory: ${free} the build ended.`
+		: `Memory: this build used about ${inGigabytes(peak)} at most, and ${free} it ended.`;
 }

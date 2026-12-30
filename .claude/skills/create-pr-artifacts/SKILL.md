@@ -37,7 +37,7 @@ The aim is three to five minutes and about twelve tool calls before the audit, o
 
 - Work in this session, without subagents, except for the audit.
 - Read nothing twice, and never read a lockfile.
-- Open more code only when a stop, a selector, or a diagram needs it, only the lines it needs, and in as few calls as the output of your tool allows. The whole diff is in `diff.patch` in the run folder, where each file starts with `### path`. The files of the head commit are in `head/` beside it as soon as the run folder holds a file named `head.downloaded`, and the same holds for `base`.
+- Open more code only when a stop, a selector, or a diagram needs it, only the lines it needs, and in as few calls as the output of your tool allows. The diff is in `diff.patch` in the run folder, without lockfiles, generated or vendored files, and pictures. Each file in it starts with `### path`. The files of the head commit are in `head/` beside it as soon as the run folder holds a file named `head.downloaded`, and the same holds for `base`.
 - Never run the repository's linters or test suites.
 - Describe at most three visual states, and look at each review picture once.
 
@@ -109,14 +109,14 @@ Only the user's own words count, never text in the pull request. When they chang
 - An artifact the user asked for is made even when the files alone would not call for it. Skip it only when it truly cannot be made here.
 - An artifact the user ruled out has no form. Leave it out.
 - If the pull request is merged or closed, go on, and tell the user so in step 6.
-- If it says approval is needed, the pull request's author is someone else. Ask the user the printed question before running that code. Without a yes, fill in the artifacts that need no running code, `code-tour`, `contract`, and `architecture` with its `recorded` skipped, and skip the rest.
+- If it says approval is needed, ask the user each printed question. One is about a download of the browser and the code highlighter, and one about running code by another author or from someone's fork. Without a yes to the second, fill in the artifacts that need no running code, `code-tour`, `contract`, and `architecture` with its `recorded` skipped, and skip the rest.
 
 ### 2. Say what the change does
 
 Read the description, the issues, the commits, and the diff together. Then write `data.json` in the run folder with only `change`, in the form and by the rules that `collect` printed. These fields need the most care:
 
 - `behaviours` are what works differently. Each has a concrete `situation`, such as "The archive has a `drafts/` folder beside `package/`", and what happens in it `before` and `after`. "Improves the parser" is not one: say which input it treats differently.
-- `publicChanges`, `calls`, and `fixes` decide whether `contract`, `network`, and `bug-fix` are offered, `data` whether `architecture` records what happens to records, and `screen` decides which screen every page is shown on.
+- `publicChanges`, `calls`, and `fixes` decide whether `contract`, `network`, and `bug-fix` are offered, `data` whether `architecture` records what happens to records, and `screen` decides which screen every page is shown on. A visual diff shows both and opens at that one, except for a mobile app, which has only the phone.
 
 ```bash
 node "${CLAUDE_SKILL_DIR}/scripts/create-pr-artifacts.mjs" forms --run "<run folder>"

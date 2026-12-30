@@ -8,6 +8,13 @@ describe('decodeEntities', () => {
 		assert.equal(decodeEntities('&#102etch&#X28'), 'fetch(');
 	});
 
+	it('reads letters with an accent, brackets and the kinds of space', () => {
+		assert.equal(
+			decodeEntities('caf&eacute; &Eacute;t&eacute; &lbrace;x&rbrace;&ensp;&lsqb;0&rsqb;'),
+			'café Été {x} [0]',
+		);
+	});
+
 	it('reads each one once, so that text about an entity stays that text', () => {
 		assert.equal(decodeEntities('&amp;lt; and &amp;#60;'), '&lt; and &#60;');
 	});

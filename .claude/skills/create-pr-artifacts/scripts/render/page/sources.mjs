@@ -115,6 +115,10 @@ export function followLink(event) {
 
 	const place = document.getElementById(wanted.replace(/^#/, ''));
 
+	if (!place) {
+		return;
+	}
+
 	event.preventDefault();
 
 	if (box?.matches(':popover-open')) {

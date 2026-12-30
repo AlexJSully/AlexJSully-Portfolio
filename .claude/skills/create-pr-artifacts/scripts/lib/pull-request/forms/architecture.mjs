@@ -36,7 +36,8 @@ async function checkParts(check, data, path, context) {
 	);
 
 	const checkPart = async ({ side, node, at }) => {
-		const places = check.list(node.files ?? [], `${at}.files`, 0, MAX_PLACES);
+		const { files = [] } = node;
+		const places = check.list(files, `${at}.files`, 0, MAX_PLACES);
 
 		if (node.why) {
 			check.statement(node.why, `${at}.why`, MAX_WHY, {

@@ -10,8 +10,11 @@ import { QUOTE, kindOfSource } from '../forms/sources.mjs';
 const MAX_LINE = 300;
 const AROUND = 3;
 
-/** The characters around words of documentation that prove them. */
+/** The characters around the words of a person or of documentation that prove them. */
 const AROUND_WORDS = 400;
+
+/** What the marks of {@link markWords} mean. */
+const BETWEEN_MARKS = 'The quoted words stand between >> and <<';
 
 /** The names of the commits. */
 const COMMITS = { base: 'before the change', head: 'after the change' };
@@ -101,6 +104,15 @@ export function cut(text, most) {
 		: text;
 }
 
+/** Returns a text around the place of some words, which stand between `>>` and `<<`. */
+function markWords(text, { start, end }) {
+	// A private value that is cut in two would no longer be found.
+	const before = redact(text.slice(0, start)).text.slice(-AROUND_WORDS);
+	const after = redact(text.slice(end)).text.slice(0, AROUND_WORDS);
+
+	return redact(`${before}>>${text.slice(start, end)}<<${after}`).text;
+}
+
 /** Returns lines without the spaces that all of them start with. */
 function dedent(rows) {
 	const indents = rows.filter((row) => row.trim()).map((row) => /^\s*/.exec(row)[0].length);
@@ -139,12 +151,18 @@ async function locateCode({ file, side = 'head', quote }, { pull, commits }) {
 
 	const first = places[0];
 	const last = first + quoted.length - 1;
-	const rows = redactFile(content)
-		.split('\n')
-		.slice(first - 1, last);
+	const linesOf = (text) => text.split('\n').slice(first - 1, last);
+	const rows = linesOf(redactFile(content));
+	const isCut = rows.some((row) => row.length > MAX_LINE);
+
+	// Only the quoted words of such a line are shown, so half a number would read as another one.
+	if (isCut && !findWords(linesOf(content).join('\n'), quote)) {
+		return `quotes words that cut a word or a number of ${file} in line ${first}; quote it whole`;
+	}
+
 	const name = `${file}, ${first === last ? `line ${first}` : `lines ${first} to ${last}`}`;
 	const about = COMMITS[side];
-	const words = rows.some((row) => row.length > MAX_LINE) ? redact(quoted.join('\n')).text : null;
+	const words = isCut ? redact(quoted.join('\n')).text : null;
 	const shown = numberedLines(content, [first, last]);
 
 	return {
@@ -192,22 +210,30 @@ function writingsOf({ repo, number, title, body, commits, issues }) {
 
 /** Finds the words of a person in what they wrote. */
 function locateWords({ says, from }, { pull }) {
-	const words = plain(says);
-	const found = writingsOf(pull)[from].find(({ text }) => plain(text ?? '').includes(words));
+	const [found] = writingsOf(pull)[from].flatMap((writing) => {
+		const place = findWords(writing.text ?? '', says);
+
+		return place ? [{ ...writing, place }] : [];
+	});
 
 	if (!found) {
 		return `quotes words that the ${from === 'commits' ? 'commit messages do' : `${from} does`} not hold; copy them exactly`;
 	}
+
+	const { place } = found;
 
 	return {
 		source: {
 			kind: 'author',
 			name: found.name,
 			url: found.url,
-			quote: words,
+			quote: plain(found.text.slice(place.start, place.end)),
 			about: `${from === 'issue' ? 'The issue' : 'The author'} says this. The scripts did not check it.`,
 		},
-		evidence: { name: `${found.name}, which a person wrote`, text: words },
+		evidence: {
+			name: `${found.name}, which a person wrote. ${BETWEEN_MARKS}`,
+			text: markWords(found.text, place),
+		},
 		holds: found.text,
 	};
 }
@@ -235,9 +261,9 @@ async function locateNothing({ absent, except = [] }, { commits }) {
 
 	const where =
 		except.length > 0 ? `no file other than ${except.map((file) => `\`${file}\``).join(', ')}` : 'no file';
-	const larger =
-		head.large > 0 ? ` ${plural(head.large, 'larger file')} ${head.large === 1 ? 'was' : 'were'} not read.` : '';
-	const about = `After the change, ${where} holds it. The scripts searched ${plural(head.searched, 'file')}.${larger} Before the change, ${base.places.length === 0 ? 'no file' : plural(base.places.length, 'file')} held it. ${NOT_SEARCHED}`;
+	const larger = ({ large }, there = '') =>
+		large > 0 ? ` ${plural(large, 'larger file')} ${large === 1 ? 'was' : 'were'} not read${there}.` : '';
+	const about = `After the change, ${where} holds it. The scripts searched ${plural(head.searched, 'file')}.${larger(head)} Before the change, ${base.places.length === 0 ? 'no file' : plural(base.places.length, 'file')} held it.${larger(base, ' there')} ${NOT_SEARCHED}`;
 
 	return {
 		source: { kind: 'nothing', name: `Search for ${absent}`, about },
@@ -299,23 +325,20 @@ async function locateDocs({ docs: address, quote }, { commits, docs }) {
 		return `quotes words that ${address} does not hold; open the page and copy them exactly`;
 	}
 
-	const { start, end } = place;
-	const words = plain(text.slice(start, end));
 	const owner = ownerOf(url);
 	const site = owner ? `Documentation of ${owner}` : 'A site that the project or a package it installs names';
-	const [before, after] = [text.slice(Math.max(0, start - AROUND_WORDS), start), text.slice(end, end + AROUND_WORDS)];
 
 	return {
 		source: {
 			kind: 'docs',
 			name: title,
 			url,
-			quote: words,
+			quote: plain(text.slice(place.start, place.end)),
 			about: `${site}. The scripts read these words there on ${date}.`,
 		},
 		evidence: {
-			name: `${title}, ${url}. The quoted words stand between >> and <<`,
-			text: `${before}>>${text.slice(start, end)}<<${after}`,
+			name: `${title}, ${url}. ${BETWEEN_MARKS}`,
+			text: markWords(text, place),
 		},
 		holds: text,
 	};

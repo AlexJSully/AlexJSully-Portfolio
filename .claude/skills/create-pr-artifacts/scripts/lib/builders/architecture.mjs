@@ -3,6 +3,7 @@ import { renderArchitecture } from '../../render/architecture/architecture.mjs';
 import { describeFlow, renderPipeline } from '../../render/architecture/pipeline.mjs';
 import { countRuns } from '../../render/parts/situation.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { RUN } from '../core/text/markers.mjs';
 import { SIDES } from '../project/workspace.mjs';
 import { stagesOf } from '../pull-request/forms/recorded.mjs';
 import { followRecords, readStages, stageIds } from '../runs/read-stages.mjs';
@@ -49,16 +50,22 @@ async function record(live, data) {
 	return { records, runs: countRuns(SIDES.map((side) => ({ runs: outcomes[side].length }))) };
 }
 
+/** Returns whether a sentence of the page rests on the records. The program that prints them holds no sentence. */
+const citesRecords = (form) =>
+	JSON.stringify({ ...form, data: { ...form.data, recorded: undefined } }).includes(`[^${RUN}]`);
+
 /**
  * Records what the page shows beside its diagrams. Records that cannot be followed are left out of it, because the diagrams
- * hold without them.
+ * hold without them, unless a sentence names them as its source.
  *
  * @param {{ data?: Record<string, any> }} form The filled-in form.
  * @param {() => Promise<import('./live.mjs').Live>} getLive Prepares the commits, which only records need.
  * @returns {Promise<{ measured: { recorded: Awaited<ReturnType<typeof record>> | null }, summary: string | null, isPartial: boolean }>}
  *     What a record keeps, what the records come to or why they are left out, and whether another try could add them.
+ * @throws {CliError} When the records cannot be followed and a sentence rests on them.
  */
-export async function measureArchitecture({ data }, getLive) {
+export async function measureArchitecture(form, getLive) {
+	const { data } = form;
 	const without = (summary, isPartial = false) => ({ measured: { recorded: null }, summary, isPartial });
 
 	if (data.skip) {
@@ -76,6 +83,13 @@ export async function measureArchitecture({ data }, getLive) {
 	} catch (error) {
 		if (!(error instanceof CliError)) {
 			throw error;
+		}
+
+		if (citesRecords(form)) {
+			throw new CliError(
+				`a sentence names [^${RUN}], and the records could not be followed: ${error.message}`,
+				error.exitCode,
+			);
 		}
 
 		return without(`without recorded records: ${error.message}`, true);

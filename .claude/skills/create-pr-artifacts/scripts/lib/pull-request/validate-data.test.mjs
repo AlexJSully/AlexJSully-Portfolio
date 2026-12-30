@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
-import { GOOD, GRAPH, METHOD, NOTE, PLACES, STATE, STOP, demoOf, problemsOf } from '../../test-support/forms.mjs';
-import { ARTIFACTS, blankForms, rulesFor, validateData } from './validate-data.mjs';
+import {
+	GOOD,
+	GRAPH,
+	METHOD,
+	NOTE,
+	PLACES,
+	STATE,
+	STOP,
+	demoOf,
+	problemsOf,
+	validateData,
+} from '../../test-support/forms.mjs';
+import { ARTIFACTS, blankForms, rulesFor } from './validate-data.mjs';
 
 const { perRun: _, ...ASKED } = METHOD;
 
@@ -19,7 +30,7 @@ describe('rulesFor', () => {
 	});
 });
 
-describe('validateData', () => {
+describe('checkData', () => {
 	it('accepts complete data, and a reason in place of any form', async () => {
 		assert.deepEqual(await problemsOf({}), []);
 		assert.deepEqual(await problemsOf({ madeWith: { model: 'unknown', effort: '' } }), []);
@@ -46,6 +57,15 @@ describe('validateData', () => {
 				path,
 			);
 		}
+	});
+
+	it('takes an artifact that is null for one that is left out', async () => {
+		const nothing = Object.fromEntries(ARTIFACTS.map((name) => [name, null]));
+
+		assert.deepEqual(await validateData({ ...GOOD, ...nothing }, { ...PLACES, applies: [] }), []);
+		assert.deepEqual(await validateData({ ...GOOD, contract: null }, { ...PLACES, applies: ['contract'] }), [
+			'contract: is missing; fill in its form, or write {"skip": "the reason"}',
+		]);
 	});
 
 	it('reports a change and files that are null in place of failing on them', async () => {

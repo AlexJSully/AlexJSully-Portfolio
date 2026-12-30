@@ -84,7 +84,7 @@ function killTree({ pid }) {
  * @property {string} stderr Everything written to stderr.
  * @property {boolean} missing Whether the program is not installed.
  * @property {boolean} timedOut Whether it was stopped for running too long.
- * @property {number} ms Wall-clock duration in milliseconds.
+ * @property {number} ms Wall-clock duration in milliseconds, without the wait for what it left running.
  */
 
 /**
@@ -124,8 +124,10 @@ export async function run(command, args = [], options = {}) {
 
 	// Something the program left running can hold its output open, and would keep this waiting.
 	let leftover;
+	let ended;
 
 	child.once('exit', () => {
+		ended = performance.now();
 		leftover = setTimeout(() => {
 			void stopTree(child);
 			child.stdout.destroy();
@@ -157,7 +159,7 @@ export async function run(command, args = [], options = {}) {
 		await finished(file);
 	}
 
-	return { status, ...output, missing, timedOut, ms: Math.round(performance.now() - started) };
+	return { status, ...output, missing, timedOut, ms: Math.round((ended ?? performance.now()) - started) };
 }
 
 /**

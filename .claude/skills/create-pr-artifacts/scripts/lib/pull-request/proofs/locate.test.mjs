@@ -62,6 +62,41 @@ describe('locate', () => {
 		);
 	});
 
+	it('refuses a quote that cuts a word or a number of a line that is too long to show', async () => {
+		const files = commitsOf({ 'head:long.ts': `${'x, '.repeat(120)}retryLimit = 1000; // the end` });
+		const quoteOf = (quote) => locate({ file: 'long.ts', quote }, { pull: REQUEST, commits: files });
+
+		assert.match(await quoteOf('retryLimit = 10'), /cut a word or a number of long\.ts/);
+		assert.match(await quoteOf('Limit = 1000;'), /cut a word or a number of long\.ts/);
+		assert.equal((await quoteOf('retryLimit = 1000;')).source.quote, 'retryLimit = 1000;');
+	});
+
+	it('hides a secret beside the words of a person, also where the shown part begins or ends inside it', async () => {
+		const token = FAKE_CREDENTIALS['a GitHub token'];
+		const far = 'x '.repeat(190);
+		const pull = { ...REQUEST, body: `${token} ${far}It goes away. ${far}${token}` };
+		const { evidence } = await locate(
+			{ says: 'It goes away.', from: 'description' },
+			{ pull, commits: commitsOf({}) },
+		);
+
+		assert.match(evidence.text, />>It goes away\.<</);
+		assert.doesNotMatch(evidence.text, /a1B2/);
+	});
+
+	it('takes only whole words of a person, and shows an auditor what stands around them', async () => {
+		const pull = { ...REQUEST, body: 'Note: the old path is unsafe\nto run in parallel. It goes.' };
+		const says = (words) => locate({ says: words, from: 'description' }, { pull, commits: commitsOf({}) });
+
+		assert.match(await says('safe to run in parallel'), /the description does not hold/);
+
+		const { source, evidence } = await says('unsafe to run in parallel');
+
+		assert.equal(source.quote, 'unsafe to run in parallel');
+		assert.match(evidence.name, /which a person wrote\. The quoted words stand between >> and <<$/);
+		assert.equal(evidence.text, 'Note: the old path is >>unsafe\nto run in parallel<<. It goes.');
+	});
+
 	it('finds words in the title, and names an issue of another repository in full', async () => {
 		const pull = { ...REQUEST, issues: [{ name: 'octo/site#3', title: 'Menu', body: 'It is shut all day.' }] };
 		const commits = commitsOf(FILES);
@@ -93,6 +128,31 @@ describe('locate', () => {
 			await locate({ absent: 'old' }, { pull: REQUEST, commits: { ...commits, search: partly } }),
 			/cannot be proved, because not every file/,
 		);
+	});
+
+	it('names the larger files that were not read on each of the commits', async () => {
+		const { search, ...commits } = commitsOf({ 'base:a.py': 'new()', 'head:a.py': 'new()' });
+		const largeOn = (large) =>
+			locate(
+				{ absent: 'old' },
+				{
+					pull: REQUEST,
+					commits: {
+						...commits,
+						search: async (side, words) => ({ ...(await search(side, words)), large: large[side] ?? 0 }),
+					},
+				},
+			);
+
+		assert.match(
+			(await largeOn({ base: 2 })).source.about,
+			/no file held it\. 2 larger files were not read there\./,
+		);
+		assert.match(
+			(await largeOn({ head: 1 })).source.about,
+			/searched 1 file\. 1 larger file was not read\. Before/,
+		);
+		assert.ok(!(await largeOn({})).source.about.includes('larger'));
 	});
 
 	it('says how many files had the words before', async () => {

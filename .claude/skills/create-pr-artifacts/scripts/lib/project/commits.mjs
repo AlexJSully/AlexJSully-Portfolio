@@ -72,15 +72,19 @@ async function unpack(run, side, download) {
 	return target;
 }
 
+/** Returns whether a path is spelled as its folders list it, because some disks also open one with other capitals. */
+const isSpelled = (folder, path) =>
+	path.split('/').every((name, index, names) => readdirSync(join(folder, ...names.slice(0, index))).includes(name));
+
 /** Returns whether a file holds text, which has no zero byte. */
 const isText = (content) => !content.slice(0, 8000).includes('\0');
 
-/** Returns a pattern for words that are no part of a longer name, or for an address that is no part of a longer one. */
-function patternFor(words) {
-	if (/^https?:/i.test(words)) {
-		return new RegExp(String.raw`${escapePattern(words.replace(/\/$/, ''))}\/?(?![\w\-/?#=&%~+@]|[.:]\w)`);
-	}
+/** Returns a pattern for an address that is no part of a longer one. */
+const addressPattern = (address) =>
+	new RegExp(String.raw`${escapePattern(address.replace(/\/$/, ''))}\/?(?![\w\-/?#=&%~+@]|[.:]\w)`);
 
+/** Returns a pattern for words that are no part of a longer name. */
+function wordPattern(words) {
 	const starts = /^\w/.test(words) ? String.raw`(?<!\w)` : '';
 	const ends = /\w$/.test(words) ? String.raw`(?!\w)` : '';
 
@@ -164,10 +168,9 @@ export function openCommits(run, { readFile = readFileAt, download = downloadArc
 		once(`list ${side}`, async () => listAll(run, side, await folderOf(side), { list, readFile }));
 
 	/** Searches every file of one commit. */
-	const searchFor = async (side, words) => {
+	const searchFor = async (side, pattern) => {
 		const folder = await folderOf(side);
 		const { paths, others, isComplete } = await listed(side);
-		const pattern = patternFor(words);
 		const found = { places: [], searched: 0, large: 0, isComplete };
 
 		/** Looks for the words in one file. */
@@ -199,7 +202,9 @@ export function openCommits(run, { readFile = readFileAt, download = downloadArc
 
 		return found;
 	};
-	const search = (side, words) => once(`search ${side} ${words}`, () => searchFor(side, words));
+	const search = (side, words) => once(`search ${side} ${words}`, () => searchFor(side, wordPattern(words)));
+	const searchAddress = (side, address) =>
+		once(`search address ${side} ${address}`, () => searchFor(side, addressPattern(address)));
 	const addressesOf = (side) =>
 		once(`addresses ${side}`, async () =>
 			installedAddresses(join(sideDir(run.dir, side), run.app?.installDir ?? '', 'node_modules')),
@@ -211,13 +216,14 @@ export function openCommits(run, { readFile = readFileAt, download = downloadArc
 				const isThere = existsSync(commitDir(run.dir, side)) || existsSync(join(run.dir, `${side}.downloaded`));
 				const folder = isThere ? realpathSync(await folderOf(side)) : null;
 
-				return folder && isFileInside(folder, join(folder, path))
+				return folder && isFileInside(folder, join(folder, path)) && isSpelled(folder, path)
 					? readFileSync(join(folder, path), 'utf8')
 					: readFile(run.repo, path, run[`${side}Sha`]);
 			}),
 		list: async (side) => (await listed(side)).paths.toSorted(),
 		search,
 		hasAddress: async (side, address) =>
-			(await addressesOf(side)).has(plainAddress(address)) || (await search(side, address)).places.length > 0,
+			(await addressesOf(side)).has(plainAddress(address)) ||
+			(await searchAddress(side, address)).places.length > 0,
 	};
 }

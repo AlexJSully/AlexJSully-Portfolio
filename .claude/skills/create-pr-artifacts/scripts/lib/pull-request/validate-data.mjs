@@ -20,7 +20,7 @@ import { visualDiff } from './forms/visual-diff.mjs';
 import { prove } from './proofs/proofs.mjs';
 
 /** The name of a model, a tool or an effort level, which leaves no room for a sentence. */
-const MODEL_NAME = /^[\p{L}\d][\p{L}\d .:()/_-]{0,59}$/u;
+export const MODEL_NAME = /^[\p{L}\d][\p{L}\d .:()/_-]{0,59}$/u;
 
 /** What each artifact asks for. */
 const FORMS = {
@@ -219,7 +219,7 @@ export function validateChange(data, context) {
 /**
  * Checks the data file, and finds the proof of each text that a page states as a fact.
  *
- * @param {any} data The parsed file.
+ * @param {any} filledIn The parsed file.
  * @param {object} pullRequest
  * @param {string[]} pullRequest.applies Artifacts that need a form or a reason to skip.
  * @param {string[]} pullRequest.ruledOut Artifacts that the user does not want.
@@ -229,14 +229,19 @@ export function validateChange(data, context) {
  * @returns {Promise<{ problems: string[], proofs: import('./proofs/proofs.mjs').Proofs | null }>} Every problem, each
  *     starting with the path of the value, and empty when the data is usable. The proofs are complete only then.
  */
-export async function checkData(data, { applies, ruledOut, pull, commits, docs = openDocs(pull) }) {
+export async function checkData(filledIn, { applies, ruledOut, pull, commits, docs = openDocs(pull) }) {
 	const { files } = pull;
 	const check = new Checker(numbersInCode(files));
 	const context = { files, getFile: commits.getFile };
 
-	if (!data || typeof data !== 'object' || Array.isArray(data)) {
+	if (!filledIn || typeof filledIn !== 'object' || Array.isArray(filledIn)) {
 		return { problems: ['the file must hold one JSON object'], proofs: null };
 	}
+
+	// An artifact that is `null` is left out, as one without a key is.
+	const data = Object.fromEntries(
+		Object.entries(filledIn).filter(([name, form]) => form !== null || !ARTIFACTS.includes(name)),
+	);
 
 	check.keys(data, 'data', ['madeWith', 'app', 'look', 'change', 'sources', 'terms', 'scene', ...ARTIFACTS]);
 	checkMadeWith(check, data.madeWith);
@@ -312,12 +317,3 @@ export async function checkData(data, { applies, ruledOut, pull, commits, docs =
 
 	return { problems: check.problems, proofs };
 }
-
-/**
- * Checks the data file without keeping its proofs.
- *
- * @param {any} data The parsed file.
- * @param {Parameters<typeof checkData>[1]} pullRequest The pull request.
- * @returns {Promise<string[]>} Every problem.
- */
-export const validateData = async (data, pullRequest) => (await checkData(data, pullRequest)).problems;

@@ -24,7 +24,7 @@ describe('describeVerdict', () => {
 					{ ...QUERIES, base: [100_000, 100_000], head: [100_010, 100_010] },
 				],
 			},
-			'2 figures: 1 neither better nor worse, 1 the same.',
+			'2 figures: 1 neither better nor worse, 1 changed by under 0.1%.',
 		],
 		[
 			'a figure by the two runs that are farthest apart, as its card does',

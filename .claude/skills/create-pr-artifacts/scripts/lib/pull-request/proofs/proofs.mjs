@@ -28,7 +28,8 @@ const TERM = /^terms\[\d+\]/;
  * @property {string} path The path of the text in the data.
  * @property {string} text What it states, without marks.
  * @property {string} [about] The title that it stands under.
- * @property {{ name: string, text: string }[]} evidence What to compare it with.
+ * @property {{ name: string, text: string, whole?: string }[]} evidence What to compare it with, and all of it where the text
+ *     leaves some out.
  * @property {string[]} [files] The files that the evidence is from.
  * @property {string[]} [cites] The sources that it names, other than what was recorded.
  * @property {string} [recorded] The artifact whose recorded run proves it as well.
@@ -69,10 +70,16 @@ async function readBeside(beside, { files, commits }) {
 	}
 
 	if (beside.form !== undefined) {
-		const text = JSON.stringify(beside.form, null, 1);
+		const whole = JSON.stringify(beside.form, null, 1);
+		const text = cut(whole, MAX_FORM_LINES);
 
 		return {
-			evidence: { name: beside.name ?? 'What runs', text: cut(text, MAX_FORM_LINES) },
+			evidence: {
+				name: beside.name ?? 'What runs',
+				text,
+				// A change to what is not shown has to ask again as well.
+				...(text === whole ? {} : { whole }),
+			},
 			held: searchable(beside.form),
 			whole: '',
 			isAnywhere: true,

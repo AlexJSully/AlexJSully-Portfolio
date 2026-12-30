@@ -36,6 +36,17 @@ describe('problemsOf', () => {
 	});
 });
 
+describe('openAudit', () => {
+	it('names a file for what was recorded that holds none of what the page states', () => {
+		const text = readFileSync(join(run.dir, 'evidence', 'architecture.json'), 'utf8');
+
+		assert.deepEqual(
+			JSON.parse(text),
+			JSON.parse(readFileSync(join(run.dir, 'records', 'architecture.json'), 'utf8')).measured,
+		);
+	});
+});
+
 describe('questionsOf', () => {
 	it('asks about what no one approved yet, the same each time', async () => {
 		const all = await questionsOf(run, COMMITS);

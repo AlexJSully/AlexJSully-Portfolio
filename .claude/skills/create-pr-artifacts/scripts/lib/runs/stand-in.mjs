@@ -425,8 +425,10 @@ export class StandIns {
 /** What the project's own server is called when the data gives it no name. */
 const OWN_SERVER = "The project's own server";
 
-/** What a browser calls a request for data, and what else of a page can be written down. */
+/** What a browser calls a request for data. */
 const DATA = ['fetch', 'xhr', 'eventsource'];
+
+/** What a browser calls a request for a part of a page, which can be written down as well. */
 export const LOADS = ['document', 'stylesheet', 'script', 'image', 'font', 'media'];
 
 /** Returns whether a project finds a service by a variable. */

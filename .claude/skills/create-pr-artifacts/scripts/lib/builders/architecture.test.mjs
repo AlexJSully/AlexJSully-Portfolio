@@ -63,6 +63,21 @@ describe('measureArchitecture', () => {
 		}
 	});
 
+	it('makes no page when the records cannot be followed and a sentence rests on them', async () => {
+		const cited = { ...ARCHITECTURE, summary: 'It keeps both records.[^run]' };
+		const refuse = (form) => measureArchitecture(form, () => Promise.reject(new CliError('not approved:\nwhy')));
+
+		await assert.rejects(refuse(cited), {
+			name: 'CliError',
+			message: /^a sentence names \[\^run\], and the records could not be followed: not approved:\nwhy$/,
+		});
+
+		// What a program holds is no sentence.
+		const files = [{ path: 'a.cjs', text: 'const other = /[^run]/;' }];
+
+		assert.equal((await refuse(withRecorded({ ...RECORDED, files }))).isPartial, true);
+	});
+
 	it('makes the page without the records when a stand-in could not answer', async () => {
 		const answers = [{ call: 'GET /*', headers: { 'x-note': 'a\nb' } }];
 		const { summary, isPartial } = await make('node a.cjs ask', [{ ...SERVICE, answers }]);

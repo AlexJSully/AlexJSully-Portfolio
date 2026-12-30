@@ -24,6 +24,13 @@ const withSample = (graph, index, sample) => ({
 });
 
 describe('the architecture form', () => {
+	it('refuses null in place of the files of a part', async () => {
+		assert.match(
+			(await problemsWith(withPart({ files: null }))).join('\n'),
+			/after\.nodes\[0\]\.files: must be a list/,
+		);
+	});
+
 	it('takes a reason in place of the data', async () => {
 		const walk = ARCHITECTURE.walk.map(({ dataStep: _dataStep, ...step }) => step);
 

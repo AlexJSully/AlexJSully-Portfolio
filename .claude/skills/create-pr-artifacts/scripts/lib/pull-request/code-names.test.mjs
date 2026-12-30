@@ -30,6 +30,7 @@ describe('namesNotShown', () => {
 		['names that the lines hold', 'hasFolder turns true, and `keep` takes it.', []],
 		['a joined word that is no code of the file', 'On macOS and an iPhone it is kept.', []],
 		['a path, a command and a value in backticks', 'With `drafts/`, `npm run build` and `true`.', []],
+		['a word after an abbreviation', 'It drops one, e.g. restart, or another, i.e. restart.', []],
 		['ordinary words', 'One thing is left: restart it.', []],
 	]) {
 		it(`finds ${expected.join(', ') || 'nothing'} in ${what}`, () =>

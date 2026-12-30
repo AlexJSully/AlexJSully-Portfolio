@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { commitsOf } from '../../../test-support/commits.mjs';
 import { ARCHITECTURE, GOOD, METHOD, PLACES, PROVED_BY, problemsOf } from '../../../test-support/forms.mjs';
 import { checkData } from '../validate-data.mjs';
+import { prove as proveAll } from './proofs.mjs';
 
 /** Returns the problems of an architecture whose summary is another text. */
 const problemsWith = (summary, sources = {}) =>
@@ -14,6 +15,28 @@ const problemsOfSource = (source) => problemsWith('It moves.[^it]', { it: source
 /** Returns the proofs of the complete data with some of its forms replaced. */
 const prove = async (changes = {}, places = {}) =>
 	(await checkData({ ...GOOD, ...changes }, { ...PLACES, ...places })).proofs;
+
+describe('what stands beside a statement', () => {
+	it('comes with all of it when it is too long to show', async () => {
+		const evidenceOf = async (last) => {
+			const form = { rows: [...Array.from({ length: 70 }, (_, index) => `row ${index}`), last] };
+			const check = {
+				problems: [],
+				labels: [],
+				statements: [{ path: 'demo.chosen', text: 'It opens.', beside: [{ form }] }],
+			};
+			const { entries } = await proveAll(check, { demo: { chosen: 'It opens.' } }, { ...PLACES, files: [] });
+
+			return entries[0].evidence[0];
+		};
+		const [one, other] = [await evidenceOf('It opens.'), await evidenceOf('It shuts.')];
+
+		assert.equal(one.text, other.text);
+		assert.match(one.text, /\(\d+ more lines\)$/);
+		assert.match(one.whole, /"It opens\."/);
+		assert.match(other.whole, /"It shuts\."/);
+	});
+});
 
 describe('a statement', () => {
 	it('is refused without a source, also when only its last sentence has none', async () => {
@@ -252,7 +275,7 @@ describe('prove', () => {
 			found.map(({ text, evidence }) => [text, evidence.map(({ name }) => name)]),
 			[
 				['It moves.', ['a.ts, line 2, after the change']],
-				['The menu was broken.', ['Issue #12, which a person wrote']],
+				['The menu was broken.', ['Issue #12, which a person wrote. The quoted words stand between >> and <<']],
 			],
 		);
 		assert.match(found[0].evidence[0].text, /^ {2}1: function main\(\) \{\n> 2: \treturn two\(menu\);/);

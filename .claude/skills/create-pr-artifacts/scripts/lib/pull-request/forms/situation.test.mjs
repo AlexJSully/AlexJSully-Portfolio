@@ -26,6 +26,15 @@ describe('a recorded situation', () => {
 		);
 	});
 
+	it('takes no null in place of a list that may only be left out', async () => {
+		const { command: _command, ...asked } = CASE;
+		const problems = await problemsWith({ ...asked, answers: null, page: { path: '/', steps: null, loads: null } });
+
+		assert.match(problems, /\.page\.steps: must be a list/);
+		assert.match(problems, /\.page\.loads: must be a list/);
+		assert.match(problems, /\.answers: must be a list/);
+	});
+
 	it('shows a behaviour, or says why it shows none', async () => {
 		const { covers, ...asked } = CASE;
 		const control = { ...asked, control: 'The service answers at once.' };

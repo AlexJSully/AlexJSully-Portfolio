@@ -8,9 +8,9 @@ import { RECORDED } from '../page/sources.mjs';
 import { renderSection } from '../parts/section.mjs';
 import { escapeHtml, inlineCode, plural } from '../text/html.mjs';
 import {
-	FORMATS,
 	TONE_STYLE,
 	formatBytes,
+	formatOf,
 	formatRange,
 	isClear,
 	isUnchanged,
@@ -18,6 +18,7 @@ import {
 	renderName,
 	renderRunsBadge,
 	sayName,
+	sayPair,
 	sayRuns,
 	sayRunsShare,
 } from './figures.mjs';
@@ -58,14 +59,10 @@ function renderStat(label, after, before, badge) {
 
 /** Renders the total size of one set of files. */
 function renderSizeStat(label, base, head) {
-	const [before, after] = [total(base, 'gzip'), total(head, 'gzip')];
+	const sizes = [total(base, 'gzip'), total(head, 'gzip')];
+	const [before, after] = sayPair(sizes, formatBytes);
 
-	return renderStat(
-		label,
-		formatBytes(after),
-		formatBytes(before),
-		renderBadge(before, after, ['smaller', 'larger']),
-	);
+	return renderStat(label, after, before, renderBadge(...sizes, ['smaller', 'larger']));
 }
 
 /** Renders one card of figures, with where they come from. */
@@ -197,7 +194,7 @@ export function describeMeasurement({ built, pageLoad, pageRuns, timings }) {
 		.filter(([, pair]) => pair)
 		.map(
 			([name, { base, head }]) =>
-				`compressed ${name} ${formatBytes(total(base.groups, 'gzip'))} → ${formatBytes(total(head.groups, 'gzip'))}`,
+				`compressed ${name} ${sayPair([total(base.groups, 'gzip'), total(head.groups, 'gzip')], formatBytes).join(' → ')}`,
 		);
 	const groups = Object.groupBy(
 		[...timings, ...pageRuns].filter(({ around }) => !around),
@@ -205,7 +202,7 @@ export function describeMeasurement({ built, pageLoad, pageRuns, timings }) {
 	);
 	const runs = Object.entries(groups).map(([group, figures]) => {
 		const described = figures.map((series) => {
-			const [before, after] = [series.base, series.head].map((values) => FORMATS[series.unit](median(values)));
+			const [before, after] = [series.base, series.head].map((values) => formatOf(series)(median(values)));
 
 			if (isUnchanged(series)) {
 				return `${sayName(series)} stays ${after}`;

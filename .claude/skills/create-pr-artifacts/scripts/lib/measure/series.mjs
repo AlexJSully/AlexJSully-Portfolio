@@ -39,7 +39,15 @@ export async function onCommit(side, measure) {
 	try {
 		return await measure();
 	} catch (error) {
-		throw error instanceof CliError ? new CliError(`${error.message} on the ${side} commit`) : error;
+		if (!(error instanceof CliError)) {
+			throw error;
+		}
+
+		// What a program printed stands below the first line.
+		const [first, ...printed] = error.message.split('\n');
+		const named = `${first.replace(/:$/, '')} on the ${side} commit${printed.length > 0 ? ':' : ''}`;
+
+		throw new CliError([named, ...printed].join('\n'));
 	}
 }
 

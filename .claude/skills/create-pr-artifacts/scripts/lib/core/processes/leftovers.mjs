@@ -66,12 +66,15 @@ function readRecords(folder) {
 }
 
 /**
- * Stops what is left of work whose process was killed. A process is stopped only when it is certainly the recorded one.
+ * Stops what is left of work whose process was killed. A process is stopped only when it is certainly the recorded one, and
+ * its record stays while that cannot be told.
  *
  * @param {string} folder Folder of the records.
- * @returns {Promise<number>} How many processes were stopped, each with everything it started.
+ * @returns {Promise<{ stopped: number, unsure: number[] }>} How many processes were stopped, each with everything it
+ *     started, and the ids of those that can be recorded ones or others.
  */
 export async function stopLeftovers(folder) {
+	const unsure = [];
 	let stopped = 0;
 
 	for (const { file, record } of readRecords(folder)) {
@@ -79,15 +82,26 @@ export async function stopLeftovers(folder) {
 			continue;
 		}
 
-		for (const child of record.children.filter(isProven)) {
-			await stopLeader(child.pid);
+		// A stopped process keeps its id until its parent has asked how it ended, so it is not looked for again.
+		const { proven = [], other = [] } = Object.groupBy(record.children, (child) =>
+			isProven(child) ? 'proven' : 'other',
+		);
+
+		for (const { pid } of proven) {
+			await stopLeader(pid);
 			stopped += 1;
 		}
 
-		rmSync(file, { force: true });
+		const left = other.filter(isAlive);
+
+		if (left.length > 0) {
+			unsure.push(...left.map(({ pid }) => pid));
+		} else {
+			rmSync(file, { force: true });
+		}
 	}
 
-	return stopped;
+	return { stopped, unsure };
 }
 
 /**
