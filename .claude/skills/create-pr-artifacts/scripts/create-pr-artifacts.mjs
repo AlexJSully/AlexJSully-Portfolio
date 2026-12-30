@@ -213,6 +213,15 @@ async function main() {
 		);
 	}
 
+	const extra = rest[name === 'collect' ? 1 : 0];
+
+	if (extra !== undefined) {
+		throw new CliError(
+			`"${extra}" stands alone. Write a list without spaces, such as --without performance,demo. See --help.`,
+			EXIT.usage,
+		);
+	}
+
 	return COMMANDS[name](values, rest);
 }
 

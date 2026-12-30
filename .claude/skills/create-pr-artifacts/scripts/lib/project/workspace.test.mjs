@@ -22,6 +22,7 @@ import { UNWATCHED } from '../core/processes/memory.mjs';
 import { run } from '../core/processes/processes.mjs';
 import {
 	ensurePrepared,
+	isFree,
 	isolatedEnv,
 	prepareSide,
 	readSide,
@@ -500,6 +501,32 @@ describe('servesPage', () => {
 		writeFileSync(join(root, 'pages/head/dist/index.html'), 'x');
 		assert.equal(servesPage(state({})), true);
 	});
+});
+
+describe('isFree', () => {
+	for (const host of ['127.0.0.1', '::1', '::']) {
+		it(`sees a server that listens on ${host}`, async (test) => {
+			const server = createServer();
+			const failure = await new Promise((done) => {
+				server.once('error', done);
+				server.listen(0, host, () => done(null));
+			});
+
+			if (failure?.code === 'EADDRNOTAVAIL' || failure?.code === 'EAFNOSUPPORT') {
+				test.skip('this computer has no such address');
+
+				return;
+			}
+
+			assert.equal(failure, null);
+
+			const { port } = server.address();
+
+			assert.equal(await isFree(port), false);
+			await new Promise((done) => server.close(done));
+			assert.equal(await isFree(port), true);
+		});
+	}
 });
 
 describe('serveSide', () => {

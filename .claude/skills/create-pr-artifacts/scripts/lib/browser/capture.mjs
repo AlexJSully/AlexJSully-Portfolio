@@ -1,10 +1,10 @@
 // Opens a page, follows the steps that lead to one state of it, and takes a screenshot.
 import { CliError } from '../core/cli-error.mjs';
 import { redact } from '../core/text/guard.mjs';
-import { openPage, usesTouch } from './browser.mjs';
+import { openPage, untilQuiet, usesTouch } from './browser.mjs';
 import { coverEmails } from './cover-emails.mjs';
 import { pointerOf } from './pointer.mjs';
-import { arrange, placeOf, placesOf, readStored, storeFirst } from './scene-setup.mjs';
+import { arrange, placeOf, placesOf, readStored, requireInWindow, storeFirst } from './scene-setup.mjs';
 
 /** The two sizes every visual state is captured at, which match GitHub's own example. */
 export const VIEWPORTS = {
@@ -103,6 +103,33 @@ const store = (page, step) => storeValues(page, [readStored(step)]);
 const DRAG_POINTS =
 	/^\s*\d{1,3}(?:\.\d+)?%(?:\s*,\s*\d{1,3}(?:\.\d+)?%)?(?:\s*>\s*\d{1,3}(?:\.\d+)?%(?:\s*,\s*\d{1,3}(?:\.\d+)?%)?)*\s*$/;
 
+/**
+ * Requires that a press at a point reaches an element. Whatever holds the element counts too, because a press on it is what
+ * the element would pass on.
+ *
+ * @throws {Error} When the point is outside the window, or something else covers it.
+ */
+async function requireReached(page, target, point) {
+	requireInWindow(page, point);
+
+	const box = await target.boundingBox();
+	const cover = await target.evaluate(
+		(element, { x, y }) => {
+			const { left, top } = element.getBoundingClientRect();
+			const hit = element.getRootNode().elementFromPoint(left + x, top + y);
+			const isReached =
+				!hit || element.contains(hit) || hit.contains(element) || hit.closest('label')?.control === element;
+
+			return isReached ? null : `${hit.localName}${hit.id && `#${hit.id}`}`;
+		},
+		{ x: point.x - box.x, y: point.y - box.y },
+	);
+
+	if (cover) {
+		throw new Error(`a press would not reach the element, because something else covers it: ${cover}`);
+	}
+}
+
 /** How many moves a drag makes between two points, so that a page sees it travel. */
 const DRAG_MOVES = 8;
 
@@ -120,6 +147,7 @@ export const isDragByShare = ({ action, value, at, to }) => action === 'drag' &&
  * @param {import('playwright-core').Page} page The page.
  * @param {Step} step The step. Its value holds the points, the selector of the element to drop on, or names of things.
  * @returns {Promise<{ x: number, y: number }[]>} At least two points of the page's visible part.
+ * @throws {Error} When a press at the first would miss the element, or the element to drop on is outside the window.
  */
 export async function dragPath(page, { selector, value, at: from, to }) {
 	if (from) {
@@ -144,6 +172,14 @@ export async function dragPath(page, { selector, value, at: from, to }) {
 		y: y + (height * down) / 100,
 	});
 	const box = await boxOf(target);
+	/** Returns the first point, which is inside the element also when it is named by its far edge. */
+	const startAt = async ({ x, y }) => {
+		const point = { x: Math.min(x, box.x + box.width - 1), y: Math.min(y, box.y + box.height - 1) };
+
+		await requireReached(page, target, point);
+
+		return point;
+	};
 	const start = async () => {
 		const share = await target.evaluate((element) =>
 			element.matches('input[type=range]')
@@ -151,7 +187,7 @@ export async function dragPath(page, { selector, value, at: from, to }) {
 				: 50,
 		);
 
-		return at(box, share);
+		return startAt(at(box, share));
 	};
 
 	if (to) {
@@ -159,12 +195,16 @@ export async function dragPath(page, { selector, value, at: from, to }) {
 	}
 
 	if (!DRAG_POINTS.test(value)) {
-		return [await start(), at(await boxOf(locate(page, value).first()), 50)];
+		const end = at(await boxOf(locate(page, value).first()), 50);
+
+		requireInWindow(page, end);
+
+		return [await start(), end];
 	}
 
-	const points = value.split('>').map((point) => at(box, ...point.split(',').map(Number.parseFloat)));
+	const [first, ...others] = value.split('>').map((point) => at(box, ...point.split(',').map(Number.parseFloat)));
 
-	return points.length > 1 ? points : [await start(), ...points];
+	return others.length > 0 ? [await startAt(first), ...others] : [await start(), first];
 }
 
 /** Presses at the first point, moves over the others, and lets go. */
@@ -194,6 +234,7 @@ async function drag(page, step) {
  * @param {import('playwright-core').Page} page The page.
  * @param {Step} step The step.
  * @returns {Promise<{ x: number, y: number }>} The point.
+ * @throws {Error} When a press there would miss the element.
  */
 export async function pointOf(page, step) {
 	if (step.at) {
@@ -210,7 +251,11 @@ export async function pointOf(page, step) {
 		throw new Error('the element is not visible');
 	}
 
-	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+	const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+
+	await requireReached(page, target, point);
+
+	return point;
 }
 
 /** Presses at a point for as long as the step's value says, in milliseconds. */
@@ -308,7 +353,7 @@ export function describeStep({ action, selector, value, on }) {
 /** Returns whether a step puts a value into what a page has saved. */
 export const isStored = ({ action }) => action === 'store';
 
-/** Returns whether a step types a text, which whoever wrote the step made up. */
+/** Returns whether a step types a text, which whoever wrote the step chose. */
 export const isTyped = ({ action }) => action === 'fill' || action === 'type';
 
 /**
@@ -321,18 +366,18 @@ export function describeStored(steps) {
 	const keys = steps.filter(isStored).map(({ value }) => `\`${value.split('=')[0]}\``);
 
 	return keys.length > 0
-		? `The page starts from made-up saved data (${keys.join(', ')}), so names and numbers from it are not real. The page that shows them is.`
+		? `The page starts from synthetic saved data (${keys.join(', ')}), so names and numbers from it are not real. The page that shows them is.`
 		: '';
 }
 
 /**
- * Says that the text which the steps type in is made up.
+ * Says that the text which the steps type in is synthetic.
  *
  * @param {Step[]} steps The steps.
  * @returns {string} The sentence, or an empty string when no step types anything.
  */
 export function describeTyped(steps) {
-	return steps.some(isTyped) ? 'The text that is typed in is made up.' : '';
+	return steps.some(isTyped) ? 'The text that is typed in is synthetic.' : '';
 }
 
 /**
@@ -413,7 +458,10 @@ export async function settle(page) {
 
 /** Waits once for what {@link settle} waits for. */
 async function waitUntilStill(page) {
-	await Promise.race([page.waitForLoadState('networkidle'), page.waitForTimeout(QUIET_TIMEOUT_MS)]);
+	await Promise.race([
+		Promise.all([page.waitForLoadState('networkidle'), untilQuiet(page, QUIET_TIMEOUT_MS)]),
+		page.waitForTimeout(QUIET_TIMEOUT_MS),
+	]);
 	await page.evaluate(() => document.fonts.ready.then(() => undefined));
 	await page.evaluate(
 		({ quietMs, limitMs }) =>
@@ -434,8 +482,11 @@ async function waitUntilStill(page) {
 	);
 }
 
-/** Says why an element could not be used in time, or returns an empty string when the page shows it. */
-async function explainTimeout(page, { selector }) {
+/**
+ * Says why an element could not be used in time, or returns an empty string when neither the page nor what the browser
+ * library `tried` tells.
+ */
+async function explainTimeout(page, { selector }, tried) {
 	const found = locate(page, selector);
 	const count = await found.count();
 
@@ -444,7 +495,13 @@ async function explainTimeout(page, { selector }) {
 	}
 
 	if (await found.first().isVisible()) {
-		return '';
+		const [, cover] = /(<.+) intercepts pointer events/.exec(tried) ?? [];
+
+		if (cover) {
+			return ` Something else covers the element: ${redact(cover).text}.`;
+		}
+
+		return /element is not enabled/.test(tried) ? ' The element is disabled.' : '';
 	}
 
 	const shown = await found.filter({ visible: true }).count();
@@ -479,7 +536,9 @@ export async function followSteps(page, steps, visible = {}) {
 		} catch (error) {
 			const reason = error.message.split('\n')[0];
 			const more =
-				error.name === 'TimeoutError' && step.selector && !step.at ? await explainTimeout(page, step) : '';
+				error.name === 'TimeoutError' && step.selector && !step.at
+					? await explainTimeout(page, step, error.message)
+					: '';
 
 			results.push({ title: describeStep(step), status: 'failed', actual: reason + more });
 		}
@@ -535,6 +594,7 @@ export function takeShot(page) {
  * @property {Awaited<ReturnType<typeof followSteps>>} steps What happened at each step.
  * @property {import('./browser.mjs').PageLog} log Console problems, requests, and blocked hosts.
  * @property {number} emails How many email addresses were covered.
+ * @property {import('../core/text/private-data.mjs').Personal[]} personal What else it shows that can be about a real person.
  * @property {Awaited<ReturnType<typeof placesOf>>} places Where the things of the scene are in the screenshot.
  * @property {(regions: { x: number, y: number, width: number, height: number }[]) => Promise<string[]>} describe
  *     Names the element that each region shows.
@@ -569,7 +629,7 @@ export async function captureState(browser, origin, state, size) {
 
 		await settle(page);
 
-		const countEmails = await coverEmails(page);
+		const cover = await coverEmails(page);
 
 		await page.waitForTimeout(PAINT_MS);
 
@@ -582,7 +642,8 @@ export async function captureState(browser, origin, state, size) {
 			png,
 			steps,
 			log,
-			emails: countEmails(),
+			emails: cover.emails(),
+			personal: cover.personal(),
 			places,
 			close,
 			describe: (regions) => describeRegions(page, regions),

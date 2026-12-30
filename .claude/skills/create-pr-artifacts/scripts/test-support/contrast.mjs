@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import { contrast } from '../lib/core/colour/colour.mjs';
 import { lookStyle } from '../render/colours/look.mjs';
-import { openTestBrowser } from './browser.mjs';
+import { addStyle, mountAsGitHub, openTestBrowser } from './browser.mjs';
 
-/** Looks of made-up projects: one without colours, one with a pale accent, and one whose lines and greys are faint. */
+/** Looks of synthetic projects: one without colours, one with a pale accent, and one whose lines and greys are faint. */
 const LOOKS = {
 	standard: null,
 	pale: {
@@ -175,7 +175,7 @@ async function measureClarity(page) {
 	});
 
 	const parts = await page.evaluate(listParts);
-	const style = await page.addStyleTag({ content: WITHOUT_TEXT });
+	const style = await addStyle(page, WITHOUT_TEXT);
 	const picture = await page.screenshot({ fullPage: true, animations: 'disabled' });
 
 	await style.evaluate((element) => element.remove());
@@ -247,8 +247,8 @@ export async function assertClear(html, act = async () => {}) {
 					bypassCSP: true,
 				});
 
-				await page.setContent(html);
-				await page.addStyleTag({ content: `${lookStyle(look)}*{transition:none!important}` });
+				await mountAsGitHub(page, html);
+				await addStyle(page, `${lookStyle(look)}*{transition:none!important}`);
 				await page.evaluate(() => document.querySelectorAll('details').forEach((item) => (item.open = true)));
 				await act(page);
 

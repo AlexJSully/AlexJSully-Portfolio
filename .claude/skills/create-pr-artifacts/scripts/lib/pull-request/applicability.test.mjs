@@ -60,6 +60,7 @@ describe('settle', () => {
 
 	it('offers a contract only when the change names something that others use', () => {
 		assert.equal(settle(offered, { publicChanges: ['load'] }).contract.applies, true);
+		assert.equal(settle(offered, null).contract.applies, false);
 		assert.deepEqual(settle(offered, { publicChanges: [] }).contract, {
 			applies: false,
 			reason: 'nothing that others call, set or read changes',
@@ -270,13 +271,8 @@ describe('opensPage', () => {
 });
 
 describe('runsCode', () => {
-	it('says yes for the architecture only when it follows records, and no for what is skipped', () => {
-		const withRecorded = (recorded) => runsCode('architecture', { data: { recorded } });
-
-		assert.deepEqual(
-			[withRecorded({ command: 'x' }), withRecorded({ skip: 'x' }), withRecorded(undefined)],
-			[true, false, false],
-		);
+	it('says yes for the architecture only when it shows data, and no for what is skipped', () => {
+		assert.equal(runsCode('architecture', { data: { recorded: { command: 'x' } } }), true);
 		assert.equal(runsCode('architecture', { data: { skip: 'x' } }), false);
 		assert.deepEqual(
 			[runsCode('demo', {}), runsCode('demo', { skip: 'x' }), runsCode('demo')],

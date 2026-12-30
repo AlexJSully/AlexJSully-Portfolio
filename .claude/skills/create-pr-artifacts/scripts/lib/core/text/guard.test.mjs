@@ -30,6 +30,16 @@ describe('redact', () => {
 		assert.equal(redact(`${key}\nnext`).text, '[REDACTED]\nnext');
 	});
 
+	it('replaces a private key that is cut off, and keeps code that only names its first line', () => {
+		const [first, ...rest] = fakePrivateKey();
+		const code = `if (key.startsWith('${first}')) {\n\tread();\n}\n// ${first}\nexport const a = 1;`;
+
+		assert.equal(redact([first, rest[0]].join('\n')).text, '[REDACTED]');
+		assert.equal(redact([first, 'Proc-Type: 4,ENCRYPTED', '', rest[0]].join('\n')).text, '[REDACTED]');
+		assert.equal(redact(`key = "${first}\\n${rest[0]}`).text, 'key = "[REDACTED]');
+		assert.deepEqual(redact(code), { text: code, found: [] });
+	});
+
 	it('replaces an assigned secret and keeps its name', () => {
 		assert.equal(redact(`const apiKey = "${FAKE_SECRET}";`).text, 'const apiKey = "[REDACTED]";');
 	});
@@ -45,8 +55,47 @@ describe('redact', () => {
 		assert.equal(redact('C:\\Users\\jolee\\app').text, '[REDACTED]\\app');
 	});
 
+	for (const [text, expected] of [
+		['_jo.lee@company.io_', '_[REDACTED]_'],
+		['-jo.lee@company.io', '-[REDACTED]'],
+		['a=%20jo@company.io', 'a=%20[REDACTED]'],
+		['josé@company.io and info@müller.de', '[REDACTED] and [REDACTED]'],
+		['-git@github.com:o/r.git', '-git@github.com:o/r.git'],
+	]) {
+		it(`replaces an address with what is around it kept: ${expected}`, () =>
+			assert.equal(redact(text).text, expected));
+	}
+
+	it('replaces a home folder after an option and in a URL', () => {
+		assert.equal(
+			redact('cc -I/Users/jolee/include -L/home/bobby/lib', '/Users/jolee').text,
+			'cc -I[REDACTED]/include -L[REDACTED]/lib',
+		);
+		assert.equal(
+			redact('?at=%2FUsers%2Fbobby%2Fapp&to=%2Fsrv%2Fjolee%2Fa', '/srv/jolee').text,
+			'?at=[REDACTED]%2Fapp&to=[REDACTED]%2Fa',
+		);
+	});
+
+	it('looks through a long unbroken text in time', () => {
+		const started = performance.now();
+
+		for (const part of ['a', '-a', '%20', 'sk-', 'é', '/Users']) {
+			redact(part.repeat(100_000));
+		}
+
+		assert.ok(performance.now() - started < 2000);
+	});
+
+	it('keeps a class of a style sheet that starts like a key', () => {
+		const text = '.sk-toggleable__label-arrow { } .sk-estimator-doc-link { }';
+
+		assert.deepEqual(redact(text), { text, found: [] });
+	});
+
 	it('keeps a route that names its parameter where a folder of a person could stand', () => {
-		const text = 'get("/Users/{id}"), get("/Users/{id}/roles") and get("/home/{room}/lights")';
+		const text =
+			'get("/Users/{id}"), get("/Users/{id}/roles"), get("/home/{room}/lights"), "/Users/[id]/a" and `/Users/${id}/a`';
 
 		assert.deepEqual(redact(text), { text, found: [] });
 	});
@@ -175,9 +224,13 @@ describe('cleanOutput, around private values', () => {
 	});
 
 	it('hides a secret that holds characters of a pattern, and one that is printed without its line break', () => {
-		const env = { DB_PASS: 'a.b*c$&(d', API_KEY: 'q9z\n' };
+		const [marks, short] = [
+			['a.b*', 'c$&(d'],
+			['q9', 'z'],
+		].map((pieces) => pieces.join(''));
+		const env = { DB_PASS: marks, API_KEY: `${short}\n` };
 
-		assert.equal(cleanOutput('a.b*c$&(d and q9z', {}, env).text, '[REDACTED] and [REDACTED]');
+		assert.equal(cleanOutput(`${marks} and ${short}`, {}, env).text, '[REDACTED] and [REDACTED]');
 	});
 
 	it('hides a secret variable whole when it holds the value of another one', () => {
@@ -272,6 +325,8 @@ describe('pageProblems', () => {
 		['an outside background in single quotes', "<p style='background:url(//x.example/a.png)'>", /from its styles/],
 		['another page in a handler', "<b onclick='open(&quot;//x.example&quot;)'>", /a handler that uses open\(\)/],
 		['code that is loaded', '<b onclick="import(\'a\')">', /a handler that uses import\(\)/],
+		['a handler on the body', '<body class="a" onclick="a.open=true">', /a handler on <body>, which GitHub drops/],
+		['a handler on the document', '<HTML ONKEYDOWN="a.open=true">', /a handler on <html>, which GitHub drops/],
 		['a private value', '<p>jo@company.io</p>', /contains an email address/],
 		['a secret in escaped quotes', `<p>apiKey = &quot;${FAKE_SECRET}&quot;</p>`, /contains a secret value/],
 		['too many bytes', 'x'.repeat(MAX_HTML_BYTES + 1), /over the limit/],

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../../lib/core/text/guard.mjs';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { assertClear } from '../../test-support/contrast.mjs';
+import { AS_GIVEN, drawWithData, recordedOf } from '../../test-support/flow.mjs';
 import { ARCHITECTURE } from '../../test-support/forms.mjs';
 import { PULL } from '../../test-support/pull-request.mjs';
 import { renderArchitecture } from './architecture.mjs';
@@ -62,79 +63,61 @@ describe('renderArchitecture', () => {
 		assert.ok(!/<span class="key key--changed">/.test(html));
 	});
 
-	it('marks where the data starts and ends, and shows both above the diagram, only where the form names them', () => {
+	it('marks where the data starts and ends, only where the form names them', () => {
 		const withEnds = { ...ARCHITECTURE, data: { ...ARCHITECTURE.data, ends: { start: 'a', end: 'b' } } };
-		const page = renderArchitecture(PULL, withEnds);
-		const without = renderArchitecture(PULL, ARCHITECTURE);
+		const page = drawWithData(withEnds);
 
 		assert.deepEqual(pageProblems(page), []);
 		assert.match(page, /class="end"[^>]*>▶ Start<[\s\S]*class="end"[^>]*>■ End</);
-		assert.match(page, /<h3>What goes in <span>A<\/span>[\s\S]*What comes out after <span>B<\/span>/);
-		assert.match(page, /\(function, the start, added by this PR\)/);
-		assert.ok(!/Start|What goes in|class="ends"|\.ends\{/.test(without));
+		assert.match(page, /\(document, the start, added by this PR\)/);
+		assert.ok(!/▶ Start|■ End/.test(drawWithData()));
 	});
 
-	it('compares the data itself, and marks each line that only one side has', () => {
-		const { data } = ARCHITECTURE;
-		const [first, second] = data.after.nodes;
-		const edges = [{ from: 'a', to: 'b' }];
-		const changed = {
-			...data,
-			before: { ...data.before, edges },
-			after: { edges, nodes: [first, { ...second, sample: ['saved: no'] }] },
-			records: undefined,
-		};
-		const page = renderArchitecture(PULL, { ...ARCHITECTURE, data: changed });
-		const [, before, after] = page.split(/id="data-(?:before|after)-tip"/);
+	it('tells what happens to each record, above the diagram of where it goes, the lanes and the fields', () => {
+		const page = drawWithData();
 
 		assert.deepEqual(pageProblems(page), []);
-		assert.match(before, /class="data data--removed"[^>]*>−\u00a0saved:\u00a0yes</);
-		assert.match(after, /class="data data--added"[^>]*>\+\u00a0saved:\u00a0no</);
-		assert.match(page, /Made-up data<\/span> <span>The data in the boxes shows what the change does to it/);
-		assert.ok(!page.includes('What changes in the data'));
+		assert.match(
+			page,
+			/<h2>How the data flows<\/h2>[\s\S]*Synthetic data<\/span> <span>These records were written for this page[\s\S]*<ol class="story">[\s\S]*<h2>Where the data goes<\/h2>[\s\S]*id="data-before-tip"[\s\S]*<h2>Every record at every stage<\/h2>[\s\S]*<h2>What changes in the data<\/h2>[\s\S]*~ Renamed/,
+		);
+	});
+
+	it('shows no data without a run, whatever the form says about it', () => {
+		for (const page of [html, renderArchitecture(PULL, ARCHITECTURE)]) {
+			assert.ok(!/How the data flows|Where the data goes|class="story"|Synthetic data<\/span>/.test(page));
+			assert.match(page, /Nothing was run for the boxes and arrows/);
+		}
+	});
+
+	it('fills each box with what the run printed there, and marks each line that only one side has', () => {
+		const page = drawWithData();
+		const [, before, after] = page.split(/id="data-(?:before|after)-tip"/);
+
+		assert.match(before, /class="data data--removed"[^>]*>−\u00a0\u00a0\u00a0&quot;total&quot;:\u00a01</);
+		assert.match(after, /class="data data--added"[^>]*>\+\u00a0\u00a0\u00a0&quot;total&quot;:\u00a0&quot;1&quot;</);
+		assert.match(
+			page,
+			/The boxes follow record 2, <code translate="no">a2<\/code>\. A line with − is gone or moved/,
+		);
 	});
 
 	it('says as text what both diagrams of the data show, with the same marks on the lines', () => {
-		const { data } = ARCHITECTURE;
-		const [first, second] = data.after.nodes;
-		const nodes = [first, { ...second, sample: ['saved: no'] }];
-		const page = renderArchitecture(PULL, { ...ARCHITECTURE, data: { ...data, after: { ...data.after, nodes } } });
-		const [, card] = page.split('<h2>How the data flows</h2>');
+		const [, card] = drawWithData().split('<h2>Where the data goes</h2>');
 		const [before, after] = card.split('</section>')[0].split('<details class="as-text">').slice(1);
 
-		assert.match(before, /<pre class="sample" translate="no"> {2}name: sam<\/pre>/);
-		assert.match(before, /<pre class="sample" translate="no"><span class="removed">− saved: yes<\/span><\/pre>/);
-		assert.match(after, /<pre class="sample" translate="no"><span class="added">\+ saved: no<\/span><\/pre>/);
+		assert.match(before, /<span class="removed">− {3}&quot;total&quot;: 1<\/span>/);
+		assert.match(after, /<span class="added">\+ {3}&quot;total&quot;: &quot;1&quot;<\/span>/);
 	});
 
-	it('says what the signs mean for a line that moved too', () => {
-		const page = renderArchitecture(PULL, ARCHITECTURE);
-
-		assert.match(page, /A line with − is gone or moved, and one with \+ is new or moved\./);
-	});
-
-	it('shows recorded records after the diagram of the data, before the fields', () => {
-		const recorded = {
-			html: '<section>Recorded</section>',
-			added: '<p>Added</p>',
-			style: '.lane{}',
-			notes: ['A note.'],
-		};
-		const page = renderArchitecture(PULL, ARCHITECTURE, recorded);
+	it('says how the data was followed, beside that nothing was run for the boxes and arrows', () => {
+		const [, made] = drawWithData().split('How this was made, and how to repeat it');
 
 		assert.match(
-			page,
-			/How the data flows[\s\S]*<section>Recorded<\/section>[\s\S]*What changes in the data[\s\S]*<p>Added<\/p>[\s\S]*A note\./,
+			made,
+			/Nothing was run for the boxes and arrows[\s\S]*Scripts ran <code translate="no">node demo\/run\.mjs/,
 		);
-		assert.match(page, /\.lane\{\}/);
-	});
-
-	it('shows how data flows only when there is any', () => {
-		const full = renderArchitecture(PULL, ARCHITECTURE);
-
-		assert.deepEqual(pageProblems(full), []);
-		assert.match(full, /How the data flows[\s\S]*id="data-before-tip"[\s\S]*~ Renamed/);
-		assert.ok(!html.includes('How the data flows'));
+		assert.match(made, /The records that both commits were given, and what is read beside them\./);
 	});
 });
 
@@ -146,7 +129,7 @@ describe('the page in use', () => {
 		browser = await openTestBrowser();
 		// Without motion, the page is at its place as soon as it scrolls.
 		page = await browser.newPage({ reducedMotion: 'reduce' });
-		await page.setContent(renderArchitecture(PULL, ARCHITECTURE));
+		await mountAsGitHub(page, drawWithData());
 	});
 
 	after(() => browser.close());
@@ -289,7 +272,7 @@ describe('the page in use', () => {
 	]) {
 		it(`never moves the page or the bar when something is picked, and shows what was picked, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PULL, TALL));
+			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
 			for (const view of ['parts', 'data']) {
 				const viewer = page.locator(`.viewer:has([name=${view}])`);
@@ -332,7 +315,7 @@ describe('the page in use', () => {
 
 		it(`keeps only the bar in view, which covers nothing that is picked, and shows the start of its text, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PULL, TALL));
+			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
 			const viewer = page.locator('.viewer').first();
 
@@ -367,7 +350,7 @@ describe('the page in use', () => {
 
 		it(`gives a text only the room that it needs, unless it is beside the diagram, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PULL, TALL));
+			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
 			const focus = page.locator('.focus').first();
 			const measure = () =>
@@ -394,7 +377,7 @@ describe('the page in use', () => {
 
 		it(`keeps the ways to compare in view at the end of each diagram, and changes that one alone, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PULL, TALL));
+			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
 			const [parts, data] = await page.locator('.viewer').all();
 			const areasOf = (viewer) =>
@@ -446,7 +429,7 @@ describe('the page in use', () => {
 			);
 
 		await page.setViewportSize({ width: 1280, height: 720 });
-		await page.setContent(renderArchitecture(PULL, WIDE));
+		await mountAsGitHub(page, drawWithData(WIDE));
 
 		const [parts, data] = [await tops('parts'), await tops('data')];
 
@@ -456,7 +439,7 @@ describe('the page in use', () => {
 
 	it('covers no button of the bar on a phone, and keeps one row of it in view', async () => {
 		await page.setViewportSize({ width: 390, height: 700 });
-		await page.setContent(renderArchitecture(PULL, WIDE));
+		await mountAsGitHub(page, drawWithData(WIDE));
 
 		const viewer = page.locator('.viewer:has([name=parts])');
 		const covered = () =>
@@ -484,7 +467,7 @@ describe('the page in use', () => {
 
 	it('draws a diagram at its full size on a narrow page, where its frame scrolls and the page does not', async () => {
 		await page.setViewportSize({ width: 320, height: 700 });
-		await page.setContent(renderArchitecture(PULL, WIDE));
+		await mountAsGitHub(page, drawWithData(WIDE));
 
 		const drawings = await page
 			.locator('.drawing:visible')
@@ -568,7 +551,7 @@ describe('the page in use', () => {
 			const walk = ARCHITECTURE.data.walk.map((step) => ({ ...step, from: 'Form', to: 'Import' }));
 			const data = { ...ARCHITECTURE.data, before: side, after: side, records: [], walk };
 
-			await page.setContent(renderArchitecture(PULL, { ...ARCHITECTURE, data }));
+			await mountAsGitHub(page, drawWithData({ ...ARCHITECTURE, data }, AS_GIVEN));
 
 			assert.deepEqual(
 				await page.locator('.focus:has([name=data]) .drawing').evaluateAll(countFaults),
@@ -586,7 +569,70 @@ describe('the page in use', () => {
 
 describe('what stands on the page', () => {
 	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
-		assertClear(renderArchitecture(PULL, ARCHITECTURE), (page) =>
-			page.getByRole('button', { name: /^Next/ }).first().click(),
-		));
+		assertClear(drawWithData(), (page) => page.getByRole('button', { name: /^Next/ }).first().click()));
+
+	describe('with everything that can happen to a record', () => {
+		const NAMES = ['a1', 'a2', 'a3', 'a4'];
+		const long = 'a long value '.repeat(9).trim();
+		const records = NAMES.map((id) => ({ id, note: long }));
+		const recorded = {
+			...ARCHITECTURE.data.recorded,
+			inputs: records.map((record) => ({
+				name: record.id,
+				path: `demo/${record.id}.json`,
+				text: JSON.stringify(record, null, 2),
+				why: 'The menu reads it.[^menu]',
+				lacks: ['total'],
+			})),
+		};
+		const [passed, altered] = records;
+		const checked = drawWithData(
+			ARCHITECTURE,
+			recordedOf(
+				{ ...ARCHITECTURE.data, recorded },
+				{
+					head: {
+						b: {
+							out: [passed, { ...altered, note: 'short', added: true }, { id: 'n1', note: long }],
+							refused: { a3: `the total is missing, ${long}` },
+						},
+					},
+				},
+			),
+		);
+
+		it('can be seen by everyone as well', () => assertClear(checked));
+
+		it('fits on a phone, and sets both sides beside each other on a wide screen', async () => {
+			const browser = await openTestBrowser();
+
+			try {
+				for (const [width, isBeside] of [
+					[390, false],
+					[1280, true],
+				]) {
+					const page = await browser.newPage({ viewport: { width, height: 800 } });
+
+					await mountAsGitHub(page, checked);
+
+					const [before, after] = await page
+						.locator('.leg')
+						.first()
+						.locator('~ .leg >.side')
+						.evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().top));
+
+					assert.equal(before === after, isBeside, `${width}px`);
+					assert.ok(
+						await page
+							.locator('.story')
+							.evaluateAll((all) => all.every((story) => story.scrollWidth <= story.clientWidth)),
+						`${width}px is too narrow`,
+					);
+					assert.equal(await page.locator('.story .datum').first().isVisible(), true);
+				}
+			} finally {
+				await browser.close();
+			}
+		});
+	});
 });

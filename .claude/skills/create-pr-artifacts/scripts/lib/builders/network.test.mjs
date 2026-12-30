@@ -57,6 +57,15 @@ describe('measureNetwork', () => {
 		);
 	});
 
+	it('refuses an answer that no call got, because the page lists it as one that was sent', async () => {
+		const spare = { service: 'Rates', call: 'GET /prices', body: {} };
+
+		await assert.rejects(
+			make([{ covers: ['a'], title: 'Fails once', command, answers: [spare] }]),
+			/no call got the answer to `GET \/prices`/,
+		);
+	});
+
 	it('says when a control differs after all', async () => {
 		const { summary } = await make([
 			{ covers: ['a'], title: 'Fails once', command },

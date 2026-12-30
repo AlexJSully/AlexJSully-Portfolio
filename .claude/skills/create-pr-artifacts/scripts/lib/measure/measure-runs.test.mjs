@@ -99,6 +99,18 @@ describe('measureCommand', () => {
 		},
 	);
 
+	it('reads the processor time where a system writes a comma in a number', { skip: withoutTime }, async () => {
+		const env = { ...process.env, LC_ALL: 'de_DE.UTF-8' };
+		const work = 'while (process.cpuUsage().user < 300_000);';
+		const { series } = await measureCommand(
+			{ name: 'Work', command: `node -e "${work}"` },
+			{ base: { cwd: root, env }, head: { cwd: root, env } },
+			() => false,
+		);
+
+		assert.ok(series.some(({ name }) => name === 'Processor time'));
+	});
+
 	it('measures the files a command writes, and what it prints when that differs', async () => {
 		const write = "require('fs').writeFileSync('out.json', '1'.repeat(process.env.HOLD))";
 		const print = "console.log('x'.repeat(process.env.HOLD) + '\\nmeasure Rows: ' + process.env.HOLD + ' count')";

@@ -9,7 +9,7 @@ const RECORDS = [
 		before: {
 			fields: [
 				{ name: 'id', type: 'int' },
-				{ name: 'mail', type: 'string', example: 'sam' },
+				{ name: 'mail', type: 'string' },
 				{ name: 'age', type: 'int' },
 				{ name: 'phone', type: 'string' },
 			],
@@ -82,16 +82,6 @@ describe('renderDataChanges', () => {
 		const edges = [{ from: 'api', to: 'db', faces: [null, { change: 'added' }] }];
 
 		assert.match(renderDataChanges({ ...MERGED, edges }, []), />\+<\/strong> Data now goes from api to db</);
-	});
-
-	it('says that the examples are made up, where there are any', () => {
-		assert.match(html, /such as sam[\s\S]*Made-up data<\/span> <span>The examples show the form of each field\./);
-		assert.ok(
-			!renderDataChanges(
-				MERGED,
-				[RECORDS[0], RECORDS[1]].map((record) => ({ ...record, before: null })),
-			).includes('Made-up data'),
-		);
 	});
 });
 

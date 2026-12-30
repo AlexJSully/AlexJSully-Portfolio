@@ -6,11 +6,12 @@ import { renderBugFix } from '../../render/bug-fix.mjs';
 import { VIEWPORTS } from '../browser/capture.mjs';
 import { drawContactSheet, toWebp } from '../browser/compare-images.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { excerptOf } from '../pull-request/excerpts.mjs';
+import { excerptOf, sharedStretch } from '../pull-request/excerpts.mjs';
 import { sizeOf } from '../pull-request/screen.mjs';
 import { compareRuns } from '../runs/compare-runs.mjs';
 import { judgeRuns, selectorsOf } from '../runs/judge-run.mjs';
-import { runCase, withoutPictures } from '../runs/run-case.mjs';
+import { runCase, toRecord } from '../runs/run-case.mjs';
+import { requireTaken } from '../runs/stand-in.mjs';
 
 /** Quality of the pictures, of which there are at most two in each situation. */
 const QUALITY = 0.8;
@@ -47,16 +48,16 @@ function requireProof({ title, control }, { base, head }) {
 }
 
 /** Plays one situation, and returns what both commits did. */
-async function playCase(live, item, services) {
-	const outcomes = await runCase(live, item, services, selectorsOf(item.expect));
+async function playCase(live, item, services, taken) {
+	const outcomes = await runCase(live, item, services, selectorsOf(item.expect), taken);
 	const sides = {
-		base: judgeRuns(outcomes.base, item.expect, !item.control),
-		head: judgeRuns(outcomes.head, item.expect, true),
+		base: judgeRuns(outcomes.base, item.expect),
+		head: judgeRuns(outcomes.head, item.expect),
 	};
 
 	requireProof(item, sides);
 
-	return { ...sides, compared: services.length > 0 ? withoutPictures(compareRuns(outcomes)) : null };
+	return { ...sides, compared: services.length > 0 ? toRecord(compareRuns(outcomes)) : null };
 }
 
 /** Turns the screenshots of a situation into pictures for the page, and saves one of both for a person to review. */
@@ -86,7 +87,7 @@ async function drawPictures({ run, browser }, title, sides, number) {
  * @param {import('./live.mjs').Live} live The running application.
  * @param {Record<string, any>} form The filled-in form.
  * @param {(side: string, path: string) => Promise<string>} getFile Reads a file of a commit.
- * @returns {Promise<{ measured: { code: Record<'cause' | 'fix' | 'guard', string | null>, cases: object[] }, review: string[], summary: string }>}
+ * @returns {Promise<{ measured: { code: Record<'cause' | 'fix' | 'guard', string | null>, isOneStretch: boolean, cases: object[] }, review: string[], summary: string }>}
  *     What a record keeps, the pictures for a person to review, and what was proved.
  * @throws {CliError} When a situation cannot be played, or does not prove what it is there for.
  */
@@ -102,21 +103,29 @@ export async function measureBugFix(live, { services = [], cases, cause, fix, gu
 	};
 	const played = [];
 	const review = [];
+	const taken = new Set();
 
 	for (const [index, item] of cases.entries()) {
 		const { title } = item;
-		const sides = await playCase(live, item, services);
+		const sides = await playCase(live, item, services, taken);
 		const drawn = sides.head.outcome.png ? await drawPictures(live, title, sides, index + 1) : null;
 
 		if (drawn) {
 			review.push(drawn.review);
 		}
 
-		played.push({ title, ...withoutPictures(sides), pictures: drawn?.pictures ?? null });
+		played.push({ title, ...toRecord(sides), pictures: drawn?.pictures ?? null });
 	}
 
+	requireTaken([...services, ...cases], taken);
+
 	return {
-		measured: { code, cases: played },
+		measured: {
+			code,
+			isOneStretch:
+				cause.file === fix.file && sharedStretch(live.run.files, fix.file, cause.lines, fix.lines) !== null,
+			cases: played,
+		},
 		review,
 		summary: played
 			.map(({ title, base, head }, index) =>
@@ -136,11 +145,16 @@ export async function measureBugFix(live, { services = [], cases, cause, fix, gu
  * @param {Awaited<ReturnType<typeof measureBugFix>>['measured']} measured What the record kept.
  * @returns {string} HTML.
  */
-export function drawBugFix(pr, { files = [], services = [], cause, fix, guard, ...form }, { code, cases }) {
+export function drawBugFix(
+	pr,
+	{ files = [], services = [], cause, fix, guard, ...form },
+	{ code, isOneStretch, cases },
+) {
 	return renderBugFix(pr, {
 		...form,
 		files,
 		services,
+		isOneStretch,
 		cause: { ...cause, side: 'base', code: code.cause },
 		fix: { ...fix, side: 'head', code: code.fix },
 		guard: guard && { ...guard, side: 'head', code: code.guard },

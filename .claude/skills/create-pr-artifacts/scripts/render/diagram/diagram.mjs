@@ -1,6 +1,8 @@
 // Lays out a small graph in layers and draws it as inline SVG, with the same content as text for anyone
 // who does not see the picture. Two versions of a graph share one layout, so that what both have stays in place.
 import { around, byCorner } from '../../lib/core/rectangles.mjs';
+import { withoutBackticks } from '../../lib/core/text/code-span.mjs';
+import { roomOf } from '../../lib/core/text/text-room.mjs';
 import { SHAPES } from '../../lib/pull-request/shapes.mjs';
 import { renderViewer } from '../parts/viewer.mjs';
 import { escapeHtml, inlineCode } from '../text/html.mjs';
@@ -21,7 +23,8 @@ import { ZOOMABLE, ZOOM_BUTTONS, ZOOM_STYLE } from './zoom.mjs';
  * @property {'new' | 'changed' | 'context' | 'removed'} kind How the pull request affects it.
  * @property {string} shape What it is, as a key of {@link SHAPES}.
  * @property {string} [group] The boundary it is in, which is the same in every version.
- * @property {string[]} [sample] Lines of made-up data as it is there.
+ * @property {string[]} [sample] Lines of the data that a run recorded there.
+ * @property {boolean} [isEmpty] Whether the box holds no data, and the lines say why.
  * @property {'start' | 'end'} [end] Whether data enters the flow there, or its result comes out.
  * @property {string} [mark] Words that say so in the box, in place of those of its kind.
  */
@@ -54,6 +57,9 @@ import { ZOOMABLE, ZOOM_BUTTONS, ZOOM_STYLE } from './zoom.mjs';
 
 /** The most characters in a line of the words on an arrow. */
 const EDGE_LABEL_CHARS = 15;
+
+/** Other places for words where the usual one has no room, as shares of the way through a gap. */
+const OTHER_PLACES = [0.5, 0.32, 0.68, 0.15, 0.85];
 
 /** How far words move at a time to get clear, in pixels, and how often in each direction. */
 const SHIFT = 4;
@@ -225,10 +231,8 @@ function drawPath(arrow, layout, insetAt) {
 	return path;
 }
 
-/** Returns the point `at` of the way through the middle gap that an arrow crosses, where its words go. */
-function middleOf(arrow, layout, at) {
-	const gaps = gapsOf(arrow, layout);
-	const [a, b] = gaps[Math.floor((gaps.length - 1) / 2)];
+/** Returns the point `at` of the way through a gap that an arrow crosses. */
+function pointIn([a, b], layout, at) {
 	// The curve of the arrow at `at`. Both of its bends are half way along, level with the end they are nearer to.
 	const nearA = (1 - at) ** 3;
 	const nearB = at ** 3;
@@ -240,40 +244,49 @@ function middleOf(arrow, layout, at) {
 		: [along(a[0], b[0]), across(a[1], b[1])];
 }
 
+/** Returns the points of an arrow where its words can go: `at` of the way through its middle gap first. */
+function pointsFor(arrow, layout, at) {
+	const gaps = gapsOf(arrow, layout);
+	const middle = Math.floor((gaps.length - 1) / 2);
+
+	return gaps
+		.map((gap, index) => ({ gap, away: Math.abs(index - middle) }))
+		.toSorted((one, other) => one.away - other.away)
+		.flatMap(({ gap }) => [at, ...OTHER_PLACES].map((place) => pointIn(gap, layout, place)));
+}
+
 /** Returns the size of an arrow's words. */
 function sizeOfWords(label) {
 	const lines = wrap(label, EDGE_LABEL_CHARS);
 
-	return { width: Math.max(...lines.map((line) => line.length)) * 7.1 + 10, height: lines.length * 15 + 5 };
+	return { width: Math.max(...lines.map((line) => roomOf(line))) * 7.1 + 10, height: lines.length * 15 + 5 };
 }
 
 /**
- * Finds a place near a point for the longest of an arrow's words, clear of the words already placed, and of boxes and the
- * names of boundaries where there is room.
+ * Finds a place near one of the points of an arrow for the longest of its words, clear of the words already placed, and of
+ * boxes and the names of boundaries where there is room.
  */
-function placeWords(labels, [x, y], placed, { boxes, names }) {
+function placeWords(labels, points, placed, { boxes, names }) {
 	const sizes = labels.map(sizeOfWords);
 	const width = Math.max(...sizes.map((size) => size.width));
 	const height = Math.max(...sizes.map((size) => size.height));
-	const isClearOf = (others, top) =>
+	const isClearOf = (others, [x, y]) =>
 		others.every(
 			(other) =>
 				Math.abs(other.x - x) >= (other.width + width) / 2 ||
-				Math.abs(other.y - top) >= (other.height + height) / 2,
+				Math.abs(other.y - y) >= (other.height + height) / 2,
 		);
-	const offsets = Array.from({ length: SHIFTS * 2 + 1 }, (_, index) => {
-		const distance = Math.ceil(index / 2) * SHIFT;
+	const spots = points.flatMap(([x, y]) =>
+		Array.from({ length: SHIFTS * 2 + 1 }, (_, index) => {
+			const distance = Math.ceil(index / 2) * SHIFT;
 
-		return y + (index % 2 === 0 ? -distance : distance);
-	});
-	const free = offsets.filter((offset) => isClearOf(placed, offset));
-	const clear = free.filter((offset) => isClearOf(boxes, offset));
-	const place = {
-		x,
-		y: clear.find((offset) => isClearOf(names, offset)) ?? clear[0] ?? free[0] ?? y,
-		width,
-		height,
-	};
+			return [x, y + (index % 2 === 0 ? -distance : distance)];
+		}),
+	);
+	const free = spots.filter((spot) => isClearOf(placed, spot));
+	const clear = free.filter((spot) => isClearOf(boxes, spot));
+	const [x, y] = clear.find((spot) => isClearOf(names, spot)) ?? clear[0] ?? free[0] ?? points[0];
+	const place = { x, y, width, height };
 
 	placed.push(place);
 
@@ -298,9 +311,10 @@ function drawFrame({ x, y, width, height }) {
 
 /** Draws the name of a boundary on a background, which keeps it readable where an arrow passes behind it. */
 function drawFrameName(frame, label) {
-	const { x, y, width, height } = byCorner(nameAreaOf(frame, label));
+	const name = withoutBackticks(label);
+	const { x, y, width, height } = byCorner(nameAreaOf(frame, name));
 
-	return `<g class="frame-name"><rect x="${round(x)}" y="${round(y)}" width="${round(width)}" height="${height}" rx="4"/><text x="${round(x + 4)}" y="${round(y + 12)}">${escapeHtml(label)}</text></g>`;
+	return `<g class="frame-name"><rect x="${round(x)}" y="${round(y)}" width="${round(width)}" height="${height}" rx="4"/><text x="${round(x + 4)}" y="${round(y + 12)}">${escapeHtml(name)}</text></g>`;
 }
 
 /** Draws each version of a graph on one layout, and returns one SVG per version, the least width of each, and the graph. */
@@ -316,14 +330,14 @@ function draw(versions, direction, attributesOf = () => '') {
 	const boxes = nodes.map(({ id }) => cells.get(id));
 	const frames = framesOf(boxes);
 	const names = versions.flatMap(({ graph: { groups = [] } }) =>
-		groups.map(({ id, label }) => nameAreaOf(frames.get(id), label)),
+		groups.map(({ id, label }) => nameAreaOf(frames.get(id), withoutBackticks(label))),
 	);
 	const placed = [];
 	const places = edges.map((edge, index) => {
 		const labels = labelsOf(edge);
-		const middle = middleOf(routes[index], layout, wordsAt(edge, edges, layout.direction));
+		const points = pointsFor(routes[index], layout, wordsAt(edge, edges, layout.direction));
 
-		return labels.length > 0 ? placeWords(labels, middle, placed, { boxes, names }) : null;
+		return labels.length > 0 ? placeWords(labels, points, placed, { boxes, names }) : null;
 	});
 
 	// Words on an arrow beside the outermost box, and the frame around it, can reach past it.
@@ -475,11 +489,11 @@ export function renderAsText(graphs, version = 0) {
 		const faces = graphs.map((graph) => graph.nodes.find(({ id }) => id === node.id) ?? null);
 		const sample = node.sample ? renderLines(markSamples(faces)[version]) : '';
 
-		return `<li><strong>${escapeHtml(node.label)}</strong> (${escapeHtml(facts.join(', '))})${node.detail ? `: ${inlineCode(node.detail)}` : ''}${sample}</li>`;
+		return `<li><strong>${inlineCode(node.label)}</strong> (${inlineCode(facts.join(', '))})${node.detail ? `: ${inlineCode(node.detail)}` : ''}${sample}</li>`;
 	});
 	const arrows = edges.map(
 		({ from, to, label, change }) =>
-			`<li>${escapeHtml(name.get(from))} → ${escapeHtml(name.get(to))}${change ? ` (${change} by this PR)` : ''}${label ? `: ${inlineCode(label)}` : ''}</li>`,
+			`<li>${inlineCode(name.get(from))} → ${inlineCode(name.get(to))}${change ? ` (${change} by this PR)` : ''}${label ? `: ${inlineCode(label)}` : ''}</li>`,
 	);
 
 	return `<details class="as-text"><summary>Read this diagram as text</summary><ul>${boxes.join('')}${arrows.join('')}</ul></details>`;

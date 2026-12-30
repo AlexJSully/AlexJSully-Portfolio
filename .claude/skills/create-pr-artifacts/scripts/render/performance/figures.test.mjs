@@ -31,6 +31,9 @@ describe('formatBytes, formatMs and formatChange', () => {
 		assert.equal(formatMs(0.01234), '0.0123 ms');
 		assert.equal(formatMs(120.4), '120 ms');
 		assert.equal(formatMs(1500), '1.50 s');
+		assert.equal(formatMs(999.7), '1.00 s');
+		assert.equal(formatBytes(999_960), '1.00 MB');
+		assert.deepEqual(sayPair([999.7, 1000.4], formatMs), ['999.7 ms', '1.000 s']);
 		assert.equal(formatChange(1000, 1500), '+500 B (+50.0%)');
 		assert.equal(formatChange(1500, 1000), '−500 B (−33.3%)');
 		assert.equal(formatChange(0, 10), '+10 B');

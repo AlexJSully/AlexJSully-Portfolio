@@ -1,5 +1,5 @@
 // Plays the services that a project calls, such as a cloud store or an API of another company: small servers on this
-// computer that give made-up answers and write down every call they get.
+// computer that give synthetic answers and write down every call they get.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -15,7 +15,7 @@ export const MAX_SENT = 600;
 
 /**
  * How long a stand-in keeps every call open in milliseconds, so that calls made at the same time are seen to overlap. It is
- * the same for each, because how long a made-up answer takes says nothing about the service.
+ * the same for each, because how long a synthetic answer takes says nothing about the service.
  */
 const HOLD_MS = 50;
 
@@ -61,6 +61,7 @@ const PRIVATE_HEADERS = /auth|token|key|secret|signature|credential/i;
  * @property {string} method The method.
  * @property {string} path The address with its query, without private values.
  * @property {string} sent What it sends, shortened and without private values.
+ * @property {string} whole The same, not shortened. No record keeps it.
  * @property {string} content Identifies all that it sends.
  * @property {Record<string, string>} headers The headers that are not usual ones, without private values.
  * @property {number} start When it came in.
@@ -83,11 +84,16 @@ function readPattern(call) {
 	return { fitsPath, fits: (asked, address) => (method === '*' || method === asked) && fitsPath(address) };
 }
 
-/** Returns a value as a service sends it, with its type. */
-function encode(body) {
-	return typeof body === 'string'
-		? { bytes: Buffer.from(body), type: /^\s*</.test(body) ? 'text/html' : 'text/plain' }
-		: { bytes: Buffer.from(body === undefined ? '' : JSON.stringify(body)), type: 'application/json' };
+/** Returns an answer as a service sends it: its bytes, and its headers by names in lower case, with its type among them. */
+function encode({ body, headers = {} }) {
+	const isText = typeof body === 'string';
+	const textType = /^\s*</.test(body) ? 'text/html' : 'text/plain';
+	const own = Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]);
+
+	return {
+		bytes: Buffer.from(isText ? body : body === undefined ? '' : JSON.stringify(body)),
+		headers: { 'content-type': isText ? textType : 'application/json', ...Object.fromEntries(own) },
+	};
 }
 
 /** Returns the headers of a call that a reader may want to compare. */
@@ -103,11 +109,16 @@ function tellingHeaders(headers) {
 }
 
 /** Describes what a call sends: the start of it, a mark of the whole, and its size. */
-const describeSent = (sent) => ({
-	sent: redact(sent.toString('utf8')).text.slice(0, MAX_SENT),
-	content: createHash('sha256').update(sent).digest('hex').slice(0, 12),
-	bytesSent: sent.length,
-});
+function describeSent(sent) {
+	const whole = redact(sent.toString('utf8')).text;
+
+	return {
+		sent: whole.slice(0, MAX_SENT),
+		whole,
+		content: createHash('sha256').update(sent).digest('hex').slice(0, 12),
+		bytesSent: sent.length,
+	};
+}
 
 /**
  * Describes a call before it has ended.
@@ -143,6 +154,23 @@ function endCall(call, result = {}) {
 	}
 }
 
+/**
+ * Refuses an answer that no call got, which a page would list as one that was sent.
+ *
+ * @param {{ answers?: Answer[] }[]} places The services and the situations, with their answers.
+ * @param {Set<Answer>} taken The answers that a call got.
+ * @throws {CliError} When an answer was never sent.
+ */
+export function requireTaken(places, taken) {
+	const spare = places.flatMap(({ answers = [] }) => answers).find((answer) => !taken.has(answer));
+
+	if (spare) {
+		throw new CliError(
+			`no call got the answer to \`${spare.call}\`. Correct its \`call\`, or its place in the list, where the first that fits is taken. Leave it out when nothing asks for it`,
+		);
+	}
+}
+
 /** The stand-ins of a project, which answer over HTTP and to the browser. */
 export class StandIns {
 	/** The calls since the last {@link begin}, in the order in which they came in. @type {Call[]} */
@@ -153,10 +181,15 @@ export class StandIns {
 	#urls = new Map();
 	#rules = new Map();
 	#failure = null;
+	#taken;
 
-	/** @param {Service[]} services The services to play. */
-	constructor(services) {
+	/**
+	 * @param {Service[]} services The services to play.
+	 * @param {Set<Answer>} [taken] Where to note each answer that a call got.
+	 */
+	constructor(services, taken = new Set()) {
 		this.#services = services;
+		this.#taken = taken;
 		this.begin();
 	}
 
@@ -191,6 +224,7 @@ export class StandIns {
 		}
 
 		rule.left -= 1;
+		this.#taken.add(rule.answer);
 
 		return rule.answer;
 	}
@@ -328,10 +362,10 @@ export class StandIns {
 			return;
 		}
 
-		const { bytes, type } = encode(answer.body);
+		const { bytes, headers } = encode(answer);
 		const status = answer.status ?? 200;
 
-		response.writeHead(status, { 'content-type': type, 'content-length': bytes.length, ...answer.headers });
+		response.writeHead(status, { 'content-length': bytes.length, ...headers });
 		response.end(request.method === 'HEAD' ? undefined : bytes);
 		endCall(call, { status, ended: 'answered' });
 	}
@@ -460,7 +494,7 @@ function allowOrigin(request) {
 async function reply(route, answer, call) {
 	await sleep(answer.afterMs ?? HOLD_MS);
 
-	const { bytes, type } = encode(answer.body);
+	const { bytes, headers } = encode(answer);
 	const status = answer.status ?? 200;
 
 	if (call) {
@@ -473,7 +507,7 @@ async function reply(route, answer, call) {
 			: route.fulfill({
 					status,
 					body: bytes,
-					headers: { 'content-type': type, ...allowOrigin(route.request()), ...answer.headers },
+					headers: { ...allowOrigin(route.request()), ...headers },
 				}));
 	} catch (error) {
 		// A page that has moved on or stopped waiting takes no answer.

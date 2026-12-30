@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import {
 	besideStyle,
 	focusStyle,
@@ -101,7 +101,8 @@ describe('renderJump', () => {
 			const page = await browser.newPage();
 			const inside = renderFocus('data', [STEP], '<svg></svg>');
 
-			await page.setContent(
+			await mountAsGitHub(
+				page,
 				`<details><summary>All</summary><details><summary>Data</summary><div class="viewer">${inside}</div></details></details>${renderJump('data', 0, 'See it')}`,
 			);
 			await page.getByRole('button', { name: 'See it' }).click();

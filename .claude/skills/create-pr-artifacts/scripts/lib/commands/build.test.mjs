@@ -12,7 +12,7 @@ import {
 	newRun,
 	writeCommit,
 } from '../../test-support/build-run.mjs';
-import { SERVICE, STAGE } from '../../test-support/forms.mjs';
+import { RECORDED, SERVICE, STAGE } from '../../test-support/forms.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { UNWATCHED } from '../core/processes/memory.mjs';
 import { loadRun } from '../core/run-state.mjs';
@@ -20,9 +20,15 @@ import { sumOf } from '../records/record.mjs';
 
 /** How data goes, with what it is at each place. */
 const FLOW = {
-	nodes: GRAPH.nodes.map(({ why: _why, files: _files, ...node }) => ({ ...node, sample: ['a', 'b'] })),
+	nodes: GRAPH.nodes.map(({ why: _why, files: _files, ...node }) => ({
+		...node,
+		shape: 'documents',
+	})),
 	edges: GRAPH.edges,
 };
+
+/** A service that a stand-in plays, with a source that this data has. */
+const RATES = { ...SERVICE, why: 'It is read.[^parser]' };
 
 /** Settings of a project that has only commands. */
 const NODE_APP = {
@@ -111,9 +117,12 @@ describe('build', () => {
 
 	it('makes each page of a recorded situation from the running code, and says which behaviour it shows', async () => {
 		const program = (tries) => `
-			const rows = [{ id: 'a', total: 1 }, { id: 'b', total: -1 }];
-			console.log('stage a: ' + JSON.stringify(rows));
-			console.log('stage b: ' + JSON.stringify(rows.filter(({ total }) => ${tries} === 1 || total > 0)));
+			if (process.argv[2]) {
+				const read = (name) => JSON.parse(require('node:fs').readFileSync('demo/' + name + '.json', 'utf8'));
+				const rows = ['a1', 'a2'].map(read);
+				console.log('stage a: ' + JSON.stringify(rows));
+				console.log('stage b: ' + JSON.stringify(rows.filter(({ total }) => ${tries} === 1 || total < 1)));
+			}
 			(async () => {
 				for (let turn = 0; turn < ${tries}; turn += 1) {
 					if ((await fetch(process.env.RATES_URL + '/rates')).ok) return console.log('rate found');
@@ -125,8 +134,10 @@ describe('build', () => {
 			['base', 1],
 			['head', 2],
 		]) {
-			mkdirSync(join(run.dir, side), { recursive: true });
+			mkdirSync(join(run.dir, side, 'demo'), { recursive: true });
 			writeFileSync(join(run.dir, side, 'a.cjs'), program(tries));
+			// The preparation of the commits, which this test leaves out, writes these.
+			RECORDED.inputs.forEach(({ path, text }) => writeFileSync(join(run.dir, side, path), text));
 		}
 
 		writeCommit(run, 'base', { 'a.ts': 'one\n' });
@@ -149,7 +160,7 @@ describe('build', () => {
 				network: {
 					chosen: 'asked',
 					summary: 'x[^run]',
-					services: [SERVICE],
+					services: [RATES],
 					cases: [{ covers: ['menu'], title: 'It fails', command }],
 				},
 				'bug-fix': {
@@ -159,8 +170,15 @@ describe('build', () => {
 					cause: { text: 'x', ...place },
 					fix: { text: 'x', ...place },
 					guard: null,
-					services: [SERVICE],
-					cases: [{ covers: ['menu'], title: 'It fails', command, expect: { has: 'rate found', exit: 0 } }],
+					services: [RATES],
+					cases: [
+						{
+							covers: ['menu'],
+							title: 'It fails',
+							command,
+							expect: { has: 'rate found', exit: 0, why: 'It asks for one.[^parser]' },
+						},
+					],
 				},
 				architecture: {
 					chosen: 'asked',
@@ -169,13 +187,13 @@ describe('build', () => {
 					data: {
 						summary: 'x[^parser]',
 						before: FLOW,
-						after: { ...FLOW, nodes: [FLOW.nodes[0], { ...FLOW.nodes[1], sample: ['a'] }] },
-						walk: [WALKED, WALKED],
+						after: FLOW,
+						walk: [WALKED],
 						recorded: {
-							input: 'x',
+							inputs: RECORDED.inputs.map((input) => ({ ...input, why: 'It is read.[^parser]' })),
 							command: `${command} quiet`,
 							key: 'id',
-							services: [SERVICE],
+							services: [RATES],
 							stages: [STAGE, { ...STAGE, box: 'b', role: 'sink' }].map((stage) => ({
 								...stage,
 								...place,
@@ -193,7 +211,7 @@ describe('build', () => {
 			names.map((name) => [results[name].status, results[name].reason, results[name].covers]),
 			[
 				['draft', '"It fails": 2 calls instead of 1; 1 retry after a failure, and none before', ['menu']],
-				['draft', '"It fails": wrong in 3 of 3 runs before, right in all 3 after', ['menu']],
+				['draft', '"It fails": wrong in 5 of 5 runs before, right in all 5 after', ['menu']],
 				['draft', '1 of 2 records is treated differently; 1 reaches the end, and 2 did before', ['close']],
 			],
 		);
@@ -230,7 +248,7 @@ describe('build', () => {
 				network: {
 					chosen: 'asked',
 					summary: 'x[^run]',
-					services: [SERVICE],
+					services: [RATES],
 					cases: [{ ...situation, command: 'node a.cjs /rates' }],
 				},
 				'bug-fix': {
@@ -240,8 +258,14 @@ describe('build', () => {
 					cause: { text: 'x', ...place },
 					fix: { text: 'x', ...place },
 					guard: null,
-					services: [SERVICE],
-					cases: [{ ...situation, command: 'node a.cjs /other', expect: { exit: 0 } }],
+					services: [RATES],
+					cases: [
+						{
+							...situation,
+							command: 'node a.cjs /other',
+							expect: { exit: 0, why: 'It asks for one.[^parser]' },
+						},
+					],
 				},
 			},
 			{},
@@ -448,28 +472,27 @@ describe('build', () => {
 	});
 
 	it('makes an architecture whose records were not recorded again, and any other only once', async () => {
-		const flow = { summary: 'x[^parser]', before: FLOW, after: { ...FLOW, edges: [] }, walk: [WALKED, WALKED] };
+		const flow = { summary: 'x[^parser]', before: FLOW, after: { ...FLOW, edges: [] }, walk: [WALKED] };
 		const walk = [WALKED, WALKED].map((step) => ({ ...step, dataStep: null }));
-		const recorded = { input: 'x', command: 'node a.cjs', key: 'id', stages: [STAGE, { ...STAGE, box: 'b' }] };
-		const withRecorded = (form) => ({
-			...DATA,
-			architecture: { ...DATA.architecture, walk, data: { ...flow, recorded: form } },
-		});
-		const first = await buildWith(run, withRecorded(recorded));
+		const recorded = {
+			inputs: RECORDED.inputs.map((input) => ({ ...input, why: 'It is read.[^parser]' })),
+			command: 'node a.cjs',
+			key: 'id',
+			stages: [STAGE, { ...STAGE, box: 'b', role: 'sink' }],
+		};
+		const withData = (data) => ({ ...DATA, architecture: { ...DATA.architecture, walk, data } });
+		const first = await buildWith(run, withData({ ...flow, recorded }));
 
 		assert.equal(first.architecture.status, 'draft');
 		assert.match(
 			first.architecture.reason,
-			/^without recorded records: the user has not approved running code by sam/,
+			/^without a data diagram: the user has not approved running code by sam/,
 		);
 		assert.deepEqual(Object.keys(first), ['code-tour', 'architecture', 'performance']);
-		assert.ok(!(await buildWith(run, withRecorded(recorded))).architecture.reused);
+		assert.ok(!(await buildWith(run, withData({ ...flow, recorded }))).architecture.reused);
 
-		await buildWith(run, withRecorded({ skip: 'No command reaches it.' }));
-		assert.equal(
-			(await buildWith(run, withRecorded({ skip: 'No command reaches it.' }))).architecture.reused,
-			true,
-		);
+		await buildWith(run, withData({ skip: 'No command reaches it.' }));
+		assert.equal((await buildWith(run, withData({ skip: 'No command reaches it.' }))).architecture.reused, true);
 	});
 
 	it('keeps what is done when it is stopped halfway', async () => {
@@ -609,7 +632,7 @@ describe('build', () => {
 
 		const again = await buildWith(run, {
 			...DATA,
-			scene: { about: 'one map', madeUp: true, set: 'game.look(30)' },
+			scene: { about: 'one map', synthetic: true, set: 'game.look(30)' },
 		});
 
 		assert.deepEqual(keptOf(again), [
@@ -641,6 +664,32 @@ describe('build', () => {
 		const results = await buildWith(run, DATA);
 
 		assert.match(readFileSync(results['code-tour'].file, 'utf8'), /mail = \[REDACTED\]/);
+	});
+
+	it('keeps no record of what a program printed about somebody who can be real', async () => {
+		const measured = { figures: 'Called 555-234-5678 from 8.8.8.8' };
+		const data = {
+			...DATA,
+			performance: { ...DATA.performance, timing: [{ ...DATA.performance.timing[0], command: 'node b.mjs' }] },
+		};
+
+		run.trusted = true;
+		run.app = NODE_APP;
+
+		for (const side of ['base', 'head']) {
+			mkdirSync(join(run.dir, side), { recursive: true });
+			writeFileSync(join(run.dir, side, 'b.mjs'), `console.log(${JSON.stringify(measured.figures)});`);
+		}
+
+		const { performance } = await buildWith(run, data, {}, RUNNING);
+
+		assert.equal(performance.status, 'skipped');
+		assert.match(
+			performance.reason,
+			/^what the scripts recorded holds a phone number and a public network address/,
+		);
+		assert.doesNotMatch(performance.reason, /234-5678|8\.8\.8\.8/);
+		assert.ok(!existsSync(join(run.dir, 'records', 'performance.json')));
 	});
 
 	it('refuses to save a page with a private value anywhere else', async () => {

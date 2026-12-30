@@ -9,13 +9,13 @@ import { renderShapes } from '../diagram/shapes.mjs';
 import { ZOOMABLE, ZOOM_BUTTONS } from '../diagram/zoom.mjs';
 import { readBoth } from '../page/methods.mjs';
 import { renderPage } from '../page/page.mjs';
+import { RECORDED } from '../page/sources.mjs';
 import { compareStyle, renderComparison, renderModes, stackStyle } from '../parts/compare.mjs';
 import { renderSection } from '../parts/section.mjs';
 import { renderViewer } from '../parts/viewer.mjs';
-import { escapeHtml, inlineCode, renderMadeUp } from '../text/html.mjs';
+import { escapeHtml, inlineCode, renderSynthetic } from '../text/html.mjs';
 import { DATA_STYLE, nameArrows, renderDataChanges, renderDataStep, renderLinkedStep } from './data-flow.mjs';
 import { EXPLORE_STYLE, explainParts, renderChanges } from './explore.mjs';
-import { ENDS_STYLE, renderStartToEnd } from './start-to-end.mjs';
 import { explainWalk } from './walk.mjs';
 
 /** Space around and between two diagrams side by side, in pixels. */
@@ -58,7 +58,7 @@ main{max-width:1480px}
  * @typedef {object} DataFlow
  * @property {string} [skip] Why there is no diagram, in place of all else.
  * @property {string} summary What changes.
- * @property {import('../diagram/diagram.mjs').Graph} before Where data went, with a `sample` of it and the `record` of an arrow.
+ * @property {import('../diagram/diagram.mjs').Graph} before Where data went, with the `record` of an arrow.
  * @property {import('../diagram/diagram.mjs').Graph} after Where data goes.
  * @property {{ start: string, end: string }} [ends] The boxes where something goes in and where the result comes out.
  * @property {import('../../lib/pull-request/record-changes.mjs').DataRecord[]} [records] The records whose fields the page compares.
@@ -173,20 +173,35 @@ function compareParts(pr, { title, before, after, walk }, data, flow) {
 	});
 }
 
+/** Renders all that the page says about the data. */
+function renderFlow({ summary, before, after, records = [] }, flow, { comes, story, follows, lanes, added }) {
+	const labels = new Map([...before.nodes, ...after.nodes].map(({ id, label }) => [id, label]));
+	const told = renderSection(
+		'How the data flows',
+		`<p>${inlineCode(summary)}</p><p>${escapeHtml(comes)}</p>${renderSynthetic('These records were written for this page. What happens to each one, and every reason, is from a run of the code of both commits.')}${story(labels)}`,
+		{ id: RECORDED },
+	);
+	const drawn = renderSection(
+		'Where the data goes',
+		`<p>${inlineCode(follows)}</p>${flow.html}${renderSidesAsText(flow)}`,
+	);
+
+	return told + drawn + lanes + renderDataChanges(flow.merged, records) + added;
+}
+
 /** Says how the page was made: from the code of both commits, and where records were followed, from runs of it. */
-function describeMaking(pr, hasSamples, recorded) {
+function describeMaking(pr, recorded) {
 	const drawn =
-		'Nothing was run for the diagrams. The model read the code of both commits, and scripts drew the boxes and arrows that it wrote down.';
-	const samples = hasSamples ? ['The data in the boxes of the data diagram.'] : [];
+		'Nothing was run for the boxes and arrows. The model read the code of both commits, and scripts drew what it wrote down.';
 
 	if (!recorded) {
-		return { ...readBoth(pr, drawn), madeUp: samples };
+		return readBoth(pr, drawn);
 	}
 
 	return {
 		...recorded,
 		ran: [drawn, ...recorded.ran],
-		madeUp: [...samples, 'The records that both commits were given.', ...recorded.madeUp],
+		synthetic: ['The records that both commits were given, and what is read beside them.', ...recorded.synthetic],
 	};
 }
 
@@ -196,16 +211,14 @@ function describeMaking(pr, hasSamples, recorded) {
  * @param {import('../page/page.mjs').PullRequest} pr The pull request.
  * @param {{ title: string, summary: string, before: ArchitectureSide, after: ArchitectureSide, walk: import('./walk.mjs').Step[], data?: DataFlow }} content
  *     Both sides, the walk through them, and how data flows, or why that is not shown.
- * @param {ReturnType<typeof import('./pipeline.mjs').renderPipeline>} [recorded] What happens to recorded records.
+ * @param {ReturnType<typeof import('./pipeline.mjs').renderPipeline>} [recorded] What the run of both commits
+ *     recorded, without which the page shows no data.
  * @returns {string} HTML.
  */
 export function renderArchitecture(pr, { title, summary, before, after, walk, data }, recorded) {
-	const flow = data && !data.skip ? compareData(pr, data) : null;
+	const flow = recorded ? compareData(pr, recorded.fill(data)) : null;
 	const parts = compareParts(pr, { title, before, after, walk }, data, flow);
 	const shown = [parts, ...(flow ? [flow] : [])];
-	const flowCards = flow
-		? `${renderSection('How the data flows', `<p>${inlineCode(data.summary)}</p>${renderMadeUp('The data in the boxes shows what the change does to it, and is not from a real run.')}<p class="muted">A line with − is gone or moved, and one with + is new or moved.</p>${renderStartToEnd(flow.merged.nodes, data.ends)}${flow.html}${renderSidesAsText(flow)}`)}${recorded?.html ?? ''}${renderDataChanges(flow.merged, data.records ?? [])}${recorded?.added ?? ''}`
-		: '';
 
 	return renderPage(pr, {
 		kind: 'Architecture',
@@ -219,13 +232,12 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, da
 			EXPLORE_STYLE,
 			DATA_STYLE,
 			SAMPLE_STYLE,
-			data?.ends ? ENDS_STYLE : '',
 			STYLE,
 			...shown.map(({ style }) => style),
 			recorded?.style ?? '',
 		].join(''),
-		body: `${renderPoints({ before, after })}${renderSection('How the parts connect', `<p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}${renderSidesAsText(parts)}`)}${flowCards}`,
+		body: `${renderPoints({ before, after })}${renderSection('How the parts connect', `<p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}${renderSidesAsText(parts)}`)}${flow ? renderFlow(data, flow, recorded) : ''}`,
 		notes: recorded?.notes,
-		making: describeMaking(pr, Boolean(flow), recorded?.making),
+		making: describeMaking(pr, recorded?.making),
 	});
 }

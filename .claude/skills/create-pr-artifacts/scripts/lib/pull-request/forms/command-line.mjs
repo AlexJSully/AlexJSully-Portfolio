@@ -175,7 +175,7 @@ const matches = (words, word) => (words instanceof RegExp ? words.test(word) : B
 /** Leaves the comments and the text of strings out of code, but keeps the code that a string holds, as in `${call()}`. */
 function bareCode(code, comment = '#') {
 	const skipped = new RegExp(
-		String.raw`/\*.*?\*/|(?:${comment})[^\n]*|(?<format>\b(?:r?f|fr))?(?<quote>["'\`])(?<text>(?:\\.|(?!\k<quote>).)*)\k<quote>`,
+		String.raw`/\*.*?\*/|(?:${comment})[^\n]*|(?<format>\b(?:r?f|fr))?(?<quote>["'\`])(?<text>(?:\\.|(?!\k<quote>|\\).)*)\k<quote>`,
 		'gis',
 	);
 

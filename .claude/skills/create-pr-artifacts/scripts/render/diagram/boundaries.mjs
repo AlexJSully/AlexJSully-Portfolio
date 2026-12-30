@@ -1,11 +1,12 @@
 // Keeps the boxes of each boundary together, so that a frame around them holds no other box.
 import { around, byCorner } from '../../lib/core/rectangles.mjs';
+import { roomOf } from '../../lib/core/text/text-room.mjs';
 
 /** Space between a frame and its boxes, and the height of its name above them, in pixels. */
 const FRAME = 14;
 const NAME = 19;
 
-/** Where the name starts in its frame, about how wide a character of it is, and the room around it, in pixels. */
+/** Where the name starts in its frame, about how wide a small letter of it is, and the room around it, in pixels. */
 const NAME_LEFT = 10;
 const NAME_CHAR = 7.8;
 const NAME_ROOM = 4;
@@ -175,7 +176,7 @@ export function framesOf(boxes) {
  * @returns {{ x: number, y: number, width: number, height: number }} The middle and the size of the place.
  */
 export function nameAreaOf({ x, y, width: frameWidth }, label) {
-	const width = Math.min(label.length * NAME_CHAR + NAME_ROOM * 2, frameWidth - NAME_LEFT * 2);
+	const width = Math.min(roomOf(label) * NAME_CHAR + NAME_ROOM * 2, frameWidth - NAME_LEFT * 2);
 
 	return { x: x + NAME_LEFT - NAME_ROOM + width / 2, y: y + NAME_ROOM + NAME / 2, width, height: NAME };
 }

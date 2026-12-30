@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { TIMELINE_STYLE, renderTimeline } from './timeline.mjs';
 
 const SERIES = { name: 'Slowest frames', unit: 'ms', base: [50], head: [17] };
@@ -66,7 +66,8 @@ describe('renderTimeline', () => {
 		const open = async (options = {}) => {
 			page = await browser.newPage({ viewport: { width: 900, height: 400 }, ...options });
 			page.setDefaultTimeout(5000);
-			await page.setContent(
+			await mountAsGitHub(
+				page,
 				`<style>body{margin:0;width:800px}p{margin:0}${TIMELINE_STYLE}</style>${renderTimeline({ ...SERIES, trace })}`,
 			);
 		};

@@ -28,12 +28,12 @@ describe('holding a run to what is right', () => {
 		assert.equal(met({ ...page, failed: { title: 'Click x' } }, { shows: 'nav' })[0], false);
 	});
 
-	it('counts the wrong runs, and picks one to show', () => {
+	it('counts the wrong runs, and shows one of them when there is one', () => {
 		const outcomes = ['a', 'b', 'a'].map((text) => ({ text }));
-		const wanting = judgeRuns(outcomes, { has: 'a' }, true);
+		const wanting = judgeRuns(outcomes, { has: 'a' });
 
 		assert.deepEqual([wanting.outcome.text, wanting.wrong, wanting.runs], ['b', 1, 3]);
-		assert.equal(judgeRuns(outcomes, { has: 'b' }, false).outcome.text, 'b');
-		assert.equal(judgeRuns(outcomes, { has: 'c' }, false).wrong, 3);
+		assert.equal(judgeRuns(outcomes, { lacks: 'c' }).outcome.text, 'a');
+		assert.equal(judgeRuns(outcomes, { has: 'c' }).wrong, 3);
 	});
 });

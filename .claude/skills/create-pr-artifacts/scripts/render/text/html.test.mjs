@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MADE_UP, escapeHtml, fileUrl, handler, inlineCode, plural, renderMadeUp, scrollable } from './html.mjs';
+import { SYNTHETIC, escapeHtml, fileUrl, handler, inlineCode, plural, renderSynthetic, scrollable } from './html.mjs';
 
 describe('scrollable', () => {
 	it('lets the keyboard reach an area, and names it', () => {
@@ -41,11 +41,11 @@ describe('fileUrl', () => {
 	});
 });
 
-describe('renderMadeUp', () => {
-	it('puts the same mark before what is made up, and sets code as code', () => {
+describe('renderSynthetic', () => {
+	it('puts the same mark before what is synthetic, and sets code as code', () => {
 		assert.equal(
-			renderMadeUp('The answers of `rates`.'),
-			`<p class="made-up">${MADE_UP} <span>The answers of <code translate="no">rates</code>.</span></p>`,
+			renderSynthetic('The answers of `rates`.'),
+			`<p class="synthetic">${SYNTHETIC} <span>The answers of <code translate="no">rates</code>.</span></p>`,
 		);
 	});
 });

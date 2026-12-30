@@ -61,8 +61,8 @@ export function frameTimes(ends) {
  * Films the demo, and puts its video beside the draft.
  *
  * @param {import('./live.mjs').Live} live The running application.
- * @param {import('./film-demo.mjs').DemoData & { title: string, summary: string, madeUp?: string }} form What to show, and
- *     which of its data is made up.
+ * @param {import('./film-demo.mjs').DemoData & { title: string, summary: string, synthetic?: string }} form What to show, and
+ *     which of its data is synthetic.
  * @returns {Promise<{ measured: { compared: boolean, steps: string[], notes: string[], video: string }, video: string, review: string, note: string | null, summary: string }>}
  *     What the text says of the video, the video's path, a picture of its frames for a person to review, why it is not an
  *     MP4, and how much of it moves and where each scene differs from base.
@@ -70,8 +70,8 @@ export function frameTimes(ends) {
 export async function measureDemo(live, form) {
 	const recording = join(live.run.dir, 'media', 'demo.webm');
 	const { clips, compared, steps, notes, proof } = await filmDemo(live, form);
-	const madeUp = form.madeUp && withoutMarkers(form.madeUp);
-	const options = { madeUp, colours: stageColours(live.run.look) ?? undefined };
+	const synthetic = form.synthetic && withoutMarkers(form.synthetic);
+	const options = { synthetic, colours: stageColours(live.run.look) ?? undefined };
 	const made = await makeVideo(live.browser, clips, options);
 	const { seconds, ends, cut, stillness } = made;
 
@@ -126,12 +126,12 @@ export async function measureDemo(live, form) {
  * @returns {string} Markdown.
  */
 export function drawDemo(pr, form, measured) {
-	const { title, summary, madeUp, files, prepare, env, start, scenes } = form;
+	const { title, summary, synthetic, files, prepare, env, start, scenes } = form;
 
 	return renderDemo(pr, {
 		title,
 		summary,
-		madeUp,
+		synthetic,
 		files,
 		prepare,
 		env,

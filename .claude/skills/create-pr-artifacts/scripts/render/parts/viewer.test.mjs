@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { openPage } from '../../lib/browser/browser.mjs';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from './viewer.mjs';
 
 describe('renderViewer', () => {
@@ -12,7 +12,8 @@ describe('renderViewer', () => {
 		const place = async () => (await page.locator('.tools').boundingBox()).y;
 
 		try {
-			await page.setContent(
+			await mountAsGitHub(
+				page,
 				`<!doctype html><style>body{margin:0}${VIEWER_STYLE}</style><main style="overflow:clip">${renderViewer(buttons, '<div style="height:2000px"></div>')}<div style="height:2000px"></div></main>`,
 			);
 			await page.evaluate(() => scrollTo(0, 1500));

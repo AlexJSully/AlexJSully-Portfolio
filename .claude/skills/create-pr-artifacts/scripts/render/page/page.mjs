@@ -1,5 +1,7 @@
 // The shell every HTML artifact shares: GitHub's light and dark colours, the heading, the sources, the glossary, and how
-// the page was made. GitHub shows a page in a frame without scripts or network, so controls are CSS or inline handlers.
+// the page was made. GitHub writes a page into the body of a frame without network, where no script runs and the attributes
+// of `<html>` and `<body>` are lost, so controls are CSS or inline handlers, and those of the whole page are on `#page`.
+import { withoutBackticks } from '../../lib/core/text/code-span.mjs';
 import { POLICY } from '../../lib/core/text/guard.mjs';
 import { shortSha } from '../../lib/core/text/short-sha.mjs';
 import { CHIP_STYLE, renderChip } from '../colours/chip.mjs';
@@ -87,8 +89,8 @@ h3{font-size:14px}
 .row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .chips{margin-top:12px;gap:8px 14px}
 .head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:8px}
-.made-up{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:0 0 12px}
-.made-up>span:last-child{flex:1 1 260px;min-width:0}
+.synthetic{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:0 0 12px}
+.synthetic>span:last-child{flex:1 1 260px;min-width:0}
 .added{color:var(--new)}.removed{color:var(--removed)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .tabs{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--edge);border-radius:8px;background:var(--inset)}
@@ -137,9 +139,9 @@ export function renderPage(pr, { kind, heading, summary, detail, chips = [], sty
 		...(pr.audit ? [] : [renderChip('attention', 'Draft, not checked yet')]),
 		renderLink(pr, compare, range),
 		...chips,
-		...(making.madeUp?.length > 0
+		...(making.synthetic?.length > 0
 			? [
-					`<span class="row">${renderChip('made', 'Holds made-up data')}${renderLink(pr, `#${METHODS}`, 'What is made up')}</span>`,
+					`<span class="row">${renderChip('made', 'Synthetic data')}${renderLink(pr, `#${METHODS}`, 'Which data is synthetic')}</span>`,
 				]
 			: []),
 	];
@@ -174,10 +176,11 @@ ${renderMethodsSection(pr, kind, making, SLOT)}
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${escapeHtml(`${kind}: ${heading}`)}</title>
+<title>${escapeHtml(`${kind}: ${withoutBackticks(heading)}`)}</title>
 <style>${STYLE}${LINK_STYLE}${SOURCE_STYLE}${METHODS_STYLE}${ORIGIN_STYLE}${shared}${used.length > 0 ? GLOSSARY_STYLE : ''}${style}${lookStyle(pr.look)}${siteStyle(pr.site)}</style>
 </head>
-<body${events}>
+<body>
+<div id="page" lang="en"${events}>
 ${colourCode(
 	linkKnown(
 		pr,
@@ -190,6 +193,7 @@ ${colourCode(
 	.replace(SLOT.thirdParty, () => renderThirdParty(pr, html, kind))}
 ${PREVIEW}
 ${renderLeave(pr.repo)}
+</div>
 </body>
 </html>
 `;

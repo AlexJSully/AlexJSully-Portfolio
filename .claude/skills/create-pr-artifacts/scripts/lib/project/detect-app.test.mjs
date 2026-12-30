@@ -73,6 +73,34 @@ describe('detectApp', () => {
 		assert.equal((await detect(files, ['a.ts'])).install, 'yarn install --immutable --mode=skip-build');
 	});
 
+	it('knows Yarn 2 and later by the version that the project names, or by its lockfile', async () => {
+		const installOf = async (lockfile, packageManager) => {
+			const files = {
+				'package.json': JSON.stringify({ scripts: { start: 'x' }, packageManager }),
+				'yarn.lock': lockfile,
+			};
+
+			return (await detect(files, ['a.ts'])).install;
+		};
+
+		assert.equal(await installOf('', 'yarn@4.5.0+sha512.abc'), 'yarn install --immutable --mode=skip-build');
+		assert.equal(await installOf('__metadata:\n  version: 8\n'), 'yarn install --immutable --mode=skip-build');
+		assert.match(await installOf('# yarn lockfile v1\n', 'yarn@1.22.22'), /^yarn install --frozen-lockfile/);
+	});
+
+	it('uses the package manager that the root of the project names, where more than one has a lockfile', async () => {
+		const files = {
+			'package.json': JSON.stringify({ packageManager: 'pnpm@10.1.0' }),
+			'package-lock.json': '',
+			'pnpm-lock.yaml': '',
+			'apps/web/package.json': manifest({ start: 'next start' }),
+		};
+		const app = await detect(files, ['apps/web/a.tsx']);
+
+		assert.match(app.install, /^pnpm install/);
+		assert.equal(app.start, 'pnpm run start');
+	});
+
 	it('installs nothing when the project has no packages', async () => {
 		assert.equal((await detect({ 'package.json': manifest({ start: 'node .' }, {}) }, ['a.js'])).install, null);
 	});

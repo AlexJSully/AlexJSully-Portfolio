@@ -122,7 +122,7 @@ export async function installBrowser(report) {
  * What a page did while it was open.
  *
  * @typedef {object} PageLog
- * @property {{ level: string, text: string, location: string }[]} console Errors and warnings.
+ * @property {{ level: string, text: string, location: string }[]} console Errors, warnings, and what the page asked in a dialog.
  * @property {{ method: string, path: string, status: number, ok: boolean }[]} requests Finished local requests; a status of 0 means no answer.
  * @property {string[]} blocked Hosts the page tried to reach and could not.
  */
@@ -221,6 +221,8 @@ export async function openPage(
 		const page = await context.newPage();
 
 		watch(page, log);
+		trackTraffic(page);
+		agreeToDialogs(page, log);
 
 		return { page, log, close: () => context.close() };
 	} catch (error) {
@@ -248,6 +250,71 @@ async function blockOutside(context, log) {
 			return socket.close();
 		},
 	);
+}
+
+/** How long no request may start or end before a page is quiet. */
+const QUIET_MS = 500;
+
+/** How long to wait before looking at the requests again. */
+const LOOK_MS = 50;
+
+/** The requests of each page that are open, and when one last started or ended. */
+const traffic = new WeakMap();
+
+/** Keeps track of the open requests of a page. A stream of events stays open for good, so it is left out. */
+function trackTraffic(page) {
+	const state = { open: new Set(), changedAt: performance.now() };
+	const change = (act) => (request) => {
+		if (request.resourceType() !== 'eventsource') {
+			act(request);
+			state.changedAt = performance.now();
+		}
+	};
+
+	traffic.set(page, state);
+	page.on(
+		'request',
+		change((request) => state.open.add(request)),
+	);
+
+	for (const ending of ['requestfinished', 'requestfailed']) {
+		page.on(
+			ending,
+			change((request) => state.open.delete(request)),
+		);
+	}
+}
+
+/**
+ * Waits until a page has no open request, and has started none for a moment. The browser library waits for that only once,
+ * after a page has loaded.
+ *
+ * @param {import('playwright-core').Page} page A page. One that {@link openPage} did not open counts as quiet.
+ * @param {number} limitMs The longest to wait.
+ */
+export async function untilQuiet(page, limitMs) {
+	const started = performance.now();
+	const state = traffic.get(page);
+	const isQuiet = () => state.open.size === 0 && performance.now() - Math.max(started, state.changedAt) >= QUIET_MS;
+
+	while (state && !isQuiet() && performance.now() - started < limitMs) {
+		await page.waitForTimeout(LOOK_MS);
+	}
+}
+
+/**
+ * Agrees to every dialog of a page, as a person does who goes on, and records what it asked. A field keeps the text that the
+ * page suggests.
+ */
+function agreeToDialogs(page, log) {
+	page.on('dialog', async (dialog) => {
+		log.console.push({
+			level: 'dialog',
+			text: redact(`${dialog.type()}: ${dialog.message()}`).text,
+			location: '',
+		});
+		await dialog.accept(dialog.defaultValue());
+	});
 }
 
 /** Records a page's console problems and finished requests in `log`, without private values. */

@@ -10,6 +10,7 @@ import { SIDES, servesPage } from '../project/workspace.mjs';
  * @typedef {object} Live
  * @property {Record<string, any>} run The run, with the application's final settings.
  * @property {import('playwright-core').Browser} browser The browser.
+ * @property {import('../project/commits.mjs').Commits} commits The code of both commits.
  * @property {(side: string) => Promise<string>} urlOf Address of a commit's site, which starts on first use.
  * @property {(side: string) => string | null} failureOf Why a commit did not build, or `null` when it did.
  * @property {(side: string) => boolean} lacksProject Whether that is because the commit does not have the application.
@@ -112,7 +113,8 @@ export function withOwn(live, { env = {}, start, files = [], prepare = [] }, sit
  * Starts what the live artifacts share when the first of them asks for it, and stops it at the end.
  *
  * @param {Record<string, any>} run The run, with the application's final settings.
- * @param {Record<string, any>} services The browser, how both commits are prepared and served, and the watch on `memory`.
+ * @param {Record<string, any>} services The browser, the two `commits`, how both are prepared and served, and the watch on
+ *     `memory`.
  * @returns {{ get: (needed?: string[]) => Promise<Live>, stop: () => Promise<void> }} `get` throws a `CliError` when the
  *     code may not run, there is too little memory, the browser is missing, or one of the `needed` commits, by default
  *     both, did not build.
@@ -161,6 +163,7 @@ export function createLive(run, services) {
 			return {
 				run,
 				browser,
+				commits: services.commits,
 				failureOf,
 				lacksProject: (side) => Boolean(sides[side].isMissing),
 				mayContinue: () => clock(run).optionalWork,

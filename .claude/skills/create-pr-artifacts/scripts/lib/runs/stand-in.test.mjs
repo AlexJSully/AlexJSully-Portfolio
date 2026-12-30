@@ -128,6 +128,22 @@ describe('the stand-in of a service', () => {
 			assertToldApart(standIns.calls);
 		}));
 
+	it('keeps all of a long text for a comparison, without what is private in it', () =>
+		withStandIns([RATES], async (standIns, url) => {
+			const body = `${LONG_TEXTS[0]} person@company.io`;
+
+			await fetch(`${url}/orders`, { method: 'POST', body });
+			assert.equal(standIns.calls[0].whole, `${LONG_TEXTS[0]} [REDACTED]`);
+		}));
+
+	it('sends the type that an answer gives, however its name is written', () =>
+		withStandIns([RATES], async (standIns, url) => {
+			standIns.begin([
+				{ service: 'Rates', call: '* /v1/rates', body: 'a,b', headers: { 'Content-Type': 'text/csv' } },
+			]);
+			assert.equal((await fetch(`${url}/rates`)).headers.get('content-type'), 'text/csv');
+		}));
+
 	it('tells a dropped connection from a caller that stopped waiting', { timeout: 20_000 }, () =>
 		withStandIns([RATES], async (standIns, url) => {
 			const caller = new AbortController();

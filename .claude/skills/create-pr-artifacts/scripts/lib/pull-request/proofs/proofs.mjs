@@ -122,7 +122,9 @@ async function readBeside(beside, { files, commits }) {
 /** Returns the numbers of this repository's issues and pull requests that the author names, and of the pull request itself. */
 function namedIssues({ repo, number, title, body, commits, issues }) {
 	const texts = [title, body, ...commits.flatMap((commit) => [commit.title, commit.body])];
-	const linked = issues.map(({ name }) => name.split('#')).filter(([owner]) => owner === repo);
+	const linked = issues
+		.map(({ name }) => name.split('#'))
+		.filter(([owner]) => owner.toLowerCase() === repo.toLowerCase());
 	const own = escapePattern(repo);
 	const pattern = new RegExp(
 		String.raw`(?:(?<![\w/&-])#|(?<![\w/-])${own}#|github\.com/${own}/(?:issues|pull)/)(\d+)\b`,
@@ -185,7 +187,7 @@ function joinTerms(entries) {
 						].join('\n'),
 						evidence: parts.flatMap(({ evidence }) => evidence),
 						files: parts.flatMap(({ files = [] }) => files),
-						cites: parts.flatMap(({ cites = [] }) => cites),
+						cites: [...new Set(parts.flatMap(({ cites = [] }) => cites))],
 						isCompound: true,
 					},
 				]

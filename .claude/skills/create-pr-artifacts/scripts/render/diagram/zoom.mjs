@@ -2,7 +2,10 @@
 // viewer has the same zoom, so that both sides of a comparison stay alike.
 import { LEAST_TOUCH, handler } from '../text/html.mjs';
 
-/** Style of the buttons, and of the drawings that they zoom, whose `--w` is their own width in pixels. */
+/**
+ * Style of the buttons, and of the drawings that they zoom, whose `--w` is their own width in pixels. Beside a frame there is
+ * room for the pointer, where the wheel scrolls the page.
+ */
 export const ZOOM_STYLE = `
 .drawing{width:calc(var(--w)*var(--zoom,1)*1px);height:auto;max-width:none}
 .zooms{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--edge);border-radius:8px;background:var(--inset)}
@@ -13,6 +16,7 @@ export const ZOOM_STYLE = `
 .movable{cursor:grab;user-select:none}
 .dragging,.dragging *{cursor:grabbing!important;scroll-behavior:auto!important}
 .dragging .drawing{pointer-events:none}
+@media (min-width:701px){.viewer:has(.drawing) :is(.compare,.diagram){margin-inline:16px}}
 @media (pointer:coarse){.zooms{padding:0}.zooms button{min-width:${LEAST_TOUCH}px;min-height:${LEAST_TOUCH}px}}
 @media print{.drawing{width:auto;max-width:100%}.viewer:has(.drawing) :is(.compare-view,.diagram){height:auto!important;max-height:none!important;overflow:visible!important}}
 `;

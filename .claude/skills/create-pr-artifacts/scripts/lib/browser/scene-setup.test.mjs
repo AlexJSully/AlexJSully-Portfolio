@@ -170,7 +170,7 @@ describe('describeSetup', () => {
 	it('says what both commits start from, and nothing without a scene', () => {
 		assert.match(
 			describeSetup({ about: 'A town with one depot.' }),
-			/same made-up scene, .*: A town with one depot\.$/,
+			/same synthetic scene, .*: A town with one depot\.$/,
 		);
 		assert.equal(describeSetup(undefined), '');
 	});

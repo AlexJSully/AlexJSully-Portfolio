@@ -24,7 +24,7 @@ const SIDES = {
 };
 
 /** Splits a text into words, signs, and the space between them. */
-const wordsOf = (text) => text.match(/\w+|\s+|[^\w\s]/g) ?? [];
+const wordsOf = (text) => text.match(/\w+|\s+|[^\w\s]/gu) ?? [];
 
 /**
  * Finds the words of two texts that differ.

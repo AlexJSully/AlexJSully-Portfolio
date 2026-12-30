@@ -116,8 +116,8 @@ function describeSource(figures, target, added) {
 /** Renders the card of one measurement: each figure now and before. Empty when it has only those of the whole program. */
 function renderSummary(group, list, { methods, added }) {
 	const figures = list.filter(({ around }) => !around);
-	const { target = '', madeUp } = methods.find(({ name }) => name === group) ?? {};
-	const mark = madeUp ? `${renderChip('made', 'Made-up input')} ` : '';
+	const { target = '', synthetic } = methods.find(({ name }) => name === group) ?? {};
+	const mark = synthetic ? `${renderChip('made', 'Synthetic input')} ` : '';
 	const stats = figures.map((series) =>
 		renderStat(renderName(series), sayRuns(series, 'head'), sayRuns(series, 'base'), renderRunsBadge(series)),
 	);
@@ -146,7 +146,7 @@ function describeSample(runs) {
  * @property {import('./method.mjs').Method[]} methods How the page, the commands and the requests were measured.
  * @property {import('../../lib/project/detect-app.mjs').App} app How both commits were built and served.
  * @property {string | null} served Folder that was served as plain files, or `null` when a command served the page.
- * @property {string} machine The computer, and the version of each tool that ran.
+ * @property {string} machine The system, and the version of each tool that ran.
  * @property {string[]} notes What was not measured, and why.
  */
 
@@ -276,12 +276,12 @@ function describeRuns({ built, pageLoad, methods }) {
 	];
 }
 
-/** Says which of the data that was measured is made up. */
-function describeMadeUp({ methods, added }) {
-	const isMadeUp = methods.filter(({ madeUp }) => madeUp);
+/** Says which of the data that was measured is synthetic. */
+function describeSynthetic({ methods, added }) {
+	const isSynthetic = methods.filter(({ synthetic }) => synthetic);
 
 	return [
-		...isMadeUp.map(({ name, input }) => `The input of ${name.includes('`') ? name : `"${name}"`}: ${input}`),
+		...isSynthetic.map(({ name, input }) => `The input of ${name.includes('`') ? name : `"${name}"`}: ${input}`),
 		...(added.length > 0
 			? [
 					`${added.map(({ path }) => `\`${path}\``).join(', ')}: written for this measurement and not part of the pull request.`,
@@ -357,7 +357,7 @@ export function renderPerformance(pr, note, measurement) {
 		making: {
 			ran: describeRuns(measurement),
 			versions: machine,
-			madeUp: describeMadeUp(measurement),
+			synthetic: describeSynthetic(measurement),
 			details: renderMethods(pr, methods, added, runs, conditionsOf(measurement)),
 			commands: repeatMeasurement(pr, app, methods, added, { built: built?.folder ?? null, served }),
 			compare: 'Your times differ with your computer, so compare before with after, not with the figures here.',

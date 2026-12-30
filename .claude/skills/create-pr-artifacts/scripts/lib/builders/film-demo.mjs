@@ -7,6 +7,7 @@ import { CliError } from '../core/cli-error.mjs';
 import { code } from '../core/text/code-span.mjs';
 import { SIDES, withFiles } from '../project/workspace.mjs';
 import { isElsewhere, otherScreen } from '../pull-request/screen.mjs';
+import { requireSynthetic } from '../pull-request/synthetic-data.mjs';
 import { stopSites, withOwn } from './live.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
 import { prepareBase, proveScenes } from './prove-scenes.mjs';
@@ -40,7 +41,7 @@ import { prepareBase, proveScenes } from './prove-scenes.mjs';
  * @property {boolean} [compare] Whether base plays beside head.
  * @property {{ path: string, text: string }[]} [files] Files that only the demo needs.
  * @property {string[]} [prepare] Commands that run off camera before the first scene.
- * @property {Record<string, string>} [env] Made-up values that hold only for the demo.
+ * @property {Record<string, string>} [env] Synthetic values that hold only for the demo.
  * @property {string} [start] What serves its pages, when that is not what serves the application.
  */
 
@@ -118,7 +119,7 @@ function requireWork(scenes, recordings) {
 		const codes = recordings.map(({ command, status }) => `${code(command)} exited with code ${status}`);
 
 		throw new CliError(
-			`no command of the demo succeeded: ${codes.join(', ')}. Show the change doing its work, with made-up input where it needs some`,
+			`no command of the demo succeeded: ${codes.join(', ')}. Show the change doing its work, with synthetic input where it needs some`,
 		);
 	}
 }
@@ -161,6 +162,15 @@ function withScenes(live, data, work) {
 	});
 }
 
+/** Films scenes, and keeps no film that shows what can be about a real person. */
+async function filmSynthetic({ browser, commits }, ...scenes) {
+	const filmed = await filmScenes(browser, ...scenes);
+
+	await requireSynthetic(commits, filmed.personal, 'the film of the demo');
+
+	return filmed;
+}
+
 /**
  * Runs every command on head first, in order, then films all scenes, and then compares them with base. The film comes
  * first, so that a server which remembers what a page sent has not seen it before.
@@ -174,7 +184,7 @@ function filmInOrder(shared, data) {
 
 		requireWork(scenes, recordings);
 
-		const { clips, ...found } = await filmScenes(live.browser, ready);
+		const { clips, ...found } = await filmSynthetic(live, ready);
 		const pageSteps = ready.filter(({ kind }) => kind === 'page').map(({ steps }) => steps);
 
 		return {
@@ -195,7 +205,7 @@ function filmInOrder(shared, data) {
 /** Films the input that comes before a comparison. It is the same on both commits, so one window shows it. */
 async function filmInput(live, scenes, ready) {
 	const input = ready.slice(0, -1);
-	const { clips } = input.length > 0 ? await filmScenes(live.browser, input, WIDE) : { clips: [] };
+	const { clips } = input.length > 0 ? await filmSynthetic(live, input, WIDE) : { clips: [] };
 
 	return {
 		clips: clips.map((clip) => [clip]),
@@ -205,7 +215,7 @@ async function filmInput(live, scenes, ready) {
 }
 
 /** Films the last scene in the size of one of two windows. */
-const filmLast = (live, ready) => filmScenes(live.browser, ready.slice(-1), PANE, ready.length - 1);
+const filmLast = (live, ready) => filmSynthetic(live, ready.slice(-1), PANE, ready.length - 1);
 
 /** Films a page on both commits, or on head alone when base cannot do a step. */
 async function comparePages(shared, data) {

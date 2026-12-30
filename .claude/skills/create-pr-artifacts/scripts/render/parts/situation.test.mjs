@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SERVICE } from '../../test-support/forms.mjs';
-import { cutOutputs, markMadeUp, renderAdded, renderServices, renderWay } from './situation.mjs';
+import { cutOutputs, markSynthetic, renderAdded, renderServices, renderWay } from './situation.mjs';
 
 describe('renderWay', () => {
 	it('says how a command, requests or a page were played', () => {
@@ -17,7 +17,7 @@ describe('renderWay', () => {
 });
 
 describe('renderServices', () => {
-	it('shows the made-up answers, with those of a situation', () => {
+	it('shows the synthetic answers, with those of a situation', () => {
 		const html = renderServices(
 			[SERVICE],
 			[{ title: 'Down', answers: [{ service: 'Rates', call: 'GET /x', status: 500 }] }],
@@ -29,13 +29,13 @@ describe('renderServices', () => {
 		assert.equal(renderServices([], []), '');
 	});
 
-	it('marks the answers as made up, and says no time of theirs', () => {
+	it('marks the answers as synthetic, and says no time of theirs', () => {
 		const late = { ...SERVICE, answers: [{ call: 'GET /slow', afterMs: 2000 }] };
 		const html = renderServices([late], []);
 
 		assert.match(
 			html,
-			/<h2>Who answered the calls <span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Made-up data<\/span><\/h2>/,
+			/<h2>Who answered the calls <span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Synthetic data<\/span><\/h2>/,
 		);
 		assert.match(html, /GET \/slow&quot;} \/\/ answers late/);
 		assert.doesNotMatch(html, /2000/);
@@ -66,13 +66,13 @@ describe('renderServices', () => {
 	});
 });
 
-describe('markMadeUp', () => {
-	it('names what the output depends on, and is empty when nothing was made up', () => {
+describe('markSynthetic', () => {
+	it('names what the output depends on, and is empty when nothing is synthetic', () => {
 		assert.match(
-			markMadeUp({ services: [SERVICE], files: [{ path: 'demo/day.csv' }] }, { command: 'node a.js' }),
-			/Made-up data<\/span> <span>What comes out depends on made-up answers of Rates and files that were written/,
+			markSynthetic({ services: [SERVICE], files: [{ path: 'demo/day.csv' }] }, { command: 'node a.js' }),
+			/Synthetic data<\/span> <span>What comes out depends on synthetic answers of Rates and files that were written/,
 		);
-		assert.equal(markMadeUp({ services: [], files: [] }, { command: 'node a.js' }), '');
+		assert.equal(markSynthetic({ services: [], files: [] }, { command: 'node a.js' }), '');
 	});
 });
 

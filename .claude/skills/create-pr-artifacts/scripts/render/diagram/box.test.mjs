@@ -9,6 +9,13 @@ describe('wrap', () => {
 	it('splits a long name after a separator or before a capital', () => {
 		assert.deepEqual(wrap('src/readElementKeys', 12), ['src/read', 'ElementKeys']);
 	});
+
+	it('makes lines shorter for wide characters, and splits no emoji', () => {
+		assert.deepEqual(wrap('設定ファイル', 7), ['設定フ', 'ァイル']);
+		assert.deepEqual(wrap('😀😁😂', 3), ['😀', '😁', '😂']);
+	});
+
+	it('leaves out backticks', () => assert.deepEqual(wrap('Calls `fetch`', 20), ['Calls fetch']));
 });
 
 describe('markOf', () => {
@@ -34,6 +41,7 @@ describe('sizeOfBox', () => {
 
 		assert.ok(widthOf(28) > plain.width);
 		assert.ok(widthOf(36) > widthOf(28));
+		assert.ok(widthOf(36) - plain.width >= (36 + 2) * 7.9 - 156, 'the longest line and its sign fit');
 		assert.equal(widthOf(5, 28), widthOf(28, 5));
 	});
 });

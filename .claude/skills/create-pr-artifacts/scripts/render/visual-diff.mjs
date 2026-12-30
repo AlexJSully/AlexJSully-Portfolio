@@ -4,6 +4,7 @@ import { describeStored, describeTyped, isStored, isTyped } from '../lib/browser
 import { choosePins } from '../lib/browser/compare-images.mjs';
 import { sayStep } from '../lib/browser/say-step.mjs';
 import { describeSetup } from '../lib/browser/scene-setup.mjs';
+import { withoutBackticks } from '../lib/core/text/code-span.mjs';
 import { shortSha } from '../lib/core/text/short-sha.mjs';
 import { kindOf } from '../lib/pull-request/applicability.mjs';
 import { renderChip } from './colours/chip.mjs';
@@ -14,7 +15,7 @@ import { compareStyle, renderChoices, renderComparison, renderModes } from './pa
 import { renderFold, renderSection } from './parts/section.mjs';
 import { ON_FOCUS } from './parts/tip.mjs';
 import { renderViewer } from './parts/viewer.mjs';
-import { escapeHtml, inlineCode, plural, renderMadeUp, scrollable } from './text/html.mjs';
+import { escapeHtml, inlineCode, plural, renderSynthetic, scrollable } from './text/html.mjs';
 
 /** Limits that keep a page with many requests readable. */
 const MAX_LOG_ROWS = 25;
@@ -196,7 +197,7 @@ const isApart = ({ setup, views }) => Boolean(setup?.moved) || views.some(({ apa
 /** Renders one size of a state. */
 function renderView(pr, title, view, views) {
 	const { pins, list } = renderPins(view);
-	const label = `${title} on ${view.size}`;
+	const label = `${withoutBackticks(title)} on ${view.size}`;
 	// A quick pull on the curtain would otherwise start dragging the image, which lets go of the curtain.
 	const picture = (source, when) =>
 		`<img draggable="false" src="${source}" width="${view.width}" height="${view.height}" alt="${escapeHtml(`${label}, ${when}`)}">`;
@@ -249,13 +250,13 @@ function renderLogTable(caption, headings, rows) {
 function renderState(pr, { title, summary, steps: followed, setup, views }, number, isOnly) {
 	const { messages, requests, errors, failed } = collectLogs(views);
 	const steps = ['Open the page', ...followed.map((step) => sayStep(step, step.on === 'mobile'))];
-	const isReal = setup?.madeUp === false;
+	const isReal = setup?.synthetic === false;
 	const start = [isReal ? '' : describeSetup(setup), describeStored(followed), describeTyped(followed)]
 		.filter(Boolean)
 		.join(' ');
 
 	const logs = `${renderLogTable(
-		'Console errors and warnings',
+		'Console errors, warnings and dialogs',
 		['Commit', 'Screen', 'Level', 'Message', 'Location'],
 		messages.map(({ side, size, level, text, location }) => [side, size, level, text, location]),
 	)}${renderLogTable(
@@ -264,7 +265,7 @@ function renderState(pr, { title, summary, steps: followed, setup, views }, numb
 		requests.map(({ side, size, method, path, status }) => [side, size, method, path, status || 'no answer']),
 	)}`;
 
-	return `<div class="state state--${number}">${isOnly ? '' : `<h3 class="sr">${escapeHtml(title)}</h3><p>${inlineCode(summary)}</p>`}${isReal ? `<p class="muted">${inlineCode(describeSetup(setup))}</p>` : ''}${start && renderMadeUp(start)}${views.map((view) => renderView(pr, title, view, views)).join('')}${renderFold(`Steps to this state (${steps.length})`, `<ol class="steps">${steps.map((step) => `<li>${inlineCode(step)}</li>`).join('')}</ol>`, { isOpen: true })}${renderFold(`Console and network: ${plural(errors.head, 'console error')} and ${plural(failed.head, 'failed request')} after, ${errors.base} and ${failed.base} before`, logs)}</div>`;
+	return `<div class="state state--${number}">${isOnly ? '' : `<h3 class="sr">${inlineCode(title)}</h3><p>${inlineCode(summary)}</p>`}${isReal ? `<p class="muted">${inlineCode(describeSetup(setup))}</p>` : ''}${start && renderSynthetic(start)}${views.map((view) => renderView(pr, title, view, views)).join('')}${renderFold(`Steps to this state (${steps.length})`, `<ol class="steps">${steps.map((step) => `<li>${inlineCode(step)}</li>`).join('')}</ol>`, { isOpen: true })}${renderFold(`Console and network: ${plural(errors.head, 'console error')} and ${plural(failed.head, 'failed request')} after, ${errors.base} and ${failed.base} before`, logs)}</div>`;
 }
 
 /** Says what the pictures of one state leave out. */
@@ -325,7 +326,7 @@ function renderStateChoice(states) {
 
 	const labels = states.map(
 		({ title, views }, index) =>
-			`<label><input class="sr" type="radio" name="state" id="state-${index + 1}" autocomplete="off"${index === 0 ? ' checked' : ''}>${escapeHtml(title)}<span class="muted">${countChanges(views)}</span></label>`,
+			`<label><input class="sr" type="radio" name="state" id="state-${index + 1}" autocomplete="off"${index === 0 ? ' checked' : ''}>${inlineCode(title)}<span class="muted">${countChanges(views)}</span></label>`,
 	);
 	const rules = states.map(
 		(_, index) => `main:has(#state-${index + 1}:checked) .state:not(.state--${index + 1}){display:none}`,
@@ -343,7 +344,7 @@ const renderOnlySize = ([[, text]], [[, note]]) =>
 
 /**
  * Renders the choice of a screen size, with what each size holds of the chosen state. It begins at the preferred size, or
- * at the one that changed when nothing did there. Its styles hide the switch for the pins wherever the chosen size has none.
+ * at the one that changed when nothing did there, in the first state that has a change. Its styles hide the switch for the pins wherever the chosen size has none.
  */
 function renderSizeChoice(states, preferred) {
 	const { views } = states[0];
@@ -369,7 +370,9 @@ function renderSizeChoice(states, preferred) {
 			),
 	]);
 
-	const changed = views.filter(({ regions }) => regions.length > 0).map(({ size }) => size);
+	const changed = states
+		.map((state) => state.views.filter(({ regions }) => regions.length > 0).map(({ size }) => size))
+		.find((sizes) => sizes.length > 0) ?? [preferred];
 
 	return {
 		sizes:
@@ -397,8 +400,8 @@ function describeMaking(pr, states) {
 			`Scripts opened ${states.length === 1 ? 'the page' : `the page in ${states.length} states`} twice on each commit in a headless browser, at ${sizes} pixels, and compared the pictures pixel by pixel. The second picture tells a change from what moves by itself.`,
 		],
 		versions: pr.versions,
-		madeUp: [
-			...(scene && scene.madeUp !== false ? [`The scene that both commits start from: ${scene.about}`] : []),
+		synthetic: [
+			...(scene && scene.synthetic !== false ? [`The scene that both commits start from: ${scene.about}`] : []),
 			...(all.some(isStored) ? ['The saved data that the page starts from.'] : []),
 			...(all.some(isTyped) ? ['The text that is typed in.'] : []),
 		],
@@ -408,7 +411,7 @@ function describeMaking(pr, states) {
 			'',
 			...states.map(
 				({ title, path }) =>
-					`# ${title.replaceAll('`', '')}: open http://localhost:${PORT}${path}, and follow the steps to this state.`,
+					`# ${withoutBackticks(title)}: open http://localhost:${PORT}${path}, and follow the steps to this state.`,
 			),
 		],
 	};

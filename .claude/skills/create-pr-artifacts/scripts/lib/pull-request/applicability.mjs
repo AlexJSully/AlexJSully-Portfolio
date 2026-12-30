@@ -66,7 +66,7 @@ export const CAN_RUN_CODE = [...NEEDS_CODE, 'architecture'];
 export function runsCode(name, form) {
 	const { recorded } = (name === 'architecture' && form?.data) || {};
 
-	return Boolean(form) && !form.skip && (NEEDS_CODE.includes(name) || Boolean(recorded && !recorded.skip));
+	return Boolean(form) && !form.skip && (NEEDS_CODE.includes(name) || Boolean(recorded));
 }
 
 /**
@@ -164,15 +164,15 @@ const ON_REQUEST = {
  * Takes back the offer of each artifact that the reader of the diff has to call for and does not.
  *
  * @param {Record<string, Verdict>} verdicts What the files say.
- * @param {{ publicChanges?: string[], calls?: string[], fixes?: string }} [change] The change, as the
+ * @param {{ publicChanges?: string[], calls?: string[], fixes?: string } | null} [change] The change, as the
  *     data file describes it.
  * @returns {Record<string, Verdict>} The verdicts.
  */
-export function settle(verdicts, change = {}) {
+export function settle(verdicts, change) {
 	return Object.fromEntries(
 		Object.entries(verdicts).map(([name, found]) => {
 			const { field, without } = ON_REQUEST[name] ?? {};
-			const isUncalled = field && found.applies && !found.asked && !change[field]?.length;
+			const isUncalled = field && found.applies && !found.asked && !change?.[field]?.length;
 
 			return [name, isUncalled ? verdict(false, without) : found];
 		}),

@@ -27,10 +27,10 @@ describe('renderNetwork', () => {
 		assert.match(html, /It asks &lt;again&gt;\./);
 		assert.match(html, /<small>Calls<\/small>.*<s>1<\/s> → .*2<\/span>/);
 		assert.match(html, /What comes out is the same/);
-		assert.match(textOf(html), /played by a stand-in on this computer, with made-up answers\./);
+		assert.match(textOf(html), /played by a stand-in on this computer, with synthetic answers\./);
 	});
 
-	it('shows nothing that depends on how long a made-up answer takes', () => {
+	it('shows nothing that depends on how long a synthetic answer takes', () => {
 		const chain = (ms, count) =>
 			run(Array.from({ length: count }, (_, at) => madeCall(`/${at}`, at * ms, { end: (at + 1) * ms })));
 		const draw = (ms) => page([situation([chain(ms, 3)], [chain(ms, 1)])]);
@@ -68,15 +68,15 @@ describe('renderNetwork', () => {
 		assert.doesNotMatch(draw([failed, madeCall('/b', 20)]), /Retry:|Repeat:|Other service:/);
 	});
 
-	it('says who answered before it shows any call, and marks what comes out as made up', () => {
+	it('says who answered before it shows any call, and marks what comes out as synthetic', () => {
 		const html = page([situation([run(once)], [run([], { text: 'bad' })])]);
 
 		assert.ok(html.indexOf('Who answered the calls') < html.indexOf('<h2>It fails'));
 		assert.match(
 			html,
-			/<h3>What comes out<\/h3><p class="made-up"><span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Made-up data</,
+			/<h3>What comes out<\/h3><p class="synthetic"><span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Synthetic data</,
 		);
-		assert.doesNotMatch(mainOf(page([situation([run(once)], [run([])])], [])), /Made-up data/);
+		assert.doesNotMatch(mainOf(page([situation([run(once)], [run([])])], [])), /Synthetic data/);
 	});
 
 	it('writes addresses short where they are alike, and lists them in full', () => {

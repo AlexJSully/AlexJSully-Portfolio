@@ -21,8 +21,14 @@ function readJson(text, line) {
 /** Returns whether a value is an object with fields. */
 const hasFields = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Writes the fields of a record as text, one for each value inside it, such as `address.city`. */
-function flatten(record, before = '') {
+/**
+ * Writes the fields of a record as text, one for each value inside it, such as `address.city`.
+ *
+ * @param {object} record The record.
+ * @param {string} [before] What stands before each name.
+ * @returns {[string, string][]} Each name with its value as JSON.
+ */
+export function flatten(record, before = '') {
 	return Object.entries(record).flatMap(([name, value]) => {
 		if (hasFields(value) && Object.keys(value).length > 0) {
 			return flatten(value, `${before}${name}.`);
@@ -33,9 +39,23 @@ function flatten(record, before = '') {
 }
 
 /**
+ * Writes a record as a reader sees it: the text of one that has nothing else, and any other as JSON.
+ *
+ * @param {Record<string, unknown>} record The record.
+ * @param {string} key The field that names it.
+ * @returns {string[]} Its lines.
+ */
+export function linesOf(record, key) {
+	const { [key]: _name, text, ...others } = record;
+	const isText = typeof text === 'string' && Object.keys(others).length === 0;
+
+	return (isText ? text.trimEnd() : JSON.stringify(record, null, 2)).split('\n');
+}
+
+/**
  * What comes out of one stage.
  *
- * @typedef {{ records: Map<string, { fields: Record<string, string>, count: number }>, refused: Record<string, string> }} Stage
+ * @typedef {{ records: Map<string, { value: Record<string, unknown>, fields: Record<string, string>, count: number }>, refused: Record<string, string> }} Stage
  */
 
 /**
@@ -88,7 +108,7 @@ export function readStages(text, key, ids) {
 
 			const count = (stage.records.get(String(name))?.count ?? 0) + 1;
 
-			stage.records.set(String(name), { fields: Object.fromEntries(flatten(record)), count });
+			stage.records.set(String(name), { value: record, fields: Object.fromEntries(flatten(record)), count });
 		}
 	}
 
@@ -106,7 +126,7 @@ export function readStages(text, key, ids) {
 /**
  * What happens to one record at one stage.
  *
- * @typedef {{ is: 'passed' | 'altered' | 'refused' | 'left' | 'absent' | 'new', alters: { name: string, was: string | null, now: string | null }[], reason?: string, count: number }} Step
+ * @typedef {{ is: 'passed' | 'altered' | 'refused' | 'left' | 'absent' | 'new', alters: { name: string, was: string | null, now: string | null }[], reason?: string, count: number, value: Record<string, unknown> | null }} Step
  *     `left` says that it goes in and does not come out, and that nothing says why. `absent` says that it never went in, and
  *     `new` that it was not there at the start.
  */
@@ -149,7 +169,13 @@ function follow(name, ids, stages, others) {
 					[true, 'absent'],
 				];
 
-		steps[id] = { is: is.find(([applies]) => applies)[1], alters, reason, count: here?.count ?? 0 };
+		steps[id] = {
+			is: is.find(([applies]) => applies)[1],
+			alters,
+			reason,
+			count: here?.count ?? 0,
+			value: here?.value ?? null,
+		};
 		last = here ?? last;
 		isIn = Boolean(here);
 	}
@@ -171,7 +197,7 @@ export const stageIds = (stages, side) => stages.filter(({ only }) => !only || o
  *
  * @param {{ id: string, only?: 'base' | 'head' }[]} stages The stages, in order.
  * @param {{ base: Record<string, Stage>, head: Record<string, Stage> }} sides What comes out of each stage.
- * @returns {{ name: string, base: Record<string, Step>, head: Record<string, Step>, partsAt: string[], isAlike: boolean, start: Record<string, string>, end: { base: Record<string, string> | null, head: Record<string, string> | null } }[]}
+ * @returns {{ name: string, base: Record<string, Step>, head: Record<string, Step>, partsAt: string[], isAlike: boolean, reaches: { base: boolean, head: boolean } }[]}
  *     Each record, with the stages that both commits have and at which it comes out in another way.
  * @throws {CliError} When there are more records than a page can show.
  */
@@ -210,10 +236,6 @@ export function followRecords(stages, sides) {
 		].some(([steps, own, others]) =>
 			own.some((id) => !others.includes(id) && !['passed', 'absent'].includes(steps[id].is)),
 		);
-		const first = [
-			['base', ids.base[0]],
-			['head', ids.head[0]],
-		].map(([side, id]) => fieldsAt(side, id, name));
 
 		return {
 			name,
@@ -221,8 +243,7 @@ export function followRecords(stages, sides) {
 			head,
 			partsAt,
 			isAlike: partsAt.length === 0 && !isTouched,
-			start: first.find(Boolean) ?? {},
-			end: { base: fieldsAt('base', ids.base.at(-1), name), head: fieldsAt('head', ids.head.at(-1), name) },
+			reaches: { base: base[ids.base.at(-1)].count > 0, head: head[ids.head.at(-1)].count > 0 },
 		};
 	});
 }

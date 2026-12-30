@@ -43,6 +43,12 @@ describe('readTokens', () => {
 		assert.deepEqual([look.light.page, look.dark.page], ['#ffffff', '#010409']);
 	});
 
+	it('reads past the comments of a line in Sass', () => {
+		const look = readTokens([`// The user's theme: { dark\n:root {\n${TOKENS.replaceAll(';', ";// it's {\n")}\n}`]);
+
+		assert.equal(look.dark.accent, '#f4b555');
+	});
+
 	it('finds one theme where there is one', () => {
 		const look = readTokens([`:root{${TOKENS}}`]);
 

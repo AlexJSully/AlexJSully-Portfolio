@@ -1,7 +1,7 @@
 // Explains one term: in simple words first, then as a drawing where it has one, in technical words, and with an example.
 // The pages on which a reader can go on stand at the end.
 import { MARKER } from '../../lib/core/text/markers.mjs';
-import { LEAST_TOUCH, MADE_UP, escapeHtml, inlineCode } from '../text/html.mjs';
+import { LEAST_TOUCH, escapeHtml, inlineCode } from '../text/html.mjs';
 import { renderLink } from '../text/link.mjs';
 import { renderIdea } from './idea.mjs';
 
@@ -33,7 +33,7 @@ export const idOf = ({ term }) =>
 		.replace(/[^a-z\d]/gu, (sign) => (sign === ' ' ? '-' : `_${sign.codePointAt(0).toString(16)}_`))}`;
 
 /** Renders a part of a term under its name. */
-const part = (name, html, label = '') => `<section><h4>${name}${label}</h4>${html}</section>`;
+const part = (name, html) => `<section><h4>${name}</h4>${html}</section>`;
 
 /** Lists the pages that a definition rests on, each once. */
 function renderReads(pr, technical, sources) {
@@ -54,9 +54,9 @@ function renderReads(pr, technical, sources) {
  * @returns {string} HTML.
  */
 export function renderEntry(pr, term, sources, isShown) {
-	const { also = [], simple, technical, example, madeUp, diagram } = term;
+	const { also = [], simple, technical, example, diagram } = term;
 	const id = idOf(term);
 	const forms = also.length > 0 ? `<p class="muted">Also: ${escapeHtml(also.join(', '))}</p>` : '';
 
-	return `<article class="entry" id="${id}" aria-labelledby="${id}-name" tabindex="-1"${isShown ? '' : ' hidden'}><div><h3 id="${id}-name">${escapeHtml(term.term)}</h3>${forms}</div>${part('In simple words', `<p class="plain">${inlineCode(simple)}</p>`)}${diagram ? renderIdea(diagram, `${id}-idea`) : ''}${part('Technical definition', `<p>${inlineCode(technical)}</p>`)}${part('Example', `<p>${inlineCode(example)}</p>`, madeUp ? MADE_UP : '')}${renderReads(pr, technical, sources)}</article>`;
+	return `<article class="entry" id="${id}" aria-labelledby="${id}-name" tabindex="-1"${isShown ? '' : ' hidden'}><div><h3 id="${id}-name">${escapeHtml(term.term)}</h3>${forms}</div>${part('In simple words', `<p class="plain">${inlineCode(simple)}</p>`)}${diagram ? renderIdea(diagram, `${id}-idea`) : ''}${part('Technical definition', `<p>${inlineCode(technical)}</p>`)}${example ? part('Example', `<p>${inlineCode(example)}</p>`) : ''}${renderReads(pr, technical, sources)}</article>`;
 }

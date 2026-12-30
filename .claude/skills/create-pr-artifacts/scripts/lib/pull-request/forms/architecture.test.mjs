@@ -17,11 +17,8 @@ const withPart = (changes) => ({
 	},
 });
 
-/** Returns a side of the data with the sample of one box replaced. */
-const withSample = (graph, index, sample) => ({
-	...graph,
-	nodes: graph.nodes.map((node, position) => (position === index ? { ...node, sample } : node)),
-});
+/** Returns one of the two sides of the record of the data, changed in part. */
+const withFields = (side, changes) => ({ records: [{ ...USER, [side]: { ...USER[side], ...changes } }] });
 
 describe('the architecture form', () => {
 	it('refuses null in place of the files of a part', async () => {
@@ -37,20 +34,45 @@ describe('the architecture form', () => {
 		assert.deepEqual(await problemsWith({ walk, data: { skip: 'It only renames.' } }), []);
 	});
 
-	it('takes data that is read differently, though no field, box or arrow changes', async () => {
-		const edges = [{ from: 'a', to: 'b' }];
-		const before = { ...DATA.before, edges };
-		const after = { ...withSample(DATA.after, 1, ['saved: no', 'error: line 3']), edges };
+	it('leaves what a box holds to the run, and takes no data that is typed', async () => {
+		const typed = (more) => ({ ...DATA.after, nodes: DATA.after.nodes.map((node) => ({ ...node, ...more })) });
 
-		assert.deepEqual(await problemsWithData({ before, after, records: undefined }), []);
+		assert.match(
+			(await problemsWithData({ after: typed({ sample: ['id: 7'] }) })).join('\n'),
+			/data\.after\.nodes\[0\]\.sample: is not a known field/,
+		);
+		assert.match(
+			(await problemsWithData({ walk: [{ ...DATA.walk[0], findings: [] }] })).join('\n'),
+			/data\.walk\[0\]\.findings: is not a known field/,
+		);
 	});
 
-	it('counts lines that are split another way as a change of the data', async () => {
-		const edges = [{ from: 'a', to: 'b' }];
-		const before = { ...withSample(DATA.before, 1, ['a > b']), edges };
-		const after = { ...withSample(DATA.after, 1, ['a', 'b']), edges };
+	it('takes only boxes that hold data, because a program is none', async () => {
+		for (const shape of ['function', 'process', 'server', 'screen']) {
+			const nodes = [{ ...DATA.after.nodes[0], shape }, DATA.after.nodes[1]];
 
-		assert.deepEqual(await problemsWithData({ before, after, records: undefined }), []);
+			assert.match(
+				(await problemsWithData({ after: { ...DATA.after, nodes } })).join('\n'),
+				/data\.after\.nodes\[0\]\.shape: must be one of object, document, documents, database, disk, queue/,
+			);
+		}
+	});
+
+	it('looks for each field in the lines that define the record on its commit', async () => {
+		const [field] = USER.after.fields;
+
+		assert.match(
+			(await problemsWithData(withFields('after', { fields: [{ ...field, name: 'phone' }] }))).join('\n'),
+			/after\.fields\[0\]\.name: "phone" is not in lines 1 to 1 of user\.ts/,
+		);
+		assert.match(
+			(await problemsWithData(withFields('before', { file: 'new.ts' }))).join('\n'),
+			/before\.file: new\.ts is not in the base commit/,
+		);
+		assert.deepEqual(
+			await problemsWithData(withFields('after', { fields: [{ ...field, name: 'user.email' }] })),
+			[],
+		);
 	});
 
 	it('takes the boxes where the data starts and ends, and only two that exist', async () => {
@@ -119,14 +141,14 @@ describe('the architecture form', () => {
 		],
 		[
 			'an arrow that carries a record its side does not have',
-			() => problemsWithData({ records: [{ ...USER, before: null, after: USER.before }] }),
+			() => problemsWithData({ records: [{ ...USER, before: null }] }),
 			/data\.before\.edges\[0\]\.record: "user" has no fields before/,
 		],
 		[
 			'an earlier name that no field had',
 			() =>
 				problemsWithData({
-					records: [{ ...USER, after: { fields: [{ name: 'email', type: 'string', was: 'post' }] } }],
+					...withFields('after', { fields: [{ name: 'email', type: 'string', was: 'post' }] }),
 				}),
 			/after\.fields\[0\]\.was: "post" is not a field of this record before/,
 		],
@@ -136,20 +158,6 @@ describe('the architecture form', () => {
 			/architecture\.data: is missing: show how the data flows, or write \{"skip": "the reason"\}/,
 		],
 		['an empty reason', () => problemsWith({ data: { skip: '' } }), /architecture\.data\.skip: needs text/],
-		[
-			'data that is shown at one box only',
-			() =>
-				problemsWithData({
-					before: withSample(DATA.before, 1, undefined),
-					after: withSample(DATA.after, 1, undefined),
-				}),
-			/architecture\.data: needs a `sample` in 2 boxes or more/,
-		],
-		[
-			'a line of data that is too long',
-			() => problemsWithData({ after: withSample(DATA.after, 0, ['ok', 'x'.repeat(37)]) }),
-			/data\.after\.nodes\[0\]\.sample\[1\]: is 37 characters, and the limit is 36/,
-		],
 		[
 			'a part that moves to another boundary under the same id',
 			() => {
@@ -174,23 +182,6 @@ describe('the architecture form', () => {
 			() => problemsWith({ data: { skip: 'It only renames.' } }),
 			/walk\[0\]\.dataStep: names a step of the data, but there is no data diagram/,
 		],
-		[
-			'data that does not change',
-			() => problemsWithData({ records: [{ ...USER, after: USER.before }] }),
-			/architecture\.data: shows no change/,
-		],
-		[
-			'data that does not change, though a box is marked as changed',
-			() => {
-				const nodes = DATA.after.nodes.map((node) => ({ ...node, kind: 'changed' }));
-
-				return problemsWithData({
-					after: { ...DATA.after, nodes },
-					records: [{ ...USER, after: USER.before }],
-				});
-			},
-			/architecture\.data: shows no change/,
-		],
 	]) {
 		it(`refuses ${what}`, async () => {
 			const found = await problems();
@@ -209,23 +200,7 @@ describe('the architecture form', () => {
 		assert.deepEqual(await problemsWith({ before: { ...ARCHITECTURE.before, nodes: [removed, other] } }), []);
 	});
 
-	it('counts another store in the same place as a change of the data', async () => {
-		const [first, ...others] = DATA.after.nodes;
-		const after = { ...DATA.after, nodes: [{ ...first, label: 'Another store' }, ...others] };
-
-		assert.deepEqual(await problemsWithData({ after, records: [{ ...USER, after: USER.before }] }), []);
-	});
-
 	it('takes a file without its lines', async () => {
 		assert.deepEqual(await problemsWith(withPart({ files: [{ path: 'a.ts' }] })), []);
-	});
-
-	it('counts another destination as a change of the data', async () => {
-		const after = {
-			nodes: [...DATA.after.nodes, { id: 'c', label: 'C', shape: 'cloud', kind: 'new' }],
-			edges: [{ from: 'a', to: 'c', record: 'user' }],
-		};
-
-		assert.deepEqual(await problemsWithData({ after, records: [{ ...USER, after: USER.before }] }), []);
 	});
 });

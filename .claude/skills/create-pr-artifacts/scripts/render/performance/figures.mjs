@@ -19,24 +19,25 @@ const GROUPS = { better: 'better', worse: 'worse', same: 'fact' };
 /** The most digits that are added to tell two figures apart. */
 const MORE_DIGITS = 3;
 
-/** Returns a size with a unit, in steps of 1000 as browsers show it, with more digits where they are asked for. */
+/**
+ * Returns a size with a unit, in steps of 1000 as browsers show it, with more digits where they are asked for. The figure
+ * is below 1000 also once it is rounded.
+ */
 export function formatBytes(bytes, more = 0) {
-	const size = Math.abs(bytes);
-
-	if (size < 1000) {
+	if (Math.abs(bytes) < 1000) {
 		return `${bytes} B`;
 	}
 
-	return size < 1_000_000 ? `${(bytes / 1000).toFixed(1 + more)} kB` : `${(bytes / 1_000_000).toFixed(2 + more)} MB`;
+	const thousands = (bytes / 1000).toFixed(1 + more);
+
+	return Math.abs(thousands) < 1000 ? `${thousands} kB` : `${(bytes / 1_000_000).toFixed(2 + more)} MB`;
 }
 
 /** Returns a time in milliseconds, with three digits below 10, or in seconds, with more digits where they are asked for. */
 export function formatMs(ms, more = 0) {
-	if (ms < 1000) {
-		return `${Number(ms < 10 ? ms.toPrecision(3 + more) : ms.toFixed(more))} ms`;
-	}
+	const rounded = Number(ms < 10 ? ms.toPrecision(3 + more) : ms.toFixed(more));
 
-	return `${(ms / 1000).toFixed(2 + more)} s`;
+	return rounded < 1000 ? `${rounded} ms` : `${(ms / 1000).toFixed(2 + more)} s`;
 }
 
 /** Returns a number of things, with at most one decimal, or more where they are asked for. */

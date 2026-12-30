@@ -1,7 +1,7 @@
 // Describes each step of a walk through a comparison, and finds the arrows it goes along on each side.
 import { labelOf } from '../diagram/diagram.mjs';
 import { renderVersions } from '../diagram/focus.mjs';
-import { escapeHtml, inlineCode } from '../text/html.mjs';
+import { inlineCode } from '../text/html.mjs';
 
 /**
  * One step of a walk, which goes along an arrow in either direction.
@@ -43,7 +43,7 @@ export function explainWalk(walk, { nodes, edges }, renderMore = () => '') {
 			nodes: ends,
 			edges: lit,
 			follows: dataStep ? dataStep - 1 : undefined,
-			html: `<h3><span class="muted">Step ${index + 1} of ${walk.length}</span> ${inlineCode(title)}</h3><p class="muted">${escapeHtml(labelOf(nodes, from))} → ${escapeHtml(labelOf(nodes, to))}</p>${renderVersions(before, after)}${renderMore(step, [...used], nodes)}`,
+			html: `<h3><span class="muted">Step ${index + 1} of ${walk.length}</span> ${inlineCode(title)}</h3><p class="muted">${inlineCode(labelOf(nodes, from))} → ${inlineCode(labelOf(nodes, to))}</p>${renderVersions(before, after)}${renderMore(step, [...used], nodes)}`,
 		};
 	});
 }

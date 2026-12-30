@@ -4,7 +4,7 @@
 /**
  * What a tag can say.
  *
- * - `made`: that data is made up.
+ * - `made`: that data is synthetic.
  * - `better` and `worse`: how a result compares.
  * - `new`, `changed` and `removed`: what the pull request did to something.
  * - `behaviour`: what a program did, such as asking again.

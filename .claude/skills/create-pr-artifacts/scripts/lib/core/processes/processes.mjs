@@ -159,7 +159,14 @@ export async function run(command, args = [], options = {}) {
 		await finished(file);
 	}
 
-	return { status, ...output, missing, timedOut, ms: Math.round((ended ?? performance.now()) - started) };
+	// A program can catch the signal and still end with exit code 0.
+	return {
+		status: timedOut ? null : status,
+		...output,
+		missing,
+		timedOut,
+		ms: Math.round((ended ?? performance.now()) - started),
+	};
 }
 
 /**

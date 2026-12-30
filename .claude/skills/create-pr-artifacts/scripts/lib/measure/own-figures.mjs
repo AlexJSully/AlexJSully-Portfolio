@@ -1,8 +1,11 @@
 // Reads the figures that a command reports itself, such as `measure Queries: 14 count`.
 import { CliError } from '../core/cli-error.mjs';
 
-/** A line that reports a figure: its name, its number, and the unit and direction that follow. */
-const OWN_FIGURE = /^measure (\S.{0,59}?): (\d+(?:\.\d+)?)[ \t]*(.*?)[ \t\r]*$/gm;
+/**
+ * A line that reports a figure: its name, its number, and the unit and direction that follow. What a program prints for a
+ * number that went wrong counts as one, so that it can be refused.
+ */
+const OWN_FIGURE = /^measure (\S.{0,59}?): (-?(?:\d+(?:\.\d+)?|Infinity)|NaN|undefined)[ \t]*(.*?)[ \t\r]*$/gm;
 
 /** What may follow the number. */
 const UNIT = /^((?:simulated )?ms|bytes|count|fps)(?:, (more is better|neutral))?$/;
@@ -31,11 +34,17 @@ const ABOUT = {
  * @param {number} [ranMs] How long the whole command ran, in milliseconds of clock time.
  * @returns {Record<string, { value: number, unit: 'ms' | 'simulated ms' | 'bytes' | 'count' | 'fps', better: 'less' | 'more' | 'neither' }>}
  *     The figures.
- * @throws {CliError} When a figure has a unit or an ending that is not known, or a time that the command did not run for.
+ * @throws {CliError} When a figure is below 0 or no number, has a unit or an ending that is not known, or a time that the command did not run for.
  */
 export function readOwnFigures(stdout, shown, ranMs = Infinity) {
 	const figures = [...stdout.matchAll(OWN_FIGURE)].map(([, name, value, ending]) => {
 		const [, unit, direction] = UNIT.exec(ending) ?? [];
+
+		if (!/^\d/.test(value)) {
+			throw new CliError(
+				`${shown} printed \`${value}\` for \`measure ${name}\`, which is no number from 0 up; print what was counted on this commit, and leave the comparison to the page`,
+			);
+		}
 
 		if (!unit) {
 			throw new CliError(

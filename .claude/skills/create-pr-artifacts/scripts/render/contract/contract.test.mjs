@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../../lib/core/text/guard.mjs';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { assertClear } from '../../test-support/contrast.mjs';
 import { PULL, mainOf } from '../../test-support/pull-request.mjs';
 import { describeContract, renderContract } from './contract.mjs';
@@ -36,7 +36,7 @@ const RESULT = {
 	where: 'Reading a `guide`',
 	find: 'save',
 	action: 'Expect the size in bytes',
-	calls: { before: 'save(guide)\n// 12', after: 'save(guide)\n// 12288' },
+	calls: { before: 'save(guide)' },
 	ifNothing: 'A size is shown a thousand times too large.',
 	what: 'Writes the guide.',
 	before: at('save()'),
@@ -90,16 +90,19 @@ describe('renderContract', () => {
 		);
 	});
 
-	it('marks the code of a caller and the results of a call as made up, unless a file holds them', () => {
-		assert.match(
-			render([RESULT]),
-			/<div class="own"><p class="made-up"><span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Made-up data</,
-		);
-		assert.match(render([RENAMED]), /Made-up data<\/span>/);
-		assert.doesNotMatch(
-			mainOf(render([{ ...RENAMED, calls: { ...RENAMED.calls, file: 'src/use.ts' } }])),
-			/Made-up data<\/span>|Holds made-up data/,
-		);
+	it('calls the code of a caller an example, unless a file of the project holds it', () => {
+		const example = />Example<\/span>/;
+
+		assert.match(render([RENAMED]), example);
+		assert.doesNotMatch(mainOf(render([{ ...RENAMED, calls: { ...RENAMED.calls, file: 'src/use.ts' } }])), example);
+	});
+
+	it('shows the call of a result that differs, and no result, because nothing recorded one', () => {
+		const html = render([RESULT]);
+
+		assert.match(html, /save\(guide\)/);
+		assert.match(html, /A size is shown a thousand times too large\./);
+		assert.doesNotMatch(mainOf(html), /undefined|12288/);
 	});
 
 	it('proves each change with both definitions, their lines, and where the old name still is', () => {
@@ -144,7 +147,7 @@ describe('renderContract', () => {
 		const open = async (width, height, entries) => {
 			await page?.close();
 			page = await browser.newPage({ viewport: { width, height } });
-			await page.setContent(render(entries));
+			await mountAsGitHub(page, render(entries));
 		};
 
 		it('turns every change to its definitions at once, with a bar that stays in view', async () => {

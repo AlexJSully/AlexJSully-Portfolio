@@ -100,8 +100,13 @@ export function sortGroupTokens(properties) {
 		: null;
 }
 
-/** Returns code without its comments. The two slashes of an address start none. */
-const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s,{])\/\/.*$/gm, '$1');
+/**
+ * Returns code without its comments. The two slashes of an address start none.
+ *
+ * @param {string} text The code, such as that of a theme or of a style sheet.
+ * @returns {string} The rest of it.
+ */
+export const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s,;{}])\/\/.*$/gm, '$1');
 
 /**
  * Reads the colours of a theme that is written as code, such as that of a component library. The file is text here and

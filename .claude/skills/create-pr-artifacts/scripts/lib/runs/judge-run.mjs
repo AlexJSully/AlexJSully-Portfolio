@@ -54,17 +54,16 @@ export function judgeRun(outcome, expect) {
  *
  * @param {import('./run-case.mjs').Outcome[]} outcomes What came out of each.
  * @param {Expected} expect What is right.
- * @param {boolean} wantsWrong Whether to show a run that is wrong, when there is one.
  * @returns {{ outcome: import('./run-case.mjs').Outcome, checks: { say: string, isMet: boolean }[], wrong: number, runs: number }}
- *     The run to show, with its checks, and how many runs were wrong.
+ *     A run that is wrong when there is one, or else the first, with its checks, and how many runs were wrong.
  */
-export function judgeRuns(outcomes, expect, wantsWrong) {
+export function judgeRuns(outcomes, expect) {
 	const judged = outcomes.map((outcome) => {
 		const checks = judgeRun(outcome, expect);
 
 		return { outcome, checks, isRight: checks.every(({ isMet }) => isMet) };
 	});
-	const { outcome, checks } = judged.find(({ isRight }) => isRight !== wantsWrong) ?? judged[0];
+	const { outcome, checks } = judged.find(({ isRight }) => !isRight) ?? judged[0];
 
 	return { outcome, checks, wrong: judged.filter(({ isRight }) => !isRight).length, runs: outcomes.length };
 }

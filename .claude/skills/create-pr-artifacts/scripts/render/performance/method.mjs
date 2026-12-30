@@ -2,7 +2,7 @@
 import { PORT, quote, renderTerms, serveCommands, setUp } from '../page/methods.mjs';
 import { renderFold } from '../parts/section.mjs';
 import { holdCode } from '../text/code.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp, scrollable } from '../text/html.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural, renderSynthetic, scrollable } from '../text/html.mjs';
 import { renderLink } from '../text/link.mjs';
 import { formatBytes, sayPair } from './figures.mjs';
 
@@ -28,7 +28,7 @@ export const METHOD_STYLE = `
  * @property {string} target The page's path, the command line, or the request's path.
  * @property {string} calls The code it runs.
  * @property {string} input The data that code works on.
- * @property {boolean} [madeUp] Whether that data is made up.
+ * @property {boolean} [synthetic] Whether that data is synthetic.
  * @property {string} perRun What one run does.
  * @property {string} leavesOut What of the change it does not measure.
  * @property {string} [control] Why it measures input that the change leaves alone.
@@ -135,8 +135,10 @@ export function renderMethods(pr, methods, added, runs, conditions) {
 				? renderFold('Input, runs, and what is not covered', renderTerms(terms), { isOpen: true })
 				: '';
 
-		const mark = method.madeUp
-			? renderMadeUp('The input of this measurement. The code that ran on it is real.')
+		const mark = method.synthetic
+			? renderSynthetic(
+					'The input was written for this measurement. The code that ran on it is that of the project.',
+				)
 			: '';
 
 		return `<div class="method"><h3>${inlineCode(name)}</h3>${mark}${renderPath(method, runs)}${more}${printed}</div>`;

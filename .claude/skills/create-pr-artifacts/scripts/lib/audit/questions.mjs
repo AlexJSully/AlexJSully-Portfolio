@@ -130,6 +130,9 @@ export function writeQuestions({ dir }, questions) {
 - Some statements stand beside evidence that is not theirs, on purpose. A \`yes\` to one of them means that the evidence was not read, and all of the audit has to be done again.
 - The title that a statement stands under is on the page too. Answer \`no\` when the title is wrong or says more than is proved.
 - For a term, check the definition, and that the simple words and the example do not mislead. For a diagram, a table of fields, an edit or a list of headings, check every part.
+- For synthetic data, open the code or the specification that reads it. Answer \`no\` when the data is not valid for its format in a way that the text does not name, or when the rule that it is meant to show does not apply to it.
+- For a result, such as an output, a refusal or a reason, answer \`no\` when it did not come from the run in the evidence, or when the program that made the run could print it without the project's code.
+- For all data, that goes in or comes out, ask whether it could be about a real person, account, organization or system. A doubt is a \`no\`, and the data is then written again.
 - Look for words that say too much, such as \`always\`, \`never\`, \`every\`, \`only\` and \`no longer\`, and open the code for the case that breaks them.
 - A sentence that only tells the reader what to check states no fact. Answer \`yes\` when it fits its evidence.
 - Read this file once, open all the code that you need in one step, and write all answers in one step, without a script.

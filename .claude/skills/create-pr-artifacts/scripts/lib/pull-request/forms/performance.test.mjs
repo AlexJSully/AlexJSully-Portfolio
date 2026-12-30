@@ -52,7 +52,7 @@ describe('the performance form', () => {
 						covers: ['menu'],
 						path: '/',
 						input: 'One level.',
-						madeUp: true,
+						synthetic: true,
 						leavesOut: 'Sound.',
 						...more,
 					},

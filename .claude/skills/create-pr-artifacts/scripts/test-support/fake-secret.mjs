@@ -1,13 +1,13 @@
-// Holds the made-up credentials that the tests hide, each assembled from pieces so that no secret scanner reads one as a leak.
+// Holds the synthetic credentials that the tests hide, each assembled from pieces so that no secret scanner reads one as a leak.
 
 const PIECE = 'a1B2';
 const WORD = ['hun', 'ter', '2'].join('');
 const ENDS = ['BEGIN', 'END'];
 
-/** A made-up secret that names no service, long enough to count as one when it is assigned in quotes. */
+/** A synthetic secret that names no service, long enough to count as one when it is assigned in quotes. */
 export const FAKE_SECRET = PIECE.repeat(4);
 
-/** Made-up credentials, by the name that `redact` gives their kind. */
+/** Synthetic credentials, by the name that `redact` gives their kind. */
 export const FAKE_CREDENTIALS = {
 	'a GitHub token': ['ghp', PIECE.repeat(9)].join('_'),
 	'an AWS access key': ['AK', 'IA', 'ABCD1234'.repeat(2)].join(''),
@@ -22,7 +22,7 @@ export const FAKE_CREDENTIALS = {
 	'a password in a URL': ['postgres:', '', ['admin', `${WORD}@`].join(':')].join('/'),
 };
 
-/** Lines a command prints that hold a made-up secret, each with what is left once the secret is hidden. */
+/** Lines a command prints that hold a synthetic secret, each with what is left once the secret is hidden. */
 export const PRINTED_SECRETS = [
 	['DB_PASSWORD=', WORD, ''],
 	['export NPM_TOKEN=', 'abcdefgh', ' rest'],
@@ -33,9 +33,9 @@ export const PRINTED_SECRETS = [
 ].map(([before, secret, after]) => [`${before}${secret}${after}`, `${before}[REDACTED]${after}`]);
 
 /**
- * Builds a made-up private key.
+ * Builds a synthetic private key.
  * @param {string} [algorithm] - Named in its first and last lines, such as `RSA`.
- * @returns {string[]} Its lines: the first, two of made-up content, and the last.
+ * @returns {string[]} Its lines: the first, two of synthetic content, and the last.
  */
 export function fakePrivateKey(algorithm = '') {
 	const [first, last] = ENDS.map((end) =>

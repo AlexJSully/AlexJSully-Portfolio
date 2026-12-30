@@ -16,7 +16,7 @@ import { cleanOutput } from '../core/text/guard.mjs';
 import { measurePage } from '../measure/measure-page.mjs';
 import { REQUESTS_PER_RUN, measureCommand, measureRequest } from '../measure/measure-runs.mjs';
 import {
-	describeMachine,
+	describeSystem,
 	describeTools,
 	findOutput,
 	measureFolder,
@@ -310,7 +310,7 @@ export async function measurePerformance(live, form) {
 		pageRuns: website.pageRuns,
 		pageSample: website.pageRuns.length > 0 ? sampleOf(run, target, website.pageRuns) : null,
 		timings,
-		machine: [describeMachine(app.kind === 'node'), ...tools, ...browser].join(', '),
+		machine: [describeSystem(app.kind === 'node'), ...tools, ...browser].join(', '),
 		notes,
 	};
 	const measurement = readMeasurement(run, form, measured);

@@ -6,7 +6,7 @@ const [TERM] = GOOD.terms;
 const NODES = GRAPH.nodes.map(({ kind: _kind, ...node }) => node);
 const DIAGRAM = {
 	title: 'How text becomes data',
-	nodes: [{ ...NODES[0], sample: ['a=1'] }, NODES[1]],
+	nodes: NODES,
 	edges: GRAPH.edges,
 	steps: [
 		{ text: 'It reads a line.', boxes: ['a'] },
@@ -18,10 +18,16 @@ const problemsWith = (...changes) => problemsOf({ terms: changes.map((change) =>
 describe('the terms', () => {
 	it('may be left out, and may rest on the project', async () => {
 		assert.deepEqual(await problemsOf({ terms: undefined }), []);
-		assert.deepEqual(
-			await problemsWith({ technical: 'It calls `two`.[^menu]', example: '`two`[^menu]', madeUp: undefined }),
-			[],
+		assert.deepEqual(await problemsWith({ technical: 'It calls `two`.[^menu]', example: undefined }), []);
+	});
+
+	it('refuses simple words that need another term, whatever is in its name', async () => {
+		const [problem] = await problemsWith(
+			{ simple: "It uses Dijkstra's algorithm." },
+			{ term: "Dijkstra's algorithm" },
 		);
+
+		assert.match(problem, /simple: uses "Dijkstra's algorithm"/);
 	});
 
 	for (const [what, change, expected] of [
@@ -32,7 +38,6 @@ describe('the terms', () => {
 			{ technical: 'A program that turns text into data.' },
 			'technical: ends without a source. Name one in `sources`, and put its mark, such as [^retry], after the sentence that it proves',
 		],
-		['no example', { example: undefined }, 'example: needs text'],
 		[
 			'simple words that need another term',
 			{ simple: 'It reads a commit.' },
@@ -44,14 +49,9 @@ describe('the terms', () => {
 			'simple: holds code, which somebody who writes none cannot read',
 		],
 		[
-			'an example that neither names a source nor says that it is invented',
-			{ madeUp: undefined },
-			'example: has no source: name one after each sentence, or say that it is invented with "madeUp":true',
-		],
-		[
-			'an example from the project that is called invented',
-			{ example: '`two`[^menu]' },
-			'madeUp: is for an invented example, and this one names a source',
+			'an example that nobody but the writer knows',
+			{ example: 'It turns `a=1` into a name and a number.' },
+			'example: ends without a source. Name one in `sources`, and put its mark, such as [^retry], after the sentence that it proves',
 		],
 		['a term that the pages explain by themselves', { term: 'median' }, 'term: "median" is explained twice'],
 	]) {
@@ -100,9 +100,9 @@ describe('the terms', () => {
 			/^terms\[0\]\.diagram\.nodes\[0\]\.kind: is not a known field/,
 		],
 		[
-			'data that does not fit in its box',
-			{ nodes: [{ ...NODES[0], sample: ['x'.repeat(37)] }, NODES[1]] },
-			/^terms\[0\]\.diagram\.nodes\[0\]\.sample\[0\]: is 37 characters/,
+			'data in a box, which nothing proves',
+			{ nodes: [{ ...NODES[0], sample: ['a=1'] }, NODES[1]] },
+			/^terms\[0\]\.diagram\.nodes\[0\]\.sample: is not a known field/,
 		],
 	]) {
 		it(`refuse a drawing with ${what}`, async () => {

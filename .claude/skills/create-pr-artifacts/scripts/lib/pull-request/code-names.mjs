@@ -5,10 +5,10 @@ import { escapePattern } from '../core/text/guard.mjs';
 const QUOTED = /`([A-Za-z_$][\w$]*)(?:\(\))?`/g;
 
 /**
- * A word with a capital or an underscore inside, and a word that opens a sentence with a small letter, outside backticks. The
- * dot of an abbreviation ends no sentence.
+ * A word with a capital or an underscore inside, and a word that opens a sentence with a small letter, outside backticks and
+ * outside the mark of a source, such as `[^menuOpen]`. The dot of an abbreviation ends no sentence.
  */
-const JOINED = /(?<![\w`$./-])(?:[a-z][a-z\d]*[A-Z]\w*|[A-Za-z]+_\w+)(?![\w`/-])/g;
+const JOINED = /(?<![\w`$./^-])(?:[a-z][a-z\d]*[A-Z]\w*|[A-Za-z]+_\w+)(?![\w`/-])/g;
 const OPENING = /(?:^|(?<!\b(?:e\.g|i\.e|etc|vs|cf|approx|incl))[.!?]\s+)([a-z][\w$]*)(?=[\s,;:.])/g;
 
 /** Words in backticks that every language has. */
@@ -92,7 +92,9 @@ export function describeMissing(text, { file, lines: [first, last], content }) {
  */
 export function quoteNames(text, lines) {
 	const quote = (word) => (holdsName(lines, word) ? `\`${word}\`` : word);
-	const opened = text.replace(OPENING, (found, word) => found.slice(0, found.length - word.length) + quote(word));
+	const opened = text.replace(new RegExp(`\`[^\`]*\`|${OPENING.source}`, 'g'), (found, word) =>
+		word ? found.slice(0, found.length - word.length) + quote(word) : found,
+	);
 
 	return outside(opened, (part) => part.replace(JOINED, quote));
 }

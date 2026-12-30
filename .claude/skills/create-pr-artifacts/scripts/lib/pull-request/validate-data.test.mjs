@@ -132,7 +132,13 @@ describe('checkData', () => {
 			await problemsOf({
 				performance: {
 					note: NOTE,
-					page: { covers: ['menu'], path: '/list', input: 'Two items.', madeUp: true, leavesOut: 'Saving.' },
+					page: {
+						covers: ['menu'],
+						path: '/list',
+						input: 'Two items.',
+						synthetic: true,
+						leavesOut: 'Saving.',
+					},
 					timing,
 				},
 			}),

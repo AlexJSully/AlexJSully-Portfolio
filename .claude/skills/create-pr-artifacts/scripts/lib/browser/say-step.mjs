@@ -59,7 +59,7 @@ const SAY = {
 	press: (step) => `Press ${code(step.value)}${step.selector ? ` on ${nameTarget(step)}` : ''}`,
 	drag: sayDrag,
 	wait: ({ value }) => `Wait ${Number(value) / 1000} seconds`,
-	store: ({ value }) => `Store a made-up value for ${code(value.split('=')[0])}, and load the page again`,
+	store: ({ value }) => `Store a synthetic value for ${code(value.split('=')[0])}, and load the page again`,
 };
 
 /** What is said of a step that only one size of a page needs. */

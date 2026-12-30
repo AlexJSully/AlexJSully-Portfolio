@@ -95,7 +95,7 @@ describe('playing a situation', () => {
 
 			assert.deepEqual(
 				[...base, ...head].map(({ calls }) => calls.length),
-				[1, 1, 1, 1],
+				[1, 1, 1, 1, 1, 1],
 			);
 		});
 	}
@@ -125,7 +125,7 @@ describe('playing a situation', () => {
 
 			assert.deepEqual(
 				[...base, ...head].map(({ calls }) => calls.map(({ status }) => status)),
-				Array(4).fill([503, 200]),
+				Array(6).fill([503, 200]),
 			);
 		});
 	}
@@ -149,7 +149,7 @@ describe('playing a situation', () => {
 	it('runs a command against the stand-in, and leaves no trace of it', async () => {
 		const { base, head } = await runCase(liveWith(), { title: 'x', command: 'node cli.cjs' }, [RATES]);
 
-		assert.deepEqual([base.length, head.length], [2, 2]);
+		assert.deepEqual([base.length, head.length], [3, 3]);
 		assert.deepEqual([base[0].exit, base[0].text, base[0].calls.length], [3, 'no rate', 1]);
 		assert.deepEqual([head[1].exit, head[1].text], [0, 'rate 1.4 from [Rates] in .']);
 		assert.deepEqual(

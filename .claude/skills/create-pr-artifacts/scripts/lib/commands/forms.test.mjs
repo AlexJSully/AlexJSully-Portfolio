@@ -115,7 +115,7 @@ describe('forms', () => {
 		const verdicts = { architecture: yes() };
 		const text = await printed({ verdicts });
 
-		assert.match(text, /"recorded":\{"input"[\s\S]*`recorded` of `data` sends several records/);
+		assert.match(text, /"recorded":\{"inputs"[\s\S]*`recorded` of `data` fills the boxes/);
 		assert.match(text, /Application:/);
 		assert.doesNotMatch(
 			await printed({ verdicts, data: { change: { ...CHANGE, data: [] } } }),

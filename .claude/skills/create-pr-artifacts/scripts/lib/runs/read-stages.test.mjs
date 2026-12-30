@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MAX_RECORDS, followRecords, readStages } from './read-stages.mjs';
+import { MAX_RECORDS, followRecords, linesOf, readStages } from './read-stages.mjs';
 
 const read = (lines, ids = ['in', 'check', 'out']) => readStages(lines.join('\n'), 'id', ids);
 const STAGES = [{ id: 'in' }, { id: 'check' }, { id: 'out' }];
@@ -10,7 +10,11 @@ describe('reading the stages that a command prints', () => {
 	it('names every value inside a record, counts a record that comes twice, and ignores other lines', () => {
 		const { in: first } = read(['hello', `stage in: [${A},${A}]`, 'stage check: []', 'stage out: []']);
 
-		assert.deepEqual(first.records.get('a'), { fields: { id: '"a"', total: '"1"', 'at.city': '"x"' }, count: 2 });
+		assert.deepEqual(first.records.get('a'), {
+			value: { id: 'a', total: '1', at: { city: 'x' } },
+			fields: { id: '"a"', total: '"1"', 'at.city': '"x"' },
+			count: 2,
+		});
 	});
 
 	it('refuses what it cannot follow, and says what to do', () => {
@@ -19,6 +23,19 @@ describe('reading the stages that a command prints', () => {
 		assert.throws(() => read(['stage in: [{']), /JSON cannot be read/);
 		assert.throws(() => read(['stage in: [{"x":1}]']), /has no `id`: \{"x":1\}/);
 		assert.throws(() => read(['refused in: ["a"]']), /an object with a reason/);
+	});
+});
+
+describe('linesOf', () => {
+	it('writes a record of a text format as its text, and any other as JSON', () => {
+		assert.deepEqual(linesOf({ id: 'a', text: 'Instance: a\n* x = 1\n' }, 'id'), ['Instance: a', '* x = 1']);
+		assert.deepEqual(linesOf({ id: 'a', text: 'x', total: 1 }, 'id'), [
+			'{',
+			'  "id": "a",',
+			'  "text": "x",',
+			'  "total": 1',
+			'}',
+		]);
 	});
 });
 
@@ -35,6 +52,11 @@ describe('following records', () => {
 		assert.deepEqual([steps(b), b.base.check.reason], [['passed', 'refused', 'absent'], 'no total']);
 		assert.deepEqual(steps(c), ['passed', 'left', 'absent']);
 		assert.ok([a, b, c].every(({ isAlike }) => isAlike));
+		assert.deepEqual(
+			[a, b, c].map(({ reaches }) => reaches.head),
+			[true, false, false],
+		);
+		assert.deepEqual([a.base.out.value, b.base.check.value], [{ id: 'a', total: 1 }, null]);
 	});
 
 	it('says that a field is dropped only when some record of either commit still has it there', () => {
@@ -50,7 +72,7 @@ describe('following records', () => {
 		const [a, b] = followRecords(STAGES, { base, head });
 
 		assert.deepEqual([a.partsAt, b.partsAt, b.isAlike], [[], ['check'], false]);
-		assert.equal(b.end.head, null);
+		assert.deepEqual(b.reaches, { base: false, head: false });
 	});
 
 	it('takes a stage that only one commit has for a difference when it does something to the record', () => {

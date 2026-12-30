@@ -34,7 +34,7 @@ const MEASUREMENT = {
 	methods: [],
 	added: [],
 	app: { dir: '', installDir: '', install: 'npm ci', build: 'npm run build', start: null, outputDir: null, env: {} },
-	machine: 'Test CPU, 8 cores',
+	machine: 'Test system, Node.js 26',
 	notes: [],
 };
 
@@ -215,7 +215,7 @@ describe('renderPerformance', () => {
 		);
 		assert.match(html, /app-\*\.js<\/code> <span class="muted">\(2 files\)/);
 		assert.match(html, /after <code translate="no">npm run build<\/code>/);
-		assert.match(html, /Test CPU, 8 cores/);
+		assert.match(html, /Test system, Node.js 26/);
 	});
 
 	it('states a change in speed or memory only when the runs support it', () => {

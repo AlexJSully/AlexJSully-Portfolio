@@ -49,7 +49,7 @@ const RESULT = {
 	notice: 'result',
 	find: 'save()',
 	use: undefined,
-	calls: { before: 'save() // 1 file', after: 'save() // 2 files' },
+	calls: { before: 'save()' },
 	before: at('save', 'save()', 3),
 	after: at('save', 'save()', 3),
 };
@@ -225,7 +225,6 @@ describe('contract', () => {
 			await assertProblem({ ...OPTION, notice, calls: undefined }, /calls\.before: needs text/);
 		}
 
-		await assertProblem({ ...RESULT, calls: { before: 'save() // 1 file' } }, /calls\.after: needs text/);
 		await assertProblem({ ...OPTION, what: '' }, /what: needs text/);
 		await assertProblem({ ...OPTION, where: undefined }, /where: needs text/);
 	});
@@ -244,10 +243,7 @@ describe('contract', () => {
 		await assertProblem(edited("read('a')", "loadGuide('a')"), /find: "load" does not stand in `calls\.before`/);
 		await assertProblem(edited("load('a')", "load(loadGuide('a'))"), /find: "load" is still in `calls\.after`/);
 		await assertProblem(edited("load('a')", "read('a')"), /use: "loadGuide" does not stand in `calls\.after`/);
-		await assertProblem(
-			{ ...RESULT, calls: { before: 'save()', after: 'save()' } },
-			/calls\.after: is the same as `before`/,
-		);
+		await assertProblem(edited("load('a')", "load('a')"), /calls\.after: is the same as `before`/);
 		assert.deepEqual(
 			await problemsOf([edited("load('a')", "loadGuide(load('a'))", { use: "loadGuide(load('a'))" })]),
 			[],
@@ -262,8 +258,19 @@ describe('contract', () => {
 		assert.deepEqual(await problemsOf([using('await loadGuide')]), []);
 	});
 
+	it('refuses what comes out of a call, because nobody ran it', async () => {
+		assert.deepEqual(await problemsOf([RESULT]), []);
+		await assertProblem(
+			{ ...RESULT, calls: { before: 'save() // 1 file', after: 'save() // 2 files' } },
+			/calls\.after: is for code that has to change\. The same call stays, and what it gives is never typed/,
+		);
+	});
+
 	it('refuses the same result for something that is gone, and another use for the same call', async () => {
-		await assertProblem({ ...RENAMED, notice: 'result', use: undefined }, /notice: "load" is gone/);
+		await assertProblem(
+			{ ...RENAMED, notice: 'result', use: undefined, calls: { before: "load('a')" } },
+			/notice: "load" is gone/,
+		);
 		await assertProblem({ ...RESULT, use: 'save()' }, /use: is for code that has to change/);
 	});
 

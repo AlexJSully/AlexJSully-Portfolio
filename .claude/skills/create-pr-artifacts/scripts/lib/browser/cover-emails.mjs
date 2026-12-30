@@ -1,20 +1,28 @@
-// Covers the email addresses that a page shows, so that no screenshot or video holds one.
+// Covers the email addresses that a page shows, so that no screenshot or video holds one, and finds what else can be about
+// a real person or system.
+import { findPersonal } from '../core/text/private-data.mjs';
 
-/** The function that a page calls for each address it covers. */
+/** The function that a page calls for each address it covers, and with each text that holds numbers. */
 const REPORT = 'createPrArtifactsCovered';
 
 /**
  * Covers the email addresses in a page's text and form fields with dots, and keeps covering any that appear later,
- * also in its frames and in the pages it goes to.
+ * also in its frames and in the pages it goes to. Everything else that can be about a real person is only found.
  *
  * @param {import('playwright-core').Page} page The page.
- * @returns {Promise<() => number>} Tells how many were covered so far.
+ * @returns {Promise<{ emails: () => number, personal: () => import('../core/text/private-data.mjs').Personal[] }>} Tell how
+ *     many addresses were covered, and what else was shown, so far.
  */
 export async function coverEmails(page) {
 	let count = 0;
+	const shown = new Map();
 
-	await page.exposeFunction(REPORT, () => {
-		count += 1;
+	await page.exposeFunction(REPORT, (text) => {
+		if (typeof text === 'string') {
+			findPersonal(text).forEach(({ kind, value }) => shown.set(value, { kind, value }));
+		} else {
+			count += 1;
+		}
 	});
 	await page.addInitScript(coverPage, REPORT);
 
@@ -22,15 +30,24 @@ export async function coverEmails(page) {
 		await frame.evaluate(coverPage, REPORT);
 	}
 
-	return () => count;
+	return { emails: () => count, personal: () => [...shown.values()] };
 }
 
 /** Covers the addresses of one document. Runs inside the page, so it uses nothing from this file. */
 function coverPage(report) {
-	const pattern = /[A-Z0-9][A-Z0-9._%+-]*@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi;
+	const pattern = /[\p{L}\p{N}_][\p{L}\p{N}._%+-]*@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
 	const fields = new Set();
 	const covered = new WeakSet();
 	const shadows = new WeakMap();
+	const told = new Set();
+
+	/** Hands over a text with enough digits for a number or an address, once. */
+	const tell = (text) => {
+		if (/(?:\d\D*){4}/.test(text) && !told.has(text)) {
+			told.add(text);
+			void window[report](text);
+		}
+	};
 	const cover = (text) =>
 		text.replace(pattern, (address) => {
 			void window[report]();
@@ -40,6 +57,8 @@ function coverPage(report) {
 
 	const coverField = (field) => {
 		const isPrivate = field.value.search(pattern) !== -1;
+
+		tell(field.value);
 
 		if (field.placeholder.search(pattern) !== -1) {
 			field.placeholder = cover(field.placeholder);
@@ -62,6 +81,8 @@ function coverPage(report) {
 		const whole = texts.map(({ data }) => data).join('');
 		const shown = whole.includes('@') ? cover(whole) : whole;
 		let start = 0;
+
+		tell(whole);
 
 		if (shown === whole) {
 			return;
@@ -158,7 +179,7 @@ function coverPage(report) {
 			.map((node) => {
 				const line = lineAround(node);
 
-				return line.textContent.includes('@') ? line : node;
+				return /@|\d\D*\d/.test(line.textContent) ? line : node;
 			});
 
 		new Set(trees).forEach(coverTree);

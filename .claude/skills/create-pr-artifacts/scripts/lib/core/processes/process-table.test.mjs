@@ -20,7 +20,7 @@ async function ended() {
 	return { pid: child.pid, startedAt };
 }
 
-/** Returns what some code says in a process that finds only one program, a `ps` with a made-up body, or none. */
+/** Returns what some code says in a process that finds only one program, a `ps` with a synthetic body, or none. */
 function readWithout(code, ps) {
 	const folder = mkdtempSync(join(tmpdir(), 'process-table-'));
 

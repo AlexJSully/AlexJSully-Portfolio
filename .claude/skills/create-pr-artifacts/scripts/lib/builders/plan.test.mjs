@@ -11,7 +11,7 @@ import { planArtifacts } from './plan.mjs';
 
 const ICON = 'data:image/png;base64,AAAA';
 const NOT_RECORDED = { ...ARCHITECTURE, data: { skip: 'It only renames.' } };
-const SCENE = { about: 'One map.[^why]', madeUp: true };
+const SCENE = { about: 'One map.[^why]', synthetic: true };
 const TERMS = [{ term: 'retry', technical: 'A new attempt.[^docs]' }];
 
 let settings;
@@ -124,6 +124,23 @@ describe('planArtifacts', () => {
 		assert.equal(versions, `Node.js ${process.versions.node}`);
 		assert.match(summary, /^Start: Rows 9 → 1/);
 		assert.deepEqual(asked, [undefined]);
+	});
+
+	it('names each other tool that a command of the form or of the application uses, and none that a text names', async () => {
+		const tools = join(settings.dir, 'tools');
+
+		mkdirSync(tools);
+
+		for (const [name, version] of Object.entries({ go: '1.2.3', ruby: '3.4.5', php: '8.4.1' })) {
+			writeFileSync(join(tools, name), `#!/bin/sh\necho ${name} ${version}\n`, { mode: 0o755 });
+		}
+
+		const [timing] = GOOD.performance.timing;
+		const performance = { note: 'php', timing: [{ ...timing, command: 'ruby --version && node a.cjs' }] };
+		const env = { PATH: `${tools}:${process.env.PATH}` };
+		const [step] = plan({ performance }, { run: { app: { ...APP, kind: 'none', build: 'go build', env } } });
+
+		assert.equal((await step.measure()).versions, `Node.js ${process.versions.node}, Go 1.2.3, Ruby 3.4.5`);
 	});
 
 	it('prepares only head for a demo that compares nothing', async () => {

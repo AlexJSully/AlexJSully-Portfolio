@@ -1,6 +1,7 @@
 // Lists the artifacts of a run in the order in which they are made, each with what it takes from the run and how it is
 // measured.
-import { SIDES, servedFolder } from '../project/workspace.mjs';
+import { describeTools } from '../measure/measure-sizes.mjs';
+import { SIDES, appDir, isolatedEnv, servedFolder } from '../project/workspace.mjs';
 import { opensPage, runsCode } from '../pull-request/applicability.mjs';
 import { namedSources } from '../records/keys.mjs';
 import { measureArchitecture } from './architecture.mjs';
@@ -60,18 +61,37 @@ function siteOf(homepage, look) {
 	return look?.icon && address?.protocol === 'https:' ? { host: address.hostname, icon: look.icon } : null;
 }
 
+/** Returns every `command` that a form holds, at any depth. */
+function commandsOf(value, isCommand = false) {
+	if (typeof value === 'string') {
+		return isCommand ? [value] : [];
+	}
+
+	return Object.entries(value ?? {}).flatMap(([key, inner]) => commandsOf(inner, isCommand || key === 'command'));
+}
+
 /**
  * Names the programs that ran an artifact. The browser counts only where a reader sees a page or a drawing of it.
  *
  * @param {string} name The artifact.
  * @param {Record<string, any>} form Its form.
  * @param {import('./live.mjs').Live} live The running application.
- * @returns {string} The names with their versions.
+ * @returns {Promise<string>} The names with their versions.
  */
-function versionsOf(name, form, { browser }) {
+async function versionsOf(name, form, { browser, run }) {
+	const { app, scene } = run;
+	const tools = await describeTools(
+		[app.build, scene?.start, form.start, app.start, form.prepare, commandsOf(form)].flat(),
+		{
+			cwd: appDir(run, 'head'),
+			env: isolatedEnv(run.dir, app.env),
+		},
+	);
+
 	return [
 		...(opensPage(name, form) || name === 'demo' ? [`headless Chromium ${browser.version()}`] : []),
 		`Node.js ${process.versions.node}`,
+		...tools,
 	].join(', ');
 }
 
@@ -115,7 +135,7 @@ export function planArtifacts(settings, data, { getFile, live, lookFor }) {
 
 			return {
 				...made,
-				...(used && { versions: versionsOf(name, form, used), served: servedFolder(run, 'head') }),
+				...(used && { versions: await versionsOf(name, form, used), served: servedFolder(run, 'head') }),
 			};
 		};
 

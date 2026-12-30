@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { addStyle, mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { ZOOMABLE, ZOOM_BUTTONS, ZOOM_STYLE } from './zoom.mjs';
 
 const drawing = (id) =>
@@ -23,7 +23,7 @@ describe('the zoom of a diagram', () => {
 	beforeEach(async () => {
 		page = await browser.newPage({ viewport: { width: 700, height: 500 } });
 		page.setDefaultTimeout(5000);
-		await page.setContent(PAGE);
+		await mountAsGitHub(page, PAGE);
 	});
 
 	afterEach(() => page.close());
@@ -274,7 +274,7 @@ describe('the zoom of a diagram', () => {
 	});
 
 	it('lets a page that is already scrolling pass over it, until the wheel rests', async () => {
-		await page.addStyleTag({ content: '.viewer{margin-top:300px}.diagram{height:auto}' });
+		await addStyle(page, '.viewer{margin-top:300px}.diagram{height:auto}');
 		await page.mouse.move(300, 250);
 
 		for (let count = 0; count < 5; count += 1) {
@@ -304,6 +304,22 @@ describe('the zoom of a diagram', () => {
 		await page.waitForTimeout(350);
 		await page.mouse.wheel(0, 100);
 		await page.waitForFunction(() => scrollY > 0);
+	});
+
+	it('leaves room beside it on a wide screen, where the wheel scrolls the page', async () => {
+		const left = async () => (await first().boundingBox()).x;
+
+		await page.setViewportSize({ width: 1100, height: 500 });
+		assert.equal(await left(), 16);
+
+		await page.mouse.move(8, 150);
+		await page.waitForTimeout(400);
+		await page.mouse.wheel(0, 100);
+		await page.waitForFunction(() => scrollY > 0);
+		assert.equal(await width(), 800);
+
+		await page.setViewportSize({ width: 390, height: 500 });
+		assert.equal(await left(), 0);
 	});
 
 	it('moves sideways on a sideways wheel', async () => {
@@ -372,7 +388,7 @@ describe('the zoom of a diagram', () => {
 	});
 
 	it('keeps the point under the pointer in place, also where the frame grows with its drawing', async () => {
-		await page.addStyleTag({ content: '.diagram{height:auto}.viewer{margin-top:200px}' });
+		await addStyle(page, '.diagram{height:auto}.viewer{margin-top:200px}');
 
 		const placeIn = ([x, y]) =>
 			page.locator('#one').evaluate(
@@ -405,7 +421,7 @@ describe('the zoom of a diagram', () => {
 		const phone = await browser.newPage({ viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true });
 
 		try {
-			await phone.setContent(PAGE);
+			await mountAsGitHub(phone, PAGE);
 
 			const client = await phone.context().newCDPSession(phone);
 			const touch = (type, ...touchPoints) =>

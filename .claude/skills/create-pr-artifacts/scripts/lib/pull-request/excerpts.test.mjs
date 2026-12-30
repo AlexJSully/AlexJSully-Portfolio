@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { FAKE_SECRET, fakePrivateKey } from '../../test-support/fake-secret.mjs';
-import { MAX_EXCERPT_LINES, changedFileAt, changedLines, excerptOf, lineCount } from './excerpts.mjs';
+import { MAX_EXCERPT_LINES, changedFileAt, changedLines, excerptOf, lineCount, sharedStretch } from './excerpts.mjs';
 
 describe('changedLines', () => {
 	it('numbers added lines by the head and removed lines by the base, across hunks', () => {
@@ -21,6 +21,43 @@ describe('changedLines', () => {
 
 		assert.deepEqual([...base], [2]);
 		assert.deepEqual([...head], [2, 3, 22]);
+	});
+});
+
+describe('sharedStretch', () => {
+	// Line 12 is replaced and a line follows it, so that line 13 before is line 14 after.
+	const patch = ['@@ -11,3 +11,4 @@', ' a', '-b', '+B', '+c', ' d'].join('\n');
+	const files = [
+		{ path: 'a.ts', patch },
+		{ path: 'big.ts', patch: '' },
+	];
+	const stretch = (base, head, file = 'a.ts') => sharedStretch(files, file, base, head);
+
+	it('returns the lines of both commits that stand for one stretch of a file', () => {
+		assert.deepEqual(stretch([11, 13], [11, 14]), { base: [11, 13], head: [11, 14] });
+		assert.deepEqual(stretch([12, 12], [12, 13]), { base: [12, 12], head: [12, 13] });
+		assert.deepEqual(stretch([20, 21], [21, 22]), { base: [20, 21], head: [21, 22] });
+	});
+
+	it('widens an end that only one commit shows, so that no line looks added or removed that is not', () => {
+		assert.deepEqual(stretch([12, 12], [11, 14]), { base: [11, 13], head: [11, 14] });
+		assert.deepEqual(stretch([12, 15], [12, 13]), { base: [12, 15], head: [12, 16] });
+	});
+
+	it('returns nothing for two places apart from each other, and where the changed lines are not known', () => {
+		assert.equal(stretch([1, 2], [12, 13]), null);
+		assert.equal(stretch([30, 31], [2, 3]), null);
+		assert.equal(stretch([1, 2], [1, 2], 'big.ts'), null);
+	});
+
+	it('takes a file that the pull request does not change as the same on both commits', () => {
+		assert.deepEqual(stretch([3, 4], [3, 4], 'other.ts'), { base: [3, 4], head: [3, 4] });
+	});
+
+	it('takes a patch without lines around a change', () => {
+		const bare = [{ path: 'a.ts', patch: '@@ -2,0 +3 @@\n+new' }];
+
+		assert.deepEqual(sharedStretch(bare, 'a.ts', [2, 3], [2, 3]), { base: [2, 3], head: [2, 4] });
 	});
 });
 

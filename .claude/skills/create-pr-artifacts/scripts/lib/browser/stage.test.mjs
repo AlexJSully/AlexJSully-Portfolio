@@ -311,7 +311,7 @@ describe('makeVideo', () => {
 		['one window', ['red'], SIZE],
 		['two windows', ['red', 'lime'], { width: 960, height: 640 }],
 	]) {
-		it(`writes what is different and what is made up around ${layout}, all the time`, async () => {
+		it(`writes what is different and what is synthetic around ${layout}, all the time`, async () => {
 			const about = { change: 'The page turns into one colour when it is opened.' };
 			const clips = [];
 
@@ -320,7 +320,7 @@ describe('makeVideo', () => {
 			}
 
 			const plain = await makeVideo(browser, [clips.map((clip) => ({ ...clip, change: undefined }))]);
-			const told = await makeVideo(browser, [clips], { madeUp: 'The colours are made up' });
+			const told = await makeVideo(browser, [clips], { synthetic: 'The colours are synthetic' });
 			const [without, shown] = [await look(plain.webm), await look(told.webm)];
 
 			assert.equal(shown.height, without.height + 44);

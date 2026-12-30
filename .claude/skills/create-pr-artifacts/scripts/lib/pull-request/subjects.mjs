@@ -16,10 +16,10 @@ const ADVICE = {
 	},
 	data: {
 		performance:
-			'time and peak memory of a `command`, the size of its `outputFiles`, and the rows or bytes it reads.',
+			'time and peak memory of a `command` of the project on synthetic input, the size of its `outputFiles`, and the rows or bytes it reads.',
 		demo: 'the input, the run, and the output opened.',
 		architecture:
-			'the `data` diagram, with `ends` where something goes in and a result comes out, and `recorded` with a record for each way in which one can be altered, refused or left out.',
+			'the `data` diagram, with `ends` where something goes in and a result comes out, and `recorded` with a synthetic record that the changed rule lets through, one that it alters, refuses or leaves out, and one that it does not apply to.',
 	},
 	interface: {
 		performance:

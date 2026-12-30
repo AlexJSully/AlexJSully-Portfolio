@@ -31,9 +31,33 @@ describe('comparing the runs of both commits', () => {
 		assert.deepEqual(compareRuns({ base: pausing(10, 60), head: pausing(50, 90) }).differences, []);
 		assert.deepEqual(compareRuns({ base: pausing(10, 11), head: pausing(20, 21) }).differences, []);
 		assert.deepEqual(compareRuns({ base: pausing(10, 11), head: pausing(40, 41) }).differences, ['waitedMs']);
+		assert.deepEqual(compareRuns({ base: pausing(0, 0, 0), head: pausing(6, 40, 50) }).differences, []);
 	});
 
-	it('takes how long a made-up answer takes for no difference', () => {
+	it('takes a number of calls that varies by itself for no difference', () => {
+		const calling = (...counts) =>
+			counts.map((count) => run(Array.from({ length: count }, (_, index) => madeCall(`/${index}`, index * 100))));
+
+		assert.deepEqual(compareRuns({ base: calling(2, 2, 3), head: calling(3, 3, 2) }).differences, []);
+		assert.deepEqual(compareRuns({ base: calling(2, 2, 3), head: calling(4, 5, 4) }).differences, [
+			'calls',
+			'order',
+		]);
+	});
+
+	it('takes an order that varies by itself for no difference, and still finds a call that only one commit makes', () => {
+		const asking = (...orders) =>
+			orders.map((paths) => run([...paths].map((path, index) => madeCall(`/${path}`, index * 100))));
+
+		assert.deepEqual(
+			compareRuns({ base: asking('ab', 'ab', 'ba'), head: asking('ba', 'ba', 'ab') }).differences,
+			[],
+		);
+		assert.deepEqual(compareRuns({ base: asking('ab', 'ab'), head: asking('ba', 'ba') }).differences, ['order']);
+		assert.deepEqual(compareRuns({ base: asking('ab', 'ba'), head: asking('cb', 'bc') }).differences, ['order']);
+	});
+
+	it('takes how long a synthetic answer takes for no difference', () => {
 		const lasting = (...times) => times.map((ms) => run([madeCall('/a', 0, { end: ms })]));
 
 		assert.deepEqual(compareRuns({ base: lasting(10, 11), head: lasting(900, 901) }).differences, []);
@@ -69,6 +93,17 @@ describe('comparing the runs of both commits', () => {
 
 		assert.deepEqual([differences, head.marks[0].sendsElse], [['sent'], true]);
 		assert.deepEqual(compareRuns({ base: sends('1', '1'), head: sends('1', '1') }).differences, []);
+	});
+
+	it('finds a changed field beyond the part that is kept, next to an id that is new in every run', () => {
+		const sends = (...calls) =>
+			calls.map((whole) => run([madeCall('/a', 0, { sent: 'cut', whole, content: whole })]));
+		const write = (id, days) => JSON.stringify({ id, days });
+
+		assert.deepEqual(
+			compareRuns({ base: sends(write(1, 7), write(2, 7)), head: sends(write(3, 8), write(4, 8)) }).differences,
+			['sent'],
+		);
 	});
 
 	it('takes content that differs in every run of a commit for no difference between the two', () => {

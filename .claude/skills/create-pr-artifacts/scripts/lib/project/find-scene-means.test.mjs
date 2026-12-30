@@ -9,7 +9,7 @@ const folders = [];
 
 afterEach(() => folders.splice(0).forEach((folder) => rmSync(folder, { recursive: true, force: true })));
 
-/** Finds the means of a made-up project, which has the given text in each file. */
+/** Finds the means of a synthetic project, which has the given text in each file. */
 function meansOf(files, changed = []) {
 	const root = mkdtempSync(join(tmpdir(), 'scene-means-'));
 
@@ -51,7 +51,7 @@ describe('findSceneMeans', () => {
 		);
 	});
 
-	it('names changed tests of a page, scene scripts, made-up data and stories, the changed ones first', () => {
+	it('names changed tests of a page, scene scripts, synthetic data and stories, the changed ones first', () => {
 		const files = Object.fromEntries(
 			[
 				'e2e/touch.spec.ts',
@@ -71,7 +71,7 @@ describe('findSceneMeans', () => {
 			[
 				'Tests of a page that the pull request changes: e2e/touch.spec.ts',
 				'Scripts that set scenes: scripts/docs-screenshots.mjs',
-				'Made-up data: db/seeds.rb, spec/fixtures',
+				'Synthetic data: db/seeds.rb, spec/fixtures',
 				'Stories: src/B.stories.tsx, src/A.stories.tsx',
 			],
 		);

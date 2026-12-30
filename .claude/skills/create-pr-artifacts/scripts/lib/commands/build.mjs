@@ -18,6 +18,7 @@ import { ensurePrepared, serveSide } from '../project/workspace.mjs';
 import { opensPage, settle } from '../pull-request/applicability.mjs';
 import { chooseScreen } from '../pull-request/screen.mjs';
 import { questionsAbout } from '../pull-request/subjects.mjs';
+import { personalIn, requireSynthetic } from '../pull-request/synthetic-data.mjs';
 import { addedFiles, checkData, coversOf } from '../pull-request/validate-data.mjs';
 import { drawRecord, fileNameOf } from '../records/draw.mjs';
 import { keysOf } from '../records/keys.mjs';
@@ -116,6 +117,9 @@ async function findColours(record, { dir }, { getFile, canColour: isInstalled, r
 /** Keeps the record of an artifact, and draws its draft from that, after checking that it may be published. */
 async function draft(run, { name, form }, { measured, versions, served, video, review, covers, ...made }, services) {
 	const { dir } = run;
+
+	await requireSynthetic(services.commits, personalIn([form, measured, made.failures]), 'what the scripts recorded');
+
 	const plain = recordOf(name, { ...run, versions, served }, { form, measured });
 	const { syntax, isPlain } = await findColours(plain, run, services);
 	const record = keep(dir, name, { ...plain, pr: { ...plain.pr, syntax } });
@@ -243,7 +247,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 		terms: data.terms ?? [],
 		sources,
 	};
-	const live = createLive(settings, used);
+	const live = createLive(settings, { ...used, commits });
 	const results = {};
 	let looks = [];
 
@@ -286,7 +290,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 			}
 
 			results[name] = {
-				...(await attempt(step, measured, { ...used, getFile: commits.getFile, report })),
+				...(await attempt(step, measured, { ...used, commits, getFile: commits.getFile, report })),
 				...keys,
 				isRedrawn: Boolean(measured),
 			};

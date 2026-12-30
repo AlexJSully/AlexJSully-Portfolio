@@ -22,3 +22,6 @@ export const SHAPES = {
 	screen: { name: 'Screen', use: 'a page or another interface' },
 	person: { name: 'Person', use: 'a user or another person' },
 };
+
+/** The shapes that hold data. A diagram of the data has no other. */
+export const DATA_SHAPES = ['object', 'document', 'documents', 'database', 'disk', 'queue'];

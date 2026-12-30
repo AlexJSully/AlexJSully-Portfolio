@@ -3,10 +3,11 @@
 import { isStored, isTyped } from '../../lib/browser/capture.mjs';
 import { sayStep } from '../../lib/browser/say-step.mjs';
 import { nameThings } from '../../lib/browser/scene-setup.mjs';
+import { withoutBackticks } from '../../lib/core/text/code-span.mjs';
 import { markSamples } from '../diagram/sample.mjs';
 import { PORT, quote, serveCommands, setUp } from '../page/methods.mjs';
 import { holdCode } from '../text/code.mjs';
-import { MADE_UP, escapeHtml, inlineCode, plural, renderMadeUp, scrollable } from '../text/html.mjs';
+import { SYNTHETIC, escapeHtml, inlineCode, plural, renderSynthetic, scrollable } from '../text/html.mjs';
 import { renderFold, renderSection } from './section.mjs';
 
 /** Who runs a service, in the words of a reader. */
@@ -56,39 +57,39 @@ export function renderWay(item, run) {
 	return `<p class="way">${inlineCode(`${describeWay(item, run)}.`)}</p>`;
 }
 
-/** Names what was made up for a situation and can decide what comes out of it. */
-function listMadeUp({ services, files, scene }, { requests = [], page }) {
+/** Names what is synthetic for a situation and can decide what comes out of it. */
+function listSynthetic({ services, files, scene }, { requests = [], page }) {
 	const steps = page?.steps ?? [];
 
 	return [
-		...services.map(({ name }) => `made-up answers of ${name}`),
+		...services.map(({ name }) => `synthetic answers of ${name}`),
 		...(files.length > 0 ? ['files that were written for this page'] : []),
-		...(requests.some(({ body }) => body !== undefined) ? ['made-up content of its requests'] : []),
-		...(page && scene && scene.madeUp !== false ? ['a made-up scene'] : []),
-		...(steps.some(isStored) ? ['made-up saved data'] : []),
-		...(steps.some(isTyped) ? ['made-up text that is typed in'] : []),
+		...(requests.some(({ body }) => body !== undefined) ? ['synthetic content of its requests'] : []),
+		...(page && scene && scene.synthetic !== false ? ['a synthetic scene'] : []),
+		...(steps.some(isStored) ? ['synthetic saved data'] : []),
+		...(steps.some(isTyped) ? ['synthetic text that is typed in'] : []),
 	];
 }
 
 /**
- * Marks what comes out of a situation when it depends on something that was made up for the page.
+ * Marks what comes out of a situation when it depends on something that is synthetic for the page.
  *
- * @param {{ services: import('../../lib/runs/stand-in.mjs').Service[], files: { path: string }[], scene?: { madeUp?: boolean } }} given
+ * @param {{ services: import('../../lib/runs/stand-in.mjs').Service[], files: { path: string }[], scene?: { synthetic?: boolean } }} given
  *     The services that stand-ins play, the files that were added to both commits, and the scene of the pages.
  * @param {import('../../lib/runs/run-case.mjs').Case} item The situation.
- * @returns {string} HTML, empty when nothing was made up.
+ * @returns {string} HTML, empty when nothing is synthetic.
  */
-export function markMadeUp(given, item) {
-	const sources = listMadeUp(given, item);
+export function markSynthetic(given, item) {
+	const sources = listSynthetic(given, item);
 
 	return sources.length > 0
-		? renderMadeUp(`What comes out depends on ${new Intl.ListFormat('en-CA').format(sources)}.`)
+		? renderSynthetic(`What comes out depends on ${new Intl.ListFormat('en-CA').format(sources)}.`)
 		: '';
 }
 
 /** Returns the commands that play one situation. */
 function repeatCase({ title, command, requests, page }) {
-	const about = `# ${title.replaceAll('`', '')}`;
+	const about = `# ${withoutBackticks(title)}`;
 
 	if (command) {
 		return [about, command];
@@ -143,14 +144,14 @@ function repeatServices(services) {
  * @returns {import('../page/methods.mjs').Making} How it was made.
  */
 export function makingOf(run, { services, files, cases }, ran) {
-	const madeUp = new Set(cases.flatMap((item) => listMadeUp({ services, files, scene: run.scene }, item)));
+	const synthetic = new Set(cases.flatMap((item) => listSynthetic({ services, files, scene: run.scene }, item)));
 	const isServed = cases.some(({ requests, page }) => requests || page);
 	const paths = files.map(({ path }) => path);
 
 	return {
 		ran: [ran],
 		versions: run.versions,
-		madeUp: [...madeUp].map((text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`),
+		synthetic: [...synthetic].map((text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`),
 		commands: [
 			...setUp(run, run.app, paths),
 			...repeatServices(services),
@@ -173,7 +174,7 @@ export function countRuns(sides) {
 	return `${fewest === most ? '' : `${fewest} to `}${most} times`;
 }
 
-/** Writes an answer of a stand-in as JSON. Says only that a late one is late, because how late is made up as well. */
+/** Writes an answer of a stand-in as JSON. Says only that a late one is late, because nothing measured how late. */
 function writeAnswer({ afterMs, ...answer }) {
 	return `${JSON.stringify(answer)}${afterMs === undefined ? '' : ' // answers late'}`;
 }
@@ -191,8 +192,8 @@ export function renderServices(services, cases) {
 	}
 
 	const rows = services.map(
-		({ name, kind }) =>
-			`<li><strong>${escapeHtml(name)}</strong>, ${KINDS[kind]}, was played by a stand-in on this computer, with made-up answers.${kind === 'own' ? ' A call without such an answer reached the real code.' : ''}</li>`,
+		({ name, kind, why }) =>
+			`<li><strong>${escapeHtml(name)}</strong>, ${KINDS[kind]}, was played by a stand-in on this computer, with synthetic answers.${kind === 'own' ? ' A call without such an answer reached the real code.' : ''} ${inlineCode(why)}</li>`,
 	);
 	const outside = services.filter(({ kind }) => kind !== 'own');
 	const isOnPage = ({ hosts = [] }) => hosts.length > 0;
@@ -216,8 +217,8 @@ export function renderServices(services, cases) {
 	].join('\n\n');
 
 	return renderSection(
-		`Who answered the calls ${MADE_UP}`,
-		`<ul class="played">${rows.join('')}</ul><p class="muted">${limits.join(' ')}</p>${renderFold('The made-up answers', `<pre class="listing"${scrollable('The made-up answers')} translate="no">${escapeHtml(text)}</pre>`)}`,
+		`Who answered the calls ${SYNTHETIC}`,
+		`<ul class="played">${rows.join('')}</ul><p class="muted">${limits.join(' ')}</p>${renderFold('The synthetic answers', `<pre class="listing"${scrollable('The synthetic answers')} translate="no">${escapeHtml(text)}</pre>`)}`,
 	);
 }
 

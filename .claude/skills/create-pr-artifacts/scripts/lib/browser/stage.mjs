@@ -40,7 +40,7 @@ const KEY_FRAME_MS = 2000;
 /** The pointer's height in the video, in pixels. */
 const POINTER = 46;
 
-/** Room under the windows for the line that says which data is made up. */
+/** Room under the windows for the line that says which data is synthetic. */
 const NOTE_HEIGHT = 44;
 
 /**
@@ -393,7 +393,7 @@ async function findDifferences(page, clips, urls) {
 }
 
 /** Draws the frames and encodes them. Runs inside the page, so it uses nothing from this file. */
-async function drawFrames({ frames, stage, colours, madeUp, sources, pointer, bitrate, keyFrameMs }) {
+async function drawFrames({ frames, stage, colours, synthetic, sources, pointer, bitrate, keyFrameMs }) {
 	const { width, height, windows } = stage;
 	const canvas = new OffscreenCanvas(width, height);
 	const context = canvas.getContext('2d', { alpha: false });
@@ -581,8 +581,8 @@ async function drawFrames({ frames, stage, colours, madeUp, sources, pointer, bi
 			await drawScene(scene, 0);
 		}
 
-		if (madeUp) {
-			write(madeUp, 'italic 20px', colours.text, margin, height - 18);
+		if (synthetic) {
+			write(synthetic, 'italic 20px', colours.text, margin, height - 18);
 		}
 
 		const picture = new VideoFrame(canvas, { timestamp: Math.round(at) * 1000 });
@@ -613,17 +613,17 @@ async function drawFrames({ frames, stage, colours, madeUp, sources, pointer, bi
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {import('./record-scenes.mjs').Clip[][]} scenes The scenes in order, each with one clip, or two side by side. Scenes of both kinds can
  *     follow each other.
- * @param {{ madeUp?: string, bitrate?: number, colours?: StageColours }} [options] Which data in it is made up, which it says
+ * @param {{ synthetic?: string, bitrate?: number, colours?: StageColours }} [options] Which data in it is synthetic, which it says
  *     all the time, its quality in bits per second, and the colours around the windows.
  * @returns {Promise<{ webm: Buffer, seconds: number, ends: number[], cut: boolean, stillness: import('./measure-motion.mjs').Stillness, unused: string[] }>}
  *     The video, its length, when each scene ends, whether dead time was cut, how much of it stands still, and the titles
  *     of the scenes with a page on which nothing changes.
  */
-export async function makeVideo(browser, scenes, { madeUp, bitrate = BITRATE, colours = STANDARD } = {}) {
+export async function makeVideo(browser, scenes, { synthetic, bitrate = BITRATE, colours = STANDARD } = {}) {
 	const isPair = scenes.some((together) => together.length > 1);
 	const [one, two] = scenes.flat().some(isPhone) ? [ONE_PHONE, TWO_PHONES] : [ONE, TWO];
 	const layout = isPair ? two : one;
-	const stage = { ...layout, height: layout.height + (madeUp ? NOTE_HEIGHT : 0) };
+	const stage = { ...layout, height: layout.height + (synthetic ? NOTE_HEIGHT : 0) };
 	const clips = scenes.flat();
 	const sources = clips.map(({ frames }, clip) => frames.map((_, frame) => `http://localhost/${clip}/${frame}`));
 	const { page, close } = await openPage(browser, { viewport: { width: 400, height: 300 } });
@@ -672,7 +672,7 @@ export async function makeVideo(browser, scenes, { madeUp, bitrate = BITRATE, co
 			frames,
 			stage,
 			colours,
-			madeUp,
+			synthetic,
 			sources,
 			pointer: POINTER,
 			bitrate,

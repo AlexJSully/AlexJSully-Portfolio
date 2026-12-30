@@ -1,11 +1,12 @@
 // Renders the contract: a map from what callers have to what goes there instead, then each edit as code, and behind a
 // switch the definitions that prove it.
+import { renderChip } from '../colours/chip.mjs';
 import { readBoth } from '../page/methods.mjs';
 import { renderPage } from '../page/page.mjs';
 import { CHOICES_STYLE, renderChoices } from '../parts/compare.mjs';
 import { renderFold, renderSection } from '../parts/section.mjs';
 import { BAR_HEIGHT, VIEWER_STYLE, renderViewer } from '../parts/viewer.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp } from '../text/html.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural } from '../text/html.mjs';
 import { renderLink } from '../text/link.mjs';
 import { LINES_STYLE, renderEdit } from '../text/marked-lines.mjs';
 import {
@@ -60,7 +61,7 @@ const STYLE = `
  * @property {string} [use] What goes there instead. An edit without it leaves `find` out.
  * @property {string} [action] What a caller has to do.
  * @property {{ before?: string, after?: string, file?: string }} [calls] The code of a caller before and after, and the file
- *     that both are from. Without one, the code is made up.
+ *     that both are from. Without one, the code is an example. A call whose result alone differs has no `after`.
  * @property {string} [ifNothing] What happens to code that stays as it is.
  * @property {Definition} [before] Where base defines it. A new one has none.
  * @property {Definition} [after] Where head defines it. A removed one has none.
@@ -127,17 +128,13 @@ function renderLeft(pr, { left }) {
 		: '<p>The old name is nowhere else in this repository. Not searched: changelogs, generated files, and folders with built, installed or hidden files other than <code translate="no">.github</code>.</p>';
 }
 
-/** Says where the code of a caller is from, or that it is made up. */
-function renderOrigin(pr, { notice, calls: { file } }) {
+/** Says where the code of a caller is from, or that it is an example. */
+function renderOrigin(pr, { calls: { file } }) {
 	if (file) {
 		return `<p class="links">This code is from ${renderLink(pr, fileUrl(pr.repo, pr.headSha, file), `<code translate="no">${escapeHtml(file)}</code>`)}</p>`;
 	}
 
-	return renderMadeUp(
-		notice === 'result'
-			? 'This code of a caller is an example, and what comes out of it was not recorded from a run.'
-			: 'This code of a caller is an example, not from a real project.',
-	);
+	return `<p class="synthetic">${renderChip('made', 'Example')} <span>This code of a caller was written for this page. It uses names of the definitions below.</span></p>`;
 }
 
 /** Returns the language of the code of a caller: that of its file, or else that of what it calls. */
@@ -155,7 +152,7 @@ function renderEntry(pr, entry, number) {
 		: '';
 
 	return `<article class="edit" id="edit-${number}" tabindex="-1"><div class="row"><h4>${inlineCode(action)}</h4>${renderNotice(notice)}</div>
-<div class="own">${renderOrigin(pr, entry)}${renderEdit(calls.before, calls.after, { name: `Your code before and after, change ${number}`, ...callPlaces(entry) })}<p><strong>If you change nothing:</strong> ${inlineCode(ifNothing)}</p>${after ? `<p class="links">${linkTo(pr, 'New definition', pr.headSha, after)}</p>` : ''}</div>
+<div class="own">${renderOrigin(pr, entry)}${renderEdit(calls.before, notice === 'result' ? calls.before : calls.after, { name: notice === 'result' ? `Your code, which stays the same, change ${number}` : `Your code before and after, change ${number}`, ...callPlaces(entry) })}<p><strong>If you change nothing:</strong> ${inlineCode(ifNothing)}</p>${after ? `<p class="links">${linkTo(pr, 'New definition', pr.headSha, after)}</p>` : ''}</div>
 <div class="proof"><p>${inlineCode(what)}</p>${renderEdit(before?.signature, after?.signature, { name: `Definition before and after, change ${number}`, before: before && { path: before.file }, after: after && { path: after.file } })}<p class="row links">${renderLinks(pr, entry)}</p>${still}${renderLeft(pr, entry)}</div></article>`;
 }
 
@@ -249,9 +246,6 @@ export function renderContract(pr, { summary, entries }) {
 					? ['Scripts searched the commit after the change for each name that is gone.']
 					: []),
 			),
-			madeUp: asking.some(({ calls }) => !calls.file)
-				? ['The code of callers, wherever this page does not name the file that it is from.']
-				: [],
 		},
 	});
 }

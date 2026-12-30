@@ -40,7 +40,7 @@ describe('describeResults', () => {
 	});
 
 	it('says which screen was chosen and why, when an artifact opens a page', async () => {
-		const page = { covers: ['menu'], path: '/', input: 'No data.', madeUp: null, leavesOut: 'Nothing.' };
+		const page = { covers: ['menu'], path: '/', input: 'No data.', synthetic: null, leavesOut: 'Nothing.' };
 		const withPage = { ...DATA, performance: { chosen: 'asked', note: 'x[^parser]', page } };
 		const asked = { ...DATA.change, screen: { show: 'phone', reason: 'The user asked for it.' } };
 		const shownFor = async (data, isMobileApp) => {

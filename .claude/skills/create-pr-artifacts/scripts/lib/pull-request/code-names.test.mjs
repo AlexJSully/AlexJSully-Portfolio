@@ -44,6 +44,8 @@ describe('quoteNames', () => {
 		['`hasFolder` turns true, and hasFolder stays.', '`hasFolder` turns true, and `hasFolder` stays.'],
 		['Some are gone. keep takes it, to keep it.', 'Some are gone. `keep` takes it, to keep it.'],
 		['On macOS it is kept.', 'On macOS it is kept.'],
+		['It gives `isOn ? keep : entry` now. keep stays.', 'It gives `isOn ? keep : entry` now. `keep` stays.'],
+		['It is kept.[^hasFolder] It stops.', 'It is kept.[^hasFolder] It stops.'],
 	]) {
 		it(`writes ${expected}`, () => assert.equal(quoteNames(text, LINES), expected));
 	}

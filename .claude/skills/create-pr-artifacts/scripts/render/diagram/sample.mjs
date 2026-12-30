@@ -1,6 +1,10 @@
-// Shows made-up data as it is at one box, with a sign on each line that is gone, new or moved.
-import { escapeHtml } from '../text/html.mjs';
+// Shows data as it is at one box, with a sign on each line that is gone, new or moved.
+import { roomOf } from '../../lib/core/text/text-room.mjs';
+import { escapeHtml, inlineCode } from '../text/html.mjs';
 import { renderBothSides } from './focus.mjs';
+
+/** The most lines of data in one box, and the most characters in a line. */
+export const SAMPLE = { lines: 8, characters: 36 };
 
 /** The sign of a line that is gone or moved, in the version before, and of one that is new or moved, in the one after. */
 const SIGNS = { removed: '−', added: '+' };
@@ -87,9 +91,11 @@ function matchLines(before, after) {
 
 /**
  * Returns the lines of both versions of a sample, each with whether the other version lacks it at that place in the
- * order. Nothing is marked when the box is on one side only, because the box itself says so.
+ * order. Nothing is marked when the box is on one side only, because the box itself says so, and no words are that stand
+ * where a box holds no data.
  *
- * @param {({ sample?: string[] } | null)[]} faces The box before and after. A diagram without a comparison has one.
+ * @param {({ sample?: string[], isEmpty?: boolean } | null)[]} faces The box before and after. A diagram without a
+ *     comparison has one.
  * @returns {[SampleLine[], SampleLine[]]} The lines before and after.
  */
 export function markSamples([before, after]) {
@@ -97,11 +103,57 @@ export function markSamples([before, after]) {
 	const matches = matchLines(older, newer);
 	const mark = (lines, side, change) => {
 		const kept = new Set(matches.map((pair) => pair[side]));
+		const isPlain = !before || !after || [before, after][side].isEmpty;
 
-		return lines.map((text, index) => (!before || !after || kept.has(index) ? { text } : { text, change }));
+		return lines.map((text, index) => (isPlain || kept.has(index) ? { text } : { text, change }));
 	};
 
 	return [mark(older, 0, 'removed'), mark(newer, 1, 'added')];
+}
+
+/** Returns a text that is no longer than a line of a box, with a sign where it is cut. */
+function cutText(text) {
+	const fits = (part) => roomOf(part, { isMonospace: true }) <= SAMPLE.characters;
+
+	if (fits(text)) {
+		return text;
+	}
+
+	const characters = [...text];
+
+	while (!fits(`${characters.join('')}…`)) {
+		characters.pop();
+	}
+
+	return `${characters.join('')}…`;
+}
+
+/**
+ * Returns the lines of both versions of a sample that fit in a box of a diagram: those around the first one that differs.
+ *
+ * @param {({ sample?: string[] } | null)[]} faces The box before and after.
+ * @returns {[SampleLine[], SampleLine[]]} The lines before and after, with a sign in place of what is left out.
+ */
+export function shortenSamples(faces) {
+	const versions = markSamples(faces);
+	const differing = versions.map((lines) => lines.findIndex(({ change }) => change)).filter((index) => index >= 0);
+	const first = Math.min(...differing, Infinity);
+
+	return versions.map((lines) => {
+		const last = Math.max(0, lines.length - SAMPLE.lines);
+		const start = Number.isFinite(first) ? Math.min(Math.max(0, first - 1), last) : 0;
+		const shown = lines.slice(start, start + SAMPLE.lines).map((line) => ({ ...line, text: cutText(line.text) }));
+
+		if (start > 0) {
+			shown[0] = { text: '…' };
+		}
+
+		if (start < last) {
+			shown[shown.length - 1] = { text: '…' };
+		}
+
+		return shown;
+	});
 }
 
 /** Returns a line with its sign, or with the same room where it has none. */
@@ -140,5 +192,5 @@ export function renderSample(title, { faces }) {
 		lines.length > 0 ? renderLines(lines) : '<p class="muted">Nothing.</p>',
 	);
 
-	return `<div class="samples"><h4>${escapeHtml(title)}</h4>${renderBothSides(older, newer)}</div>`;
+	return `<div class="samples"><h4>${inlineCode(title)}</h4>${renderBothSides(older, newer)}</div>`;
 }

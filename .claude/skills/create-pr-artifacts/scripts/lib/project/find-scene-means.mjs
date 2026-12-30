@@ -19,7 +19,7 @@ const IS_CASE = /[._-](?:test|spec|cy|stories)\.|_test\.\w+$|(?:^|\/)test_[^/]+$
 const IS_PAGE_TEST = /(?:^|\/)(?:e2e|cypress|playwright|integration|browser|system|features)\/|\.(?:e2e|cy)\./i;
 const IS_STORY = /\.stories\.\w+$/;
 
-/** A file or folder with made-up data. The first group is what to name. */
+/** A file or folder with synthetic data. The first group is what to name. */
 const FIXTURE =
 	/^((?:.*\/)?(?:fixtures?|__fixtures__|seeds?|seeders|factories|testdata|test-data)(?=\/)|(?:.*\/)?seeds?\.\w+$)/i;
 
@@ -138,7 +138,7 @@ export function findSceneMeans(root, changed) {
 			'Scripts that set scenes',
 			paths.filter((path) => SCENE_SCRIPT.test(path) && CODE.test(path)),
 		),
-		...line('Made-up data', paths.map((path) => FIXTURE.exec(path)?.[1]).filter(Boolean)),
+		...line('Synthetic data', paths.map((path) => FIXTURE.exec(path)?.[1]).filter(Boolean)),
 		...line(
 			'Stories',
 			first(

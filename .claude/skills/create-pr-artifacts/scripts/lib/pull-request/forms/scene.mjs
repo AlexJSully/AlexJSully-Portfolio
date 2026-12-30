@@ -1,6 +1,6 @@
 // The scene that every page of the data starts from, and its checks.
 import { checkCommand } from './checker.mjs';
-import { checkInput } from './made-up.mjs';
+import { checkInput } from './input.mjs';
 
 /** The most characters of each part, and the most things. */
 const MAX_ABOUT = 200;
@@ -54,7 +54,7 @@ function checkTexts(check, values, path, max) {
 export const scene = {
 	form: {
 		about: '',
-		madeUp: true,
+		synthetic: true,
 		files: [],
 		start: '',
 		store: {},
@@ -64,7 +64,7 @@ export const scene = {
 		moved: '',
 	},
 	rules: [
-		`\`scene\` puts every page that an artifact opens into one state before the first step, on both commits. Give it when steps act on a picture, such as a canvas, a map or a chart, or when the state is random, saved or slow to reach. Else leave it out. \`about\` tells the reader what is put in place. \`madeUp\` is true when that data is invented, which the page then says, and false when it is that of the project's own \`files\`. Take the rest from the project's own tests and scripts: \`start\` serves the build or mode with the test hooks, with {port}; \`store\` is saved data by key; \`set\` is a script that puts the same data and view in place and holds them still; \`ready\` is an expression that is true once it is. \`things\` names up to ${MAX_THINGS} targets, each with an expression of its place in the window now, as an element or {x, y} in CSS pixels. A step takes the name as its selector, and a drag also as its value.`,
+		`\`scene\` puts every page that an artifact opens into one state before the first step, on both commits. Give it when steps act on a picture, such as a canvas, a map or a chart, or when the state is random, saved or slow to reach. Else leave it out. \`about\` tells the reader what is put in place. \`synthetic\` is true for data that you wrote, which the page then says, and false for what the project's own \`files\` put there. Never put saved data of a person or an account in place. Take the rest from the project's own tests and scripts: \`start\` serves the build or mode with the test hooks, with {port}; \`store\` is saved data by key; \`set\` is a script that puts the same data and view in place and holds them still; \`ready\` is an expression that is true once it is. \`things\` names up to ${MAX_THINGS} targets, each with an expression of its place in the window now, as an element or {x, y} in CSS pixels. A step takes the name as its selector, and a drag also as its value.`,
 		'`build` refuses a visual diff, a demo or a performance `page` whose things start in different places, or whose step touches something else on base. It does not compare the starts of a `network` or `bug-fix` page. Give `moved` only when the change itself moves them. When nothing can line the two up, skip that artifact and say why.',
 	],
 	/** Checks the filled-in scene. */
@@ -74,7 +74,7 @@ export const scene = {
 		const { store, set, ready, start } = data;
 
 		check.statement(data.about, `${path}.about`, MAX_ABOUT, { beside: setupOf(data) });
-		await checkInput(check, data, { madeUp: `${path}.madeUp`, files: `${path}.files` }, getFile);
+		await checkInput(check, data, { synthetic: `${path}.synthetic`, files: `${path}.files` }, getFile);
 
 		if (data.start) {
 			checkCommand(check, data.start, `${path}.start`);

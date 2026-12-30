@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { markSamples, renderSample, signLine } from './sample.mjs';
+import { markSamples, renderSample, shortenSamples, signLine } from './sample.mjs';
 
 describe('markSamples', () => {
+	it('marks no words that stand where a box holds no data', () => {
+		const faces = [{ sample: ['total: 1'] }, { sample: ['✕ Refused'], isEmpty: true }];
+
+		assert.deepEqual(markSamples(faces), [[{ text: 'total: 1', change: 'removed' }], [{ text: '✕ Refused' }]]);
+	});
+
 	it('marks each line that the other version lacks, and counts a repeated line', () => {
 		const [, lines] = markSamples([{ sample: ['id: 1', 'x'] }, { sample: ['id: 1', 'x', 'x'] }]);
 
@@ -68,5 +74,37 @@ describe('renderSample', () => {
 			renderSample('Input', { faces: [{}, { sample: ['x'] }] }),
 			/Before<\/h4><p class="muted">Nothing\.[\s\S]*After<\/h4>[\s\S]*<span class="added">\+ x</,
 		);
+	});
+});
+
+describe('shortenSamples', () => {
+	const record = (changed) => ['{', ...Array.from({ length: 18 }, (_, index) => `  "f${index}": 1,`), changed, '}'];
+	const textsOf = (lines) => lines.map(({ text }) => text);
+
+	it('keeps data that fits in a box as it is', () => {
+		const faces = [{ sample: ['a', 'b'] }, { sample: ['a', 'c'] }];
+
+		assert.deepEqual(shortenSamples(faces), markSamples(faces));
+	});
+
+	it('shows the lines around the first one that differs', () => {
+		const [before, after] = shortenSamples([{ sample: record('  "x": 1') }, { sample: record('  "x": 2') }]);
+
+		assert.equal(after.length, 8);
+		assert.equal(after[0].text, '…');
+		assert.deepEqual(after.at(-2), { text: '  "x": 2', change: 'added' });
+		assert.deepEqual(before.at(-2), { text: '  "x": 1', change: 'removed' });
+	});
+
+	it('starts at the top where nothing differs, and says that more follows', () => {
+		const [lines] = shortenSamples([{ sample: record('  "x": 1') }]);
+
+		assert.deepEqual([lines[0].text, lines.at(-1).text, lines.length], ['{', '…', 8]);
+	});
+
+	it('cuts a line that is wider than a box', () => {
+		const [lines] = shortenSamples([{ sample: ['x'.repeat(80), '\u6f22'.repeat(40)] }]);
+
+		assert.deepEqual(textsOf(lines), [`${'x'.repeat(35)}…`, `${'\u6f22'.repeat(17)}…`]);
 	});
 });

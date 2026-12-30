@@ -80,7 +80,7 @@ describe('checkOnCamera', () => {
 		['mytool --lang node demo/in.js', 'demo/in.js'],
 		['npm run report -- demo/workspace', 'demo/workspace/package.json'],
 	]) {
-		it(`takes \`${command}\`, which only gets made-up input, once a viewer has seen that`, async () => {
+		it(`takes \`${command}\`, which only gets synthetic input, once a viewer has seen that`, async () => {
 			const folder = file.slice(0, file.lastIndexOf('/'));
 
 			assert.deepEqual(await problemsWith([{ ...INPUT, path: folder }, cli(command)], [file]), []);
@@ -258,7 +258,7 @@ describe('checkOnCamera', () => {
 		);
 	});
 
-	it('takes made-up data in a variable, whatever its text says', async () => {
+	it('takes synthetic data in a variable, whatever its text says', async () => {
 		const files = [{ path: 'demo/in.txt', text: 'echo hello' }];
 
 		assert.deepEqual(await problemsWith([cli('mytool')], files, { env: { INPUT: 'demo/in.txt' } }), []);

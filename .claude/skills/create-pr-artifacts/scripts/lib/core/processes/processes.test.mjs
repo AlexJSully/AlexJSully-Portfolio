@@ -77,6 +77,13 @@ describe('run', () => {
 		assert.ok(result.ms < 5000, `${result.ms} ms`);
 		assert.notEqual(result.status, 0);
 	});
+
+	it('gives no exit code to a program that ends well only because it was stopped', async () => {
+		const waiting = "process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000)";
+		const { status, timedOut } = await run(NODE, ['-e', waiting], { timeoutMs: 500 });
+
+		assert.deepEqual([status, timedOut], [null, true]);
+	});
 });
 
 describe('run, with a program that leaves something running', () => {

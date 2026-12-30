@@ -23,8 +23,11 @@ const EXTENSION = 'github/gh-pr-artifact';
  * @returns {Promise<import('../core/processes/processes.mjs').RunResult>} The result.
  */
 
+/** The one host that has the Artifacts tab. */
+const HOST = 'github.com';
+
 /** @type {Gh} */
-export const runGh = (args, options) => run('gh', args, options);
+export const runGh = (args, options) => run('gh', args, { ...options, env: { ...process.env, GH_HOST: HOST } });
 
 /**
  * Checks that everything a run needs is installed and signed in, naming the command that fixes each
@@ -40,7 +43,10 @@ export async function checkRequirements(gh = runGh, nodeVersion = process.versio
 		problems.push(`Node.js ${MIN_NODE_MAJOR} or later is needed, and this is ${nodeVersion}: https://nodejs.org`);
 	}
 
-	const [auth, extensions] = await Promise.all([gh(['auth', 'status']), gh(['extension', 'list'])]);
+	const [auth, extensions] = await Promise.all([
+		gh(['auth', 'status', '--hostname', HOST]),
+		gh(['extension', 'list']),
+	]);
 
 	if (auth.missing) {
 		problems.push('GitHub CLI is not installed: https://cli.github.com');
@@ -71,7 +77,7 @@ export async function resolvePullRequest(reference, repo, gh = runGh) {
 	const url = /^https:\/\/([^/]+)\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/.exec(reference ?? '');
 
 	if (url) {
-		if (url[1] !== 'github.com') {
+		if (url[1] !== HOST) {
 			throw new CliError(`Pull request artifacts exist on github.com only, not on ${url[1]}.`, EXIT.usage);
 		}
 

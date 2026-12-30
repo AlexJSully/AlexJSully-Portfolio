@@ -39,10 +39,26 @@ describe('measureBugFix', () => {
 
 		assert.equal(
 			summary,
-			'"Pay": wrong in 2 of 2 runs before, right in all 2 after; "Name": right on both commits',
+			'"Pay": wrong in 3 of 3 runs before, right in all 3 after; "Name": right on both commits',
 		);
 		assert.match(text, /line of <mark>base<\/mark>.*line of <mark>head<\/mark>/s);
 		assert.deepEqual(review, []);
+	});
+
+	it('marks what differs only when the pull request says that both are the same lines', async () => {
+		const { run } = example.live;
+		const { files } = run;
+		const cases = [{ covers: ['a'], title: 'Pay', command, expect: { has: 'total 15' } }];
+		const textFor = async (patch) => {
+			run.files = [{ path: 'a.js', status: 'modified', patch }];
+
+			return (await make(cases)).text;
+		};
+
+		assert.match(await textFor('@@ -1 +1 @@\n-line of base\n+line of head'), /line of <mark>base<\/mark>/);
+		assert.doesNotMatch(await textFor(''), /line of <mark>/);
+
+		run.files = files;
 	});
 
 	it('refuses a fault that the base commit does not have, or that the head commit still has', async () => {
@@ -54,7 +70,7 @@ describe('measureBugFix', () => {
 		);
 		await assert.rejects(
 			expecting({ has: 'total 20' }),
-			/wrong on the head commit in 2 of 2 runs.*Not met: Shows `total 20`/s,
+			/wrong on the head commit in 3 of 3 runs.*Not met: Shows `total 20`/s,
 		);
 		await assert.rejects(
 			expecting({ has: 'total 15' }, { control: 'x' }),
@@ -75,11 +91,18 @@ describe('measureBugFix', () => {
 
 		await assert.rejects(
 			make([{ covers: ['a'], title: 'Pay', command: 'node b.cjs', expect: { has: 'total 15' } }]),
-			/"Pay" is wrong on the head commit in 1 of 2 runs/,
+			/"Pay" is wrong on the head commit in 1 of 3 runs/,
 		);
 		await assert.rejects(
 			make([{ control: 'It stays.', title: 'Old', command, expect: { has: 'total 10' } }]),
-			/"Old" is wrong on the head commit in 2 of 2 runs/,
+			/"Old" is wrong on the head commit in 3 of 3 runs/,
+		);
+
+		writeFileSync(join(dir, 'base', 'c.cjs'), everyOther.replaceAll('../runs', '../runs-of-base'));
+		writeFileSync(join(dir, 'head', 'c.cjs'), "console.log('total 15')");
+		await assert.rejects(
+			make([{ control: 'It stays.', title: 'Now and then', command: 'node c.cjs', expect: { has: 'total 15' } }]),
+			/was wrong on the base commit\..*Not met: Shows `total 15`\. It came to:\ntotal 10/s,
 		);
 	});
 

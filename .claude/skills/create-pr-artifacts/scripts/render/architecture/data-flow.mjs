@@ -1,10 +1,13 @@
 // Renders what a change does to data: the fields of each record, and where each one goes.
+import { roomOf } from '../../lib/core/text/text-room.mjs';
 import { compareRecord } from '../../lib/pull-request/record-changes.mjs';
+import { linesOf } from '../../lib/runs/read-stages.mjs';
 import { labelOf, shownFace } from '../diagram/diagram.mjs';
 import { renderJump, renderVersions } from '../diagram/focus.mjs';
-import { renderSample } from '../diagram/sample.mjs';
+import { SAMPLE, renderSample } from '../diagram/sample.mjs';
 import { renderSection } from '../parts/section.mjs';
-import { escapeHtml, inlineCode, renderMadeUp, scrollable } from '../text/html.mjs';
+import { escapeHtml, inlineCode, scrollable } from '../text/html.mjs';
+import { STEPS } from './record-steps.mjs';
 
 /** The sign, the word and the colour of each way in which a field changes. */
 const STATUS = {
@@ -23,7 +26,6 @@ export const DATA_STYLE = `
 .fields th[scope=row]{font-weight:600;white-space:nowrap}
 .fields .altered{color:var(--changed)}
 .fields .is-same th,.fields .is-same td{color:var(--muted)}
-.example{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .records{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:18px;align-items:start}
 .linked{display:grid;gap:8px;margin-top:4px;padding-top:10px;border-top:1px solid var(--line)}
 .linked .move{justify-self:start}
@@ -36,9 +38,7 @@ function renderField(field) {
 		return '<td class="muted">none</td>';
 	}
 
-	const example = field.example ? `<span class="example">such as ${escapeHtml(field.example)}</span>` : '';
-
-	return `<td><code translate="no">${escapeHtml(field.name)}</code>: <code translate="no">${escapeHtml(field.type)}</code>${example}</td>`;
+	return `<td><code translate="no">${escapeHtml(field.name)}</code>: <code translate="no">${escapeHtml(field.type)}</code></td>`;
 }
 
 /** Says what happens to the whole record. */
@@ -63,11 +63,60 @@ function renderRecord(record) {
 	return `<div class="scroll"${scrollable(`Fields of ${record.name}`)}><table class="fields"><caption>${describeRecord(record)}</caption><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
-/** Says that the examples are not real, when there are any. */
-function noteExamples(records) {
-	const fields = records.flatMap(({ before, after }) => [...(before?.fields ?? []), ...(after?.fields ?? [])]);
+/** Splits a text into lines that fit in a box. */
+function wrapText(text) {
+	const lines = [''];
 
-	return fields.some(({ example }) => example) ? renderMadeUp('The examples show the form of each field.') : '';
+	for (const word of text.split(/\s+/)) {
+		const joined = `${lines.at(-1)} ${word}`.trim();
+
+		if (roomOf(joined, { isMonospace: true }) <= SAMPLE.characters) {
+			lines[lines.length - 1] = joined;
+		} else {
+			lines.push(word);
+		}
+	}
+
+	return lines;
+}
+
+/** Returns what a box holds of one record after a stage: its data, or words that say why it is not there. */
+function contentAt({ is, reason, value }, key) {
+	if (value) {
+		return { sample: linesOf(value, key) };
+	}
+
+	const [sign, words] = STEPS[is];
+
+	return {
+		sample: [`${sign} ${words}`.trim(), ...(reason === undefined ? [] : wrapText(reason))],
+		isEmpty: true,
+	};
+}
+
+/**
+ * Returns the diagram of the data with what the run recorded in its boxes.
+ *
+ * @template {{ before: import('../diagram/diagram.mjs').Graph, after: import('../diagram/diagram.mjs').Graph }} Data
+ * @param {Data} data The diagram.
+ * @param {{ record: ReturnType<typeof import('../../lib/runs/read-stages.mjs').followRecords>[number], reads: { box: string, text: string }[], key: string }} run
+ *     The record that the boxes follow, what the code reads beside it, and the field that names a record.
+ * @returns {Data} The diagram, with a `sample` in each box.
+ */
+export function fillBoxes(data, { record, reads, key }) {
+	const fill = (graph, side) => ({
+		...graph,
+		nodes: graph.nodes.map((node) => {
+			const read = reads.find(({ box }) => box === node.id);
+
+			return {
+				...node,
+				...(read ? { sample: read.text.trimEnd().split('\n') } : contentAt(record[side][node.id], key)),
+			};
+		}),
+	});
+
+	return { ...data, before: fill(data.before, 'base'), after: fill(data.after, 'head') };
 }
 
 /**
@@ -101,7 +150,7 @@ export function renderCarried(edges, records) {
 		return '';
 	}
 
-	return `<div class="records">${shown.map(renderRecord).join('')}</div>${noteExamples(shown)}`;
+	return `<div class="records">${shown.map(renderRecord).join('')}</div>`;
 }
 
 /** Renders the data that goes into a step and the data that comes out of it. */
@@ -161,7 +210,7 @@ function renderDestinations({ nodes, edges }, records) {
 		const count = isAdded ? 'by one more arrow' : 'by one arrow fewer';
 		const name = records.find(({ id }) => id === record)?.name ?? 'Data';
 
-		return `<li><strong class="${change}">${isAdded ? '+' : '−'}</strong> ${escapeHtml(name)} ${isBeside ? 'goes' : goes} from ${escapeHtml(labelOf(nodes, from))} to ${escapeHtml(labelOf(nodes, to))}${isBeside ? ` ${count}` : ''}</li>`;
+		return `<li><strong class="${change}">${isAdded ? '+' : '−'}</strong> ${escapeHtml(name)} ${isBeside ? 'goes' : goes} from ${inlineCode(labelOf(nodes, from))} to ${inlineCode(labelOf(nodes, to))}${isBeside ? ` ${count}` : ''}</li>`;
 	});
 
 	return items.length > 0 ? `<h3>Where it goes</h3><ul class="flows">${items.join('')}</ul>` : '';
@@ -183,6 +232,6 @@ export function renderDataChanges(merged, records) {
 
 	return renderSection(
 		'What changes in the data',
-		`${destinations}<div class="records">${records.map(renderRecord).join('')}</div>${noteExamples(records)}`,
+		`${destinations}<div class="records">${records.map(renderRecord).join('')}</div>`,
 	);
 }

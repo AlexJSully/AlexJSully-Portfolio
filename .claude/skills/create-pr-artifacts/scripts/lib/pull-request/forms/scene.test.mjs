@@ -6,7 +6,7 @@ import { thingsOf } from './scene.mjs';
 
 const scene = {
 	about: 'A town with one depot',
-	madeUp: true,
+	synthetic: true,
 	store: { seen: '1' },
 	set: 'game.look(0)',
 	things: THINGS,
@@ -39,7 +39,7 @@ describe('scene', () => {
 	});
 
 	it('refuses a scene that says nothing, puts nothing in place, or names a thing as a selector', async () => {
-		assert.deepEqual(await problemsOf({ scene: { about: '', madeUp: true } }), [
+		assert.deepEqual(await problemsOf({ scene: { about: '', synthetic: true } }), [
 			'scene.about: needs text',
 			'scene: puts nothing in place; give it `store`, `set` or `things`, or leave it out',
 		]);
@@ -50,13 +50,13 @@ describe('scene', () => {
 		assert.match((await problemsOf({ scene: { ...scene, start: 'git push' } })).join(), /scene\.start: may only/);
 	});
 
-	it('has a demo say that what the scene puts in place is made up', async () => {
+	it('has a demo say that what the scene puts in place is synthetic', async () => {
 		const open = { kind: 'ui', title: 'Drag', path: '/', steps: [DRAG], shows: SHOWS };
 		const { demo } = demoOf(open);
 
 		assert.match(
-			(await problemsOf({ scene, demo: { ...demo, files: [], madeUp: undefined } })).join(),
-			/demo\.madeUp: is missing/,
+			(await problemsOf({ scene, demo: { ...demo, files: [], synthetic: undefined } })).join(),
+			/demo\.synthetic: is missing/,
 		);
 	});
 });

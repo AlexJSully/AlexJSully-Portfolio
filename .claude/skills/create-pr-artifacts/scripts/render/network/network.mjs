@@ -1,5 +1,6 @@
 // Renders the network calls of both commits: what differs in words and figures, then every call by its order. No time of an
 // answer is shown, because stand-ins give them.
+import { withoutBackticks } from '../../lib/core/text/code-span.mjs';
 import { sentOf } from '../../lib/runs/compare-runs.mjs';
 import { placeCalls } from '../../lib/runs/place-calls.mjs';
 import { MAX_SENT } from '../../lib/runs/stand-in.mjs';
@@ -12,7 +13,7 @@ import {
 	countRuns,
 	cutOutputs,
 	makingOf,
-	markMadeUp,
+	markSynthetic,
 	renderAdded,
 	renderServices,
 	renderWay,
@@ -128,16 +129,16 @@ function nameEnd({ exit, statuses, failed }) {
 	return `Status ${statuses.map((status) => status || 'none').join(', then ')}`;
 }
 
-/** Shows what came out for whoever caused the calls, with a mark when that depends on something made up. */
-function renderResult({ title, base, head, differences }, madeUp) {
-	const textOf = ({ outcome }) => `${nameEnd(outcome).replaceAll('`', '')}\n${outcome.text}`.trim();
+/** Shows what came out for whoever caused the calls, with a mark when that depends on something synthetic. */
+function renderResult({ title, base, head, differences }, synthetic) {
+	const textOf = ({ outcome }) => `${withoutBackticks(nameEnd(outcome))}\n${outcome.text}`.trim();
 	const isSame = !differences.includes('outcome') && textOf(base) === textOf(head);
 	const { before, after } = cutOutputs(textOf(base), textOf(head));
 	const name = `What comes out, before and after: ${title}`;
 
 	return isSame
-		? renderFold('What comes out is the same', `${madeUp}${renderEdit(after, after, { name })}`)
-		: `<div class="result"><h3>What comes out</h3>${madeUp}${renderEdit(before, after, { name })}</div>`;
+		? renderFold('What comes out is the same', `${synthetic}${renderEdit(after, after, { name })}`)
+		: `<div class="result"><h3>What comes out</h3>${synthetic}${renderEdit(before, after, { name })}</div>`;
 }
 
 /** Says how to read the drawing of the calls. */
@@ -163,7 +164,7 @@ function renderCase(run, item, { hasNames, given }, isFirst) {
 		steps: Math.max(1, ...[base, head].map(({ calls }) => placeCalls(calls).steps)),
 		names: hasNames,
 	};
-	const calls = `${renderFigures(item)}<div class="falls">${renderWaterfall('base', base, scale)}${renderWaterfall('head', head, scale)}</div>${renderSigns(item)}${renderAddresses(item, nameOf)}${renderSent(item, nameOf)}${renderResult(item, markMadeUp(given, item))}`;
+	const calls = `${renderFigures(item)}<div class="falls">${renderWaterfall('base', base, scale)}${renderWaterfall('head', head, scale)}</div>${renderSigns(item)}${renderAddresses(item, nameOf)}${renderSent(item, nameOf)}${renderResult(item, markSynthetic(given, item))}`;
 
 	return renderSection(
 		inlineCode(item.title),

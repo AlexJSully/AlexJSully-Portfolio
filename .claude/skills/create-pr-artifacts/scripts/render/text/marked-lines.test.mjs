@@ -23,6 +23,17 @@ describe('compareWords', () => {
 	});
 });
 
+describe('compareWords, with characters beyond the usual ones', () => {
+	it('keeps an emoji whole', () => {
+		const { after } = compareWords('Saved 😀', 'Saved 😁');
+
+		assert.deepEqual(after, [
+			{ text: 'Saved ', isChanged: false },
+			{ text: '😁', isChanged: true },
+		]);
+	});
+});
+
 describe('renderEdit', () => {
 	it('shows one line that changes, with a mark on what differs', () =>
 		assert.deepEqual(linesOf(renderEdit("load('a')", "read('a')")), [

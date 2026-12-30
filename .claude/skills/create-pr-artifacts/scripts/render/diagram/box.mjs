@@ -1,14 +1,15 @@
 // Draws a box of a diagram: its shape, its text, and the data in it.
+import { withoutBackticks } from '../../lib/core/text/code-span.mjs';
+import { roomOf } from '../../lib/core/text/text-room.mjs';
 import { escapeHtml } from '../text/html.mjs';
-import { markSamples, signLine } from './sample.mjs';
+import { shortenSamples, signLine } from './sample.mjs';
 import { LINE, drawShape, round, sizeOfShape, textAreaOf } from './shapes.mjs';
 
-/** Width of the text in a box, and the most that the lines of a sample give it, in pixels. */
-const TEXT_WIDTH = 156;
-const SAMPLE_WIDTH = 280;
-
-/** About how wide a character of each style is, in pixels. */
+/** About how wide a small letter of each style is, in pixels. */
 const CHAR_WIDTH = { end: 8.2, name: 7.4, what: 6.8, mark: 7.5, data: 7.9 };
+
+/** The least width of the text in a box, in pixels. */
+const TEXT_WIDTH = 156;
 
 /** What each kind is called in the legend. `context` boxes carry no mark. */
 export const KIND_NAMES = {
@@ -49,30 +50,34 @@ export const BOX_STYLE = `
 
 /** Splits a word longer than `width`, after a separator or before a capital where it has one. */
 function splitWord(word, width) {
-	if (word.length <= width) {
+	if (roomOf(word) <= width) {
 		return [word];
 	}
 
+	const fits = (index) => roomOf(word.slice(0, index)) <= width;
 	const breaks = [...word.matchAll(/[/_.:-](?=.)|[a-z0-9](?=[A-Z])/g)].map(({ index }) => index + 1);
-	const at = breaks.findLast((index) => index <= width) ?? width;
+	const characters = [...word.matchAll(/./gsu)].map(({ index }) => index).slice(1);
+	const at = breaks.findLast(fits) ?? characters.findLast(fits);
 
 	return [word.slice(0, at), ...splitWord(word.slice(at), width)];
 }
 
 /**
- * Breaks text into lines, splitting a word that is longer than one.
+ * Breaks text into the lines that a picture shows, splitting a word that is longer than one. Backticks are left out.
  *
  * @param {string} text The text.
- * @param {number} width The most characters in a line.
+ * @param {number} width The most small letters that fit in a line.
  * @returns {string[]} The lines.
  */
 export function wrap(text, width) {
 	const lines = [''];
 
-	for (const word of text.split(/\s+/).flatMap((part) => splitWord(part, width))) {
+	for (const word of withoutBackticks(text)
+		.split(/\s+/)
+		.flatMap((part) => splitWord(part, width))) {
 		const joined = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
 
-		if (joined.length <= width) {
+		if (roomOf(joined) <= width) {
 			lines[lines.length - 1] = joined;
 		} else {
 			lines.push(word);
@@ -82,12 +87,19 @@ export function wrap(text, width) {
 	return lines;
 }
 
+/** Returns about how wide a line of a style is, in pixels. */
+const widthOfLine = (style, line) => roomOf(line, { isMonospace: style === 'data' }) * CHAR_WIDTH[style];
+
 /** Returns the width of the text of a box, in which its longest line of a sample fits. Every version has the same one. */
 function textWidthOf(faces) {
-	const lines = faces.flatMap((face) => face?.sample ?? []);
-	const widest = Math.max(0, ...lines.map((text) => Math.ceil(signLine({ text }).length * CHAR_WIDTH.data)));
+	const widest = Math.max(
+		0,
+		...shortenSamples(faces)
+			.flat()
+			.map((line) => Math.ceil(widthOfLine('data', signLine(line)))),
+	);
 
-	return Math.max(TEXT_WIDTH, Math.min(SAMPLE_WIDTH, widest));
+	return Math.max(TEXT_WIDTH, widest);
 }
 
 /**
@@ -98,8 +110,9 @@ function rowsOf(faces, version) {
 	const face = faces[version];
 	const width = textWidthOf(faces);
 	const linesOf = (style, text) => wrap(text, Math.floor(width / CHAR_WIDTH[style])).map((line) => [style, line]);
-	const sample = markSamples(faces)[version];
-	const length = Math.max(...faces.map((item) => item?.sample?.length ?? 0));
+	const samples = shortenSamples(faces);
+	const sample = samples[version] ?? [];
+	const length = Math.max(...samples.map((lines) => lines.length));
 	// A decision holds no sample, and has no room for one.
 	const padding = face.shape === 'decision' ? 0 : length - sample.length;
 
@@ -126,7 +139,7 @@ export function sizeOfBox({ faces }) {
 			return [];
 		}
 
-		const widths = rowsOf(faces, version).map(([style, line]) => line.length * CHAR_WIDTH[style]);
+		const widths = rowsOf(faces, version).map(([style, line]) => widthOfLine(style, line));
 
 		return [sizeOfShape(face.shape, textWidthOf(faces), widths)];
 	});

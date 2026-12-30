@@ -76,8 +76,7 @@ export const SKILL_TERMS = [
 		simple: 'A saved snapshot of all the files of a project, with a note about what is new in it. Like a save point in a game, anyone can go back to it.',
 		technical:
 			'An object in Git that holds one revision of a project: the commits before it, who made it and when, and the folder of files as it was then.[^skill-commit] Its full name usually has 40 characters.[^skill-commit-name]',
-		example: '`3f2a91c` is the short name of a commit: the first characters of its full name.',
-		madeUp: true,
+		example: 'A short name such as `3f2a91c` is the first characters of the full name of a commit.',
 	},
 	{
 		term: 'merge base',
@@ -85,7 +84,6 @@ export const SKILL_TERMS = [
 		technical: 'The best common ancestor of two commits, as `git merge-base` finds it.[^skill-merge-base]',
 		example:
 			'A branch leaves `main` on Monday, and `main` moves on by itself on Tuesday. The merge base is where `main` was on Monday.',
-		madeUp: true,
 		diagram: {
 			title: 'Two versions of a project that share a past',
 			nodes: [
@@ -120,15 +118,13 @@ export const SKILL_TERMS = [
 		technical:
 			'The value that has half of the data below it and half of it above.[^skill-median] When the count of values is even, it is the average of the two in the middle.[^skill-median-even]',
 		example: 'Of 3, 4 and 90, the median is 4. Their mean is about 32.',
-		madeUp: true,
 	},
 	{
 		term: 'stand-in',
 		simple: 'Something that plays the part of the real thing, so that a try does not need the real thing. Like a practice doll in a first aid course.',
 		technical:
 			'A replacement for something that a program depends on, whose answers are under control. Tests call it a stub.[^skill-stub]',
-		example: '`http://localhost:4010/rates` gives the same price every time, in place of a real price service.',
-		madeUp: true,
+		example: 'A small server on this computer gives the same price every time, in place of a real price service.',
 	},
 	{
 		term: 'signature',
@@ -136,7 +132,6 @@ export const SKILL_TERMS = [
 		technical:
 			'What defines the input and the output of a function, such as its parameters with their types and the type of its result.[^skill-signature]',
 		example: '`add(a: number, b: number): number` needs two numbers and gives back a number.',
-		madeUp: true,
 	},
 	{
 		term: 'frame rate',
@@ -144,6 +139,5 @@ export const SKILL_TERMS = [
 		technical:
 			'How many frames a browser can paint in one second, given in frames per second, or fps.[^skill-frame-rate]',
 		example: 'At 60 frames in a second, each one has about 17 ms to be ready.',
-		madeUp: true,
 	},
 ];

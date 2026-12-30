@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { countPages, serve } from '../../test-support/browser.mjs';
@@ -25,6 +25,31 @@ after(() => stop());
 const make = (used, form) => makePage('visual-diff', used.run, form, measureVisualDiff(used, form));
 
 describe('measureVisualDiff', () => {
+	it('keeps no picture of a page that shows what can be about a real person', async () => {
+		const site = await serve((_request, response) => {
+			response.setHeader('content-type', 'text/html');
+			response.end('<!doctype html><title>x</title><p>555-234-5678</p>');
+		});
+		const review = join(live.run.dir, 'review', 'state-1.jpg');
+
+		rmSync(review, { force: true });
+
+		try {
+			await assert.rejects(
+				make({ ...live, urlOf: async () => site.url }, { states: [{ ...STATE, steps: [] }] }),
+				({ message }) => {
+					assert.match(message, /the page at `\/` holds a phone number/);
+					assert.doesNotMatch(message, /234-5678/);
+
+					return true;
+				},
+			);
+			assert.ok(!existsSync(review));
+		} finally {
+			await site.stop();
+		}
+	});
+
 	it('pins what the change did and ignores what moves by itself', async () => {
 		const { text, review } = await make(live, { states: [STATE] });
 

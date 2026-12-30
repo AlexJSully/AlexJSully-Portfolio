@@ -24,10 +24,10 @@ describe('describeOrigin', () => {
 		assert.match(made(undefined), /using an AI model that did not give its name\./);
 	});
 
-	it('says of what runs the code who made up its input', () => {
+	it('says of what runs the code who wrote its input', () => {
 		const about = (kind) => describeOrigin(PULL, kind, PLAIN);
 
-		assert.match(about('Network calls'), /This network comparison .* wrote the text and any made-up data/);
+		assert.match(about('Network calls'), /This network comparison .* wrote the text and any synthetic data/);
 		assert.match(about('Bug fix'), /This bug fix .* checked what came out/);
 	});
 

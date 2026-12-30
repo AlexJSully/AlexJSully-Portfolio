@@ -12,7 +12,7 @@ import { renderLink } from '../text/link.mjs';
 const CHANGES = { added: ['+', 'added'], removed: ['−', 'removed'] };
 
 /** Renders how the pull request affects a box as a tag. */
-const renderMark = (face) => renderChip(face.kind === 'context' ? 'fact' : face.kind, escapeHtml(markOf(face)));
+const renderMark = (face) => renderChip(face.kind === 'context' ? 'fact' : face.kind, inlineCode(markOf(face)));
 
 /** Style of the list of a part's arrows. */
 export const EXPLORE_STYLE = `
@@ -50,7 +50,7 @@ export function renderChanges(view, { nodes }, offset) {
 
 		const why = after?.why || before?.why;
 
-		return `<li><span class="row"><button type="button"${pickOnClick(view, offset + index)}>${escapeHtml(nameOf(node))}</button>${renderMark(shown)}</span>${why ? `<p>${inlineCode(why)}</p>` : ''}</li>`;
+		return `<li><span class="row"><button type="button"${pickOnClick(view, offset + index)}>${inlineCode(nameOf(node))}</button>${renderMark(shown)}</span>${why ? `<p>${inlineCode(why)}</p>` : ''}</li>`;
 	});
 
 	return items.length > 0 ? `<h3>What changes</h3><ul class="changes">${items.join('')}</ul>` : '';
@@ -66,7 +66,7 @@ function renderConnections({ id }, nodes, edges) {
 			const [sign, word] = CHANGES[change] ?? [];
 			const where = from === id ? `to ${labelOf(nodes, to)}` : `from ${labelOf(nodes, from)}`;
 
-			return `<li>${sign ? `<span class="${change}">${sign} ${word}</span> ` : ''}${escapeHtml(where)}${label ? `: ${inlineCode(label)}` : ''}</li>`;
+			return `<li>${sign ? `<span class="${change}">${sign} ${word}</span> ` : ''}${inlineCode(where)}${label ? `: ${inlineCode(label)}` : ''}</li>`;
 		});
 
 	return items.length > 0 ? `<div><h4>Arrows</h4><ul class="connections">${items.join('')}</ul></div>` : '';
@@ -111,7 +111,7 @@ export function explainParts(pr, { nodes, edges }) {
 		const says = (face) => (face ? face.detail || face.label : 'Not there.');
 		const lit = joined.map(({ position }) => ({ index: position }));
 		const parts = [
-			`<h3>${escapeHtml(name)} ${renderMark(shown)}</h3><p class="muted">${escapeHtml(SHAPES[shown.shape].name)}</p>`,
+			`<h3>${inlineCode(name)} ${renderMark(shown)}</h3><p class="muted">${escapeHtml(SHAPES[shown.shape].name)}</p>`,
 			why ? `<p>${inlineCode(why)}</p>` : '',
 			renderVersions(says(before), says(after)),
 			renderSample('The data here', node),

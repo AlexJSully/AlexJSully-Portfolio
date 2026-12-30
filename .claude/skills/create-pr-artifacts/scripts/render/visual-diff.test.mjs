@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../lib/core/text/guard.mjs';
-import { openTestBrowser } from '../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../test-support/browser.mjs';
 import { assertClear } from '../test-support/contrast.mjs';
 import { PULL } from '../test-support/pull-request.mjs';
 import { renderVisualDiff } from './visual-diff.mjs';
@@ -88,6 +88,23 @@ describe('renderVisualDiff', () => {
 		assert.equal(html.match(/<img /g).length, 4);
 	});
 
+	it('begins at the size that changed when only a later state has a change', () => {
+		const none = { regions: [], names: [] };
+		const still = state([view('desktop', {}, none), view('mobile', {}, none)]);
+		const changed = state([view('desktop', {}, none), view('mobile')], { title: 'Menu' });
+		const chosen = (...states) => /name="size" value="(\w+)"[^>]* checked/.exec(renderVisualDiff(PR, states))[1];
+
+		assert.equal(chosen(changed), 'mobile');
+		assert.equal(chosen(still, changed), 'mobile');
+	});
+
+	it('shows a name in the title of a state as code', () => {
+		const states = [state([view('desktop')], { title: 'The `Menu`' }), state([view('desktop')])];
+
+		assert.doesNotMatch(renderVisualDiff(PR, states), /`Menu`/);
+		assert.doesNotMatch(renderVisualDiff(PR, states.slice(0, 1)), /<h1>[^<]*`/);
+	});
+
 	it('offers no choice when there is one state', () => {
 		assert.ok(!renderVisualDiff(PR, [state([view('desktop')])]).includes('id="state-1"'));
 	});
@@ -102,11 +119,11 @@ describe('renderVisualDiff', () => {
 		assert.ok(!html.includes('class="region"') && !named.includes('class="region"'));
 	});
 
-	it('says which state started from made-up data', () => {
+	it('says which state started from synthetic data', () => {
 		const steps = [{ action: 'store', value: 'game=<1>' }];
 		const html = renderVisualDiff(PR, [state([view('desktop')], { steps }), state([view('desktop')])]);
 
-		assert.equal(html.match(/made-up saved data \(<code translate="no">game<\/code>\)/g).length, 1);
+		assert.equal(html.match(/synthetic saved data \(<code translate="no">game<\/code>\)/g).length, 1);
 	});
 
 	it('tells changes with the same name apart by where they are', () => {
@@ -237,7 +254,7 @@ describe('the pins of a page', () => {
 	const size = (name) => page.locator(`label:has([name=size][value=${name}])`);
 
 	it('opens at the size that changed, and offers to hide pins only where there are some', async () => {
-		await page.setContent(renderVisualDiff(PR, [state([view('desktop', {}, unchanged), view('mobile')])]));
+		await mountAsGitHub(page, renderVisualDiff(PR, [state([view('desktop', {}, unchanged), view('mobile')])]));
 
 		assert.equal(await pins(), 1);
 		assert.match(await size('mobile').innerText(), /^Phone · 1000×500 · 1 change$/);
@@ -254,7 +271,7 @@ describe('the pins of a page', () => {
 	});
 
 	it('says which pin is picked, on the picture and in the list alike', async () => {
-		await page.setContent(renderVisualDiff(PR, [state([view('desktop')])]));
+		await mountAsGitHub(page, renderVisualDiff(PR, [state([view('desktop')])]));
 
 		const pressed = () =>
 			page
@@ -275,7 +292,7 @@ describe('the pins of a page', () => {
 
 	it('opens at the preferred size when something changed there, else at the other', async () => {
 		const shownAt = async (views, preferred) => {
-			await page.setContent(renderVisualDiff(PR, [state(views)], preferred));
+			await mountAsGitHub(page, renderVisualDiff(PR, [state(views)], preferred));
 
 			return page.locator('[name=size]:checked').getAttribute('value');
 		};
@@ -289,7 +306,7 @@ describe('the pins of a page', () => {
 	it('fits all of its controls on the screen of a phone', async () => {
 		const narrow = await browser.newPage({ viewport: { width: 390, height: 844 } });
 
-		await narrow.setContent(renderVisualDiff(PR, [state([view('desktop'), view('mobile')])]));
+		await mountAsGitHub(narrow, renderVisualDiff(PR, [state([view('desktop'), view('mobile')])]));
 
 		const spare = await narrow.locator('.tools').evaluate((bar) => bar.clientWidth - bar.scrollWidth);
 
@@ -298,7 +315,7 @@ describe('the pins of a page', () => {
 	});
 
 	it('shows a phone alone, without a choice of sizes', async () => {
-		await page.setContent(renderVisualDiff(PR, [state([view('mobile')])], 'mobile'));
+		await mountAsGitHub(page, renderVisualDiff(PR, [state([view('mobile')])], 'mobile'));
 
 		assert.equal(await page.locator('[name=size]').count(), 0);
 		assert.equal(await page.locator('.only-size').innerText(), 'Phone · 1000×500 · 1 change');
@@ -308,7 +325,10 @@ describe('the pins of a page', () => {
 
 	it('keeps the controls in view beside the end of a tall picture', async () => {
 		await page.setViewportSize({ width: 900, height: 500 });
-		await page.setContent(renderVisualDiff(PR, [state([view('desktop', {}, { height: 2000 }), view('mobile')])]));
+		await mountAsGitHub(
+			page,
+			renderVisualDiff(PR, [state([view('desktop', {}, { height: 2000 }), view('mobile')])]),
+		);
 		await page.locator('.size--desktop .compare').evaluate((element) => element.scrollIntoView({ block: 'end' }));
 
 		const { y } = await page.locator('.tools').boundingBox();
@@ -324,7 +344,7 @@ describe('the pins of a page', () => {
 			state([view('desktop', {}, unchanged), view('mobile')], { title: 'Menu' }),
 		];
 
-		await page.setContent(renderVisualDiff(PR, states));
+		await mountAsGitHub(page, renderVisualDiff(PR, states));
 		assert.match(await size('desktop').innerText(), /1 change$/);
 		assert.equal(await toggle().isVisible(), true);
 

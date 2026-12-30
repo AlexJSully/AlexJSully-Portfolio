@@ -15,8 +15,7 @@ import { SKILL_TERMS } from './skill-terms.mjs';
  * @property {string[]} [also] Other forms of it, such as `idempotency` for `idempotent`.
  * @property {string} simple What it means for somebody who writes no code.
  * @property {string} technical What it means for a developer. It names the sources on which a reader can go on.
- * @property {string} example An example. It names a source when it is from the project.
- * @property {boolean} [madeUp] Whether the example is made up.
+ * @property {string} [example] An example, with the source that holds it. A term without such a source has none.
  * @property {import('./idea.mjs').Idea} [diagram] A drawing of the idea, where words alone do not carry it.
  */
 
@@ -86,7 +85,7 @@ function sourceOf(form) {
 
 /**
  * Returns a pattern that finds a term, in any of its forms and in the plural, as whole words. An abbreviation has to stand
- * there in capitals.
+ * there in capitals. It fits the text of HTML, where `&` is `&amp;`.
  *
  * @param {Term} term The term.
  * @returns {RegExp} The pattern, which matches the text of HTML.
@@ -318,7 +317,7 @@ export function renderGlossary(pr, terms, sources = {}) {
 		? `<button type="button" class="press back" onclick="${handler(showList)}">All terms</button>`
 		: '';
 
-	return `<dialog class="glossary${hasList ? ' glossary--many' : ''}" id="glossary" aria-labelledby="glossary-title" closedby="any" data-view="list" onchange="${handler(showTerm)}"><div class="glossary-head">${back}<h2 id="glossary-title" tabindex="-1">Glossary</h2><button type="button" class="press" onclick="this.closest('dialog').close()">Close</button></div><div class="glossary-body">${hasList ? renderList(terms) : ''}<div class="entries" onscroll="document.body.onscroll()">${terms.map((term, index) => renderEntry(pr, term, sources, index === 0)).join('')}</div></div></dialog>`;
+	return `<dialog class="glossary${hasList ? ' glossary--many' : ''}" id="glossary" aria-labelledby="glossary-title" closedby="any" data-view="list" onchange="${handler(showTerm)}"><div class="glossary-head">${back}<h2 id="glossary-title" tabindex="-1">Glossary</h2><button type="button" class="press" onclick="this.closest('dialog').close()">Close</button></div><div class="glossary-body">${hasList ? renderList(terms) : ''}<div class="entries" onscroll="document.getElementById('page').onscroll()">${terms.map((term, index) => renderEntry(pr, term, sources, index === 0)).join('')}</div></div></dialog>`;
 }
 
 /**

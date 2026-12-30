@@ -1,4 +1,4 @@
-// Writes the section that ends every page: who made it and how, what ran, what is made up, what was checked, and the
+// Writes the section that ends every page: who made it and how, what ran, which data is synthetic, what was checked, and the
 // commands with which a reader repeats it.
 import { posix } from 'node:path';
 import { renderFold, renderSection } from '../parts/section.mjs';
@@ -13,7 +13,7 @@ import { describeOrigin } from './origin.mjs';
  * @typedef {object} Making
  * @property {string[]} ran What the scripts did, one sentence each, with code in backticks.
  * @property {string} [versions] The programs that did it, with their versions.
- * @property {string[]} [madeUp] What on the page is made up, one sentence each.
+ * @property {string[]} [synthetic] Which data of the page is synthetic, one sentence each.
  * @property {string} [details] More about it, as HTML.
  * @property {string[]} [commands] Lines for a shell with which a reader repeats it.
  * @property {string} [compare] What to know before comparing a repeat with this page.
@@ -190,7 +190,7 @@ const linkVersions = (pr, versions) =>
  * @returns {string} HTML.
  */
 export function renderMethodsSection(pr, kind, making, { sources, thirdParty }) {
-	const { ran, versions, madeUp = [], details = '', commands = [], compare } = making;
+	const { ran, versions, synthetic = [], details = '', commands = [], compare } = making;
 	const origin = describeOrigin(pr, kind, {
 		link: (text, url) => renderLink(pr, url, text),
 		text: escapeHtml,
@@ -199,7 +199,7 @@ export function renderMethodsSection(pr, kind, making, { sources, thirdParty }) 
 		['Made by', `<p>${origin}</p>`],
 		['What ran', renderSentences(ran)],
 		...(versions ? [['With', `<p>${linkVersions(pr, versions)}</p>`]] : []),
-		...(madeUp.length > 0 ? [['Made up', renderSentences(madeUp)]] : []),
+		...(synthetic.length > 0 ? [['Synthetic data', renderSentences(synthetic)]] : []),
 		['Checked', `<p>${escapeHtml(describeCheck(pr))}</p>`],
 		['Third-party software', thirdParty],
 	];

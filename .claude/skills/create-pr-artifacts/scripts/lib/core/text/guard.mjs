@@ -11,8 +11,9 @@ export const MAX_HTML_BYTES = 4_000_000;
 /** What replaces a private value in text. */
 export const REDACTED = '[REDACTED]';
 
-/** A private key, or the start of one that is cut off. */
-const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g;
+/** A private key, or the start of one that is cut off, which has a line of the key after its first line. */
+const PRIVATE_KEY =
+	/-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|(?:\s|\\[nr])+(?:Proc-Type:|[A-Za-z0-9+/=]{20}|[A-Za-z0-9+/=]+(?:[\r\n\\"'`]|$))[\s\S]*$)/g;
 
 /** Credential shapes that identify themselves by a fixed prefix or structure. */
 const CREDENTIALS = [
@@ -21,7 +22,8 @@ const CREDENTIALS = [
 	['a Google API key', /\bAIza[A-Za-z0-9_-]{35}/g],
 	['a Slack token', /\bxox[abeoprs]-[A-Za-z0-9-]{10,}/g],
 	['a Stripe key', /\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}\b/g],
-	['an API key', /\bsk-(?:[a-z]+-)*[A-Za-z0-9_-]{20,}/g],
+	// A class of a style sheet can start the same way, and has no digit.
+	['an API key', /\bsk-(?=[\w-]{0,200}\d)(?:[a-z]+-)*[A-Za-z0-9_-]{20,}/g],
 	['an npm token', /\bnpm_[A-Za-z0-9]{36}\b/g],
 	['a JSON web token', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
 	['a private key', PRIVATE_KEY],
@@ -47,26 +49,35 @@ const AUTHORIZATION =
 	/\b(authorization["']?[^\S\n]*[:=][^\S\n]*["']?(?:(?:basic|bearer|digest|token)[^\S\n]+)?)(?!\[REDACTED)[^\s"'<>]{6,}/gi;
 
 /**
- * An email address, also as a URL writes it. The lookbehind and the 64-character limit (RFC 5321) keep the search linear on a
- * long unbroken string.
+ * An email address, also as a URL writes it, with the marks and codes right before it. The lookbehind and the 64-character
+ * limit (RFC 5321) keep the search linear on a long unbroken string.
  */
 const EMAIL =
-	/(?<![A-Z0-9._%+-])[A-Z0-9][A-Z0-9._%+-]{0,63}(?:@|%40)[A-Z0-9-]{1,63}(?:\.[A-Z0-9-]{1,63}){0,8}\.[A-Z]{2,24}\b/gi;
+	/(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}(?:@|%40)[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}\.\p{L}{2,24}(?![\p{L}\p{N}])/gu;
+
+/** The marks and codes before the first letter of an address, such as the `-` of a removed line or the `%20` of a URL. */
+const BEFORE_EMAIL = /^(?:%[\dA-F]{2}|[._%+-])*/i;
 
 /** Addresses that reach nobody (RFC 2606 names), the Git SSH user, and file names such as `icon@2x.png`. */
 const HARMLESS_EMAIL =
 	/(?:@|\.)(?:example\.(?:com|net|org)|[^@]+\.(?:example|test|invalid|localhost))$|^git@|@\d+(?:\.\d+)?x\.|\.(?:png|jpe?g|gif|svg|webp|avif|css|js|ts)$/i;
 
-/** Names in a home folder's path that belong to nobody, and the parameter of a route, such as that of `/Users/{id}`. */
-const SHARED_NAME = '(?!(?:runner|Shared|user|username)\\b|\\{)';
+/** Names in a home folder's path that belong to nobody, and the parameter of a route, such as `{id}`, `[id]` or `$id`. */
+const SHARED_NAME = '(?!(?:runner|Shared|user|username)\\b|[{[$])';
+
+/** Where a path can start right after a letter: behind a short option, as in `-I/a`, and behind a code of a URL. */
+const AFTER_OPTION = '(?<=(?<![\\w-])-[A-Za-z])';
+const AFTER_CODE = '(?<=%[\\dA-Fa-f]{2})';
 
 /**
  * An absolute path into a home folder. A Linux one counts only with something inside it, because `/home/list` is
  * also a common address of a page.
  */
 const HOME_PATHS = [
-	new RegExp(`(?<![\\w.~@*)}\\]-])/Users/${SHARED_NAME}[^\\s/\\\\"'\`<>:]+`, 'g'),
-	new RegExp(`(?<![\\w.~@*)}\\]-])/home/${SHARED_NAME}[^\\s/\\\\"'\`<>:]+(?=/)`, 'g'),
+	new RegExp(`(?:(?<![\\w.~@*)}\\]-])|${AFTER_OPTION})/Users/${SHARED_NAME}[^\\s/\\\\"'\`<>:]+`, 'g'),
+	new RegExp(`(?:(?<![\\w.~@*)}\\]-])|${AFTER_OPTION})/home/${SHARED_NAME}[^\\s/\\\\"'\`<>:]+(?=/)`, 'g'),
+	new RegExp(`(?:(?<![\\w.~@*)}\\]-])|${AFTER_CODE})%2FUsers%2F${SHARED_NAME}[\\w.~-]+`, 'gi'),
+	new RegExp(`(?:(?<![\\w.~@*)}\\]-])|${AFTER_CODE})%2Fhome%2F${SHARED_NAME}[\\w.~-]+(?=%2F)`, 'gi'),
 	new RegExp(`\\b[A-Z]:\\\\{1,2}Users\\\\{1,2}${SHARED_NAME}[^\\s/\\\\"'\`<>:]+`, 'gi'),
 ];
 
@@ -107,10 +118,13 @@ export function escapePattern(text) {
  */
 export const withoutPort = (text) => text.replace(/\b(localhost|127\.0\.0\.1):\d+/g, '$1');
 
-/** Matches a text exactly, where it does not continue into a longer name. */
-function exactly(text, flags = 'g') {
-	return new RegExp(`(?<![\\w-])${escapePattern(text)}(?![\\w-])`, flags);
+/** Matches a text exactly, where it does not continue into a longer name, and also behind what `after` describes. */
+function exactly(text, flags = 'g', after = '(?!)') {
+	return new RegExp(`(?:(?<![\\w-])|${after})${escapePattern(text)}(?![\\w-])`, flags);
 }
+
+/** Matches a home folder as it is, and as a URL writes it. */
+const exactlyHome = (home) => [exactly(home, 'g', AFTER_OPTION), exactly(encodeURIComponent(home), 'gi', AFTER_CODE)];
 
 /**
  * Replaces credentials, email addresses, and home folders in text.
@@ -137,11 +151,16 @@ export function redact(text, home = homedir()) {
 
 		return `${name}${quote}${REDACTED}${quote}`;
 	});
-	result = result.replace(EMAIL, (address) =>
-		HARMLESS_EMAIL.test(address.replace('%40', '@')) ? address : replaceWith('an email address')(),
-	);
+	result = result.replace(EMAIL, (whole) => {
+		const [before] = BEFORE_EMAIL.exec(whole);
+		const address = whole.slice(before.length).replace('%40', '@');
 
-	for (const pattern of [...(COMMON_ACCOUNT.test(basename(home)) ? [] : [exactly(home)]), ...HOME_PATHS]) {
+		return HARMLESS_EMAIL.test(address) || address.startsWith('@')
+			? whole
+			: `${before}${replaceWith('an email address')()}`;
+	});
+
+	for (const pattern of [...(COMMON_ACCOUNT.test(basename(home)) ? [] : exactlyHome(home)), ...HOME_PATHS]) {
 		result = result.replace(pattern, replaceWith('a home folder path'));
 	}
 
@@ -304,7 +323,8 @@ const attributesOf = (tag) =>
 
 /**
  * Returns why an HTML page cannot be published: a private value, a part GitHub's frame blocks, no rule that keeps it from
- * the network, a handler that could reach out, or its size. GitHub renders the page without running `<script>`.
+ * the network, a handler that could reach out or never runs, or its size. GitHub shows the page as the content of another
+ * document's body, so no `<script>` runs, and what `<html>` and `<body>` say is lost.
  *
  * @param {string} html The complete page.
  * @returns {string[]} One sentence per problem, empty when the page may be published.
@@ -333,6 +353,12 @@ export function pageProblems(html) {
 			problems.push(`contains <${blocked[1].toLowerCase()}>, which GitHub does not run or load`);
 		} else if (attributes.some(({ name, value }) => LOADING_ATTRIBUTE.test(name) && !INSIDE.test(value))) {
 			problems.push(`loads an outside file: ${tag.slice(0, 80)}`);
+		}
+
+		const [, whole] = /^<(html|body)\b/i.exec(tag) ?? [];
+
+		if (whole && attributes.some(({ name }) => /^on/i.test(name))) {
+			problems.push(`has a handler on <${whole.toLowerCase()}>, which GitHub drops`);
 		}
 
 		for (const { name, value } of attributes) {

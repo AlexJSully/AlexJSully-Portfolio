@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { drawBeforeAndAfter, markArrows, markReplacements, renderAsText, renderDiagram } from './diagram.mjs';
+import { after, before, describe, it } from 'node:test';
+import { openTestBrowser } from '../../test-support/browser.mjs';
+import {
+	DIAGRAM_STYLE,
+	drawBeforeAndAfter,
+	markArrows,
+	markReplacements,
+	renderAsText,
+	renderDiagram,
+} from './diagram.mjs';
 
 /** Builds a graph from arrows such as `a>b`. */
 function graph(...arrows) {
@@ -202,6 +210,65 @@ describe('renderDiagram', () => {
 	});
 });
 
+describe('a drawn diagram', () => {
+	const NAMES = [
+		'設定ファイルを読み込むサービス',
+		'MAX_RETRY_COUNT_OF_WORKER',
+		'사용자 설정 관리 서비스',
+		'MWMWMWMWMWMWMWMW',
+	];
+	let browser;
+
+	before(async () => {
+		browser = await openTestBrowser();
+	});
+
+	after(() => browser?.close());
+
+	it('keeps every name in its box, its words, or the name of its boundary, whatever its characters', async () => {
+		const page = await browser.newPage();
+
+		for (const name of NAMES) {
+			const { nodes, edges } = graph('a>b');
+			const shape = {
+				nodes: nodes.map((node) => ({ ...node, label: name, detail: name, group: 'g' })),
+				edges: edges.map((edge) => ({ ...edge, label: name })),
+				groups: [{ id: 'g', label: name.slice(0, 9) }],
+			};
+
+			await page.setContent(`<style>${DIAGRAM_STYLE}</style>${renderDiagram(shape, OPTIONS)}`);
+
+			const outside = await page.evaluate(() =>
+				[...document.querySelectorAll('.box text, .words text, .frame-name text')]
+					.filter((text) => {
+						const inner = text.getBoundingClientRect();
+						const outer = text.parentNode.querySelector('rect').getBoundingClientRect();
+
+						return inner.left < outer.left || inner.right > outer.right;
+					})
+					.map((text) => text.textContent),
+			);
+
+			assert.deepEqual(outside, [], name);
+		}
+	});
+
+	it('shows no backticks in the picture, and code in the text', () => {
+		const { nodes, edges } = graph('a>b');
+		const html = renderDiagram(
+			{
+				nodes: nodes.map((node) => ({ ...node, label: '`readUser`', detail: 'Calls `fetch`', group: 'g' })),
+				edges: edges.map((edge) => ({ ...edge, label: 'A `User`' })),
+				groups: [{ id: 'g', label: 'The `api`' }],
+			},
+			OPTIONS,
+		);
+
+		assert.doesNotMatch(html.replace(/ on\w+="[^"]*"/g, ''), /`/);
+		assert.match(html, /<strong><code translate="no">readUser<\/code><\/strong>/);
+	});
+});
+
 describe('markReplacements', () => {
 	it('names both parts of a replacement, and leaves a plain removal or addition alone', () => {
 		const node = (id, label, kind) => ({ id, label, kind });
@@ -317,6 +384,18 @@ describe('drawBeforeAndAfter, for a page that lets a reader pick', () => {
 
 			assert.equal(wordsOf(svg).length, 3);
 			wordsOf(svg).forEach((words) => assert.ok(!overlap(words, name), label));
+		}
+	});
+
+	it('moves words along their arrow when no place beside its middle is clear of the boxes', () => {
+		const { nodes, edges } = graph('a>b', 'b>c', 'a>d', 'd>a', 'a>c');
+		const named = { nodes, edges: edges.map((edge) => ({ ...edge, label: 'Sends the mail' })) };
+		const { after } = drawBeforeAndAfter(named, named);
+
+		assert.equal(wordsOf(after).length, 5);
+
+		for (const words of wordsOf(after)) {
+			Object.values(boxes(after)).forEach((box) => assert.ok(!overlap(box, words)));
 		}
 	});
 

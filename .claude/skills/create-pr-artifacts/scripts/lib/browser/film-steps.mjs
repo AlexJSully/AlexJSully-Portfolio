@@ -89,7 +89,18 @@ function glideInDocument(handle, always, inside) {
 						}
 					: { top, right, bottom, left };
 			};
-			const isShown = ({ top, bottom }) => top >= 0 && bottom <= innerHeight;
+			const isInWindow = ({ top, bottom }) => top >= 0 && bottom <= innerHeight;
+			/** Whether the middle is there to press, and not scrolled out of a list or behind a header that stays. */
+			const isUncovered = ({ top, right, bottom, left }) => {
+				const hit = element.getRootNode().elementFromPoint((left + right) / 2, (top + bottom) / 2);
+
+				return (
+					element.contains(hit) ||
+					Boolean(hit?.contains(element)) ||
+					hit?.closest('label')?.control === element
+				);
+			};
+			const isShown = (area) => isInWindow(area) && isUncovered(area);
 			const inWindow = () => {
 				const { top, right, bottom, left } = box();
 				const within = (value, most) => Math.min(Math.max(value, 0), most);
@@ -113,28 +124,42 @@ function glideInDocument(handle, always, inside) {
 			const { width, height } = element.getBoundingClientRect();
 			const { top, right, bottom, left } = part ?? { top: 0, right: width, bottom: height, left: 0 };
 
-			// A margin below zero leaves out what is around the part.
-			element.style.scrollMargin = [-top, right - width, bottom - height, -left]
-				.map((outside) => `${margin * innerHeight + outside}px`)
-				.join(' ');
+			const untilStill = async () => {
+				const started = performance.now();
+				const passed = () => performance.now() - started;
+				let last = box().top;
+				let stillSince = started;
 
-			if (isScrolled) {
-				element.scrollIntoView({ behavior: 'smooth', block: always ? 'center' : 'nearest', inline: 'nearest' });
+				// A busy page starts to scroll late, so an element that is not shown yet gets longer.
+				while (passed() < 3000 && performance.now() - stillSince < (isShown(box()) ? 120 : 500)) {
+					await new Promise((done) => requestAnimationFrame(done));
+
+					if (box().top !== last) {
+						last = box().top;
+						stillSince = performance.now();
+					}
+				}
+			};
+			const scroll = async (block, room) => {
+				// A margin below zero leaves out what is around the part.
+				element.style.scrollMargin = [-top, right - width, bottom - height, -left]
+					.map((outside) => `${room + outside}px`)
+					.join(' ');
+
+				if (isScrolled) {
+					element.scrollIntoView({ behavior: 'smooth', block, inline: 'nearest' });
+				}
+
+				await untilStill();
+			};
+
+			if (always || !isInWindow(box()) || !isScrolled) {
+				await scroll(always ? 'center' : 'nearest', margin * innerHeight);
 			}
 
-			const started = performance.now();
-			const passed = () => performance.now() - started;
-			let last = box().top;
-			let stillSince = started;
-
-			// A busy page starts to scroll late, so an element that is not shown yet gets longer.
-			while (passed() < 3000 && performance.now() - stillSince < (isShown(box()) ? 120 : 500)) {
-				await new Promise((done) => requestAnimationFrame(done));
-
-				if (box().top !== last) {
-					last = box().top;
-					stillSince = performance.now();
-				}
+			// Room around an element is more than a small list has, so the middle of the list is without it.
+			if (!always && isScrolled && !isShown(box())) {
+				await scroll('center', 0);
 			}
 
 			element.style.scrollMargin = scrollMargin;
@@ -291,8 +316,11 @@ export async function followVisibly(page, steps) {
 		}),
 		hold: shown(async (step) => {
 			await point(step);
+
+			const place = await pointOf(page, step);
+
 			await press(async () => {
-				await pointer.down(position);
+				await pointer.down(place);
 				await page.waitForTimeout(Number(step.value));
 				await pointer.up();
 			});
@@ -309,7 +337,15 @@ export async function followVisibly(page, steps) {
 			if (await field.evaluate((element, typed) => element.matches(typed), TYPED)) {
 				await press(() => clickOn(page, step));
 				await field.fill('');
-				await field.pressSequentially(step.value, { delay: typingPause(step.value) });
+
+				for (const [index, line] of step.value.split('\n').entries()) {
+					// The key Enter sends a message in many fields, where filling one in does not.
+					if (index > 0) {
+						await page.keyboard.insertText('\n');
+					}
+
+					await field.pressSequentially(line, { delay: typingPause(step.value) });
+				}
 			} else {
 				await field.fill(step.value);
 			}

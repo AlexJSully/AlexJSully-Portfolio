@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { openPage } from '../../lib/browser/browser.mjs';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { ZOOMABLE, ZOOM_STYLE } from '../diagram/zoom.mjs';
 import { compareStyle, renderChoices, renderComparison, renderModes, stackStyle } from './compare.mjs';
 import { renderViewer } from './viewer.mjs';
@@ -27,7 +27,7 @@ describe('renderComparison', () => {
 	async function open() {
 		await close?.();
 		({ page, close } = await openPage(browser, { viewport: { width: 900, height: 700 } }));
-		await page.setContent(PAGE);
+		await mountAsGitHub(page, PAGE);
 	}
 
 	before(async () => {
@@ -126,7 +126,8 @@ describe('a comparison whose frame is taller than its pictures', () => {
 	/** Opens the comparison in a box as tall as `height` asks for, whose drawings have a quarter of their size. */
 	async function open(height, width = 800) {
 		page = await browser.newPage({ viewport: { width: 900, height: 700 } });
-		await page.setContent(
+		await mountAsGitHub(
+			page,
 			`<!doctype html><style>body{margin:0}main{width:${width}px}.sr{position:absolute;opacity:0}.box{display:grid;height:${height}}${compareStyle()}${ZOOM_STYLE}</style><main>${renderViewer(renderModes('parts'), `<div class="box">${zoomable}</div>`, ZOOMABLE)}</main>`,
 		);
 	}

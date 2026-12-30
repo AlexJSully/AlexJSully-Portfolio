@@ -1,4 +1,4 @@
-// A made-up game on a canvas: a depot and a home that a camera shows, for the tests of steps that aim at a picture.
+// A synthetic game on a canvas: a depot and a home that a camera shows, for the tests of steps that aim at a picture.
 
 /**
  * Returns the page of the game.

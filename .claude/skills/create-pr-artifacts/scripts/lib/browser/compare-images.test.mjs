@@ -88,6 +88,23 @@ describe('image work in the browser', () => {
 		assert.deepEqual(others, []);
 	});
 
+	it('finds a slight change of a whole area, and not one of single pixels', async () => {
+		const draw = async (style) => {
+			await page.setContent(
+				`<body style="margin:0;background:#fff"><div style="position:absolute;left:80px;top:16px;${style}">`,
+			);
+
+			return page.screenshot();
+		};
+		const grey = await draw('width:16px;height:16px;background:#f0f0f0');
+		const dot = await draw('width:4px;height:4px;background:#f0f0f0');
+
+		assert.deepEqual(findRegions(await countDifferences(page, plain, grey)), [
+			{ x: 80, y: 16, width: 16, height: 16, pixels: 256 },
+		]);
+		assert.deepEqual(findRegions(await countDifferences(page, plain, dot)), []);
+	});
+
 	it('finds nothing between a screenshot and itself', async () => {
 		assert.deepEqual(findRegions(await countDifferences(page, marked, marked)), []);
 	});

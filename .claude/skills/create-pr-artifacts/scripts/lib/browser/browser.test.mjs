@@ -169,6 +169,19 @@ describe('the headless browser', () => {
 		}
 	});
 
+	it('agrees to what a page asks in a dialog, and records it', async () => {
+		const { page, log, close } = await openPage(browser, { viewport: { width: 400, height: 300 } });
+
+		try {
+			await page.setContent('<button onclick="this.textContent = confirm(\'Delete it?\')">Delete</button>');
+			await page.click('button');
+			assert.equal(await page.textContent('button'), 'true');
+			assert.deepEqual(log.console, [{ level: 'dialog', text: 'confirm: Delete it?', location: '' }]);
+		} finally {
+			await close();
+		}
+	});
+
 	it('gives each page a context of its own', async () => {
 		const first = await openPage(browser, { viewport: VIEWPORT });
 

@@ -3,9 +3,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { pageProblems } from '../../lib/core/text/guard.mjs';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { AUDIT, MAKING, PULL, SOURCES, mainOf } from '../../test-support/pull-request.mjs';
 import { DIAGRAM_STYLE } from '../diagram/diagram.mjs';
+import { renderSection } from '../parts/section.mjs';
+import { renderLink } from '../text/link.mjs';
 import { renderPage } from './page.mjs';
 
 const CONTENT = {
@@ -61,14 +63,14 @@ describe('renderPage', () => {
 		assert.doesNotMatch(render({}, { audit: AUDIT }), /Draft/);
 	});
 
-	it('says at the top that it holds made-up data, where there is some', () => {
-		const madeUp = render({ making: { ...MAKING, madeUp: ['The answers.'] } });
+	it('says at the top that it holds synthetic data, where there is some', () => {
+		const synthetic = render({ making: { ...MAKING, synthetic: ['The answers.'] } });
 
 		assert.match(
-			madeUp,
-			/<header[\s\S]*<span class="chip chip--made">.*Holds made-up data<\/span><a [^>]*href="#how"[^>]*>What is made up<\/a>[\s\S]*<\/header>/,
+			synthetic,
+			/<header[\s\S]*<span class="chip chip--made">.*Synthetic data<\/span><a [^>]*href="#how"[^>]*>Which data is synthetic<\/a>[\s\S]*<\/header>/,
 		);
-		assert.doesNotMatch(html, /Holds made-up data/);
+		assert.doesNotMatch(html, /Synthetic data<|Which data is synthetic/);
 	});
 
 	it('numbers its sources, lists them at the end, and has the box that shows one', () => {
@@ -146,7 +148,7 @@ describe('renderPage', () => {
 
 		const page = await browser.newPage();
 
-		await page.setContent(render({ body: '<p>Body <small>small</small> <code>code</code></p>' }));
+		await mountAsGitHub(page, render({ body: '<p>Body <small>small</small> <code>code</code></p>' }));
 
 		for (const tag of ['small', 'code']) {
 			const size = await page
@@ -170,13 +172,55 @@ describe('renderPage', () => {
 			return `<button aria-pressed="${isOn}">${name}</button><a href="#x"${isOn ? ' aria-current="true"' : ''}>${name}</a><label><input type="radio" name="pick"${isOn ? ' checked' : ''}>${name}</label>`;
 		});
 
-		await page.setContent(render({ body: `<p class="picked">${choices.join('')}</p>` }));
+		await mountAsGitHub(page, render({ body: `<p class="picked">${choices.join('')}</p>` }));
 
 		const outlines = await page
 			.locator('.picked > *')
 			.evaluateAll((items) => items.map((item) => getComputedStyle(item).outlineStyle));
 
 		assert.deepEqual(outlines, ['solid', 'solid', 'solid', 'none', 'none', 'none']);
+	});
+
+	it('has controls that work in the frame that GitHub shows it in', async (t) => {
+		const browser = await openTestBrowser();
+
+		t.after(() => browser.close());
+
+		const page = await browser.newPage();
+		const html = render(
+			{
+				summary: 'It retries[^retry]. A commit.',
+				body: `${renderSection('More', '<p>Body</p>')}<p>${renderLink(PULL, 'https://a.example/b', 'Outside')}</p>`,
+			},
+			{ sources: SOURCES },
+		);
+
+		await page.setContent('<iframe sandbox="allow-scripts" style="width:1100px;height:680px"></iframe>');
+
+		const frame = page.frames()[1];
+		const isOpen = (id) => frame.locator(`#${id}`).evaluate((dialog) => dialog.open);
+		const hasBox = () => frame.locator('#preview').evaluate((box) => box.matches(':popover-open'));
+
+		await mountAsGitHub(frame, html);
+		assert.equal(await frame.locator('main').evaluate((main) => main.closest('[lang]')?.lang), 'en');
+
+		for (const opener of ['.glossary-open', 'main a.term']) {
+			await frame.locator(opener).first().click();
+			assert.equal(await isOpen('glossary'), true, opener);
+			await page.keyboard.press('Escape');
+			assert.equal(await isOpen('glossary'), false, opener);
+		}
+
+		await frame.locator('main [data-source]').first().hover();
+		assert.equal(await hasBox(), true);
+		await page.keyboard.press('Escape');
+		assert.equal(await hasBox(), false);
+
+		await frame.getByRole('button', { name: 'Collapse all' }).click();
+		assert.equal(await frame.locator('main details[open]').count(), 0);
+		await frame.getByRole('button', { name: 'Expand all' }).click();
+		await frame.getByRole('link', { name: 'Outside' }).click();
+		assert.equal(await isOpen('leave'), true);
 	});
 
 	it('leaves the limits out when there are none', () => {
@@ -198,7 +242,8 @@ describe('renderPage', () => {
 
 			return route.fulfill({ body: 'x' });
 		});
-		await page.setContent(
+		await mountAsGitHub(
+			page,
 			render({
 				body: `<button onclick="fetch('https://a.example/').catch(()=>{});new Image().src='https://a.example/b.png'">Try</button>`,
 			}),

@@ -35,6 +35,13 @@ describe('checkRequirements', () => {
 		await checkRequirements(fakeGh([signedIn, extended]), '22.0.0');
 	});
 
+	it('asks about the sign-in on github.com alone', async () => {
+		const gh = fakeGh([signedIn, extended]);
+
+		await checkRequirements(gh, '22.0.0');
+		assert.ok(gh.calls.includes('auth status --hostname github.com'));
+	});
+
 	for (const [label, rules, node, expected] of [
 		['an old Node.js', [signedIn, extended], '20.11.0', /Node\.js 22 or later is needed, and this is 20\.11\.0/],
 		['no gh', [['', { status: null, missing: true }]], '24.0.0', /cli\.github\.com/],

@@ -19,6 +19,7 @@ import {
 	writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, posix, relative, sep } from 'node:path';
 import { CliError, EXIT } from '../core/cli-error.mjs';
@@ -784,19 +785,44 @@ async function answers(url) {
 	}
 }
 
+/** Returns whether a program listens on a port of a host, as one that a connection reaches does. */
+function listens(host, port) {
+	const socket = connect({ host, port });
+
+	return new Promise((done) => {
+		socket.once('connect', () => done(true));
+		// Nothing listens there, or this computer has no such address.
+		socket.once('error', () => done(false));
+	}).finally(() => socket.destroy());
+}
+
+/**
+ * Returns whether a server can have a port to itself, also where another one listens on the IPv6 address of `localhost`.
+ *
+ * @param {number} port The port.
+ * @returns {Promise<boolean>} Whether it is free now.
+ */
+export async function isFree(port) {
+	for (const host of ['127.0.0.1', '::1']) {
+		if (await listens(host, port)) {
+			return false;
+		}
+	}
+
+	const server = createServer();
+
+	return new Promise((done) => {
+		server.once('error', () => done(false));
+		server.listen(port, '127.0.0.1', () => server.close(() => done(true)));
+	});
+}
+
 /** Returns a port that is free now. */
 async function freePort() {
 	for (let tried = 0; tried < PORT_TRIES; tried += 1) {
 		const port = randomInt(PORTS.first, PORTS.end);
-		const server = createServer();
-		const isFree = await new Promise((done) => {
-			server.once('error', () => done(false));
-			server.listen(port, '127.0.0.1', () => done(true));
-		});
 
-		if (isFree) {
-			await new Promise((done) => server.close(done));
-
+		if (await isFree(port)) {
 			return port;
 		}
 	}

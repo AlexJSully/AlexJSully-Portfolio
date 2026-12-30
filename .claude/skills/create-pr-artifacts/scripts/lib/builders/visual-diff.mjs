@@ -11,6 +11,7 @@ import { closeAll, openAll } from '../core/open-all.mjs';
 import { MAX_HTML_BYTES } from '../core/text/guard.mjs';
 import { SIDES } from '../project/workspace.mjs';
 import { sizeOf, sizesOf } from '../pull-request/screen.mjs';
+import { requireSynthetic } from '../pull-request/synthetic-data.mjs';
 import { inScene } from './live.mjs';
 
 /** Image qualities tried in turn until a page fits its limit. */
@@ -61,7 +62,7 @@ function nameRegions(pinned, before, after, places) {
  * Captures one size of a state twice on both commits, to tell a change from what moves by itself. The second captures
  * are taken first and closed, because an application can need a gigabyte for each page that is open.
  */
-async function captureView({ run, browser, urlOf }, state, size) {
+async function captureView({ run, browser, commits, urlOf }, state, size) {
 	const [baseUrl, headUrl] = await Promise.all(SIDES.map(urlOf));
 	const { scene } = run;
 	const steps = nameThings(
@@ -103,6 +104,7 @@ async function captureView({ run, browser, urlOf }, state, size) {
 		}
 
 		requireSteps([...head.steps, ...headAgain.steps], ` on ${size}`);
+		await requireSynthetic(commits, [...base.personal, ...head.personal], `the page at \`${state.path}\``);
 
 		const canvas = await browser.newPage();
 

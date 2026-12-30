@@ -36,6 +36,81 @@ export function changedLines(patch) {
 	return changed;
 }
 
+/** Pairs the lines of both commits as a patch does, up to a line number that both reach. A line that is on one commit has no partner. */
+function pairLines(patch, until) {
+	const pairs = [];
+	let base = 1;
+	let head = 1;
+	const keep = (isBefore) => {
+		while (isBefore()) {
+			pairs.push({ base, head });
+			base += 1;
+			head += 1;
+		}
+	};
+
+	for (const line of patch ? patch.split('\n') : []) {
+		const hunk = /^@@ -(\d+)(?:,(\d+))? /.exec(line);
+
+		if (hunk) {
+			// A hunk that takes no line of the base commit names the line above it.
+			const start = Number(hunk[1]) + (hunk[2] === '0' ? 1 : 0);
+
+			keep(() => base < start);
+		} else if (line.startsWith('+')) {
+			pairs.push({ head });
+			head += 1;
+		} else if (line.startsWith('-')) {
+			pairs.push({ base });
+			base += 1;
+		} else if (!line.startsWith('\\')) {
+			pairs.push({ base, head });
+			base += 1;
+			head += 1;
+		}
+	}
+
+	keep(() => base <= until || head <= until);
+
+	return pairs;
+}
+
+/**
+ * Finds the stretch of a file that lines of both commits stand for together. Only two versions of one stretch can be
+ * compared: a line that one of them leaves out would look added or removed.
+ *
+ * @param {{ path: string, previousPath?: string, patch?: string }[]} files The changed files.
+ * @param {string} path The file.
+ * @param {[number, number]} base First and last line on the base commit.
+ * @param {[number, number]} head First and last line on the head commit.
+ * @returns {{ base: [number, number], head: [number, number] } | null} The lines of each commit that show all of it, or
+ *     nothing when the two are apart from each other, or GitHub sent no patch.
+ */
+export function sharedStretch(files, path, base, head) {
+	const changed = changedFileAt(files, 'head', path);
+
+	if (changed && !changed.patch) {
+		return null;
+	}
+
+	const pairs = pairLines(changed?.patch, Math.max(base[1], head[1]));
+	const spanOf = (side, lines) => lines.map((number) => pairs.findIndex((pair) => pair[side] === number));
+	const [older, newer] = [spanOf('base', base), spanOf('head', head)];
+
+	if (older[0] > newer[1] + 1 || newer[0] > older[1] + 1) {
+		return null;
+	}
+
+	const shown = pairs.slice(Math.min(older[0], newer[0]), Math.max(older[1], newer[1]) + 1);
+	const linesOf = (side) => {
+		const numbers = shown.map((pair) => pair[side]).filter(Boolean);
+
+		return [numbers[0], numbers.at(-1)];
+	};
+
+	return { base: linesOf('base'), head: linesOf('head') };
+}
+
 /**
  * Finds the changed file that a path stands for on one commit, because a moved file has another path before the change.
  *
