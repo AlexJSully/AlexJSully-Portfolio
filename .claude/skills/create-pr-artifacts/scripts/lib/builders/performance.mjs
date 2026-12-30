@@ -16,7 +16,7 @@ import { cleanOutput } from '../core/text/guard.mjs';
 import { measurePage } from '../measure/measure-page.mjs';
 import { REQUESTS_PER_RUN, measureCommand, measureRequest } from '../measure/measure-runs.mjs';
 import {
-	describeMachine,
+	describeSystem,
 	describeTools,
 	findOutput,
 	measureFolder,
@@ -265,6 +265,7 @@ function readMeasurement({ app, served, ...pr }, { files = [], page, timing = []
  * @returns {Promise<{ measured: Record<string, any>, summary: string, covers: string[], failures: string[] }>} What a record
  *     keeps, the main figures in words with what to check about them, the behaviours that it measures, and what the project
  *     printed when something could not be measured.
+ * @throws {CliError} When both commits measure the same and nothing was timed.
  */
 export async function measurePerformance(live, form) {
 	const { run } = live;
@@ -310,7 +311,7 @@ export async function measurePerformance(live, form) {
 		pageRuns: website.pageRuns,
 		pageSample: website.pageRuns.length > 0 ? sampleOf(run, target, website.pageRuns) : null,
 		timings,
-		machine: [describeMachine(app.kind === 'node'), ...tools, ...browser].join(', '),
+		machine: [describeSystem(app.kind === 'node'), ...tools, ...browser].join(', '),
 		notes,
 	};
 	const measurement = readMeasurement(run, form, measured);

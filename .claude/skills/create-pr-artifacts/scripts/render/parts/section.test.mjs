@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { PULL } from '../../test-support/pull-request.mjs';
 import { renderPage } from '../page/page.mjs';
 import { SECTION_STYLE, renderFold, renderSection } from './section.mjs';
@@ -27,7 +27,7 @@ describe('sections', () => {
 	const open = async () => {
 		page = await browser.newPage({ viewport: { width: 900, height: 700 } });
 		page.setDefaultTimeout(5000);
-		await page.setContent(HTML);
+		await mountAsGitHub(page, HTML);
 	};
 	const isShown = (text) => page.getByText(text, { exact: true }).isVisible();
 
@@ -40,7 +40,7 @@ describe('sections', () => {
 	it('are large enough to touch', async () => {
 		const touch = await browser.newPage({ viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true });
 
-		await touch.setContent(HTML);
+		await mountAsGitHub(touch, HTML);
 
 		const heights = await touch
 			.locator('main summary:visible')
@@ -52,7 +52,8 @@ describe('sections', () => {
 	it('keep the words of a label together around a code name', async () => {
 		const narrow = await browser.newPage({ viewport: { width: 300, height: 400 } });
 
-		await narrow.setContent(
+		await mountAsGitHub(
+			narrow,
 			`<style>${SECTION_STYLE}</style>${renderFold('Source of <code>bench/run.mjs</code>, written for this measurement', '')}`,
 		);
 		assert.equal(await narrow.locator('summary').evaluate((label) => label.children.length), 1);

@@ -1,4 +1,4 @@
-// Two made-up commits that are read from an object, for the tests that need no download.
+// Two synthetic commits that are read from an object, for the tests that need no download.
 import { holdsName } from '../lib/pull-request/code-names.mjs';
 
 /**

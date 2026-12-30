@@ -9,12 +9,14 @@ import { run as runProgram } from '../core/processes/processes.mjs';
 import { cleanOutput, withoutPort } from '../core/text/guard.mjs';
 import { alternate } from '../measure/series.mjs';
 import { SIDES, appDir, isolatedEnv, requireLocal, servesPage, withFiles } from '../project/workspace.mjs';
+import { commandOn } from '../pull-request/forms/checker.mjs';
 import { sizeOf } from '../pull-request/screen.mjs';
+import { personalIn, requireSynthetic } from '../pull-request/synthetic-data.mjs';
 import { isFailed, readCalls } from './read-calls.mjs';
 import { StandIns } from './stand-in.mjs';
 
 /** Counted runs of each commit: the fewest, and the most when the budget allows. */
-const RUNS = { fewest: 2, most: 3 };
+const RUNS = { fewest: 3, most: 5 };
 
 /** The longest that a command may run, and an answer may take. A change can repair one that never ends. */
 const COMMAND_LIMIT_MS = 30_000;
@@ -39,7 +41,7 @@ const MAX_TEXT = 100_000;
  *
  * @typedef {object} Case
  * @property {string} title What is played.
- * @property {string} [command] A command line.
+ * @property {string | { before: string, after: string }} [command] A command line, or one for each commit.
  * @property {{ call: string, body?: unknown }[]} [requests] Requests to the project's own server, sent one after another.
  * @property {{ path: string, steps?: import('../browser/capture.mjs').Step[], loads?: string[], colorScheme?: 'light' | 'dark' }} [page] A
  *     page, what is done on it, and what is written down of what it loads beside its requests for data.
@@ -61,20 +63,26 @@ const MAX_TEXT = 100_000;
  */
 
 /**
- * Leaves the screenshots out of what both commits did, because a record holds no picture that no page shows.
+ * Leaves what no page shows out of what both commits did: the screenshots, and the whole text that each call sends.
  *
  * @template {{ base: { outcome: Outcome }, head: { outcome: Outcome } }} Sides
  * @param {Sides} sides What both commits did.
- * @returns {Sides} The same without the screenshots.
+ * @returns {Sides} The same without these.
  */
-export function withoutPictures({ base, head, ...rest }) {
-	const strip = ({ outcome: { png: _png, ...outcome }, ...side }) => ({ ...side, outcome });
+export function toRecord({ base, head, ...rest }) {
+	const shorten = ({ calls, ...own }) =>
+		calls ? { ...own, calls: calls.map(({ whole: _whole, ...call }) => call) } : own;
+	const strip = ({ outcome: { png: _png, ...outcome }, ...side }) => ({
+		...shorten(side),
+		outcome: shorten(outcome),
+	});
 
 	return { ...rest, base: strip(base), head: strip(head) };
 }
 
 /** Runs a command, and undoes what it did to the files. */
-async function playCommand({ run, tidy }, { command }, side) {
+async function playCommand({ run, tidy }, item, side) {
+	const command = commandOn(item.command, side);
 	const cwd = appDir(run, side);
 	const env = isolatedEnv(run.dir, run.app.env);
 	let printed = '';
@@ -220,7 +228,7 @@ async function usePage({ live, run, standIns, begin }, { page: asked }, side, se
 
 	begin();
 
-	const { page, png, steps, log, status, close } = await captureState(
+	const { page, png, steps, log, status, personal, close } = await captureState(
 		live.browser,
 		url,
 		{
@@ -242,6 +250,7 @@ async function usePage({ live, run, standIns, begin }, { page: asked }, side, se
 
 		return {
 			png,
+			personal,
 			visible,
 			statuses: [status],
 			failed: failedStep(steps),
@@ -272,11 +281,13 @@ function refuseUnknown(calls) {
  * @param {Case} item The situation.
  * @param {import('./stand-in.mjs').Service[]} [services] The services that stand-ins play.
  * @param {string[]} [selectors] What to look for on the page at the end.
+ * @param {Set<import('./stand-in.mjs').Answer>} [taken] Where to note each answer that a call got.
  * @returns {Promise<{ base: Outcome[], head: Outcome[] }>} What came out of each counted run.
- * @throws {CliError} When it cannot be played, or a service gets a call that nothing says how to answer.
+ * @throws {CliError} When it cannot be played, when what comes out can be about a real person, or when a service gets a call
+ *     that nothing says how to answer.
  */
-export async function runCase(live, item, services = [], selectors = []) {
-	const standIns = new StandIns(services);
+export async function runCase(live, item, services = [], selectors = [], taken = new Set()) {
+	const standIns = new StandIns(services, taken);
 	const isServed = item.page ? pagesOf(live) : servesPage(live.run);
 
 	if (!item.command && !isServed) {
@@ -303,21 +314,30 @@ export async function runCase(live, item, services = [], selectors = []) {
 
 				context.begin();
 
-				const { text, folders = {}, env, ...outcome } = await play({ ...context, tidy }, item, side, selectors);
+				const {
+					text,
+					folders = {},
+					env,
+					personal = [],
+					...outcome
+				} = await play({ ...context, tidy }, item, side, selectors);
 				const calls = readCalls(standIns.calls);
+				const shown = withoutPort(standIns.nameAddresses(text));
+				const clean = cleanOutput(shown, { ...folders, [dir]: '~' }, env)
+					.text.trim()
+					.slice(0, MAX_TEXT);
+
+				// The messages of the checks after this one repeat what was printed and called.
+				await requireSynthetic(
+					live.commits,
+					[...personal, ...personalIn([clean, calls, outcome.failed])],
+					item.page ? `the page at \`${item.page.path}\`` : `what came out of "${item.title}"`,
+				);
 
 				standIns.requireNoFailure();
 				refuseUnknown(calls);
 
-				const shown = withoutPort(standIns.nameAddresses(text));
-
-				return {
-					...outcome,
-					calls,
-					text: cleanOutput(shown, { ...folders, [dir]: '~' }, env)
-						.text.trim()
-						.slice(0, MAX_TEXT),
-				};
+				return { ...outcome, calls, text: clean };
 			}),
 		);
 	} finally {

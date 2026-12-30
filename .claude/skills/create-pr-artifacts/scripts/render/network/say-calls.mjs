@@ -84,29 +84,35 @@ export function sayEnd({ status, ended, isFailed }) {
 }
 
 /**
- * The figures of a commit, with how each is written. How long the calls take is not among them, because a
- * stand-in answers.
+ * The figures of a commit, with how each is written beside its name, and in a sentence. How long the calls take is not
+ * among them, because a stand-in answers.
  */
 const FIGURES = {
-	calls: ['Calls', String],
-	retries: ['Retries after a failure', String],
-	again: ['Repeated without a failure', String],
-	failed: ['Failed calls', String],
-	atOnce: ['Most at the same time', String],
-	waitedMs: ['Pause before retries', (ms) => (ms > 0 ? formatMs(ms) : 'none')],
+	calls: ['Calls', String, (count) => plural(count, 'call')],
+	retries: ['Retries after a failure', String, (count) => `${sayRetries(count)} after a failure`],
+	again: ['Repeated without a failure', String, (count) => `${plural(count, 'call')} repeated without a failure`],
+	failed: ['Failed calls', String, (count) => plural(count, 'failed call')],
+	atOnce: ['Most at the same time', String, (count) => `at most ${plural(count, 'call')} at the same time`],
+	waitedMs: [
+		'Pause before retries',
+		(ms) => (ms > 0 ? formatMs(ms) : 'none'),
+		(ms) => (ms > 0 ? `a pause of ${formatMs(ms)} before retries` : 'no pause before retries'),
+	],
 };
 
 /**
  * Returns the figures of both commits, each with whether it differs.
  *
  * @param {ReturnType<typeof import('../../lib/runs/compare-runs.mjs').compareRuns>} compared Both commits.
- * @returns {{ name: string, before: string, after: string, differs: boolean }[]} The figures.
+ * @returns {{ name: string, before: string, after: string, said: [string, string], differs: boolean }[]} The figures, with
+ *     `said` for each commit in the words of a sentence.
  */
 export function listFigures({ base, head, differences }) {
-	return Object.entries(FIGURES).map(([key, [name, format]]) => ({
+	return Object.entries(FIGURES).map(([key, [name, format, say]]) => ({
 		name,
 		before: format(base.figures[key]),
 		after: format(head.figures[key]),
+		said: [say(base.figures[key]), say(head.figures[key])],
 		differs: differences.includes(key),
 	}));
 }

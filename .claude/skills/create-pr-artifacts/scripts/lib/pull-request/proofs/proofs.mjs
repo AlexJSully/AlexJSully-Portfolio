@@ -4,6 +4,7 @@ import { RUN, outsideCode, partsOf } from '../../core/text/markers.mjs';
 import { keysOnPath } from '../../records/keys.mjs';
 import { runsCode } from '../applicability.mjs';
 import { describeMissing } from '../code-names.mjs';
+import { linesAt } from '../excerpts.mjs';
 import { isInside } from '../forms/checker.mjs';
 import { findClaim, numbersIn } from '../forms/claims.mjs';
 import { proveDiagrams } from './diagrams.mjs';
@@ -110,10 +111,7 @@ async function readBeside(beside, { files, commits }) {
 			name: `${file}, lines ${first} to ${last}, ${side === 'base' ? 'before' : 'after'} the change`,
 			text: cut(numberedLines(content, lines, 0), MAX_PATCH_LINES),
 		},
-		held: content
-			.split('\n')
-			.slice(first - 1, last)
-			.join('\n'),
+		held: linesAt(content, lines).join('\n'),
 		whole: content,
 		file,
 	};
@@ -122,7 +120,9 @@ async function readBeside(beside, { files, commits }) {
 /** Returns the numbers of this repository's issues and pull requests that the author names, and of the pull request itself. */
 function namedIssues({ repo, number, title, body, commits, issues }) {
 	const texts = [title, body, ...commits.flatMap((commit) => [commit.title, commit.body])];
-	const linked = issues.map(({ name }) => name.split('#')).filter(([owner]) => owner === repo);
+	const linked = issues
+		.map(({ name }) => name.split('#'))
+		.filter(([owner]) => owner.toLowerCase() === repo.toLowerCase());
 	const own = escapePattern(repo);
 	const pattern = new RegExp(
 		String.raw`(?:(?<![\w/&-])#|(?<![\w/-])${own}#|github\.com/${own}/(?:issues|pull)/)(\d+)\b`,
@@ -185,7 +185,7 @@ function joinTerms(entries) {
 						].join('\n'),
 						evidence: parts.flatMap(({ evidence }) => evidence),
 						files: parts.flatMap(({ files = [] }) => files),
-						cites: parts.flatMap(({ cites = [] }) => cites),
+						cites: [...new Set(parts.flatMap(({ cites = [] }) => cites))],
 						isCompound: true,
 					},
 				]

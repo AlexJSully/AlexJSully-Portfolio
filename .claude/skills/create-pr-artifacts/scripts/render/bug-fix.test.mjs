@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { compareRuns } from '../lib/runs/compare-runs.mjs';
 import { readCalls } from '../lib/runs/read-calls.mjs';
-import { openTestBrowser } from '../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../test-support/browser.mjs';
 import { madeCall } from '../test-support/calls.mjs';
 import { assertClear } from '../test-support/contrast.mjs';
 import { SERVICE } from '../test-support/forms.mjs';
@@ -18,6 +18,7 @@ const side = (text, isMet, wrong, rest = {}) => ({
 const CASE = {
 	title: 'An order with a gift card',
 	command: 'node a.js',
+	expect: { prints: 'total 15', why: 'The issue asks for it.[^why]' },
 	base: side('total 10', false, 3),
 	head: side('total 15', true, 0),
 	compared: null,
@@ -29,6 +30,7 @@ const page = (rest = {}) =>
 		reported: 'A customer paid.',
 		cause: place('a.js', 'x();\nx();', 'base'),
 		fix: place('a.js', 'x();', 'head'),
+		isOneStretch: true,
 		guard: null,
 		files: [],
 		services: [],
@@ -44,8 +46,18 @@ describe('renderBugFix', () => {
 			html,
 			/Before <strong>wrong<\/strong><small>in all 3 runs.*After <strong>right<\/strong><small>in all 3 runs/s,
 		);
-		assert.match(html, /<span class="sr">No: <\/span>Shows <code/);
+		assert.match(
+			html,
+			/<span class="sr">Wrong: <\/span>Does not show <code[^>]*>total 15.*<span class="sr">Right: <\/span>Shows <code[^>]*>total 15/s,
+		);
 		assert.match(html, /total <mark>10<\/mark>.*total <mark>15<\/mark>/s);
+	});
+
+	it('says what proves that this is right, also for what stays right', () => {
+		const html = page({ cases: [CASE, { ...CASE, title: 'No card', control: 'It has to stay.' }] });
+
+		assert.match(html, /What is right:<\/strong> The issue asks for it\./);
+		assert.equal(html.match(/The issue asks for it\./g).length, 2);
 	});
 
 	it('shows cause and repair as one edit in one file, with links to the lines of each commit', () => {
@@ -55,13 +67,21 @@ describe('renderBugFix', () => {
 		assert.match(html, new RegExp(`blob/${PULL.headSha}/a\\.js#L1-L2`));
 		assert.match(html, /class="was" data-sign="−">.*x\(\);/);
 		assert.doesNotMatch(
-			page({ fix: place('b.js', 'y();', 'head') }),
+			page({ isOneStretch: false, fix: place('b.js', 'y();', 'head') }),
 			/class="now"[^>]*>[^<]*<span class="sr">After: <\/span>y/,
 		);
 	});
 
+	it('marks no line as added or removed when both are apart from each other in one file', () => {
+		assert.doesNotMatch(mainOf(page({ isOneStretch: false })), /class="(was|now)"[^>]*>.*[xy]\(\);/);
+	});
+
 	it('gives every block of code a name of its own', () => {
-		const html = page({ fix: place('b.js', 'y();', 'head'), guard: place('a.test.js', 'it();', 'head') });
+		const html = page({
+			isOneStretch: false,
+			fix: place('b.js', 'y();', 'head'),
+			guard: place('a.test.js', 'it();', 'head'),
+		});
 		const names = [...html.matchAll(/<pre class="lines"[^>]*aria-label="([^"]*, lines? [^"]*)"/g)].map(
 			([, name]) => name,
 		);
@@ -84,7 +104,7 @@ describe('renderBugFix', () => {
 		assert.match(html, /Still right on both commits.*No card.*It has to stay\./s);
 	});
 
-	it('names calls that differ, and nothing that depends on how long a made-up answer takes', () => {
+	it('names calls that differ, and nothing that depends on how long a synthetic answer takes', () => {
 		const chain = (ms, count) => ({
 			calls: readCalls(
 				Array.from({ length: count }, (_, at) => madeCall(`/${at}`, at * ms, { end: (at + 1) * ms })),
@@ -103,12 +123,12 @@ describe('renderBugFix', () => {
 		assert.doesNotMatch(draw(10, 1), /Calls to other services/);
 	});
 
-	it('says who answered before it shows what came out, and marks that as made up', () => {
+	it('says who answered before it shows what came out, and marks that as synthetic', () => {
 		const html = page({ services: [SERVICE] });
 
 		assert.ok(html.indexOf('Who answered the calls') < html.indexOf('An order with a gift card'));
-		assert.match(html, /Made-up data<\/span> <span>What comes out depends on made-up answers of Rates\./);
-		assert.doesNotMatch(mainOf(page()), /Made-up data/);
+		assert.match(html, /Synthetic data<\/span> <span>What comes out depends on synthetic answers of Rates\./);
+		assert.doesNotMatch(mainOf(page()), /Synthetic data/);
 	});
 
 	it('shows pictures of a page, with words for whoever cannot see them, and where it stopped', () => {
@@ -132,7 +152,7 @@ describe('what stands on the page', () => {
 
 		const tab = await browser.newPage();
 
-		await tab.setContent(page());
+		await mountAsGitHub(tab, page());
 
 		const heights = await tab
 			.locator('.because .where')

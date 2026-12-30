@@ -8,7 +8,7 @@ import {
 	isDark,
 	parseColour,
 } from '../core/colour/colour.mjs';
-import { readThemeFiles, sortGroupTokens } from './read-group-tokens.mjs';
+import { readThemeFiles, sortGroupTokens, withoutComments } from './read-group-tokens.mjs';
 
 /** The names that design systems give each role, the most telling first, without the prefixes and endings of {@link plainName}. */
 const ROLES = {
@@ -113,9 +113,9 @@ const SCHEME_QUERY = /^@media\s*\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\
 
 /** Returns every block of a style sheet, with the selectors and rules around it. */
 function blocksOf(css) {
-	const text = css
-		.replace(/\/\*[\s\S]*?\*\//g, '')
-		.replace(/(["'])(?:\\.|(?!\1)[^\\])*\1/g, (quoted) => quoted.replace(/[{};]/g, ' '));
+	const text = withoutComments(css).replace(/(["'])(?:\\.|(?!\1)[^\\])*\1/g, (quoted) =>
+		quoted.replace(/[{};]/g, ' '),
+	);
 	const blocks = [];
 	const open = [{ name: '', body: '' }];
 

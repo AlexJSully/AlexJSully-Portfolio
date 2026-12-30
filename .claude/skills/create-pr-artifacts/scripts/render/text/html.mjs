@@ -33,8 +33,8 @@ export function inlineCode(text) {
 		.join('');
 }
 
-/** The mark of made-up data, which stands beside every place that shows some. */
-export const MADE_UP = renderChip('made', 'Made-up data');
+/** The mark of synthetic data, which stands beside every place that shows some. */
+export const SYNTHETIC = renderChip('made', 'Synthetic data');
 
 /**
  * Returns the attributes of an area that can scroll, with which the keyboard reaches it in every browser.
@@ -45,14 +45,22 @@ export const MADE_UP = renderChip('made', 'Made-up data');
 export const scrollable = (name) => ` tabindex="0" role="region" aria-label="${escapeHtml(name)}"`;
 
 /**
- * Marks what is made up right where it is shown, so that nobody takes it for something that was measured.
+ * Marks what is synthetic right where it is shown, so that nobody takes it for data of a real person or system.
  *
- * @param {string} about What is made up, with code in backticks.
+ * @param {string} about What is synthetic, with code in backticks.
  * @returns {string} HTML.
  */
-export function renderMadeUp(about) {
-	return `<p class="made-up">${MADE_UP} <span>${inlineCode(about)}</span></p>`;
+export function renderSynthetic(about) {
+	return `<p class="synthetic">${SYNTHETIC} <span>${inlineCode(about)}</span></p>`;
 }
+
+/**
+ * Returns a text whose first letter is a capital.
+ *
+ * @param {string} text The text.
+ * @returns {string} The text.
+ */
+export const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Returns a count with its noun, for example `1 file` or `2 files`. */
 export function plural(count, noun) {

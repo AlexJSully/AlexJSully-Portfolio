@@ -7,6 +7,7 @@ import {
 	METHOD,
 	NOTE,
 	PLACES,
+	RECORDED,
 	STATE,
 	STOP,
 	demoOf,
@@ -85,6 +86,18 @@ describe('checkData', () => {
 		);
 	});
 
+	it('names the list and the place of a file that another list has with another text', async () => {
+		const [input] = RECORDED.inputs;
+		const files = [...RECORDED.files, { path: input.path, text: `${input.text} ` }];
+		const data = { ...GOOD.architecture.data, recorded: { ...RECORDED, files } };
+		const problems = await problemsOf({ architecture: { ...GOOD.architecture, data } });
+
+		assert.ok(
+			problems.some((problem) => /^architecture\.data\.recorded\.inputs\[0\]: ".*" is also in/.test(problem)),
+			problems.join('\n'),
+		);
+	});
+
 	it('asks for the form of an artifact that applies, and only that one', async () => {
 		const problems = await validateData(
 			{ madeWith: GOOD.madeWith, change: GOOD.change },
@@ -132,7 +145,13 @@ describe('checkData', () => {
 			await problemsOf({
 				performance: {
 					note: NOTE,
-					page: { covers: ['menu'], path: '/list', input: 'Two items.', madeUp: true, leavesOut: 'Saving.' },
+					page: {
+						covers: ['menu'],
+						path: '/list',
+						input: 'Two items.',
+						synthetic: true,
+						leavesOut: 'Saving.',
+					},
 					timing,
 				},
 			}),

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { openPage } from '../../lib/browser/browser.mjs';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { ZOOMABLE, ZOOM_STYLE } from '../diagram/zoom.mjs';
 import { compareStyle, renderChoices, renderComparison, renderModes, stackStyle } from './compare.mjs';
 import { renderViewer } from './viewer.mjs';
@@ -27,7 +27,7 @@ describe('renderComparison', () => {
 	async function open() {
 		await close?.();
 		({ page, close } = await openPage(browser, { viewport: { width: 900, height: 700 } }));
-		await page.setContent(PAGE);
+		await mountAsGitHub(page, PAGE);
 	}
 
 	before(async () => {
@@ -126,7 +126,8 @@ describe('a comparison whose frame is taller than its pictures', () => {
 	/** Opens the comparison in a box as tall as `height` asks for, whose drawings have a quarter of their size. */
 	async function open(height, width = 800) {
 		page = await browser.newPage({ viewport: { width: 900, height: 700 } });
-		await page.setContent(
+		await mountAsGitHub(
+			page,
 			`<!doctype html><style>body{margin:0}main{width:${width}px}.sr{position:absolute;opacity:0}.box{display:grid;height:${height}}${compareStyle()}${ZOOM_STYLE}</style><main>${renderViewer(renderModes('parts'), `<div class="box">${zoomable}</div>`, ZOOMABLE)}</main>`,
 		);
 	}
@@ -175,6 +176,31 @@ describe('a comparison whose frame is taller than its pictures', () => {
 		const [compare, bar] = [await boxOf('.compare'), await boxOf('.bar--wipe')];
 
 		assert.ok(Math.abs(compare.y + compare.height - bar.y - bar.height) < 1.5, 'the slider is at the end');
+	});
+
+	it('says at the bottom of the frame that After is below for as long as Before is shown', async () => {
+		await open('auto', 380);
+
+		const frame = page.locator('.compare-view');
+		const place = () =>
+			page.locator('.cue').evaluate((cue) => {
+				const [row, view] = [cue, cue.closest('.compare-view')].map((item) => item.getBoundingClientRect());
+
+				return { isShown: row.height > 0, isInView: row.bottom <= view.bottom + 1 && row.top >= view.top };
+			});
+
+		assert.deepEqual(await place(), { isShown: false, isInView: false });
+		await page.locator('label', { hasText: 'Split' }).click();
+		await frame.evaluate((element) => {
+			element.style.maxHeight = '150px';
+			element.style.overflow = 'auto';
+			element.scrollTop = 0;
+		});
+		assert.deepEqual(await place(), { isShown: true, isInView: true });
+		await frame.evaluate((element) => {
+			element.scrollTop = element.scrollHeight;
+		});
+		assert.deepEqual(await place(), { isShown: true, isInView: false });
 	});
 
 	it('keeps the second picture of a stacked split right under the first', async () => {

@@ -1,4 +1,4 @@
-// Finds what would put a made-up figure on the performance page: a number typed into the code, and a wait of a fixed time.
+// Finds what would put a synthetic figure on the performance page: a number typed into the code, and a wait of a fixed time.
 
 /** A line for the page whose number is typed and not worked out, such as `measure Queries: 14 count`. */
 const TYPED_FIGURE = /\bmeasure [^\n:]{1,60}: ?\d+(?:\.\d+)?[ \t]*(?:(?:simulated )?ms|bytes|count|fps)\b/;

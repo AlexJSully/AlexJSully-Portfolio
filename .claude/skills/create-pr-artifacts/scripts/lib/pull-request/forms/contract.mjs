@@ -1,8 +1,8 @@
 // The form of the contract, which says what the people who use this project have to change, and its checks.
 import { holdsName, lettersOf } from '../code-names.mjs';
-import { changedFileAt, changedLines } from '../excerpts.mjs';
+import { changedFileAt, changedLines, linesAt } from '../excerpts.mjs';
 import { checkCovers } from './change.mjs';
-import { checkPlace, isInside, listOf } from './checker.mjs';
+import { COMMIT_OF, checkPlace, isInside, listOf } from './checker.mjs';
 
 /** The most of each thing that the form holds. */
 const MAX_ENTRIES = 20;
@@ -10,15 +10,11 @@ const MAX_NAME = 120;
 const MAX_SIGNATURE = 300;
 const MAX_CALL = 400;
 const MAX_TEXT = 160;
-const MAX_ACTION = 80;
 const MAX_WHERE = 80;
 const MAX_LINES = 40;
 
 /** How a caller who changes nothing notices it, the one that is easiest to miss first. */
 const NOTICES = ['silent', 'run', 'build', 'result', 'safe'];
-
-/** The commits that an entry can point to, with the field for each. */
-const SIDES = { before: 'base', after: 'head' };
 
 const FIELDS = [
 	'covers',
@@ -26,7 +22,6 @@ const FIELDS = [
 	'notice',
 	'find',
 	'use',
-	'action',
 	'calls',
 	'ifNothing',
 	'what',
@@ -38,9 +33,6 @@ const FIELDS = [
 
 /** A name of more than one word, which a language has no keyword like. */
 const JOINED_NAME = /[a-z\d][A-Z]|\w[_-]\w/;
-
-/** The start of a heading that tells something instead of saying what to do. */
-const NO_INSTRUCTION = /^(?:`|if\b|you\b|your\b|the\b|it\b)/i;
 
 /** Returns the words of a signature that the code does not hold. */
 function missingWords(signature, code) {
@@ -72,7 +64,7 @@ async function readPlace(check, place, side, path, context) {
 		return null;
 	}
 
-	return (await context.getFile(side, place.file)).split('\n').slice(first - 1, last);
+	return linesAt(await context.getFile(side, place.file), place.lines);
 }
 
 /** Checks one side of an entry: that its name and its signature stand in the lines it points to. */
@@ -199,7 +191,7 @@ async function checkRealCalls(check, calls, path, { getFile }) {
 		return;
 	}
 
-	for (const [when, side] of Object.entries(SIDES)) {
+	for (const [when, side] of Object.entries(COMMIT_OF)) {
 		const known = new Set((await getFile(side, file))?.split('\n').map((line) => line.trim()));
 		const missing = String(calls[when] ?? '')
 			.split('\n')
@@ -209,19 +201,19 @@ async function checkRealCalls(check, calls, path, { getFile }) {
 		if (missing) {
 			check.add(
 				`${path}.${when}`,
-				`${JSON.stringify(missing)} is not a line of ${file} in the ${side} commit; copy whole lines, or leave out \`file\`, and the page says that the code is made up`,
+				`${JSON.stringify(missing)} is not a line of ${file} in the ${side} commit; copy whole lines, or leave out \`file\`, and the page says that the code is an example`,
 			);
 		}
 	}
 }
 
-/** Checks that the code of a caller shows the edit from `find` to `use`, or the two results of the same call. */
+/** Checks that the code of a caller shows the edit from `find` to `use`, or one call that stays the same. */
 async function checkCalls(check, entry, path, context) {
 	const { notice, find, use, calls } = entry;
 	const { before, after } = calls ?? {};
 	const at = `${path}.calls`;
 
-	check.keys(calls, at, [...Object.keys(SIDES), 'file']);
+	check.keys(calls, at, [...Object.keys(COMMIT_OF), 'file']);
 
 	await checkRealCalls(check, calls, at, context);
 
@@ -232,7 +224,14 @@ async function checkCalls(check, entry, path, context) {
 		return;
 	}
 
-	if (!isResult && !after) {
+	if (isResult) {
+		if (after !== undefined && after !== before) {
+			check.add(
+				`${at}.after`,
+				'is for code that has to change. The same call stays, and what it gives is never typed: leave this out, and say what differs in `what` and `ifNothing`',
+			);
+		}
+	} else if (!after) {
 		if (use) {
 			check.add(`${at}.after`, 'needs the code with `use`; it is empty only when the whole of `before` goes');
 		}
@@ -273,9 +272,13 @@ async function checkCalls(check, entry, path, context) {
 	}
 }
 
+/** Returns the name of the row that an entry stands in, as an auditor reads it. */
+export const rowOf = ({ where, find }) => (find ? `${where}: ${find}` : where);
+
 /** Checks the texts of an entry. */
-function checkTexts(check, { notice, where, what, action, ifNothing, stillThere, ...entry }, path) {
-	const beside = Object.entries(SIDES).flatMap(([when, side]) =>
+function checkTexts(check, entry, path) {
+	const { notice, where, what, ifNothing, stillThere } = entry;
+	const beside = Object.entries(COMMIT_OF).flatMap(([when, side]) =>
 		entry[when] || !(entry.before || entry.after)
 			? [{ file: entry[when]?.file, side, lines: entry[when]?.lines }]
 			: [],
@@ -284,19 +287,14 @@ function checkTexts(check, { notice, where, what, action, ifNothing, stillThere,
 	check.prose(where, `${path}.where`, MAX_WHERE);
 	check.statement(what, `${path}.what`, MAX_TEXT, { beside, about: where });
 
-	if (notice !== 'safe') {
-		if (check.prose(action, `${path}.action`, MAX_ACTION) && NO_INSTRUCTION.test(action)) {
-			check.add(
-				`${path}.action`,
-				'has to start with what to do, because it is the heading, such as "Test `line` instead of `hasPosition`"',
-			);
-		}
+	const about = rowOf(entry);
 
-		check.statement(ifNothing, `${path}.ifNothing`, MAX_TEXT, { beside, about: action });
+	if (notice !== 'safe') {
+		check.statement(ifNothing, `${path}.ifNothing`, MAX_TEXT, { beside, about });
 	}
 
 	if (stillThere) {
-		check.statement(stillThere, `${path}.stillThere`, MAX_TEXT, { beside, about: action ?? where });
+		check.statement(stillThere, `${path}.stillThere`, MAX_TEXT, { beside, about });
 	}
 }
 
@@ -325,20 +323,34 @@ async function checkEntry(check, entry, path, context) {
 		return;
 	}
 
+	if (notice === 'safe' && !before) {
+		check.add(path, 'is new and safe, so nobody uses it yet and nobody has to do anything; leave it out');
+
+		return;
+	}
+
 	const earlier = check.problems.length;
 
-	for (const [when, side] of Object.entries(SIDES)) {
+	for (const [when, side] of Object.entries(COMMIT_OF)) {
 		if (entry[when]) {
 			await checkSide(check, entry[when], side, `${path}.${when}`, context);
 		}
 	}
 
-	if (check.problems.length === earlier && before && before.name !== after?.name) {
+	const isGone = before && before.name !== after?.name;
+
+	if (entry.stillWorks && !isGone) {
+		check.add(`${path}.stillWorks`, 'is for an old name that is gone; leave it out');
+	}
+
+	if (check.problems.length === earlier && isGone) {
 		await checkGone(check, entry, path, context);
 
-		if (notice === 'safe') {
+		if (notice === 'safe' || entry.stillWorks) {
 			await checkStillWorks(check, entry, path, context);
-		} else if (notice === 'result') {
+		}
+
+		if (notice === 'result') {
 			check.add(`${path}.notice`, `"${before.name}" is gone, so the same call does not work and needs an edit`);
 		}
 	}
@@ -355,7 +367,6 @@ export const contract = {
 				notice: 'silent',
 				find: '',
 				use: '',
-				action: '',
 				calls: { before: '', after: '' },
 				ifNothing: '',
 				what: '',
@@ -366,10 +377,10 @@ export const contract = {
 	},
 	rules: [
 		`Contract: someone who uses this project from their own code, and has never seen its code, has to be able to make each edit from the page alone. 1 to ${MAX_ENTRIES} entries, with at least one for each name in \`publicChanges\`, and one for each separate edit.`,
-		`\`find\` is what a caller has in their code today, spelled as they type it and not as the definition does, and \`use\` is what goes there instead, or empty to leave it out. \`calls\` is that place in their code before and after, in up to ${MAX_CALL} characters: a call, the tag of a component, a request, a command line, or the lines of a settings file. Take it from where the pull request changes such a use, and keep only the lines that a reader needs to find the place. When every line of it is one of the project's own, add that \`file\` to \`calls\`. Without a \`file\`, the page says that the code is made up. Put what a caller has to know about the new code in a comment of its language there, such as what a value means, or that a check which was never true now is. Leave \`calls.after\` empty only when all of \`before\` goes.`,
-		`\`notice\` says how a caller who changes nothing finds out, and where callers differ, the one who finds out last: \`silent\` when nothing tells them, \`run\` when it stops with an error, \`build\` when a compiler or type check refuses it, \`result\` when the same call stays right and gives something else, and \`safe\` when there is nothing to do. Read in the head commit what happens to an old name before you choose: code that refuses an unknown field or option is \`run\`, not \`silent\`. For \`result\`, leave out \`use\`, and let \`calls\` show the same call with what came out and what comes out.`,
-		`\`action\` is the heading of the edit and starts with a verb, such as "Test \`line\` instead of \`hasPosition\`", in up to ${MAX_ACTION} characters. \`ifNothing\` says what then happens, in one or two short sentences that do not repeat it or \`notice\`, and name the callers that something else tells, such as typed code. \`where\` is the thing it belongs to, which entries share, such as "Options of \`validate\`". \`what\` says for a reviewer what the thing was or is for. Each has up to ${MAX_TEXT} characters. A \`safe\` entry has only \`where\`, \`what\`, and its places.`,
-		'`before` is on the base commit and `after` on the head commit: leave out `after` for something removed, and `before` for something new. `name` and `signature` are spelled as in `lines`, which define it. For a gone name that the file still holds for something else, say what in `stillThere`. When the old name still works, `stillWorks` is the `file` and `lines` that take it.',
+		`\`find\` is what a caller has in their code today, spelled as they type it and not as the definition does, and \`use\` is what goes there instead, or empty to leave it out. \`calls\` is that place in their code before and after, in up to ${MAX_CALL} characters: a call, the tag of a component, a request, a command line, or the lines of a settings file. Take it from where the pull request changes such a use, and keep only the lines that a reader needs to find the place. When every line of it is one of the project's own, add that \`file\` to \`calls\`. Without a \`file\` it is an example, which the page says: use only names that the definitions hold, and synthetic values. Put what a caller has to know about the new code in a comment of its language there, such as what a value means, or that a check which was never true now is. Leave \`calls.after\` empty only when all of \`before\` goes.`,
+		`\`notice\` says how a caller who changes nothing finds out, and where callers differ, the one who finds out last: \`silent\` when nothing tells them, \`run\` when it stops with an error, \`build\` when a compiler or type check refuses it, \`result\` when the same call stays right and gives something else, and \`safe\` when there is nothing to do. At least one entry is not \`safe\`: a contract that asks nothing of anyone is refused. Read in the head commit what happens to an old name before you choose: code that refuses an unknown field or option is \`run\`, not \`silent\`. For \`result\`, leave out \`use\` and \`calls.after\`: the page shows the call alone, and \`what\` and \`ifNothing\` say what differs, with their sources. Never write down what comes out.`,
+		`The page shows \`find\`, \`use\` and \`notice\` as one row, which opens to \`calls\` and \`ifNothing\`. \`ifNothing\` says what happens to code that stays as it is, in one short sentence with only what the row does not say, such as the error that a caller gets. Where typed code is told and other code is not, it says so. \`where\` is the thing it belongs to, which entries share, such as "Options of \`validate\`". \`what\` says for a reviewer what the thing was or is for. Each has up to ${MAX_TEXT} characters. A \`safe\` entry has only \`where\`, \`what\`, and its places.`,
+		'`before` is on the base commit and `after` on the head commit: leave out `after` for something removed, and `before` for something new that callers now have to give. `name` and `signature` are spelled as in `lines`, which define it. For a gone name that the file still holds for something else, say what in `stillThere`. When the old name still works, `stillWorks` is the `file` and `lines` that take it.',
 	],
 	/** Returns the behaviours it shows. */
 	covers: ({ entries }) => entries.flatMap(({ covers }) => covers),
@@ -379,7 +390,7 @@ export const contract = {
 		check.statement(data.summary, `${path}.summary`, 400);
 
 		const entries = check.list(data.entries, `${path}.entries`, 1, MAX_ENTRIES);
-		const places = Object.entries(SIDES).flatMap(([when, side]) =>
+		const places = Object.entries(COMMIT_OF).flatMap(([when, side]) =>
 			entries.map((entry) => [side, entry[when]?.file]).filter(([, file]) => file && isInside(file)),
 		);
 
@@ -388,6 +399,13 @@ export const contract = {
 
 		for (const [index, entry] of entries.entries()) {
 			await checkEntry(check, entry, `${path}.entries[${index}]`, context);
+		}
+
+		if (entries.length > 0 && entries.every(({ notice }) => notice === 'safe')) {
+			check.add(
+				`${path}.entries`,
+				'ask nothing of anyone, so there is no contract to show; remove these names from `change.publicChanges`, or give `skip` with that reason',
+			);
 		}
 
 		const names = entries.flatMap(({ before, after, find }) => [before?.name, after?.name, find]);

@@ -7,7 +7,9 @@ export const COMMITS = commitsOf({
 	'head:a.ts': 'function main() {\n	return two(menu);\n',
 	'head:api.py': 'def load():\n',
 	'head:data/orders.json': '[]\n',
+	'head:user.ts': 'const user = { email };\n',
 	'base:a.ts': 'function main() {\n',
+	'base:user.ts': 'const user = { mail };\n',
 	'base:gone.ts': 'x\n',
 });
 
@@ -22,7 +24,11 @@ export const REQUEST = {
 	baseSha: 'a'.repeat(40),
 	headSha: 'b'.repeat(40),
 	files: [
-		{ path: 'a.ts', status: 'modified' },
+		{
+			path: 'a.ts',
+			status: 'modified',
+			patch: '@@ -1 +1,2 @@\n function main() {\n+	return two(menu);',
+		},
 		{ path: 'new.ts', status: 'added' },
 		{ path: 'gone.ts', status: 'removed' },
 		{ path: 'a.test.ts', status: 'modified' },
@@ -91,7 +97,7 @@ export const METHOD = {
 	covers: COVERS,
 	calls: 'The `main` function.',
 	input: 'No data.',
-	madeUp: null,
+	synthetic: null,
 	perRun: 'Starts once.',
 	leavesOut: 'Nothing.',
 };
@@ -122,9 +128,8 @@ const EXPLAINED = [
 	{ ...GRAPH.nodes[0], why: 'Parses input.', files: [{ path: 'a.ts', lines: [1, 2] }] },
 	GRAPH.nodes[1],
 ];
-const SAMPLES = { a: ['name: sam'], b: ['saved: yes'] };
 const FLOW = {
-	nodes: GRAPH.nodes.map((node) => ({ ...node, sample: SAMPLES[node.id] })),
+	nodes: GRAPH.nodes.map((node) => ({ ...node, shape: node.id === 'a' ? 'document' : 'database' })),
 	edges: [{ from: 'a', to: 'b', record: 'user' }],
 };
 
@@ -133,7 +138,12 @@ export const STAGE = { box: 'a', role: 'source', file: 'a.ts', lines: [1, 2] };
 
 /** How records go through both commits. */
 export const RECORDED = {
-	input: 'Made-up orders.',
+	inputs: ['a1', 'a2'].map((name, index) => ({
+		name,
+		path: `demo/${name}.json`,
+		text: JSON.stringify({ id: name, total: index }),
+		why: 'The menu reads it.[^menu]',
+	})),
 	files: [{ path: 'demo/run.mjs', text: 'x' }],
 	command: 'node demo/run.mjs',
 	key: 'id',
@@ -160,11 +170,11 @@ export const ARCHITECTURE = {
 			{
 				id: 'user',
 				name: 'User',
-				before: { fields: [{ name: 'mail', type: 'string', example: 'sam' }] },
-				after: { fields: [{ name: 'email', type: 'string', was: 'mail' }] },
+				before: { file: 'user.ts', lines: [1, 1], fields: [{ name: 'mail', type: 'string' }] },
+				after: { file: 'user.ts', lines: [1, 1], fields: [{ name: 'email', type: 'string', was: 'mail' }] },
 			},
 		],
-		walk: [STEP, { ...STEP, title: 'Save' }],
+		walk: [STEP, { ...STEP, title: 'Save', from: 'b', to: 'a' }],
 		recorded: RECORDED,
 	},
 };
@@ -173,6 +183,7 @@ export const ARCHITECTURE = {
 export const SERVICE = {
 	name: 'Rates',
 	kind: 'third-party',
+	why: 'The menu reads this form.[^menu]',
 	env: { RATES_URL: '{url}' },
 	answers: [
 		{ call: 'GET /rates', status: 503, times: 1 },
@@ -201,8 +212,7 @@ export const GOOD = askedFor({
 			term: 'parser',
 			simple: 'Something that reads text and sorts out what each part means.',
 			technical: 'A program that turns text into data.[^menu]',
-			example: 'It turns `a=1` into a name and a number.',
-			madeUp: true,
+			example: '`main` returns the menu.[^menu]',
 		},
 	],
 	'visual-diff': { states: [STATE] },
@@ -222,7 +232,6 @@ export const GOOD = askedFor({
 				notice: 'build',
 				find: 'x',
 				use: '',
-				action: 'Leave out `x`',
 				calls: { before: "import { x } from 'gone';", after: '' },
 				ifNothing: 'The import fails.',
 				what: 'Names the menu.',
@@ -245,12 +254,19 @@ export const GOOD = askedFor({
 		cause: { text: 'It read one line.', file: 'a.ts', lines: [1, 1] },
 		fix: { text: 'It reads two.', file: 'a.ts', lines: [1, 2] },
 		guard: null,
-		cases: [{ covers: COVERS, title: 'Press Menu', page: { path: '/', steps: [] }, expect: { shows: 'nav' } }],
+		cases: [
+			{
+				covers: COVERS,
+				title: 'Press Menu',
+				page: { path: '/', steps: [] },
+				expect: { shows: 'nav', why: 'The report asks for it.[^report]' },
+			},
+		],
 	},
 	demo: {
 		title: 'Menu',
 		summary: 'It opens.[^menu]',
-		madeUp: 'The menu data is made up.',
+		synthetic: 'The menu data is synthetic.',
 		files: [{ path: 'demo/in.json', text: '{}' }],
 		scenes: [
 			{ kind: 'text', title: 'Start', text: '/menu', note: 'In your agent.' },

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { countPages, serve } from '../../test-support/browser.mjs';
@@ -25,6 +25,43 @@ after(() => stop());
 const make = (used, form) => makePage('visual-diff', used.run, form, measureVisualDiff(used, form));
 
 describe('measureVisualDiff', () => {
+	for (const [where, shownOn] of [
+		['both commits', ['base', 'head']],
+		['the commit before alone', ['base']],
+		['the commit after alone', ['head']],
+	]) {
+		it(`keeps no picture of a page that shows what can be about a real person on ${where}`, () =>
+			keepsNone(shownOn));
+	}
+
+	/** Checks that no picture is kept when a page shows a phone number on some commits. */
+	async function keepsNone(shownOn) {
+		const site = await serve((request, response) => {
+			const isShown = shownOn.some((side) => request.url.startsWith(`/${side}`));
+
+			response.setHeader('content-type', 'text/html');
+			response.end(`<!doctype html><title>x</title><p>${isShown ? '555-234-5678' : 'nobody'}</p>`);
+		});
+		const review = join(live.run.dir, 'review', 'state-1.jpg');
+
+		rmSync(review, { force: true });
+
+		try {
+			await assert.rejects(
+				make({ ...live, urlOf: async (side) => `${site.url}/${side}` }, { states: [{ ...STATE, steps: [] }] }),
+				({ message }) => {
+					assert.match(message, /the page at `\/` holds a phone number/);
+					assert.doesNotMatch(message, /234-5678/);
+
+					return true;
+				},
+			);
+			assert.ok(!existsSync(review));
+		} finally {
+			await site.stop();
+		}
+	}
+
 	it('pins what the change did and ignores what moves by itself', async () => {
 		const { text, review } = await make(live, { states: [STATE] });
 
@@ -88,7 +125,7 @@ describe('measureVisualDiff', () => {
 
 		const { text } = await make(live, { states: [{ ...STATE, path: '/new.html', steps: [] }] });
 
-		assert.match(text, /Open menu: the page answered with status 404 on base/);
+		assert.match(text, /<li>The page answered with status 404 on base, and its screenshot shows that/);
 	});
 
 	it('makes no page of a server error on head', async () => {

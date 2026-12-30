@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { renderChip } from '../colours/chip.mjs';
 import {
 	FORMATS,
+	TONE_STYLE,
 	formatBytes,
 	formatChange,
 	formatCount,
@@ -10,6 +11,7 @@ import {
 	formatOf,
 	formatRange,
 	isClear,
+	keepTogether,
 	renderBadge,
 	renderName,
 	renderRunsBadge,
@@ -22,6 +24,23 @@ import {
 
 const series = (base, head) => ({ base, head });
 
+describe('TONE_STYLE', () => {
+	it('shows what is before the change as a ring, and what is after it as a full dot', () => {
+		assert.match(TONE_STYLE, /\.key\{[^}]*border:3px solid var\(--older\)/);
+		assert.match(TONE_STYLE, /\.key\[class\*=tone\]\{[^}]*background:var\(--tone\)/);
+		assert.doesNotMatch(TONE_STYLE, /--older:/);
+	});
+});
+
+describe('keepTogether', () => {
+	it('keeps each number on the line of its unit, and lets words wrap', () => {
+		assert.equal(keepTogether('1.5 kB to 2 MB'), '1.5\u00a0kB to 2\u00a0MB');
+		assert.equal(keepTogether('16.7 ms'), '16.7\u00a0ms');
+		assert.equal(keepTogether('12,500'), '12,500');
+		assert.equal(keepTogether('3 steps'), '3 steps');
+	});
+});
+
 describe('formatBytes, formatMs and formatChange', () => {
 	it('picks a unit and signs the change', () => {
 		assert.equal(formatBytes(999), '999 B');
@@ -31,6 +50,9 @@ describe('formatBytes, formatMs and formatChange', () => {
 		assert.equal(formatMs(0.01234), '0.0123 ms');
 		assert.equal(formatMs(120.4), '120 ms');
 		assert.equal(formatMs(1500), '1.50 s');
+		assert.equal(formatMs(999.7), '1.00 s');
+		assert.equal(formatBytes(999_960), '1.00 MB');
+		assert.deepEqual(sayPair([999.7, 1000.4], formatMs), ['999.7 ms', '1.000 s']);
 		assert.equal(formatChange(1000, 1500), '+500 B (+50.0%)');
 		assert.equal(formatChange(1500, 1000), '−500 B (−33.3%)');
 		assert.equal(formatChange(0, 10), '+10 B');

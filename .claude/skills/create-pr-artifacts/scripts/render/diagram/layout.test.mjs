@@ -24,7 +24,10 @@ function place(nodes, edges, direction) {
 }
 
 const MIXED = Object.keys(SHAPES).map((shape, index) =>
-	node(shape, { shape, ...(index % 3 === 0 && shape !== 'decision' ? { sample: ['a: 1', 'b: 2', 'c: 3'] } : {}) }),
+	node(shape, {
+		shape,
+		...(index % 3 === 0 && shape !== 'decision' ? { marks: Array(3).fill({ text: 'a: 1' }) } : {}),
+	}),
 );
 const FAN = MIXED.slice(1).map(({ id }, index) => arrow(MIXED[Math.floor(index / 3)].id, id));
 
@@ -74,7 +77,7 @@ for (const direction of ['right', 'down']) {
 
 describe('layOut', () => {
 	it('says how thick the layer of each cell is, which is as thick as its largest box', () => {
-		const tall = node('b', { sample: Array(8).fill('id: 1') });
+		const tall = node('b', { marks: Array(8).fill({ text: 'id: 1' }) });
 		const { cells } = layOut(
 			[node('a'), tall, node('c'), node('d')],
 			[arrow('a', 'b'), arrow('a', 'c'), arrow('b', 'd'), arrow('a', 'd')],

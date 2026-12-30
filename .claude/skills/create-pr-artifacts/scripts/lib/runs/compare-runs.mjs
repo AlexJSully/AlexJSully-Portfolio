@@ -1,6 +1,5 @@
 // Compares what the runs of a situation came to on both commits, and picks the run that a page shows.
 import { isClear } from '../../render/performance/figures.mjs';
-import { median } from '../measure/series.mjs';
 import { addUp, addressOf, compareCalls, fingerprintOf } from './read-calls.mjs';
 
 /** The least difference between two pauses of the caller that counts, in milliseconds. */
@@ -55,13 +54,26 @@ function splitText(text) {
 	}
 }
 
+/** The parts of each call, which every comparison of one part reads again. */
+const PARTS = new WeakMap();
+
 /** Returns what a call sends by parts, of which each can vary by itself, with what identifies all of it. */
-const partsOf = ({ headers, sent, content }) =>
-	Object.fromEntries([
-		...Object.entries(headers).map(([name, value]) => [`header ${name}`, value]),
-		...splitText(sent),
-		['all', content],
-	]);
+function partsOf(call) {
+	if (!PARTS.has(call)) {
+		const { headers, whole, content } = call;
+
+		PARTS.set(
+			call,
+			Object.fromEntries([
+				...Object.entries(headers).map(([name, value]) => [`header ${name}`, value]),
+				...splitText(whole),
+				['all', content],
+			]),
+		);
+	}
+
+	return PARTS.get(call);
+}
 
 /** Returns whether every run of a commit sends the same in one part to the address of a call, however often. */
 function isSteady(outcomes, call, part) {
@@ -90,11 +102,26 @@ function isSentElse(outcomes, before, after) {
 	);
 }
 
-/** Returns whether a figure that depends on the moment differs in every run, and by at least so much. */
+/**
+ * Returns whether the order of the calls differs by more than it varies by itself: every run of one commit calls some address
+ * more often than every run of the other, or each commit keeps to one order of its own.
+ */
+function isOrderElse(outcomes) {
+	const listed = [outcomes.base, outcomes.head].map((runs) => runs.map(({ calls }) => calls.map(addressOf)));
+	const countIn = (runs, address) => runs.map((list) => list.filter((other) => other === address).length);
+	const isMoreOften = [...new Set(listed.flat(2))].some((address) =>
+		isClear({ base: countIn(listed[0], address), head: countIn(listed[1], address) }),
+	);
+	const [base, head] = listed.map((runs) => new Set(runs.map((list) => JSON.stringify(list))));
+
+	return isMoreOften || (base.size === 1 && head.size === 1 && [...base][0] !== [...head][0]);
+}
+
+/** Returns whether a figure of every run of one commit is above that of every run of the other, by at least so much. */
 function differsInEveryRun(outcomes, key, least) {
 	const [base, head] = [outcomes.base, outcomes.head].map((runs) => runs.map(({ calls }) => addUp(calls)[key]));
 
-	return isClear({ base, head }) && Math.abs(median(base) - median(head)) >= least;
+	return Math.max(Math.min(...head) - Math.max(...base), Math.min(...base) - Math.max(...head)) >= least;
 }
 
 /**
@@ -125,19 +152,16 @@ export function compareRuns(outcomes) {
 		figures: addUp(shown[side].calls),
 	});
 	const [base, head] = [sideOf('base'), sideOf('head')];
-	const counted = ['calls', 'retries', 'again', 'failed', 'bytesSent'];
+	const counted = ['calls', 'retries', 'again', 'failed', 'bytesSent', 'atOnce'];
 	const isSameOutcome = ['text', 'exit'].every((key) => shown.base[key] === shown.head[key]);
 
 	return {
 		base,
 		head,
 		differences: [
-			...counted.filter((key) => base.figures[key] !== head.figures[key]),
-			...(differsInEveryRun(outcomes, 'atOnce', 1) ? ['atOnce'] : []),
+			...counted.filter((key) => differsInEveryRun(outcomes, key, 1)),
 			...(differsInEveryRun(outcomes, 'waitedMs', LEAST_PAUSE_MS) ? ['waitedMs'] : []),
-			...(marks.head.some(({ change }) => change !== 'same') || marks.base.some(({ change }) => change === 'only')
-				? ['order']
-				: []),
+			...(isOrderElse(outcomes) ? ['order'] : []),
 			...(marks.head.some(({ sendsElse }) => sendsElse) ? ['sent'] : []),
 			...(isSameOutcome ? [] : ['outcome']),
 		],

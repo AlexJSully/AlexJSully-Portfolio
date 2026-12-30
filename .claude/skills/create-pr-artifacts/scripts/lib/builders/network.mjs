@@ -3,7 +3,8 @@ import { renderNetwork } from '../../render/network/network.mjs';
 import { describeCalls } from '../../render/network/say-calls.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { compareRuns } from '../runs/compare-runs.mjs';
-import { runCase, withoutPictures } from '../runs/run-case.mjs';
+import { runCase, toRecord } from '../runs/run-case.mjs';
+import { requireTaken } from '../runs/stand-in.mjs';
 
 /**
  * Plays each situation on both commits. One in which both make the same calls is left out, unless it is there to show just
@@ -14,13 +15,16 @@ import { runCase, withoutPictures } from '../runs/run-case.mjs';
  *     The filled-in form.
  * @returns {Promise<{ measured: { cases: ({ index: number, title: string } & ReturnType<typeof compareRuns>)[] }, summary: string, covers: string[] }>}
  *     The situations that are shown, by their place in the form, what they come to, and the behaviours that they show.
+ * @throws {CliError} When a situation makes no call, when none covers a behaviour with other calls, or when no call got one of
+ *     the answers.
  */
 export async function measureNetwork(live, { services = [], cases }) {
 	const shown = [];
 	const notes = [];
+	const taken = new Set();
 
 	for (const [index, item] of cases.entries()) {
-		const compared = compareRuns(await runCase(live, item, services));
+		const compared = compareRuns(await runCase(live, item, services, [], taken));
 		const isTelling = compared.differences.some((name) => name !== 'outcome');
 
 		if (compared.base.calls.length + compared.head.calls.length === 0) {
@@ -38,7 +42,7 @@ export async function measureNetwork(live, { services = [], cases }) {
 			continue;
 		}
 
-		shown.push({ index, title: item.title, ...withoutPictures(compared) });
+		shown.push({ index, title: item.title, ...toRecord(compared) });
 	}
 
 	const covers = shown.flatMap(({ index }) => cases[index].covers ?? []);
@@ -46,6 +50,8 @@ export async function measureNetwork(live, { services = [], cases }) {
 	if (covers.length === 0) {
 		throw new CliError(notes.join('; '));
 	}
+
+	requireTaken([...services, ...cases], taken);
 
 	return {
 		measured: { cases: shown },

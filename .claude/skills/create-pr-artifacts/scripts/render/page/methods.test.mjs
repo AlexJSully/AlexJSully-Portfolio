@@ -99,14 +99,14 @@ describe('renderMethodsSection', () => {
 			html,
 			/<dt>Third-party software<\/dt><dd><p>Octicons<\/p><\/dd><\/dl><ol><\/ol><\/div><\/details><\/section>$/,
 		);
-		assert.doesNotMatch(html, /Repeat it yourself|Made up<|<dt>With/);
+		assert.doesNotMatch(html, /Repeat it yourself|<dt>Synthetic data<|<dt>With/);
 	});
 
-	it('names what is made up, the versions, and the commands with what to know before them', () => {
+	it('names what is synthetic, the versions, and the commands with what to know before them', () => {
 		const html = render({
 			ran: ['One.', 'Two.'],
 			versions: 'Node.js <26>',
-			madeUp: ['The answers.'],
+			synthetic: ['The answers.'],
 			details: '<p>More</p>',
 			commands: ['echo "<a>"'],
 			compare: 'Times differ.',
@@ -114,7 +114,7 @@ describe('renderMethodsSection', () => {
 
 		assert.match(html, /<ul><li>One\.<\/li><li>Two\.<\/li><\/ul>/);
 		assert.match(html, /<dt>With<\/dt><dd><p>Node\.js &lt;26&gt;<\/p>/);
-		assert.match(html, /<dt>Made up<\/dt><dd><p>The answers\.<\/p>/);
+		assert.match(html, /<dt>Synthetic data<\/dt><dd><p>The answers\.<\/p>/);
 		assert.match(
 			html,
 			/<p>More<\/p><details class="fold"><summary>[^<]*<\/summary><p>Times differ\.<\/p>.*echo &quot;&lt;a&gt;&quot;<\/hl><\/pre>/,

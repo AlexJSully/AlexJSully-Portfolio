@@ -61,10 +61,15 @@ function checkGroups(check, graph, path) {
  * @param {import('./checker.mjs').Checker} check Collects the problems.
  * @param {{ nodes: object[], edges: object[], groups?: object[] } | undefined} graph The diagram.
  * @param {string} path Its path in the data.
- * @param {{ node?: string[], edge?: string[], hasKinds?: boolean }} [more] Fields of a box and of an arrow beside the
- *     usual ones, and whether a box says how the pull request affects it.
+ * @param {{ node?: string[], edge?: string[], hasKinds?: boolean, shapes?: string[] }} [more] Fields of a box and of an arrow
+ *     beside the usual ones, whether a box says how the pull request affects it, and the shapes that it can have.
  */
-export function checkGraph(check, graph, path, { node: nodeFields = [], edge: edgeFields = [], hasKinds = true } = {}) {
+export function checkGraph(
+	check,
+	graph,
+	path,
+	{ node: nodeFields = [], edge: edgeFields = [], hasKinds = true, shapes = Object.keys(SHAPES) } = {},
+) {
 	const ids = new Set();
 	const fields = ['id', 'label', 'detail', 'shape', ...(hasKinds ? ['kind'] : []), 'group', ...nodeFields];
 
@@ -82,8 +87,8 @@ export function checkGraph(check, graph, path, { node: nodeFields = [], edge: ed
 			check.add(`${at}.id`, `"${node.id}" is used twice`);
 		}
 
-		if (!Object.hasOwn(SHAPES, node.shape ?? '')) {
-			check.add(`${at}.shape`, `must be one of ${Object.keys(SHAPES).join(', ')}`);
+		if (!shapes.includes(node.shape)) {
+			check.add(`${at}.shape`, `must be one of ${shapes.join(', ')}`);
 		}
 
 		if (hasKinds && !KINDS.includes(node.kind)) {

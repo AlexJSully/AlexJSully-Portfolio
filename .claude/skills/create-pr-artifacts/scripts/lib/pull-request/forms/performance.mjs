@@ -15,7 +15,7 @@ import {
 	listOf,
 } from './checker.mjs';
 import { findClaim } from './claims.mjs';
-import { MAX_INPUT_FILES, checkInput } from './made-up.mjs';
+import { MAX_INPUT_FILES, checkInput } from './input.mjs';
 
 /** Limits of the form: the most measurements, output files, and added files, and the most characters that describe a method. */
 const MAX_TIMINGS = 4;
@@ -49,7 +49,7 @@ function checkHonest(check, text, path) {
 
 /** Checks what a measurement says about how it was made. */
 async function checkMethod(check, item, path, fields, { getFile, added, before = [] }) {
-	const { command, request, steps, name, path: address, inputFiles, madeUp } = item ?? {};
+	const { command, request, steps, name, path: address, inputFiles, synthetic } = item ?? {};
 	const beside = [{ form: { command, request, path: address, steps, inputFiles, files: added } }, ...before];
 
 	for (const field of fields) {
@@ -65,8 +65,8 @@ async function checkMethod(check, item, path, fields, { getFile, added, before =
 
 	await checkInput(
 		check,
-		{ madeUp, files: inputFiles },
-		{ madeUp: `${path}.madeUp`, files: `${path}.inputFiles` },
+		{ synthetic, files: inputFiles },
+		{ synthetic: `${path}.synthetic`, files: `${path}.inputFiles` },
 		getFile,
 	);
 }
@@ -83,7 +83,7 @@ async function checkTiming(check, timing, path, context) {
 		'name',
 		'command',
 		'request',
-		'madeUp',
+		'synthetic',
 		'inputFiles',
 		'outputFiles',
 		...said,
@@ -134,7 +134,7 @@ export const performance = {
 	form: {
 		note: '',
 		files: [{ path: 'bench/main.go', text: '' }],
-		page: { covers: [''], path: '/', steps: [], input: '', madeUp: true, inputFiles: [], leavesOut: '' },
+		page: { covers: [''], path: '/', steps: [], input: '', synthetic: true, inputFiles: [], leavesOut: '' },
 		timing: [
 			{
 				covers: [''],
@@ -142,13 +142,13 @@ export const performance = {
 				command: '',
 				calls: '',
 				input: '',
-				madeUp: true,
+				synthetic: true,
 				inputFiles: [],
 				outputFiles: [],
 				perRun: '',
 				leavesOut: '',
 			},
-			{ covers: [''], name: '', request: '/api/', calls: '', input: '', madeUp: true, leavesOut: '' },
+			{ covers: [''], name: '', request: '/api/', calls: '', input: '', synthetic: true, leavesOut: '' },
 		],
 	},
 	rules: [
@@ -158,7 +158,7 @@ export const performance = {
 		`The input of a measurement puts the changed code in the \`situation\` that it covers. Input that the change leaves alone shows nothing about it: where a reader needs to see that this costs the same as before, give \`control\`, with the reason in up to ${MAX_CONTROL} characters, in place of \`covers\`. At least one measurement has to cover a behaviour.`,
 		'A command reports figures of its own, which the page shows first, by printing one line for each on both commits: `measure Queries: 14 count`, `measure One call: 1.84 ms` or `measure Sent to the API: 52000 bytes`. Less is better, unless the line ends with `, more is better`, such as for cache hits, or with `, neutral`, such as for rows written. Let the changed code do the counting, through a local stand-in or a wrapper around the real client.',
 		'Every figure has to be real, because a reader takes it for a fact. `build` refuses a benchmark that prints a typed number, that waits for a fixed time, such as with `sleep` or a timer, or that prints a time in `ms` longer than it ran. So a stand-in for a service answers at once: count its calls, and never time them. Time that passes only inside a game or a simulation ends with `simulated ms`, and the page marks it.',
-		`\`calls\`, \`input\`, \`perRun\` and \`leavesOut\`, of up to ${MAX_METHOD} characters each, say which functions or commands run, on what data, what one run does, and what of the change is not measured. None may hold a size or a time: let the command print it. \`madeUp\` says what the input is: true when it is invented, which the page then says beside the figures, false when it is real, or null when nothing is read. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files that it reads, by their path from the repository's root, and real input has to name one. The page also shows the first lines a command prints.`,
+		`\`calls\`, \`input\`, \`perRun\` and \`leavesOut\`, of up to ${MAX_METHOD} characters each, say which functions or commands run, on what data, what one run does, and what of the change is not measured. None may hold a size or a time: let the command print it. Measure the project's real process on synthetic data of ordinary size, valid for its format. \`synthetic\` is true for such data, which the page then says beside the figures, false when the command works on the project's own code, docs or settings, or null when nothing is read. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files that it reads, by their path from the repository's root, and the project's own have to be named there. The page also shows the first lines a command prints.`,
 		`\`files\` holds up to ${MAX_FILES} benchmark sources of ${MAX_FILE_TEXT} characters, for a \`command\` that is too long for one line. They are added to both commits before the build, inside \`app.dir\`, and the page shows them.`,
 	],
 	/** Returns the behaviours it shows. */
@@ -192,7 +192,7 @@ export const performance = {
 				'path',
 				'steps',
 				'input',
-				'madeUp',
+				'synthetic',
 				'inputFiles',
 				'leavesOut',
 				'figures',

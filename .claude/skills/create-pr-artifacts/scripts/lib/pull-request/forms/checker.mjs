@@ -1,7 +1,7 @@
 // Collects the mistakes of a data file, and holds the checks that several forms share.
 import { ACTION_NAMES, POINTING_ACTIONS } from '../../browser/capture.mjs';
 import { OUTWARD_COMMAND } from '../../core/text/guard.mjs';
-import { partsOf, withoutMarkers } from '../../core/text/markers.mjs';
+import { RUN, partsOf, withoutMarkers } from '../../core/text/markers.mjs';
 import { lineCount } from '../excerpts.mjs';
 import { findClaim } from './claims.mjs';
 
@@ -29,7 +29,7 @@ const DELETING_COMMAND = /\brm\s+-/i;
 
 /** What the steps of a page may hold. Printed for every form that has some. */
 export const STEP_RULES = [
-	`Steps, up to ${MAX_STEPS}. click, doubleClick, rightClick, hover, hold, focus, scrollTo, waitFor, fill and select take a selector; hold also takes milliseconds as its value, and fill and select the text. type takes only a value, and types it where the cursor is. press takes a key, such as "ControlOrMeta+s", and a selector only to focus an element first. drag takes a selector and, as its value, points inside it from left and from top, such as "50% > 10% > 90%" for a slider or "20%,30% > 70%,60%", or the selector of the element to drop on. With one point it starts at the thumb or the centre. wait takes up to ${MAX_WAIT_MS} milliseconds. store takes \`key=value\`, puts it in local storage and loads the page again.`,
+	`Steps, up to ${MAX_STEPS}. click, doubleClick, rightClick, hover, hold, focus, scrollTo, waitFor, fill and select take a selector; hold also takes milliseconds as its value, and fill and select the text. type takes only a value, and types it where the cursor is. press takes a key, such as "ControlOrMeta+s", and a selector only to focus an element first. drag takes a selector and, as its value, points inside it from left and from top, such as "50% > 10% > 90%" for a slider or "20%,30% > 70%,60%", or the selector of the element to drop on. With one point it starts at the thumb or the centre. wait takes up to ${MAX_WAIT_MS} milliseconds. store takes \`key=value\`, puts it in local storage and loads the page again. A dialog of the browser, such as \`confirm\`, is accepted by itself.`,
 	'A selector reaches into a frame with ` >> frame >> ` after the selector of that frame, as in `iframe.panel >> frame >> role=button[name="Run"]`.',
 	'Use selectors that both commits have, and first dismiss a banner or dialog that covers the target, by a click when a cookie remembers it. To show keyboard focus: focus the element, press Shift+Tab, then Tab.',
 ];
@@ -146,15 +146,20 @@ export class Checker {
 	 * @param {unknown} value The value.
 	 * @param {string} path Its path.
 	 * @param {number} max The most characters, without the marks.
-	 * @param {{ beside?: Beside[], about?: string }} [proof] What can prove it, and the title that it stands under.
+	 * @param {{ beside?: Beside[], about?: string, needsSource?: boolean }} [proof] What can prove it, the title that it
+	 *     stands under, and whether it needs a source though something stands beside it.
 	 * @returns {boolean} Whether it is usable.
 	 */
-	statement(value, path, max, { beside = [], about } = {}) {
+	statement(value, path, max, { beside = [], about, needsSource = false } = {}) {
 		if (!this.words(typeof value === 'string' ? withoutMarkers(value) : value, path, max)) {
 			return false;
 		}
 
-		if (beside.length === 0 && partsOf(value).at(-1).ids.length === 0) {
+		const { ids } = partsOf(value).at(-1);
+		// What a run recorded shows what happened, and never why it is right.
+		const isUnproved = needsSource ? ids.every((id) => id === RUN) : beside.length === 0 && ids.length === 0;
+
+		if (isUnproved) {
 			this.add(
 				path,
 				'ends without a source. Name one in `sources`, and put its mark, such as [^retry], after the sentence that it proves',
@@ -234,6 +239,19 @@ export class Checker {
 		}
 	}
 }
+
+/** The commit that each side of a comparison shows. */
+export const COMMIT_OF = { before: 'base', after: 'head' };
+
+/**
+ * Returns the command that a commit runs.
+ *
+ * @param {string | { before: string, after: string }} command A command, or one for each commit.
+ * @param {'base' | 'head'} side The commit.
+ * @returns {string} The command.
+ */
+export const commandOn = (command, side) =>
+	typeof command === 'string' ? command : command[side === 'base' ? 'before' : 'after'];
 
 /**
  * Returns a value that is a list, or an empty list in place of any other.
@@ -407,8 +425,11 @@ export function checkAddedFiles(check, files = [], path, most) {
  * @typedef {object} Context
  * @property {import('../github.mjs').ChangedFile[]} files The changed files.
  * @property {(side: string, path: string) => Promise<string | null>} getFile Reads a file of a commit.
- * @property {unknown[]} behaviours The ids of the behaviours that the pull request changes.
+ * @property {unknown[]} [behaviours] The ids of the behaviours that the pull request changes.
  * @property {string[]} [things] The names of the things of the scene.
+ * @property {string[]} [publicChanges] What the pull request changes that others call, set or read.
+ * @property {boolean} [hasScene] Whether the data has a scene.
+ * @property {{ form: object }[]} [setup] The settings that prepare the scene.
  */
 
 /**

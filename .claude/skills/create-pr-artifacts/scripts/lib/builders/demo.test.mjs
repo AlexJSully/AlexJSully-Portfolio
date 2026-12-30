@@ -65,7 +65,7 @@ process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
 				},
 			],
 			{
-				madeUp: 'The name is made up',
+				synthetic: 'The name is synthetic',
 				files: [{ path: 'demo/name.txt', text: 'Ada' }],
 				prepare: ['node --version'],
 			},
@@ -75,9 +75,9 @@ process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
 		assert.match(text, /2\. Make it: `\.\/make\.mjs http:\/\/localhost:\d+ demo\/name\.txt` exits with code 0\./);
 		assert.match(text, /3\. Read it: Open `made\.html`\. Click `button`\. Click `button`\. Click `button`\./);
 		assert.match(text, /4\. Open it: Open the page `\/`\. Click `button`\. Click `button`\. Click `button`\./);
-		assert.match(text, /made-up saved data \(`seen`\)/);
+		assert.match(text, /synthetic saved data \(`seen`\)/);
 		assert.match(text, /not part of this pull request[\s\S]*<summary>demo\/name\.txt<\/summary>/);
-		assert.match(text, /\n\n\*\*Made-up data:\*\* The name is made up\.\n\n!/);
+		assert.match(text, /\n\n\*\*Synthetic data:\*\* The name is synthetic\.\n\n!/);
 		assert.match(
 			text,
 			/## How this was made, and how to repeat it[\s\S]*# Off camera, before the first scene\.\nnode --version\n/,

@@ -1,4 +1,6 @@
 // Renders a bug fix: what went wrong beside what happens now, why it happened, and what keeps it from coming back.
+import { withoutBackticks } from '../lib/core/text/code-span.mjs';
+import { sayOpposite } from '../lib/runs/judge-run.mjs';
 import { renderChip } from './colours/chip.mjs';
 import { describeCalls } from './network/say-calls.mjs';
 import { renderPage } from './page/page.mjs';
@@ -9,7 +11,7 @@ import {
 	countRuns,
 	cutOutputs,
 	makingOf,
-	markMadeUp,
+	markSynthetic,
 	renderAdded,
 	renderServices,
 	renderWay,
@@ -53,11 +55,11 @@ function renderPlace(run, { file, lines, side }) {
 	);
 }
 
-/** Lists what is right, with whether a commit meets it. */
+/** Lists what a commit does, right or wrong, for each thing that is right. */
 function renderChecks(checks) {
 	const rows = checks.map(
 		({ say, isMet }) =>
-			`<li class="${isMet ? 'met' : 'unmet'}"><b aria-hidden="true">${isMet ? '✓' : '✗'}</b><span><span class="sr">${isMet ? 'Yes: ' : 'No: '}</span>${inlineCode(say)}</span></li>`,
+			`<li class="${isMet ? 'met' : 'unmet'}"><b aria-hidden="true">${isMet ? '✓' : '✗'}</b><span><span class="sr">${isMet ? 'Right: ' : 'Wrong: '}</span>${inlineCode(isMet ? say : sayOpposite(say))}</span></li>`,
 	);
 
 	return `<ul class="checks">${rows.join('')}</ul>`;
@@ -73,7 +75,7 @@ function renderSide(side, { title, pictures, ...item }, output) {
 	const isBase = side === 'base';
 	const { failed } = item[side].outcome;
 	const shown = pictures
-		? `<img src="${pictures[side]}" width="${pictures.width}" alt="${escapeHtml(`${title}, ${isBase ? 'before the change: wrong' : 'after the change: right'}`)}">`
+		? `<img src="${pictures[side]}" width="${pictures.width}" alt="${escapeHtml(`${withoutBackticks(title)}, ${isBase ? 'before the change: wrong' : 'after the change: right'}`)}">`
 		: output;
 	const stuck = failed ? `<p class="muted">${inlineCode(`It stops at \`${failed.title}\`.`)}</p>` : '';
 
@@ -94,7 +96,7 @@ function renderCase(run, item, given, isFirst) {
 
 	return renderSection(
 		inlineCode(item.title),
-		`${renderWay(item, run)}${markMadeUp(given, item)}<div class="sides">${renderSide('base', item, output.before)}${renderSide('head', item, output.after)}</div>${calls}`,
+		`${renderWay(item, run)}<p><strong>What is right:</strong> ${inlineCode(item.expect.why)}</p>${markSynthetic(given, item)}<div class="sides">${renderSide('base', item, output.before)}${renderSide('head', item, output.after)}</div>${calls}`,
 		{ id: isFirst ? RECORDED : undefined },
 	);
 }
@@ -106,14 +108,13 @@ const codePlace = ({ file, side, lines }) => ({ path: file, side: side ?? 'head'
 const renderSame = (place) =>
 	renderEdit(place.code, place.code, { name: sayPlace(place), before: codePlace(place), after: codePlace(place) });
 
-/** Shows why it happened and what repairs it, as one edit when both are in one file. */
-function renderCause(run, { cause, fix }) {
+/** Shows why it happened and what repairs it, as one edit when both are one stretch of a file. */
+function renderCause(run, { cause, fix, isOneStretch }) {
 	const about = (heading, place) =>
 		`<div><h3>${heading}</h3><p>${inlineCode(place.text)}</p><p>${renderPlace(run, place)}</p></div>`;
-	const code =
-		cause.file === fix.file
-			? renderEdit(cause.code, fix.code, { before: codePlace(cause), after: codePlace(fix) })
-			: `<div class="sides">${renderSame(cause)}${renderSame(fix)}</div>`;
+	const code = isOneStretch
+		? renderEdit(cause.code, fix.code, { before: codePlace(cause), after: codePlace(fix) })
+		: `<div class="sides">${renderSame(cause)}${renderSame(fix)}</div>`;
 
 	return renderSection(
 		'Why it happened, and what repairs it',
@@ -141,7 +142,7 @@ function renderGuard(run, guard) {
 function renderKept(run, controls) {
 	const rows = controls.map(
 		(item) =>
-			`<li>${renderFold(inlineCode(item.title), `<p>${inlineCode(item.control)}</p>${renderWay(item, run)}${renderChecks(item.head.checks)}`, { isOpen: true })}</li>`,
+			`<li>${renderFold(inlineCode(item.title), `<p>${inlineCode(item.control)} ${inlineCode(item.expect.why)}</p>${renderWay(item, run)}${renderChecks(item.head.checks)}`, { isOpen: true })}</li>`,
 	);
 
 	return rows.length > 0
@@ -153,11 +154,11 @@ function renderKept(run, controls) {
  * Renders a bug fix.
  *
  * @param {Record<string, any>} run The run, which holds the pull request.
- * @param {Record<string, any>} content The filled-in form, with the code of each place and what both commits did in each
- *     situation.
+ * @param {Record<string, any>} content The filled-in form, with the code of each place, what both commits did in each
+ *     situation, and in `isOneStretch` whether the cause and the fix are the same lines before and after.
  * @returns {string} HTML.
  */
-export function renderBugFix(run, { title, reported, cause, fix, guard, files, services, cases }) {
+export function renderBugFix(run, { title, reported, cause, fix, isOneStretch, guard, files, services, cases }) {
 	const shown = cases.filter(({ control }) => !control);
 	const isRare = shown.some(({ base }) => base.wrong < base.runs);
 	const given = { services, files, scene: run.scene };
@@ -171,7 +172,7 @@ export function renderBugFix(run, { title, reported, cause, fix, guard, files, s
 		body: [
 			renderServices(services, cases),
 			...shown.map((item, index) => renderCase(run, item, given, index === 0)),
-			renderCause(run, { cause, fix }),
+			renderCause(run, { cause, fix, isOneStretch }),
 			renderGuard(run, guard),
 			renderKept(
 				run,

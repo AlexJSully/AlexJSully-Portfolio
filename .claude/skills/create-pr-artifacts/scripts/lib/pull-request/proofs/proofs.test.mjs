@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { commitsOf } from '../../../test-support/commits.mjs';
-import { ARCHITECTURE, GOOD, METHOD, PLACES, PROVED_BY, problemsOf } from '../../../test-support/forms.mjs';
+import { ARCHITECTURE, GOOD, METHOD, PLACES, PROVED_BY, SERVICE, problemsOf } from '../../../test-support/forms.mjs';
 import { checkData } from '../validate-data.mjs';
 import { prove as proveAll } from './proofs.mjs';
 
@@ -70,13 +70,13 @@ describe('a statement', () => {
 		const page = {
 			path: '/',
 			input: 'One menu.',
-			madeUp: null,
+			synthetic: null,
 			covers: ['menu'],
 			leavesOut: '`openMenu` runs before.',
 		};
 		const performance = { ...GOOD.performance, page };
 		const setup = (set) =>
-			problemsOf({ scene: { about: 'One menu.', madeUp: true, set, ready: 'window.menu' }, performance });
+			problemsOf({ scene: { about: 'One menu.', synthetic: true, set, ready: 'window.menu' }, performance });
 
 		assert.deepEqual(await setup('const menu = 1;\nopenMenu(menu);'), []);
 		assert.match((await setup('const menu = 1;')).join(), /leavesOut: names openMenu, which/);
@@ -96,8 +96,8 @@ describe('a statement', () => {
 	});
 
 	it('is refused with an issue that the author names in another repository', async () => {
-		const stated = async (body) => {
-			const pull = { ...PLACES.pull, body, issues: [] };
+		const stated = async (body, changes = {}) => {
+			const pull = { ...PLACES.pull, body, issues: [], ...changes };
 			const architecture = { ...ARCHITECTURE, summary: 'It closes #5.[^menu]' };
 			const sources = { menu: PROVED_BY.menu };
 
@@ -108,6 +108,10 @@ describe('a statement', () => {
 		for (const body of ['Closes #5.', 'See octo/app#5.', 'See https://github.com/octo/app/issues/5.']) {
 			assert.deepEqual(await stated(body), [], body);
 		}
+
+		const issue = { ...PLACES.pull.issues[0], name: 'Octo/App#5' };
+
+		assert.deepEqual(await stated('', { issues: [issue] }), [], 'GitHub reads both spellings of a name as one');
 
 		for (const body of ['See other/lib#5.', 'See https://github.com/other/lib/pull/5.', 'It is &#5; here.']) {
 			assert.match((await stated(body)).join(), /architecture\.summary: names #5, which neither/, body);
@@ -161,7 +165,7 @@ describe('an amount', () => {
 			madeWith: others.madeWith,
 			change: { ...others.change, behaviours: [{ ...others.change.behaviours[0], files: ['a.ts'] }] },
 			sources: { wait: { file: 'a.ts', quote: 'WAIT = 5000' }, limit: { file: 'a.ts', quote: 'LIMIT = 20' } },
-			network: { ...network, summary },
+			network: { ...network, summary, services: [{ ...SERVICE, why: 'It waits.[^wait]' }] },
 		};
 
 		return (await checkData(data, places)).problems;
@@ -339,10 +343,10 @@ describe('prove', () => {
 	});
 
 	it('shows an auditor the setup that a measured page starts from, and not beside a command', async () => {
-		const { covers, input, madeUp } = METHOD;
-		const page = { covers, path: '/', steps: [], input, madeUp, leavesOut: 'The opening.' };
+		const { covers, input, synthetic } = METHOD;
+		const page = { covers, path: '/', steps: [], input, synthetic, leavesOut: 'The opening.' };
 		const { entries } = await prove({
-			scene: { about: 'One menu.', madeUp: true, set: 'window.menu.open()', ready: 'window.menu' },
+			scene: { about: 'One menu.', synthetic: true, set: 'window.menu.open()', ready: 'window.menu' },
 			performance: { ...GOOD.performance, page },
 		});
 		const shownFor = (place) =>
@@ -381,7 +385,7 @@ describe('prove', () => {
 
 		assert.match(
 			sources.it.about,
-			/no file other than `api\.py` holds it\. The scripts searched 3 files\..* no file held it/,
+			/no file other than `api\.py` holds it\. The scripts searched 4 files\..* no file held it/,
 		);
 
 		const commits = {

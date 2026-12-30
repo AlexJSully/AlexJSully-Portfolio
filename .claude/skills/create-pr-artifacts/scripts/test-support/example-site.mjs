@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createLive } from '../lib/builders/live.mjs';
 import { serveSide } from '../lib/project/workspace.mjs';
 import { openTestBrowser } from './browser.mjs';
+import { commitsOf } from './commits.mjs';
 
 /** Settings of a static site at the root of its repository. */
 export const APP = {
@@ -84,6 +85,7 @@ export async function startExample() {
 	const ready = { state: 'ready' };
 	const example = createLive(run, {
 		openBrowser: openTestBrowser,
+		commits: commitsOf({}),
 		ensurePrepared: async () => ({ base: ready, head: ready }),
 		serveSide,
 	});

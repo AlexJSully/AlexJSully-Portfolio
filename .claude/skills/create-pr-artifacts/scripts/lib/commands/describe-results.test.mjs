@@ -21,8 +21,7 @@ describe('describeResults', () => {
 			describeResults(run),
 			/What shows each behaviour:\n- menu: code-tour, architecture\n- close: no artifact shows it\. Add it to one, or tell the user why none can\n/,
 		);
-		run.workedMs = 11 * 60_000;
-		await buildWith(run, { ...DATA, architecture: { ...DATA.architecture, title: 'Other' } });
+		run.results.performance = { status: 'stopped', reason: 'only 1.0 GB of memory is free' };
 		assert.doesNotMatch(describeResults(run), /What shows each behaviour/);
 	});
 
@@ -40,7 +39,7 @@ describe('describeResults', () => {
 	});
 
 	it('says which screen was chosen and why, when an artifact opens a page', async () => {
-		const page = { covers: ['menu'], path: '/', input: 'No data.', madeUp: null, leavesOut: 'Nothing.' };
+		const page = { covers: ['menu'], path: '/', input: 'No data.', synthetic: null, leavesOut: 'Nothing.' };
 		const withPage = { ...DATA, performance: { chosen: 'asked', note: 'x[^parser]', page } };
 		const asked = { ...DATA.change, screen: { show: 'phone', reason: 'The user asked for it.' } };
 		const shownFor = async (data, isMobileApp) => {
@@ -61,9 +60,13 @@ describe('describeResults', () => {
 
 		const entry = {
 			covers: ['close'],
-			notice: 'safe',
+			notice: 'build',
 			where: 'The module',
-			what: 'Names the second line.',
+			find: 'one',
+			use: 'two',
+			calls: { before: 'one', after: 'two' },
+			ifNothing: 'The build fails.[^parser]',
+			what: 'Names the second line.[^parser]',
 			after: { name: 'two', signature: 'two', file: 'a.ts', lines: [2, 2] },
 		};
 		const contract = { chosen: 'asked', summary: 'One is new.[^parser]', entries: [entry] };
@@ -75,7 +78,7 @@ describe('describeResults', () => {
 
 		assert.deepEqual(
 			[made.status, made.reason, made.covers],
-			['draft', 'Nothing to change in your code, 1 safe change', ['close']],
+			['draft', '1 edit to look for in your code', ['close']],
 		);
 		await buildWith(run, { ...DATA, change: naming([]) });
 		assert.match(describeResults(run), /Not offered:\n- contract: nothing that others call, set or read changes\n/);
@@ -152,7 +155,7 @@ describe('describeResults', () => {
 		);
 	});
 
-	it('says what to do when memory ran low, and when the work took ten minutes', async () => {
+	it('says what to do when memory ran low', async () => {
 		await buildWith(run, DATA);
 		run.memory = { peak: 3 * 2 ** 30, available: 2 ** 30 };
 		run.results.performance = { status: 'stopped', reason: 'only 1.0 GB of memory is free' };
@@ -164,12 +167,30 @@ describe('describeResults', () => {
 			/Stopped, because memory is low:\n- performance: only 1\.0 GB of memory is free\n.*Tell the user/,
 		);
 		assert.match(low, /Memory: this build used about 3\.0 GB at most, and 1\.0 GB was free when it ended\./);
+	});
 
-		run.results.performance = { status: 'waiting' };
+	it('says to publish without another question when the user asked for it, and to ask once when not', async () => {
+		await buildWith(run, DATA);
+		run.workedMs = 60 * 60_000;
+		assert.doesNotMatch(describeResults(run), /publish --run|whether to go on/);
+
+		const { text } = await auditWith(run);
+
 		assert.match(
-			describeResults(run),
-			/Ten minutes of work are used\. Not built yet: performance\.\nAsk the user whether to go on/,
+			text,
+			/\nShow the user the result, and ask once whether to publish it\. After a yes: publish --run/,
 		);
+
+		run.publish = true;
+
+		const asked = describeResults(run);
+
+		assert.match(asked, /\nPublish now, without asking: the user already asked for it\./);
+		assert.ok(asked.includes(`publish --run "${run.dir}" --yes`), asked);
+		assert.doesNotMatch(asked, /ask once|Ask the user/);
+
+		run.results.performance = { status: 'stopped', reason: 'only 1.0 GB of memory is free' };
+		assert.doesNotMatch(describeResults(run), /publish --run/);
 	});
 
 	it('says that a mistake in these scripts is one', async () => {
@@ -177,7 +198,7 @@ describe('describeResults', () => {
 
 		const openBrowser = () => Promise.reject(new TypeError('x is not a function'));
 
-		await buildWith(run, DATA, {}, { ...RUNNING, openBrowser });
+		await buildWith(run, DATA, { ...RUNNING, openBrowser });
 		assert.match(
 			describeResults(run),
 			/a fault in this skill:\n- performance: TypeError: x is not a function\n +at /,

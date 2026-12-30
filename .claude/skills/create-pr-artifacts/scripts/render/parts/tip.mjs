@@ -20,7 +20,7 @@ export const TIP_STYLE = `
 export const PREVIEW = '<div id="preview" popover="manual" role="group" aria-label="More about this"></div>';
 
 /** Attributes with which something opens the box when the keyboard reaches it. */
-export const ON_FOCUS = ' onfocus="document.body.onpointerover(event)" onblur="document.body.onpointerout(event)"';
+export const ON_FOCUS = ` onfocus="document.getElementById('page').onpointerover(event)" onblur="document.getElementById('page').onpointerout(event)"`;
 
 /**
  * Runs in the page when a pointer or the keyboard reaches something that has a box, or when a finger taps it: shows the box
@@ -48,8 +48,9 @@ export function showTip(event) {
 	}
 
 	const { source, about, tip } = mark.dataset;
+	const page = document.getElementById('page');
 	// What is outside an open dialog cannot be reached, so the box moves into the dialog that holds the mark.
-	const home = mark.closest('dialog') ?? document.body;
+	const home = mark.closest('dialog') ?? page;
 
 	if (box.parentNode !== home) {
 		home.append(box);
@@ -65,6 +66,11 @@ export function showTip(event) {
 
 	if (!box.matches(':popover-open')) {
 		box.showPopover();
+
+		// The scroll of the page, a key without a focus and a press beside the page do not pass through it.
+		for (const type of ['onscroll', 'onkeydown', 'onpointerdown']) {
+			document[type] = page[type];
+		}
 	}
 
 	const place = mark.getBoundingClientRect();
@@ -90,7 +96,7 @@ export function followTip() {
 	}
 
 	const { top, bottom } = box.mark.getBoundingClientRect();
-	const part = box.mark.closest('[onscroll]:not(body)')?.getBoundingClientRect();
+	const part = box.mark.closest('[onscroll]:not(#page)')?.getBoundingClientRect();
 
 	if (bottom < Math.max(0, part?.top ?? 0) || top > Math.min(innerHeight, part?.bottom ?? innerHeight)) {
 		box.hidePopover();
@@ -150,7 +156,9 @@ export function tapTip(event) {
 	}
 
 	event.preventDefault();
-	document.body.onpointerover({ type: 'click', pointerType: box.byTouch ? 'touch' : 'mouse', target: mark });
+	document
+		.getElementById('page')
+		.onpointerover({ type: 'click', pointerType: box.byTouch ? 'touch' : 'mouse', target: mark });
 }
 
 /** Runs in the page when a key goes down: Escape closes the box, and nothing else. */

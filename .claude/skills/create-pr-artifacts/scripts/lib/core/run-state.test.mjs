@@ -38,12 +38,12 @@ describe('a run', () => {
 });
 
 describe('the clock', () => {
-	it('closes optional work after 5 minutes and pauses at 10', () => {
+	it('closes optional work after 5 minutes, and nothing else however long it takes', () => {
 		const run = { workedMs: 0, lastActiveAt: 0 };
 
-		assert.deepEqual(clock(run, 4 * MINUTE), { ms: 4 * MINUTE, optionalWork: true, pause: false });
-		assert.deepEqual(clock(run, 5 * MINUTE), { ms: 5 * MINUTE, optionalWork: false, pause: false });
-		assert.equal(clock(run, 10 * MINUTE).pause, true);
+		assert.deepEqual(clock(run, 4 * MINUTE), { ms: 4 * MINUTE, optionalWork: true });
+		assert.deepEqual(clock(run, 5 * MINUTE), { ms: 5 * MINUTE, optionalWork: false });
+		assert.deepEqual(clock(run, 60 * MINUTE), { ms: 60 * MINUTE, optionalWork: false });
 	});
 
 	it('counts at most two minutes between commands', () => {

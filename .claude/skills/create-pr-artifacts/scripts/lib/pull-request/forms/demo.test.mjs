@@ -25,6 +25,10 @@ describe('the demo form', () => {
 		assert.doesNotMatch((await problemsOf(demoOf(unused))).join('\n'), /steps: must be a list/);
 	});
 
+	it('refuses a step that is null', async () => {
+		await assertProblem([{ ...PAGE, steps: [null] }], /scenes\[0\]\.steps\[0\]/);
+	});
+
 	it('refuses a command, a page or a file that names no part of the change', async () => {
 		assert.deepEqual(await problemsOf(demoOf(MAKE, PAGE)), []);
 		await assertProblem(
@@ -77,9 +81,9 @@ describe('the demo form', () => {
 		);
 	});
 
-	it('has to say in the video which data is made up, and keeps each line of it short', async () => {
+	it('has to say in the video which data is synthetic, and keeps each line of it short', async () => {
 		const problemsWith = (more, scene = LOOK) =>
-			problemsOf({ demo: { ...demoOf(scene).demo, files: [], madeUp: undefined, ...more } });
+			problemsOf({ demo: { ...demoOf(scene).demo, files: [], synthetic: undefined, ...more } });
 		const stored = { ...LOOK, steps: [{ action: 'store', value: 'seen=1' }, ...STATE.steps] };
 
 		assert.deepEqual(await problemsWith({}), []);
@@ -92,25 +96,28 @@ describe('the demo form', () => {
 			const problems = await problemsWith(more, scene);
 
 			assert.equal(problems.length, 1, problems.join('\n'));
-			assert.match(problems[0], /^demo\.madeUp: is missing: say which data in the video is not real/);
-			assert.deepEqual(await problemsWith({ ...more, madeUp: 'The menu is made up.' }, scene), []);
+			assert.match(problems[0], /^demo\.synthetic: is missing: say which data in the video is synthetic/);
+			assert.deepEqual(await problemsWith({ ...more, synthetic: 'The menu is synthetic.' }, scene), []);
 		}
 
-		assert.match((await problemsWith({ madeUp: 'x'.repeat(81) })).join(), /madeUp: is 81 characters, .* is 80/);
+		assert.match(
+			(await problemsWith({ synthetic: 'x'.repeat(81) })).join(),
+			/synthetic: is 81 characters, .* is 80/,
+		);
 		await assertProblem([{ ...LOOK, shows: { ...SHOWS, change: 'x'.repeat(111) } }], /the limit is 110/);
 	});
 
-	it('compares what it says is made up with the stored data and the scene', async () => {
+	it('compares what it says is synthetic with the stored data and the scene', async () => {
 		const stored = { ...LOOK, steps: [{ action: 'store', value: 'cart=7' }, ...STATE.steps] };
 		const { proofs, problems } = await checkData(
 			{
 				...GOOD,
-				scene: { about: 'One menu.', madeUp: true, set: 'window.menu.open()', ready: 'window.menu' },
+				scene: { about: 'One menu.', synthetic: true, set: 'window.menu.open()', ready: 'window.menu' },
 				demo: { ...GOOD.demo, ...demoOf(stored).demo },
 			},
 			PLACES,
 		);
-		const { evidence } = proofs.entries.find(({ path }) => path === 'demo.madeUp') ?? {};
+		const { evidence } = proofs.entries.find(({ path }) => path === 'demo.synthetic') ?? {};
 
 		assert.deepEqual(problems, []);
 		assert.match(evidence.map(({ text }) => text).join('\n'), /cart=7[\s\S]*window\.menu\.open\(\)/);

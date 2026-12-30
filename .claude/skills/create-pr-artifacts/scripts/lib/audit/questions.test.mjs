@@ -61,6 +61,15 @@ describe('writeQuestions', () => {
 		assert.match(text, /Answer `no` when the title is wrong or says more than is proved/);
 		assert.match(text, /words that say too much, such as `always`/);
 	});
+
+	it('asks whether data fits its format and its rule, came from the run, and could be about somebody real', () => {
+		const text = readFileSync(writeQuestions(run, QUESTIONS), 'utf8');
+
+		assert.match(text, /not valid for its format/);
+		assert.match(text, /the rule that it is meant to show does not apply to it/);
+		assert.match(text, /did not come from the run in the evidence/);
+		assert.match(text, /could be about a real person, account, organization or system\. A doubt is a `no`/);
+	});
 });
 
 describe('evidence that is too long to show', () => {

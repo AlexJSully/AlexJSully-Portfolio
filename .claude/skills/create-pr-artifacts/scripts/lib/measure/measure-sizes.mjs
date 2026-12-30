@@ -1,6 +1,6 @@
-// Measures the size of what each commit ships, and names the machine and the tools that measurements ran on.
+// Measures the size of what each commit ships, and names the system and the tools that measurements ran on.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { arch, cpus, platform } from 'node:os';
+import { platform } from 'node:os';
 import { extname, join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { openPage } from '../browser/browser.mjs';
@@ -213,22 +213,22 @@ export async function measurePageLoad(browser, origin, path, size = 'desktop') {
 }
 
 /**
- * Describes the computer the measurements were taken on, without naming it.
+ * Says on what kind of system the measurements were taken. Its processor and its number of cores stay out, because they
+ * tell a reader about the computer of the person who ran this.
  *
  * @param {boolean} usesNode Whether the project runs on Node.js, whose version then matters.
- * @returns {string} Processor, core count, operating system, and any Node.js version.
+ * @returns {string} The operating system, and any Node.js version.
  */
-export function describeMachine(usesNode) {
-	const processors = cpus();
+export function describeSystem(usesNode) {
 	const system = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[platform()] ?? platform();
 
-	return `${processors[0]?.model.trim() ?? arch()}, ${processors.length} cores, ${system}${usesNode ? `, Node.js ${process.versions.node}` : ''}`;
+	return `${system}${usesNode ? `, Node.js ${process.versions.node}` : ''}`;
 }
 
 /**
  * Names the version of each known tool that some commands use.
  *
- * @param {(string | null)[]} commands Command lines.
+ * @param {(string | null | undefined)[]} commands Command lines.
  * @param {{ cwd: string, env: NodeJS.ProcessEnv }} options Where and how they run, since a project can pick a version.
  * @returns {Promise<string[]>} For example `Go 1.26.1`. A tool that reports no version is left out.
  */

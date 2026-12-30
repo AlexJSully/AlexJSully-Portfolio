@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { describeVerdict } from './verdict.mjs';
+import { describeVerdict, headVerdict } from './verdict.mjs';
 
 const NOTHING = { built: null, pageLoad: null, pageRuns: [], timings: [] };
 const TIME = { group: 'Start', name: 'Time', unit: 'ms', base: [100, 110, 120], head: [50, 55, 60] };
@@ -43,5 +43,30 @@ describe('describeVerdict', () => {
 		],
 	]) {
 		it(`counts ${what}`, () => assert.equal(describeVerdict({ ...NOTHING, ...changes }), expected));
+	}
+});
+
+describe('headVerdict', () => {
+	for (const [what, changes, expected] of [
+		['names the only figure that is better or worse', { timings: [TIME, MEMORY] }, 'Start: Time 40% to 58% less'],
+		[
+			'names the size that is',
+			{ timings: [MEMORY], built: { base: size(1000), head: size(1200) } },
+			'Built files, compressed: 20% larger',
+		],
+		[
+			'counts several',
+			{ timings: [TIME, { ...TIME, name: 'Rate', better: 'more' }], pageRuns: [{ ...TIME, group: 'Page' }] },
+			'2 figures better, 1 worse',
+		],
+		['counts those of one kind', { timings: [TIME, { ...TIME, group: 'Stop' }] }, '2 figures better'],
+		['says when none is', { timings: [MEMORY, QUERIES] }, 'No figure is clearly better or worse'],
+		[
+			'leaves out the whole program',
+			{ timings: [{ ...TIME, around: true }] },
+			'No figure is clearly better or worse',
+		],
+	]) {
+		it(what, () => assert.equal(headVerdict({ ...NOTHING, ...changes }), expected));
 	}
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MAX_RECORDS, followRecords, readStages } from './read-stages.mjs';
+import { MAX_RECORDS, followRecords, linesOf, linesOfFile, readStages } from './read-stages.mjs';
 
 const read = (lines, ids = ['in', 'check', 'out']) => readStages(lines.join('\n'), 'id', ids);
 const STAGES = [{ id: 'in' }, { id: 'check' }, { id: 'out' }];
@@ -10,7 +10,11 @@ describe('reading the stages that a command prints', () => {
 	it('names every value inside a record, counts a record that comes twice, and ignores other lines', () => {
 		const { in: first } = read(['hello', `stage in: [${A},${A}]`, 'stage check: []', 'stage out: []']);
 
-		assert.deepEqual(first.records.get('a'), { fields: { id: '"a"', total: '"1"', 'at.city': '"x"' }, count: 2 });
+		assert.deepEqual(first.records.get('a'), {
+			value: { id: 'a', total: '1', at: { city: 'x' } },
+			fields: { id: '"a"', total: '"1"', 'at.city': '"x"' },
+			count: 2,
+		});
 	});
 
 	it('refuses what it cannot follow, and says what to do', () => {
@@ -19,6 +23,48 @@ describe('reading the stages that a command prints', () => {
 		assert.throws(() => read(['stage in: [{']), /JSON cannot be read/);
 		assert.throws(() => read(['stage in: [{"x":1}]']), /has no `id`: \{"x":1\}/);
 		assert.throws(() => read(['refused in: ["a"]']), /an object with a reason/);
+		assert.throws(
+			() => read(['refused in: {"a":"no total","b":{"field":"total"}}']),
+			/^CliError: "refused in" .* a reason in words for each record, and that of "b" is \{"field":"total"\}$/,
+		);
+	});
+});
+
+describe('two records of one name', () => {
+	const printed = (...records) => read([`stage in: [${records.join(',')}]`, 'stage check: []', 'stage out: []']);
+
+	it('are refused where they differ, because a page shows one of them', () => {
+		assert.throws(
+			() => printed(A, '{"id":"a","total":"2","at":{"city":"x"}}'),
+			/^CliError: stage "in" has two records with the `id` "a" that differ, .* a name of its own$/,
+		);
+	});
+
+	it('are counted where only the order of their fields differs', () => {
+		assert.equal(printed(A, '{"at":{"city":"x"},"total":"1","id":"a"}').in.records.get('a').count, 2);
+	});
+});
+
+describe('linesOf', () => {
+	it('writes a record of a text format as its text, and any other as JSON', () => {
+		assert.deepEqual(linesOf({ id: 'a', text: 'Instance: a\n* x = 1\n' }, 'id'), ['Instance: a', '* x = 1']);
+		assert.deepEqual(linesOf({ id: 'a', text: 'x', total: 1 }, 'id'), [
+			'{',
+			'  "id": "a",',
+			'  "text": "x",',
+			'  "total": 1',
+			'}',
+		]);
+	});
+});
+
+describe('linesOfFile', () => {
+	it('keeps the values of a JSON file as they are written, and every other file as it is', () => {
+		const text = '{\n  "price": 1.50,\n  "tags": [\n    "x"\n  ]\n}\n';
+
+		assert.deepEqual(linesOfFile({ path: 'demo/a.json', text }), ['{', '  "price": 1.50,', '  "tags": ["x"]', '}']);
+		assert.deepEqual(linesOfFile({ path: 'demo/a.yaml', text: 'a: [\n  1]\n' }), ['a: [', '  1]']);
+		assert.deepEqual(linesOfFile({ path: 'demo/a.json', text: '{ broken\n' }), ['{ broken']);
 	});
 });
 
@@ -31,18 +77,31 @@ describe('following records', () => {
 		const steps = (record) => STAGES.map(({ id }) => record.base[id].is);
 
 		assert.deepEqual(steps(a), ['passed', 'passed', 'altered']);
-		assert.deepEqual(a.base.out.alters, [{ name: 'total', was: '"1"', now: '1' }]);
+		assert.deepEqual(a.base.out.before, { id: 'a', total: '1' });
 		assert.deepEqual([steps(b), b.base.check.reason], [['passed', 'refused', 'absent'], 'no total']);
 		assert.deepEqual(steps(c), ['passed', 'left', 'absent']);
 		assert.ok([a, b, c].every(({ isAlike }) => isAlike));
+		assert.deepEqual(
+			[a, b, c].map(({ reaches }) => reaches.head),
+			[true, false, false],
+		);
+		assert.deepEqual([a.base.out.value, b.base.check.value], [{ id: 'a', total: 1 }, null]);
 	});
 
 	it('says that a field is dropped only when some record of either commit still has it there', () => {
 		const head = read([`stage in: [${A}]`, `stage check: [${A}]`, `stage out: [${A}]`]);
 		const [a] = followRecords(STAGES, { base, head });
 
-		assert.deepEqual(a.base.out.alters.at(-1), { name: 'at.city', was: '"x"', now: null });
+		assert.equal(a.base.out.is, 'altered');
+		assert.deepEqual(a.base.out.before, { id: 'a', total: '1', at: { city: 'x' } });
 		assert.deepEqual(a.partsAt, ['out']);
+	});
+
+	it('says that a record passes where it only has fewer fields than before, because neither commit prints them there', () => {
+		const short = read([`stage in: [${A}]`, `stage check: [${A}]`, 'stage out: [{"id":"a","total":"1"}]']);
+		const [a] = followRecords(STAGES, { base: short, head: short });
+
+		assert.deepEqual([a.base.out.is, a.base.out.before], ['passed', { id: 'a', total: '1' }]);
 	});
 
 	it('finds the stages from which a record comes out in another way', () => {
@@ -50,7 +109,7 @@ describe('following records', () => {
 		const [a, b] = followRecords(STAGES, { base, head });
 
 		assert.deepEqual([a.partsAt, b.partsAt, b.isAlike], [[], ['check'], false]);
-		assert.equal(b.end.head, null);
+		assert.deepEqual(b.reaches, { base: false, head: false });
 	});
 
 	it('takes a stage that only one commit has for a difference when it does something to the record', () => {

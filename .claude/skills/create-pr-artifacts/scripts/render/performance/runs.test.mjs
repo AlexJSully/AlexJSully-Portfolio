@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { renderFigures, renderTable } from './runs.mjs';
+import { RUNS_STYLE, renderFigures, renderTable } from './runs.mjs';
 
 const GROUP = 'Parse `a <b>`';
 const series = (base, head, rest = {}) => ({ group: GROUP, name: 'Time', unit: 'ms', base, head, ...rest });
@@ -16,6 +16,13 @@ describe('renderFigures', () => {
 		assert.match(html, /<h2>Every run: Parse <code translate="no">a &lt;b&gt;<\/code><\/h2>/);
 	});
 
+	it('draws a run before the change as a ring and one after it as a full dot, so that no colour has to tell them apart', () => {
+		const html = renderFigures(GROUP, [series([5, 9], [6, 8])]);
+
+		assert.equal(html.match(/class="track track--before"/g).length, 1);
+		assert.match(RUNS_STYLE, /\.track--before i\{border:[\d.]+px solid var\(--side\);background:var\(--card\)\}/);
+	});
+
 	it('writes each run with the digits that tell the two commits apart, in the chart and in the table', () => {
 		const close = [series([17.4, 17.5], [16.5, 16.6])];
 
@@ -28,11 +35,11 @@ describe('renderFigures', () => {
 
 		assert.match(
 			html,
-			/<h3>Time<\/h3><span class="chip chip--better"><span class="sign" aria-hidden="true">▼<\/span>40% to 55% less<.*<span>21 ms<.*<strong>11 ms</,
+			/<h3>Time<\/h3><span class="chip chip--better"><span class="sign" aria-hidden="true">▼<\/span>40% to 55% less<.*<span>21\u00a0ms<.*<strong>11\u00a0ms</,
 		);
 		assert.match(
 			html,
-			/<h3>Wait<\/h3><span class="chip chip--fact">no clear.*<span>5 ms to 9 ms<.*<strong>6 ms to 8 ms</,
+			/<h3>Wait<\/h3><span class="chip chip--fact">no clear.*<span>5\u00a0ms to 9\u00a0ms<.*<strong>6\u00a0ms to 8\u00a0ms</,
 		);
 	});
 

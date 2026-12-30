@@ -12,6 +12,41 @@ export async function openTestBrowser() {
 	return browser;
 }
 
+/** The document that GitHub writes a page into, with the policy that GitHub sends for it. */
+const GITHUB_FRAME = `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; child-src 'none'; connect-src 'none'; font-src data:; form-action 'none'; frame-src 'none'; img-src data: blob:; manifest-src 'none'; media-src 'none'; object-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src 'none'"></head><body></body></html>`;
+
+/**
+ * Shows a complete page the way GitHub does: as the content of another document's body. The attributes of the page's own
+ * `<html>` and `<body>` are lost, and no `<script>` in it runs.
+ *
+ * @param {import('playwright-core').Page | import('playwright-core').Frame} page Where to show it.
+ * @param {string} html The page.
+ */
+export async function mountAsGitHub(page, html) {
+	await page.setContent(GITHUB_FRAME);
+	await page.evaluate((content) => {
+		document.body.innerHTML = content;
+	}, html);
+}
+
+/**
+ * Adds styles after those of a page that {@link mountAsGitHub} shows, which are in its body.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {string} css The styles.
+ * @returns {Promise<import('playwright-core').ElementHandle>} Their element.
+ */
+export async function addStyle(page, css) {
+	return page.evaluateHandle((text) => {
+		const style = document.createElement('style');
+
+		style.textContent = text;
+		document.body.append(style);
+
+		return style;
+	}, css);
+}
+
 /**
  * Answers requests on a free port of localhost.
  *

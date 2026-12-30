@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { arch, cpus, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { openTestBrowser, serve } from '../../test-support/browser.mjs';
 import { serveFolder } from '../project/workspace.mjs';
-import { describeTools, findOutput, measureFolder, measurePageLoad, stableName } from './measure-sizes.mjs';
+import {
+	describeSystem,
+	describeTools,
+	findOutput,
+	measureFolder,
+	measurePageLoad,
+	stableName,
+} from './measure-sizes.mjs';
 
 let root;
 
@@ -65,6 +72,16 @@ describe('findOutput', () => {
 	it('takes a usual folder of a project without a page only when it is built', () => {
 		assert.equal(findOutput(join(root, 'app'), { kind: 'none', build: null }), null);
 		assert.equal(findOutput(join(root, 'app'), { kind: 'none', build: 'make' }), 'dist');
+	});
+});
+
+describe('describeSystem', () => {
+	it('names the system and the version of Node.js, and nothing else of the computer', () => {
+		const [{ model }] = cpus();
+
+		assert.match(describeSystem(true), /^(?:macOS|Windows|Linux|\w+), Node\.js \d+\.\d+\.\d+$/);
+		assert.match(describeSystem(false), /^\w+$/);
+		assert.ok(![model.trim(), arch(), 'core'].some((word) => describeSystem(true).includes(word)));
 	});
 });
 

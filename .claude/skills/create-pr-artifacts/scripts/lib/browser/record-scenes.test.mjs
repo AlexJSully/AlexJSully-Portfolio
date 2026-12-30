@@ -7,7 +7,7 @@ import { countPages, openTestBrowser, serve } from '../../test-support/browser.m
 import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { serveFolder } from '../project/workspace.mjs';
 import { openPage } from './browser.mjs';
-import { film, filmScenes } from './record-scenes.mjs';
+import { film, filmScenes, showText } from './record-scenes.mjs';
 import { nameThings } from './scene-setup.mjs';
 
 const PICTURE =
@@ -58,6 +58,21 @@ describe('filmScenes', () => {
 				[1600, 1000],
 			],
 		);
+	});
+
+	it('shows all of a long text and its note in a low window', async () => {
+		const page = await browser.newPage({ viewport: { width: 2420, height: 800 } });
+
+		try {
+			await showText(page, { note: 'made up for this '.repeat(12) });
+			await page.locator('.typed').evaluate((element) => (element.textContent = 'Which one is it? '.repeat(18)));
+
+			const { top, bottom } = await page.locator('.card').evaluate((card) => card.getBoundingClientRect());
+
+			assert.ok(top >= 0 && bottom <= 800, `it goes from ${top} to ${bottom}`);
+		} finally {
+			await page.close();
+		}
 	});
 
 	it('films every kind of scene, and types and prints little by little', async () => {

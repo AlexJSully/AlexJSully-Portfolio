@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { openPage } from '../lib/browser/browser.mjs';
 import { pageProblems } from '../lib/core/text/guard.mjs';
-import { openTestBrowser } from '../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../test-support/browser.mjs';
 import { assertClear } from '../test-support/contrast.mjs';
 import { PULL } from '../test-support/pull-request.mjs';
 import { renderCodeTour } from './code-tour.mjs';
@@ -89,7 +89,7 @@ describe('renderCodeTour', () => {
 			const page = await browser.newPage();
 			const open = () => page.locator('.stop[open]').count();
 
-			await page.setContent(renderCodeTour(PULL, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES));
+			await mountAsGitHub(page, renderCodeTour(PULL, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES));
 			assert.equal(await open(), 3);
 			await page.getByRole('button', { name: 'Open or close all' }).click();
 			assert.equal(await open(), 0);
@@ -119,7 +119,7 @@ describe('renderCodeTour', () => {
 		try {
 			const page = await browser.newPage();
 			const heights = async (shown) => {
-				await page.setContent(shown);
+				await mountAsGitHub(page, shown);
 
 				return page.locator('[data-line]').evaluateAll((lines) => lines.map((line) => line.offsetHeight));
 			};
@@ -139,7 +139,7 @@ describe('renderCodeTour', () => {
 		const browser = await openTestBrowser();
 		const { page } = await openPage(browser, { viewport: { width: 900, height: 700 } });
 
-		await page.setContent(html);
+		await mountAsGitHub(page, html);
 		await page.locator('button.go').first().press('Enter');
 
 		const focused = await page.evaluate(() => [
@@ -163,7 +163,7 @@ describe('renderCodeTour', () => {
 			});
 
 		try {
-			await page.setContent(html);
+			await mountAsGitHub(page, html);
 			assert.match(await progress(), /done 0 .*of 1 reviewed/);
 			await page.getByLabel('Reviewed').check();
 			assert.match(await progress(), /done 1 /);
@@ -187,7 +187,7 @@ describe('renderCodeTour', () => {
 		}));
 
 		try {
-			await page.setContent(renderCodeTour(PULL, { ...TOUR, stops }, FILES));
+			await mountAsGitHub(page, renderCodeTour(PULL, { ...TOUR, stops }, FILES));
 			await page.locator('#stop-3').evaluate((stop) => stop.scrollIntoView());
 
 			for (const number of [4, 2]) {

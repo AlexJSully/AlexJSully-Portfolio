@@ -209,6 +209,35 @@ describe('followVisibly', () => {
 		assert.ok(box.y >= 0 && box.y + box.height <= 600, `the button is at ${box.y}`);
 	});
 
+	it('scrolls to what a list has scrolled away, and out from behind a header', async () => {
+		await page.goto('about:blank');
+		await page.setContent(`<style>body{margin:0;height:3000px}</style>
+			<header style="position:sticky;top:0;height:100px;background:#fff;z-index:1"></header>
+			<ul style="margin:0;padding:0;height:120px;overflow:auto">${Array.from({ length: 20 }, (_, index) => `<li style="height:40px" id="item-${index}">${index}</li>`).join('')}</ul>
+			<button id="behind" style="position:absolute;top:400px;height:40px">Go</button>
+			<script>
+				addEventListener('mousedown', ({ target }) => (window.pressed = target.id));
+			</script>`);
+
+		const pressedBy = async (selector) => {
+			const { results } = await followVisibly(page, [{ action: 'hold', selector, value: '10' }]);
+
+			return [results[0].status, await page.evaluate(() => window.pressed)];
+		};
+
+		assert.deepEqual(await pressedBy('#item-15'), ['passed', 'item-15']);
+		await page.evaluate(() => scrollTo(0, 370));
+		assert.deepEqual(await pressedBy('#behind'), ['passed', 'behind']);
+	});
+
+	it('types a text of several lines without pressing Enter', async () => {
+		await page.setContent(
+			"<textarea onkeydown=\"if (event.key === 'Enter') { event.preventDefault(); this.value = ''; }\"></textarea>",
+		);
+		await followVisibly(page, [{ action: 'fill', selector: 'textarea', value: 'one\ntwo' }]);
+		assert.equal(await page.inputValue('textarea'), 'one\ntwo');
+	});
+
 	it('says which step the page could not do', async () => {
 		await page.setContent('<p>x</p>');
 		page.setDefaultTimeout(200);

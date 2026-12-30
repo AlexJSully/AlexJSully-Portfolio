@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { MAKING, PULL } from '../../test-support/pull-request.mjs';
 import { renderPage } from '../page/page.mjs';
 import { LINK_STYLE, hueOf, isOutside, leadTo, renderLeave, renderLink, siteStyle } from './link.mjs';
@@ -91,7 +91,8 @@ describe('a link that leaves the repository, in a browser', () => {
 
 			return route.fulfill({ body: 'x' });
 		});
-		await page.setContent(
+		await mountAsGitHub(
+			page,
 			renderPage(PULL, {
 				kind: 'Code tour',
 				heading: 'x',
@@ -109,7 +110,8 @@ describe('a link that leaves the repository, in a browser', () => {
 		const narrow = await browser.newPage({ viewport: { width: 300, height: 400 } });
 		const long = renderLink(PULL, 'https://github.com/octo/app/pull/7', 'averylongnamewithnobreak');
 
-		await narrow.setContent(
+		await mountAsGitHub(
+			narrow,
 			`<style>${LINK_STYLE}a{overflow-wrap:anywhere}</style><p style="width:280px;font:14px monospace">Code tour of ${long}</p>`,
 		);
 
@@ -129,7 +131,8 @@ describe('a link that leaves the repository, in a browser', () => {
 	it('sets the icon at the height of the words in a row too', async () => {
 		const row = await browser.newPage({ viewport: { width: 300, height: 400 } });
 
-		await row.setContent(
+		await mountAsGitHub(
+			row,
 			`<style>${LINK_STYLE}.row{display:flex}</style><div class="row" style="font:14px/2 monospace">${renderLink(PULL, 'https://github.com/octo/app/pull/7', 'Own')}</div>`,
 		);
 

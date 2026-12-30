@@ -19,6 +19,7 @@ import {
 	sideDir,
 } from '../project/workspace.mjs';
 import { findUnseen, givenPathsIn } from '../pull-request/forms/seen-input.mjs';
+import { personalIn, requireSynthetic } from '../pull-request/synthetic-data.mjs';
 import { readInput } from './read-input.mjs';
 
 /** How many lines of a failed command's output an error repeats. */
@@ -119,7 +120,7 @@ async function prepareOffCamera(live, commands, scenes, side, removeLater) {
 }
 
 /** Prepares a file that a command of the demo made. A link to a file outside the commit is not followed. */
-async function openFile({ run }, { title, file, steps = [] }, side, { madeBefore, sites, recordings }) {
+async function openFile({ run, commits }, { title, file, steps = [] }, side, { madeBefore, sites, recordings }) {
 	const root = realpathSync(sideDir(run.dir, side));
 	const path = join(root, run.app.dir, file);
 
@@ -144,6 +145,11 @@ async function openFile({ run }, { title, file, steps = [] }, side, { madeBefore
 
 		if (problems.length > 0) {
 			throw new CliError(`${code(file)} ${problems.join(', and ')}`);
+		}
+
+		if (!isPage) {
+			// The numbers of a path can look like an address, so only the words of the picture are read.
+			await requireSynthetic(commits, personalIn(text.replace(/<[^>]*>/g, '\n')), code(file));
 		}
 	}
 

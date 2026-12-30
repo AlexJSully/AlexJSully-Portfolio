@@ -1,10 +1,12 @@
 // Renders what a change does to data: the fields of each record, and where each one goes.
 import { compareRecord } from '../../lib/pull-request/record-changes.mjs';
+import { linesOfFile } from '../../lib/runs/read-stages.mjs';
 import { labelOf, shownFace } from '../diagram/diagram.mjs';
 import { renderJump, renderVersions } from '../diagram/focus.mjs';
-import { renderSample } from '../diagram/sample.mjs';
+import { SAMPLE, plainLines } from '../diagram/sample.mjs';
 import { renderSection } from '../parts/section.mjs';
-import { escapeHtml, inlineCode, renderMadeUp, scrollable } from '../text/html.mjs';
+import { escapeHtml, inlineCode, scrollable } from '../text/html.mjs';
+import { COMMITS, STEPS } from './record-steps.mjs';
 
 /** The sign, the word and the colour of each way in which a field changes. */
 const STATUS = {
@@ -23,7 +25,6 @@ export const DATA_STYLE = `
 .fields th[scope=row]{font-weight:600;white-space:nowrap}
 .fields .altered{color:var(--changed)}
 .fields .is-same th,.fields .is-same td{color:var(--muted)}
-.example{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .records{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:18px;align-items:start}
 .linked{display:grid;gap:8px;margin-top:4px;padding-top:10px;border-top:1px solid var(--line)}
 .linked .move{justify-self:start}
@@ -36,9 +37,7 @@ function renderField(field) {
 		return '<td class="muted">none</td>';
 	}
 
-	const example = field.example ? `<span class="example">such as ${escapeHtml(field.example)}</span>` : '';
-
-	return `<td><code translate="no">${escapeHtml(field.name)}</code>: <code translate="no">${escapeHtml(field.type)}</code>${example}</td>`;
+	return `<td><code translate="no">${escapeHtml(field.name)}</code>: <code translate="no">${escapeHtml(field.type)}</code></td>`;
 }
 
 /** Says what happens to the whole record. */
@@ -63,11 +62,48 @@ function renderRecord(record) {
 	return `<div class="scroll"${scrollable(`Fields of ${record.name}`)}><table class="fields"><caption>${describeRecord(record)}</caption><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
-/** Says that the examples are not real, when there are any. */
-function noteExamples(records) {
-	const fields = records.flatMap(({ before, after }) => [...(before?.fields ?? []), ...(after?.fields ?? [])]);
+/** Returns the record as it goes along an arrow of one commit, or nothing for an arrow that it does not take. */
+function tokenOn({ from, to }, steps, number) {
+	const [start, end] = [steps[from], steps[to]];
 
-	return fields.some(({ example }) => example) ? renderMadeUp('The examples show the form of each field.') : '';
+	return start?.count > 0 && end && end.is !== 'absent' ? { number, is: end.is, sign: STEPS[end.is][0] } : undefined;
+}
+
+/**
+ * Returns the diagram of the data with what happens to one record: in each box, only what the stage does to it or what the
+ * code reads there, and on each arrow that it takes, the record itself.
+ *
+ * @template {{ before: import('../diagram/diagram.mjs').Graph, after: import('../diagram/diagram.mjs').Graph }} Data
+ * @param {Data} data The diagram.
+ * @param {{ record: ReturnType<typeof import('../../lib/runs/read-stages.mjs').followRecords>[number], outcomes: import('./start-to-end.mjs').Outcomes, reads: { box: string, path: string, text: string }[], stages: { id: string, file: string, lines?: [number, number], only?: 'base' | 'head' }[], number: number }} run
+ *     The record with what each stage does to it, what the code reads beside it, where the code of each stage is, and the
+ *     number of the record on the page.
+ * @returns {Data} The diagram.
+ */
+export function fillBoxes(data, { record, outcomes, reads, stages, number }) {
+	const fill = (graph, place) => {
+		const { side } = COMMITS[place];
+
+		return {
+			...graph,
+			nodes: graph.nodes.map((node) => {
+				const read = reads.find(({ box }) => box === node.id);
+				const { file, lines, only } = stages.find(({ id }) => id === node.id) ?? {};
+				const marks = read
+					? plainLines(linesOfFile(read, SAMPLE.characters))
+					: outcomes.get(node.id).marks[place];
+
+				return {
+					...node,
+					marks,
+					...(file && side === (only ?? 'head') ? { files: [{ path: file, lines }] } : {}),
+				};
+			}),
+			edges: graph.edges.map((edge) => ({ ...edge, token: tokenOn(edge, record[side], number) })),
+		};
+	};
+
+	return { ...data, before: fill(data.before, 0), after: fill(data.after, 1) };
 }
 
 /**
@@ -101,49 +137,30 @@ export function renderCarried(edges, records) {
 		return '';
 	}
 
-	return `<div class="records">${shown.map(renderRecord).join('')}</div>${noteExamples(shown)}`;
-}
-
-/** Renders the data that goes into a step and the data that comes out of it. */
-function renderSamples({ from, to }, nodes) {
-	const at = (end) => nodes.find(({ id }) => id === end);
-
-	return renderSample(`In ${labelOf(nodes, from)}`, at(from)) + renderSample(`In ${labelOf(nodes, to)}`, at(to));
-}
-
-/**
- * Renders what a step of the data shows beside its text: the data at both of its ends, and the records it carries.
- *
- * @param {import('./walk.mjs').Step} step The step.
- * @param {import('../diagram/diagram.mjs').Merged['edges']} edges The arrows it goes along.
- * @param {{ nodes: import('../diagram/diagram.mjs').Merged['nodes'], records: import('../../lib/pull-request/record-changes.mjs').DataRecord[] }} data
- *     The boxes and the records.
- * @returns {string} HTML.
- */
-export function renderDataStep(step, edges, { nodes, records }) {
-	return renderSamples(step, nodes) + renderCarried(edges, records);
+	return `<div class="records">${shown.map(renderRecord).join('')}</div>`;
 }
 
 /**
  * Renders the step of the data that belongs to a step of the parts, with a button that goes there.
  *
  * @param {import('./walk.mjs').Step} step The step of the data.
- * @param {number} index Its position in the walk.
- * @param {{ view: string, nodes: import('../diagram/diagram.mjs').Merged['nodes'] }} data Name of the comparison of the data, and
- *     its boxes.
+ * @param {{ view: string, index: number, told: string }} data Name of the comparison of the data, the position of the step among
+ *     its picks, and what happens there as HTML, which is empty when no run says it.
  * @returns {string} HTML.
  */
-export function renderLinkedStep(step, index, { view, nodes }) {
-	const samples = renderSamples(step, nodes) || renderVersions(step.before, step.after);
-
-	return `<div class="linked"><h3><span class="muted">In the data</span> ${inlineCode(step.title)}</h3>${samples}${renderJump(view, index, 'See it in the data diagram')}</div>`;
+export function renderLinkedStep(step, { view, index, told }) {
+	return `<div class="linked"><h3><span class="muted">In the data</span> ${inlineCode(step.title)}</h3>${told || renderVersions(step.before, step.after)}${renderJump(view, index, 'See it in the data diagram')}</div>`;
 }
 
 /**
  * Lists each place that a record starts or stops going to. An arrow beside another one that stays is no new or dropped
  * place, so only the number of arrows is said to change.
+ *
+ * @param {import('../diagram/diagram.mjs').Merged} merged The boxes and arrows.
+ * @param {import('../../lib/pull-request/record-changes.mjs').DataRecord[]} records The records.
+ * @returns {string} HTML, which is empty when data goes where it went.
  */
-function renderDestinations({ nodes, edges }, records) {
+export function renderDestinations({ nodes, edges }, records) {
 	const items = edges.flatMap((item) => {
 		const { from, to } = item;
 		const { change, record } = shownFace(item);
@@ -161,28 +178,20 @@ function renderDestinations({ nodes, edges }, records) {
 		const count = isAdded ? 'by one more arrow' : 'by one arrow fewer';
 		const name = records.find(({ id }) => id === record)?.name ?? 'Data';
 
-		return `<li><strong class="${change}">${isAdded ? '+' : '−'}</strong> ${escapeHtml(name)} ${isBeside ? 'goes' : goes} from ${escapeHtml(labelOf(nodes, from))} to ${escapeHtml(labelOf(nodes, to))}${isBeside ? ` ${count}` : ''}</li>`;
+		return `<li><strong class="${change}">${isAdded ? '+' : '−'}</strong> ${escapeHtml(name)} ${isBeside ? 'goes' : goes} from ${inlineCode(labelOf(nodes, from))} to ${inlineCode(labelOf(nodes, to))}${isBeside ? ` ${count}` : ''}</li>`;
 	});
 
 	return items.length > 0 ? `<h3>Where it goes</h3><ul class="flows">${items.join('')}</ul>` : '';
 }
 
 /**
- * Renders every record, and each destination that is new or dropped.
+ * Renders the fields of every record that the change touches.
  *
- * @param {import('../diagram/diagram.mjs').Merged} merged The boxes and arrows.
  * @param {import('../../lib/pull-request/record-changes.mjs').DataRecord[]} records The records.
- * @returns {string} HTML, which is empty when only the way that data is read changes.
+ * @returns {string} HTML, which is empty without a record.
  */
-export function renderDataChanges(merged, records) {
-	const destinations = renderDestinations(merged, records);
-
-	if (!destinations && records.length === 0) {
-		return '';
-	}
-
-	return renderSection(
-		'What changes in the data',
-		`${destinations}<div class="records">${records.map(renderRecord).join('')}</div>${noteExamples(records)}`,
-	);
+export function renderDataChanges(records) {
+	return records.length > 0
+		? renderSection('What changes in the data', `<div class="records">${records.map(renderRecord).join('')}</div>`)
+		: '';
 }

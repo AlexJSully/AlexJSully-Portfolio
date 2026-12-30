@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../../lib/core/text/guard.mjs';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { assertClear } from '../../test-support/contrast.mjs';
+import { AS_GIVEN, PRINTED, drawWithData, recordedOf } from '../../test-support/flow.mjs';
 import { ARCHITECTURE } from '../../test-support/forms.mjs';
 import { PULL } from '../../test-support/pull-request.mjs';
 import { renderArchitecture } from './architecture.mjs';
@@ -30,7 +31,6 @@ const DATA = {
 		{ title: 'Ask', from: 'a', to: 'b', before: 'Waits.', after: 'Goes on.' },
 		{ title: 'Answer', from: 'b', to: 'a', before: 'Returns.', after: 'Returns.' },
 	],
-	data: { skip: 'The same data goes to the same places.' },
 };
 
 describe('renderArchitecture', () => {
@@ -62,79 +62,76 @@ describe('renderArchitecture', () => {
 		assert.ok(!/<span class="key key--changed">/.test(html));
 	});
 
-	it('marks where the data starts and ends, and shows both above the diagram, only where the form names them', () => {
+	it('marks where the data starts and ends, only where the form names them', () => {
 		const withEnds = { ...ARCHITECTURE, data: { ...ARCHITECTURE.data, ends: { start: 'a', end: 'b' } } };
-		const page = renderArchitecture(PULL, withEnds);
-		const without = renderArchitecture(PULL, ARCHITECTURE);
+		const page = drawWithData(withEnds);
 
 		assert.deepEqual(pageProblems(page), []);
 		assert.match(page, /class="end"[^>]*>▶ Start<[\s\S]*class="end"[^>]*>■ End</);
-		assert.match(page, /<h3>What goes in <span>A<\/span>[\s\S]*What comes out after <span>B<\/span>/);
-		assert.match(page, /\(function, the start, added by this PR\)/);
-		assert.ok(!/Start|What goes in|class="ends"|\.ends\{/.test(without));
+		assert.match(page, /\(document, the start, added by this PR\)/);
+		assert.ok(!/▶ Start|■ End/.test(drawWithData()));
 	});
 
-	it('compares the data itself, and marks each line that only one side has', () => {
-		const { data } = ARCHITECTURE;
-		const [first, second] = data.after.nodes;
-		const edges = [{ from: 'a', to: 'b' }];
-		const changed = {
-			...data,
-			before: { ...data.before, edges },
-			after: { edges, nodes: [first, { ...second, sample: ['saved: no'] }] },
-			records: undefined,
-		};
-		const page = renderArchitecture(PULL, { ...ARCHITECTURE, data: changed });
-		const [, before, after] = page.split(/id="data-(?:before|after)-tip"/);
+	it('tells what happens to each record in one section, as a diagram and as text, above the fields', () => {
+		const page = drawWithData();
 
 		assert.deepEqual(pageProblems(page), []);
-		assert.match(before, /class="data data--removed"[^>]*>−\u00a0saved:\u00a0yes</);
-		assert.match(after, /class="data data--added"[^>]*>\+\u00a0saved:\u00a0no</);
-		assert.match(page, /Made-up data<\/span> <span>The data in the boxes shows what the change does to it/);
-		assert.ok(!page.includes('What changes in the data'));
-	});
-
-	it('says as text what both diagrams of the data show, with the same marks on the lines', () => {
-		const { data } = ARCHITECTURE;
-		const [first, second] = data.after.nodes;
-		const nodes = [first, { ...second, sample: ['saved: no'] }];
-		const page = renderArchitecture(PULL, { ...ARCHITECTURE, data: { ...data, after: { ...data.after, nodes } } });
-		const [, card] = page.split('<h2>How the data flows</h2>');
-		const [before, after] = card.split('</section>')[0].split('<details class="as-text">').slice(1);
-
-		assert.match(before, /<pre class="sample" translate="no"> {2}name: sam<\/pre>/);
-		assert.match(before, /<pre class="sample" translate="no"><span class="removed">− saved: yes<\/span><\/pre>/);
-		assert.match(after, /<pre class="sample" translate="no"><span class="added">\+ saved: no<\/span><\/pre>/);
-	});
-
-	it('says what the signs mean for a line that moved too', () => {
-		const page = renderArchitecture(PULL, ARCHITECTURE);
-
-		assert.match(page, /A line with − is gone or moved, and one with \+ is new or moved\./);
-	});
-
-	it('shows recorded records after the diagram of the data, before the fields', () => {
-		const recorded = {
-			html: '<section>Recorded</section>',
-			added: '<p>Added</p>',
-			style: '.lane{}',
-			notes: ['A note.'],
-		};
-		const page = renderArchitecture(PULL, ARCHITECTURE, recorded);
-
 		assert.match(
 			page,
-			/How the data flows[\s\S]*<section>Recorded<\/section>[\s\S]*What changes in the data[\s\S]*<p>Added<\/p>[\s\S]*A note\./,
+			/<h2>How the data flows<\/h2>[\s\S]*Synthetic data<\/span> <span>These records were written for this page[\s\S]*value="diagram" autocomplete="off" checked[\s\S]*id="data-before-tip"[\s\S]*id="data-1-before-tip"[\s\S]*<div class="as-written">[\s\S]*<ol class="story">[\s\S]*<\/section>[\s\S]*<h2>What changes in the data<\/h2>[\s\S]*~ Renamed/,
 		);
-		assert.match(page, /\.lane\{\}/);
+		assert.ok(!/Where the data goes|Every record at every stage/.test(page));
 	});
 
-	it('shows how data flows only when there is any', () => {
-		const full = renderArchitecture(PULL, ARCHITECTURE);
+	it('shows no data without a run, whatever the form says about it', () => {
+		for (const page of [html, renderArchitecture(PULL, ARCHITECTURE)]) {
+			assert.ok(!/How the data flows|class="story"|Synthetic data<\/span>/.test(page));
+			assert.match(page, /Nothing was run for the boxes and arrows/);
+		}
+	});
 
-		assert.deepEqual(pageProblems(full), []);
-		assert.match(full, /How the data flows[\s\S]*id="data-before-tip"[\s\S]*~ Renamed/);
-		assert.ok(!html.includes('How the data flows'));
+	it('shows in a box only what happens to the record there, with a sign on each line that is taken out or put in', () => {
+		const page = drawWithData();
+		const [, before, after] = page.split(/id="data-(?:before|after)-tip"/);
+
+		assert.match(
+			before,
+			/class="data data--passed"[^>]*>\u00a0\u00a0● Gets\u00a0through|Gets\u00a0through\u00a0as\u00a0it\u00a0is/,
+		);
+		assert.match(after, /class="data data--altered"[^>]*>[^<]*◆/);
+		assert.match(after, /class="data data--removed"[^>]*>−[^<]*&quot;total&quot;:\u00a01</);
+		assert.match(after, /class="data data--added"[^>]*>\+[^<]*&quot;total&quot;:\u00a0&quot;1&quot;</);
+		assert.match(page, /−<\/strong> is taken out at that stage/);
+	});
+
+	it('explains the colours beside each diagram, and not in the head of the page', () => {
+		const [head, ...rest] = drawWithData().split('<div class="row colours">');
+
+		assert.equal(rest.length, 2);
+		assert.ok(!head.includes('class="key'));
+	});
+
+	it('has every step of the data on the page, also one that no record takes', () => {
+		const lost = { title: 'Nobody goes here', from: 'b', to: 'a', before: 'x', after: 'x' };
+		const walk = [...ARCHITECTURE.data.walk, lost];
+		const takes = (step) => step !== lost;
+		const { scenes } = recordedOf(ARCHITECTURE.data, PRINTED);
+		const page = drawWithData(
+			{ ...ARCHITECTURE, data: { ...ARCHITECTURE.data, walk } },
+			{ scenes: scenes.map((scene) => ({ ...scene, takes })) },
+		);
+
+		assert.equal(page.match(/Nobody goes here<\/label>/g).length, 1);
+	});
+
+	it('says how the data was followed, beside that nothing was run for the boxes and arrows', () => {
+		const [, made] = drawWithData().split('How this was made, and how to repeat it');
+
+		assert.match(
+			made,
+			/Nothing was run for the boxes and arrows[\s\S]*Scripts ran <code translate="no">node demo\/run\.mjs/,
+		);
+		assert.match(made, /The records that both commits were given, and what is read beside them\./);
 	});
 });
 
@@ -146,7 +143,7 @@ describe('the page in use', () => {
 		browser = await openTestBrowser();
 		// Without motion, the page is at its place as soon as it scrolls.
 		page = await browser.newPage({ reducedMotion: 'reduce' });
-		await page.setContent(renderArchitecture(PULL, ARCHITECTURE));
+		await mountAsGitHub(page, drawWithData());
 	});
 
 	after(() => browser.close());
@@ -166,21 +163,72 @@ describe('the page in use', () => {
 		assert.deepEqual(await shown('parts'), []);
 	});
 
-	it('walks forward to the last step and back to the whole diagram, and leaves the other one alone', async () => {
+	it('walks through the steps of each record and back to the first, and leaves the other diagram alone', async () => {
 		const [back, next] = await page.locator('.viewer:has([name=data]) .moves .move').all();
+		const at = () =>
+			page
+				.locator('.viewer:has([name=data]) .at')
+				.evaluate((place) => getComputedStyle(place, '::before').content.replaceAll('"', ''));
+		const stops = [1, 2].flatMap((record) =>
+			['', ', step 1 of 2', ', step 2 of 2'].map((step) => `Record ${record} of 2${step}`),
+		);
 
-		await next.click();
-		assert.match((await shown('data')).join(), /Step 1 of 2/);
-		await next.click();
-		await next.click();
+		for (const stop of stops) {
+			assert.equal(await at(), stop);
+			await next.click();
+		}
+
+		assert.equal(await at(), stops.at(-1));
 		assert.match((await shown('data')).join(), /Step 2 of 2/);
-		await back.click();
-		assert.match((await shown('data')).join(), /Step 1 of 2/);
-		await back.click();
-		await back.click();
-		assert.deepEqual(await shown('data'), []);
+
+		for (const stop of stops.toReversed()) {
+			assert.equal(await at(), stop);
+			await back.click();
+		}
+
+		assert.equal(await at(), stops[0]);
 		assert.ok(await page.locator('#data-none').isChecked());
+		assert.deepEqual(await shown('data'), []);
 		assert.deepEqual(await shown('parts'), []);
+	});
+
+	it('shows one record at a time, with what its boxes hold', async () => {
+		const box = page.locator('.viewer:has([name=data]) .shot--after .n1:visible');
+
+		assert.match(await box.textContent(), /◆.Altered/);
+		await pick('data-none-1');
+		assert.equal(await box.count(), 1);
+		assert.match(await box.textContent(), /●.Gets.through.as.it.is/);
+		await pick('data-none');
+	});
+
+	it('shows the same as text in place of a diagram, and all of both in print', async () => {
+		const viewer = page.locator('.viewer:has([name=show-data])');
+		const isShown = (selector) => viewer.locator(selector).first().isVisible();
+		const choose = (name) => viewer.locator('.tools label', { hasText: name }).click();
+
+		assert.deepEqual([await isShown('.focus'), await isShown('.story')], [true, false]);
+		await choose('Text');
+		assert.deepEqual([await isShown('.focus'), await isShown('.story')], [false, true]);
+		assert.deepEqual(await viewer.locator('.tools :is(button, label):visible').allTextContents(), [
+			'Diagram',
+			'Text',
+		]);
+		assert.ok(await page.locator('.viewer:has([name=show-parts]) .focus').isVisible());
+		await page.emulateMedia({ media: 'print' });
+		assert.deepEqual([await isShown('.focus'), await isShown('.story')], [true, true]);
+		assert.equal(await viewer.locator('.compare-view:visible').count(), 2);
+		await page.emulateMedia({ media: 'screen' });
+		await choose('Diagram');
+		assert.deepEqual([await isShown('.focus'), await isShown('.story')], [true, false]);
+	});
+
+	it('goes from a part to its step in the data also while the data is shown as text', async () => {
+		await page.locator('.viewer:has([name=show-data]) .tools label', { hasText: 'Text' }).click();
+		await pick('parts-0');
+		await page.getByRole('button', { name: 'See it in the data diagram' }).click();
+		assert.ok(await page.locator('.viewer:has([name=show-data]) .focus').isVisible());
+		assert.ok(await page.locator('#data-1').isChecked());
 	});
 
 	it('moves the data along with a step that belongs to it, and lets go of it on one that does not', async () => {
@@ -223,7 +271,7 @@ describe('the page in use', () => {
 		const live = () => page.locator('.focus:has([name=data]) .abouts').getAttribute('aria-live');
 
 		for (const choose of [
-			() => page.locator('.focus:has([name=data]) .shot--after .n0').click(),
+			() => page.locator('.focus:has([name=data]) .shot--after .n0:visible').click(),
 			() => pick('data-none'),
 		]) {
 			await pick('parts-none');
@@ -241,7 +289,7 @@ describe('the page in use', () => {
 		assert.equal(await page.evaluate(() => document.activeElement.id), 'data-1');
 		assert.equal(await page.locator('.focus:has([name=data]) .abouts').getAttribute('aria-live'), 'polite');
 		assert.ok(
-			await page.locator('.focus:has([name=data]) .shot--after .link.e0').evaluate((arrow) => {
+			await page.locator('.focus:has([name=data]) .scene--0 .shot--after .link.e0').evaluate((arrow) => {
 				const { top, bottom } = arrow.getBoundingClientRect();
 
 				return top >= 0 && bottom <= innerHeight;
@@ -258,7 +306,7 @@ describe('the page in use', () => {
 				label: `Part ${id}`,
 				shape: 'process',
 				kind: 'context',
-				sample: Array.from({ length: 6 }, (_, line) => `${id}${line}: 1`),
+				marks: Array.from({ length: 6 }, (_, line) => ({ text: `${id}${line}: 1` })),
 			})),
 			edges: ids.slice(1).map((id, index) => ({ from: ids[index], to: id, label: 'data' })),
 			points: [],
@@ -289,7 +337,7 @@ describe('the page in use', () => {
 	]) {
 		it(`never moves the page or the bar when something is picked, and shows what was picked, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PULL, TALL));
+			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
 			for (const view of ['parts', 'data']) {
 				const viewer = page.locator(`.viewer:has([name=${view}])`);
@@ -332,7 +380,7 @@ describe('the page in use', () => {
 
 		it(`keeps only the bar in view, which covers nothing that is picked, and shows the start of its text, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PULL, TALL));
+			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
 			const viewer = page.locator('.viewer').first();
 
@@ -365,9 +413,41 @@ describe('the page in use', () => {
 			);
 		});
 
+		it(`keeps the buttons above the text and in one place, whatever is picked, at ${width} by ${height}`, async () => {
+			await page.setViewportSize({ width, height });
+			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
+
+			for (const view of ['parts', 'data']) {
+				const { places, texts, above } = await page.locator(`.focus:has([name=${view}])`).evaluate((focus) => {
+					const topOf = (element) => element.getBoundingClientRect().top + scrollY;
+					const shown = (selector) =>
+						[...focus.querySelectorAll(selector)].filter((item) => item.checkVisibility());
+					const labels = () => shown('.lists label');
+					const picks = labels().map((label) => label.querySelector('input'));
+					const seen = { places: new Set(), texts: new Set(), above: true };
+
+					for (const pick of picks) {
+						pick.click();
+
+						const text = focus.querySelector('.abouts').getBoundingClientRect();
+
+						seen.places.add(labels().map(topOf).join());
+						seen.texts.add(shown('.about')[0].getBoundingClientRect().height);
+						seen.above &&= labels().every((label) => label.getBoundingClientRect().bottom <= text.top);
+					}
+
+					return { places: seen.places.size, texts: seen.texts.size, above: seen.above };
+				});
+
+				assert.ok(texts > 1, `${view}: every text is as long as the others, so nothing could move`);
+				assert.equal(places, 1, `${view}: the buttons moved`);
+				assert.ok(above, `${view}: a button is not above the text`);
+			}
+		});
+
 		it(`gives a text only the room that it needs, unless it is beside the diagram, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PULL, TALL));
+			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
 			const focus = page.locator('.focus').first();
 			const measure = () =>
@@ -394,7 +474,7 @@ describe('the page in use', () => {
 
 		it(`keeps the ways to compare in view at the end of each diagram, and changes that one alone, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.setContent(renderArchitecture(PULL, TALL));
+			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
 			const [parts, data] = await page.locator('.viewer').all();
 			const areasOf = (viewer) =>
@@ -423,6 +503,41 @@ describe('the page in use', () => {
 		});
 	}
 
+	it('leaves room under a diagram for the buttons wherever they are there, and no more where they are above it', async () => {
+		await page.setViewportSize({ width: 1000, height: 900 });
+		await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
+
+		const seen = new Set();
+
+		for (let width = 700; width <= 1900; width += 50) {
+			await page.setViewportSize({ width, height: 900 });
+
+			const frames = await page.locator('.focus').evaluateAll((all) =>
+				all.map((focus) => {
+					const [frame, lists, text] = ['.compare-view', '.lists', '.abouts'].map((selector) =>
+						[...focus.querySelectorAll(selector)]
+							.find((item) => item.checkVisibility())
+							.getBoundingClientRect(),
+					);
+
+					return {
+						isBeside: text.left > frame.right,
+						isAbove: lists.bottom <= frame.top,
+						height: frame.height,
+					};
+				}),
+			);
+
+			for (const { isBeside, isAbove, height } of frames) {
+				assert.equal(isAbove, isBeside, `the buttons at ${width}`);
+				assert.equal(height, isBeside ? 680 : 550, `the diagram at ${width}`);
+				seen.add(isBeside);
+			}
+		}
+
+		assert.equal(seen.size, 2, 'the text is on one side only at every width');
+	});
+
 	/** An architecture whose parts take much room beside each other. */
 	const WIDE = (() => {
 		const wide = ['c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ id, label: id, shape: 'module', kind: 'context' }));
@@ -439,14 +554,14 @@ describe('the page in use', () => {
 		const tops = (view) =>
 			Promise.all(
 				['before', 'after'].map(async (side) => {
-					const shot = page.locator(`.focus:has([name=${view}]) .shot--${side}`);
+					const shot = page.locator(`.focus:has([name=${view}]) .shot--${side}:visible`);
 
 					return (await shot.boundingBox()).y;
 				}),
 			);
 
 		await page.setViewportSize({ width: 1280, height: 720 });
-		await page.setContent(renderArchitecture(PULL, WIDE));
+		await mountAsGitHub(page, drawWithData(WIDE));
 
 		const [parts, data] = [await tops('parts'), await tops('data')];
 
@@ -456,7 +571,7 @@ describe('the page in use', () => {
 
 	it('covers no button of the bar on a phone, and keeps one row of it in view', async () => {
 		await page.setViewportSize({ width: 390, height: 700 });
-		await page.setContent(renderArchitecture(PULL, WIDE));
+		await mountAsGitHub(page, drawWithData(WIDE));
 
 		const viewer = page.locator('.viewer:has([name=parts])');
 		const covered = () =>
@@ -484,7 +599,7 @@ describe('the page in use', () => {
 
 	it('draws a diagram at its full size on a narrow page, where its frame scrolls and the page does not', async () => {
 		await page.setViewportSize({ width: 320, height: 700 });
-		await page.setContent(renderArchitecture(PULL, WIDE));
+		await mountAsGitHub(page, drawWithData(WIDE));
 
 		const drawings = await page
 			.locator('.drawing:visible')
@@ -550,7 +665,7 @@ describe('the page in use', () => {
 		['arrows that pass a layer', 'Form>Import', 'Import>Store', 'Form>Store', 'Import>Log', 'Form>Log'],
 	]) {
 		it(`keeps the name of a boundary free, and leads no arrow behind a box: ${what}`, async () => {
-			const samples = { Form: ['mail: sam'], Import: Array(8).fill('mail: sam') };
+			const lengths = { Form: 1, Import: 8 };
 			const edges = arrows.map((arrow) => {
 				const [from, to] = arrow.split('>');
 
@@ -561,14 +676,14 @@ describe('the page in use', () => {
 				label: id,
 				shape: 'process',
 				kind: 'context',
-				sample: samples[id],
+				marks: Array(lengths[id] ?? 0).fill({ text: 'mail: sam' }),
 				group: ['Store', 'Log'].includes(id) ? 'net' : undefined,
 			}));
 			const side = { nodes, edges, groups: [{ id: 'net', label: 'Network of the company' }] };
 			const walk = ARCHITECTURE.data.walk.map((step) => ({ ...step, from: 'Form', to: 'Import' }));
 			const data = { ...ARCHITECTURE.data, before: side, after: side, records: [], walk };
 
-			await page.setContent(renderArchitecture(PULL, { ...ARCHITECTURE, data }));
+			await mountAsGitHub(page, drawWithData({ ...ARCHITECTURE, data }, AS_GIVEN));
 
 			assert.deepEqual(
 				await page.locator('.focus:has([name=data]) .drawing').evaluateAll(countFaults),
@@ -586,7 +701,71 @@ describe('the page in use', () => {
 
 describe('what stands on the page', () => {
 	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
-		assertClear(renderArchitecture(PULL, ARCHITECTURE), (page) =>
-			page.getByRole('button', { name: /^Next/ }).first().click(),
-		));
+		assertClear(drawWithData(), (page) => page.getByRole('button', { name: /^Next/ }).first().click()));
+
+	describe('with everything that can happen to a record', () => {
+		const NAMES = ['a1', 'a2', 'a3', 'a4'];
+		const long = 'a long value '.repeat(9).trim();
+		const records = NAMES.map((id) => ({ id, note: long }));
+		const recorded = {
+			...ARCHITECTURE.data.recorded,
+			inputs: records.map((record) => ({
+				name: record.id,
+				path: `demo/${record.id}.json`,
+				text: JSON.stringify(record, null, 2),
+				why: 'The menu reads it.[^menu]',
+				lacks: ['total'],
+			})),
+		};
+		const [passed, altered] = records;
+		const checked = drawWithData(
+			ARCHITECTURE,
+			recordedOf(
+				{ ...ARCHITECTURE.data, recorded },
+				{
+					head: {
+						b: {
+							out: [passed, { ...altered, note: 'short', added: true }, { id: 'n1', note: long }],
+							refused: { a3: `the total is missing, ${long}` },
+						},
+					},
+				},
+			),
+		);
+
+		it('can be seen by everyone as well', () => assertClear(checked));
+
+		it('fits on a phone, and sets both sides beside each other on a wide screen', async () => {
+			const browser = await openTestBrowser();
+
+			try {
+				for (const [width, isBeside] of [
+					[390, false],
+					[1280, true],
+				]) {
+					const page = await browser.newPage({ viewport: { width, height: 800 } });
+
+					await mountAsGitHub(page, checked);
+					await page.locator('.viewer:has([name=show-data]) .tools label', { hasText: 'Text' }).click();
+
+					const [before, after] = await page
+						.locator('.leg')
+						.first()
+						.locator('~ .leg >.side')
+						.evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().top));
+
+					assert.equal(before === after, isBeside, `${width}px`);
+					assert.ok(
+						await page
+							.locator('.story')
+							.evaluateAll((all) => all.every((story) => story.scrollWidth <= story.clientWidth)),
+						`${width}px is too narrow`,
+					);
+					assert.equal(await page.locator('.story li:has(details[open]) .datum').first().isVisible(), true);
+				}
+			} finally {
+				await browser.close();
+			}
+		});
+	});
 });

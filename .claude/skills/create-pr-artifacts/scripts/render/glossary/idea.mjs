@@ -2,7 +2,7 @@
 import { MARKER } from '../../lib/core/text/markers.mjs';
 import { renderDiagram } from '../diagram/diagram.mjs';
 import { QUIET } from '../diagram/focus.mjs';
-import { LEAST_TOUCH, MADE_UP, escapeHtml, handler, inlineCode, plural } from '../text/html.mjs';
+import { LEAST_TOUCH, escapeHtml, handler, inlineCode, plural } from '../text/html.mjs';
 
 /**
  * The drawing of an idea.
@@ -112,9 +112,8 @@ function renderStep(step, idea) {
 export function renderIdea(idea, id) {
 	const { title, nodes, edges, groups, steps } = idea;
 	const graph = { nodes: nodes.map((node) => ({ ...node, kind: 'context', mark: '' })), edges, groups };
-	const chip = nodes.some(({ sample }) => sample) ? MADE_UP : '';
 	const move = (by, text) =>
 		`<button type="button" class="press" data-by="${by}" aria-disabled="${by < 0}">${text}</button>`;
 
-	return `<div class="idea" onclick="${handler(goToStep)}"><h4>${escapeHtml(title)}${chip}</h4><p class="muted">A drawing of the idea, not of this project.</p><div class="idea-parts"><div class="idea-drawing">${renderDiagram(graph, { id, title, isNarrow: true })}</div><div><div class="idea-moves" role="group" aria-label="Steps">${move(-1, 'Back')}<span role="status">${plural(steps.length, 'step')}</span>${move(1, 'Next')}</div><ol class="idea-steps">${steps.map((step) => renderStep(step, idea)).join('')}</ol></div></div></div>`;
+	return `<div class="idea" onclick="${handler(goToStep)}"><h4>${escapeHtml(title)}</h4><p class="muted">A drawing of the idea, not of this project.</p><div class="idea-parts"><div class="idea-drawing">${renderDiagram(graph, { id, title, isNarrow: true })}</div><div><div class="idea-moves" role="group" aria-label="Steps">${move(-1, 'Back')}<span role="status">${plural(steps.length, 'step')}</span>${move(1, 'Next')}</div><ol class="idea-steps">${steps.map((step) => renderStep(step, idea)).join('')}</ol></div></div></div>`;
 }

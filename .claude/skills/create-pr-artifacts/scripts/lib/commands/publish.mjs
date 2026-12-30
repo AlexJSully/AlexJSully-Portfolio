@@ -101,6 +101,8 @@ function checkAgain(name, { file, video, sums = {} }) {
  * @param {{ yes?: boolean, only?: string[] }} options Whether the user agreed, and to which artifacts when not to all.
  * @param {import('../pull-request/github.mjs').Gh} [gh] Runs `gh`.
  * @returns {Promise<{ name: string, url?: string, status: string, problem?: string }[]>} What happened to each.
+ * @throws {CliError} When a named artifact or none is ready, when `yes` is missing, when a file has a problem, or when the pull
+ *     request moved.
  */
 export async function publish(run, { yes = false, only }, gh = runGh) {
 	const ready = Object.entries(run.results).filter(([, { status }]) => status === 'ready');
@@ -122,10 +124,17 @@ export async function publish(run, { yes = false, only }, gh = runGh) {
 	checkBuiltFrom(run);
 
 	if (!yes) {
-		throw new CliError(
-			`Show the user these files, and publish only after they agree, with --yes:\n${chosen.map(([name, { file }]) => `- ${name}: ${file}`).join('\n')}`,
-			EXIT.needsApproval,
-		);
+		const files = chosen.map(([name, { file }]) => `- ${name}: ${file}`).join('\n');
+
+		throw run.publish
+			? new CliError(
+					`The user already asked to publish, so add --yes, and do not ask again:\n${files}`,
+					EXIT.usage,
+				)
+			: new CliError(
+					`Show the user these files, and publish only after they agree, with --yes:\n${files}`,
+					EXIT.needsApproval,
+				);
 	}
 
 	chosen.forEach(([name, result]) => checkAgain(name, result));

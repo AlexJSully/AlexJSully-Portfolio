@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { STANDARD_PROPERTIES } from '../colours/palette.mjs';
 import { DIAGRAM_STYLE } from '../diagram/diagram.mjs';
 import { VIEWER_STYLE } from '../parts/viewer.mjs';
@@ -10,7 +10,7 @@ const IDEA = {
 	title: 'A <queue>',
 	nodes: [
 		{ id: 'shop', label: 'Shop', shape: 'screen' },
-		{ id: 'queue', label: 'Orders', shape: 'queue', sample: ['order 41', 'order 42'] },
+		{ id: 'queue', label: 'Orders', shape: 'queue' },
 		{ id: 'worker', label: 'Worker', shape: 'process' },
 		{ id: 'dead', label: 'Dead letters', shape: 'queue', detail: 'Holds what failed too often' },
 	],
@@ -30,16 +30,11 @@ const IDEA = {
 describe('renderIdea', () => {
 	const html = renderIdea(IDEA, 'it');
 
-	it('says that it is an idea and not the project, and that its data is made up', () => {
+	it('says that it is an idea and not the project', () => {
 		assert.match(
 			html,
-			/<h4>A &lt;queue&gt;<span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Made-up data<\/span><\/h4>/,
+			/<h4>A &lt;queue&gt;<\/h4><p class="muted">A drawing of the idea, not of this project\.<\/p>/,
 		);
-		assert.match(html, /A drawing of the idea, not of this project\./);
-
-		const plain = { ...IDEA, nodes: IDEA.nodes.map(({ sample: _sample, ...node }) => node) };
-
-		assert.doesNotMatch(renderIdea(plain, 'it'), /Made-up data/);
 	});
 
 	it('calls no box added or changed', () => {
@@ -80,7 +75,8 @@ describe('the steps of a drawing in a browser', () => {
 	});
 
 	beforeEach(() =>
-		page.setContent(
+		mountAsGitHub(
+			page,
 			`<!doctype html><style>:root{${STANDARD_PROPERTIES}}${VIEWER_STYLE}${DIAGRAM_STYLE}${IDEA_STYLE}</style>${renderIdea(IDEA, 'it')}`,
 		),
 	);

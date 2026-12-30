@@ -236,6 +236,9 @@ function report(run) {
 		`Author: ${run.author}${run.viewer === run.author ? ', who is the signed-in user' : ''}`,
 		`Commits: base ${shortSha(run.baseSha)} (${run.baseRef}), head ${run.headSha}`,
 		`Run folder: ${run.dir}`,
+		run.publish
+			? 'Publishing: the user asked for it, so finish every artifact and publish what passes, without asking again.'
+			: "Publishing: not asked for. If the user's own request says to publish, push, or add the artifacts to the pull request, run collect again with --publish.",
 		'',
 		'Artifacts:',
 		...Object.entries(run.verdicts).map(
@@ -302,14 +305,14 @@ function report(run) {
 /**
  * Reads a pull request, decides what could apply, and returns the page to print.
  *
- * @param {{ reference?: string, repo?: string, with?: string, without?: string, only?: string }} options The pull
- *     request, and the artifacts that the user asked for or ruled out.
+ * @param {{ reference?: string, repo?: string, with?: string, without?: string, only?: string, publish?: boolean }} options
+ *     The pull request, the artifacts that the user asked for or ruled out, and whether the user asked to publish them.
  * @param {{ requirements?: typeof checkRequirements, gh?: import('../pull-request/github.mjs').Gh, open?: typeof openBrowser, prepare?: typeof startPreparing }} [services]
  *     Replacements for GitHub, the browser, and the background work.
  * @returns {Promise<string>} Text for the model.
  */
 export async function collect(
-	{ reference, repo, ...lists },
+	{ reference, repo, publish = false, ...lists },
 	{ requirements = checkRequirements, gh, open = openBrowser, prepare = startPreparing } = {},
 ) {
 	const choice = readChoice(lists);
@@ -325,7 +328,14 @@ export async function collect(
 	const pathsOf = (files) => files.map(({ path }) => path);
 	// A test fixture can be an application of its own, which is not the one that the pull request changes.
 	const code = pathsOf(changed.filter(({ kind }) => kind !== 'test'));
-	const readText = (path) => readFileAt(pr.repo, path, pr.headSha, gh);
+	const texts = new Map();
+	const readText = (path) => {
+		if (!texts.has(path)) {
+			texts.set(path, readFileAt(pr.repo, path, pr.headSha, gh));
+		}
+
+		return texts.get(path);
+	};
 	const app = await detectApp({
 		paths,
 		changed: code.length > 0 ? code : pathsOf(changed),
@@ -348,6 +358,7 @@ export async function collect(
 			readBytes: (path) => readBytesAt(pr.repo, path, pr.headSha, gh),
 		}),
 		verdicts,
+		publish,
 		...(needsCode && (await checkBrowser(open))),
 		trusted: pr.viewer !== null && pr.viewer === pr.author && (!pr.fromFork || pr.headOwner === pr.viewer),
 		results: {},

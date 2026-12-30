@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { contrast, parseColour } from '../../lib/core/colour/colour.mjs';
+import { contrast, difference, parseColour } from '../../lib/core/colour/colour.mjs';
 import { TINTED } from './chip.mjs';
 import { PAIRS, STANDARD_PROPERTIES, VISIBLE, fillPalette, standardPalette, tooFaint } from './palette.mjs';
 
@@ -32,6 +32,33 @@ describe('fillPalette', () => {
 			assert.ok(ratio(palette, 'muted', 'card') >= 7);
 		}
 	});
+
+	it('keeps a figure before the change apart from one after it, also where the lines of a project are black', () => {
+		const project = (values) => fillPalette(colours({ ...START, ...values }));
+		const looks = [
+			[standardPalette('light'), 0.3],
+			[standardPalette('dark'), 0.3],
+			[project({ fg: '#111111', line: '#000000' }), 0.3],
+			[project({ fg: '#777777' }), 0.15],
+		];
+
+		for (const [palette, least] of looks) {
+			const apart = (name) => difference(parseColour(palette.older), parseColour(palette[name]));
+
+			assert.ok(apart('fg') >= least, `the text is ${apart('fg')} from ${palette.older}`);
+			assert.ok(apart('better') >= 0.15);
+			assert.ok(apart('worse') >= 0.15);
+		}
+	});
+
+	it('judges a colour on the whole numbers in which its background is written', () =>
+		assert.ok(
+			fillPalette({
+				...colours({ ...START, fg: '#666666', accent: '#ff9ecb' }),
+				inset: [247.35, 247.35, 247.35],
+				'accent-bg': [255, 241.42, 247.72],
+			}),
+		));
 
 	it('finds no colours for a page on which nothing can be read', () =>
 		assert.equal(fillPalette(colours({ ...START, page: '#757575', card: '#8a8a8a', inset: '#808080' })), null));

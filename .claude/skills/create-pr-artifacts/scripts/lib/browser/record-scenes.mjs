@@ -53,8 +53,8 @@ const STYLE = `
 	body{margin:0;height:100vh;box-sizing:border-box;display:flex;background:#fff;color:#1f2328;font:30px/1.5 system-ui,sans-serif}
 	pre{margin:0;flex:1;box-sizing:border-box;padding:44px 52px;overflow:hidden;font:30px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 	.terminal{background:#0d1117;color:#f0f6fc}.terminal b{color:#7ee787;font-weight:600}
-	.card{margin:auto;width:1240px}.card pre{padding:48px 56px;border:3px solid #0969da;border-radius:24px;background:#f6f8fa;font-size:52px;line-height:1.4}
-	.card p{margin:32px 8px 0;color:#59636e;opacity:0;transition:opacity .4s}.card p.shown{opacity:1}
+	.card{margin:auto;width:1240px}.card pre{padding:min(48px,4.8vh) 56px;border:3px solid #0969da;border-radius:24px;background:#f6f8fa;font-size:min(52px,5.2vh);line-height:1.4}
+	.card p{margin:min(32px,3.2vh) 8px 0;font-size:min(30px,3vh);color:#59636e;opacity:0;transition:opacity .4s}.card p.shown{opacity:1}
 	.typed::after{content:"";display:inline-block;width:.12em;height:1.1em;margin-left:.08em;vertical-align:-.18em;background:#0969da}
 	img{margin:auto;max-width:94%;max-height:94%;object-fit:contain}${BROWSER_STYLE}`;
 
@@ -128,6 +128,16 @@ export function showPicture(page, { data }) {
 	return draw(page, `<img alt="" src="${escapeHtml(data)}">`);
 }
 
+/**
+ * Shows the empty card of a text on a page.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {{ note?: string }} scene What stands below the text.
+ */
+export function showText(page, { note = '' }) {
+	return draw(page, `<div class="card"><pre class="typed"></pre>${note && `<p>${escapeHtml(note)}</p>`}</div>`);
+}
+
 /** Types a text into the element with the class `typed`. */
 async function type(page, text) {
 	const pause = Math.min(LETTER_MS, TYPING_LIMIT_MS / text.length);
@@ -181,8 +191,7 @@ function spread(pieces, mostMs) {
 /** How each kind of scene is got ready, and what happens while it is filmed. */
 const SCENES = {
 	text: {
-		ready: (page, { note = '' }) =>
-			draw(page, `<div class="card"><pre class="typed"></pre>${note && `<p>${escapeHtml(note)}</p>`}</div>`),
+		ready: showText,
 		async act(page, { text }) {
 			await type(page, text);
 			await page.evaluate(() => document.querySelector('p')?.classList.add('shown'));
@@ -338,8 +347,9 @@ export async function openPages(browser, scenes, size, options = {}) {
  * @param {Scene[]} scenes The scenes.
  * @param {{ width: number, height: number }} [size] Size of a page that is not at phone size.
  * @param {number} [before] How many scenes of the demo come before these, for an error to name the right one.
- * @returns {Promise<{ clips: Clip[], emails: number, answers: string[] }>} The clips, how many email addresses were
- *     covered, and which pages answered with an error of the client, such as 404.
+ * @returns {Promise<{ clips: Clip[], emails: number, personal: import('../core/text/private-data.mjs').Personal[], answers: string[] }>}
+ *     The clips, how many email addresses were covered, what else they show that can be about a real person, and which pages
+ *     answered with an error of the client, such as 404.
  * @throws {CliError} When a scene cannot be shown. Its `step` describes the step that the page could not do, if any.
  */
 export async function filmScenes(browser, scenes, size = FILMED, before = 0) {
@@ -360,7 +370,7 @@ export async function filmScenes(browser, scenes, size = FILMED, before = 0) {
 	};
 
 	try {
-		const counts = await Promise.all(pages.map(coverEmails));
+		const covers = await Promise.all(pages.map(coverEmails));
 		const answers = new Set();
 
 		for (const [index, scene] of scenes.entries()) {
@@ -408,7 +418,12 @@ export async function filmScenes(browser, scenes, size = FILMED, before = 0) {
 			);
 		}
 
-		return { clips, emails: counts.reduce((sum, count) => sum + count(), 0), answers: [...answers] };
+		return {
+			clips,
+			emails: covers.reduce((sum, { emails }) => sum + emails(), 0),
+			personal: covers.flatMap(({ personal }) => personal()),
+			answers: [...answers],
+		};
 	} finally {
 		await close();
 	}

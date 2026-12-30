@@ -1,6 +1,6 @@
 // Computes the colours of text, controls and lines from the few that a page starts with, and checks every one of them
 // against what it stands on. The limits are those of WCAG 2.2, level AA.
-import { READABLE, contrast, hexOf, makeReadable, parseColour } from '../../lib/core/colour/colour.mjs';
+import { READABLE, contrast, hexOf, makeReadable, mix, parseColour } from '../../lib/core/colour/colour.mjs';
 import { TINTED } from './chip.mjs';
 import { SURFACES, SYNTAX_KINDS, declare, pickGroupColours } from './group-colours.mjs';
 
@@ -12,11 +12,17 @@ export const VISIBLE = 3;
 /** The contrast that text has wherever a colour allows it (WCAG 1.4.6, level AAA), because much of a page is small. */
 const CLEAR = 7;
 
+/** How far the colour of a figure before the change is from the card to the text, which keeps it apart from both. */
+const OLDER = 0.45;
+
 /** The backgrounds of a page without the tinted ones. */
 const PLAIN = ['page', 'card', 'inset', 'accent-bg'];
 
 /** The tinted backgrounds that hold more than the tag of their own group. */
 const TINTS = ['new-bg', 'changed-bg', 'removed-bg'];
+
+/** The backgrounds of words that differ, which hold code alone. */
+const MARKS = ['new-mark', 'removed-mark'];
 
 /**
  * What stands on what in a page, and the least contrast between them.
@@ -29,12 +35,13 @@ export const PAIRS = [
 	...TINTED.map((group) => ({ inks: [group], on: [`${group}-bg`], least: READABLE })),
 	{
 		inks: SYNTAX_KINDS.map((kind) => `syntax-${kind}`),
-		on: ['card', 'inset', ...TINTS],
+		on: ['card', 'inset', ...TINTS, ...MARKS],
 		least: READABLE,
 	},
+	{ inks: ['fg'], on: MARKS, least: READABLE },
 	{ inks: ['card', 'on-accent'], on: ['accent'], least: READABLE },
 	{ inks: ['on-attention'], on: ['attention'], least: READABLE },
-	{ inks: ['edge'], on: PLAIN, least: VISIBLE },
+	{ inks: ['edge', 'older'], on: PLAIN, least: VISIBLE },
 ];
 
 /**
@@ -65,7 +72,8 @@ export const tooFaint = (palette) =>
  *     be too faint.
  */
 export function fillPalette({ fg: text, muted, accent, ...rest }, tokens = null) {
-	const plain = PLAIN.map((name) => rest[name]);
+	// A page is written in whole numbers, so those are what everything has to be seen on.
+	const plain = PLAIN.map((name) => rest[name].map(Math.round));
 	const write = (colour, on) => makeReadable(colour, on, CLEAR) ?? makeReadable(colour, on);
 	const fg = write(text, plain);
 	const groups =
@@ -92,6 +100,7 @@ export function fillPalette({ fg: text, muted, accent, ...rest }, tokens = null)
 		muted: clear && makeReadable(clear, behind),
 		accent: makeReadable(accent, behind),
 		edge,
+		older: fg && makeReadable(mix(rest.card, fg, OLDER), plain, VISIBLE),
 		quiet: edge && makeReadable(edge, behind),
 	};
 

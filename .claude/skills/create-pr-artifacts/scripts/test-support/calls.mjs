@@ -1,4 +1,4 @@
-// Made-up network calls for tests.
+// Synthetic network calls for tests.
 
 /** One answered call of 10 ms, unless said otherwise. */
 export const madeCall = (path, start, rest = {}) => ({
@@ -14,5 +14,6 @@ export const madeCall = (path, start, rest = {}) => ({
 	ended: 'answered',
 	bytesSent: 0,
 	isUnknown: false,
+	whole: rest.sent ?? '',
 	...rest,
 });

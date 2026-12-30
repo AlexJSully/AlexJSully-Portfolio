@@ -28,7 +28,6 @@ const OPTION = {
 	notice: 'build',
 	find: 'format',
 	use: '',
-	action: 'Leave out the format',
 	calls: { before: "detect(path, { format: 'a' })", after: 'detect(path)' },
 	ifNothing: 'It is not a parameter any more.',
 	what: 'Named the format.',
@@ -38,7 +37,6 @@ const RENAMED = {
 	...OPTION,
 	find: 'load',
 	use: 'loadGuide',
-	action: 'Call `loadGuide` instead of `load`',
 	calls: { before: "load('a')", after: "loadGuide('a')" },
 	before: at('load', 'load(path: string)', 2),
 	after: at('loadGuide', 'loadGuide(path: string)', 2),
@@ -49,7 +47,7 @@ const RESULT = {
 	notice: 'result',
 	find: 'save()',
 	use: undefined,
-	calls: { before: 'save() // 1 file', after: 'save() // 2 files' },
+	calls: { before: 'save()' },
 	before: at('save', 'save()', 3),
 	after: at('save', 'save()', 3),
 };
@@ -66,7 +64,6 @@ const OTHER_KINDS = [
 			where: 'Properties of `Card`',
 			find: 'isWide',
 			use: 'size',
-			action: 'Set `size` instead of `isWide`',
 			calls: { before: '<Card isWide />', after: '<Card size="wide" />' },
 		},
 	],
@@ -80,7 +77,6 @@ const OTHER_KINDS = [
 			notice: 'run',
 			find: '/v1/guides',
 			use: '/v2/guides',
-			action: 'Request `/v2/guides`',
 			calls: {
 				before: 'GET /v1/guides\n200 [{ "id": 1 }]',
 				after: 'GET /v2/guides\n200 { "items": [{ "id": 1 }] }',
@@ -97,7 +93,6 @@ const OTHER_KINDS = [
 			notice: 'run',
 			find: '--out-dir',
 			use: '--output',
-			action: 'Pass `--output` instead of `--out-dir`',
 			calls: { before: 'guide build --out-dir site', after: 'guide build --output site' },
 		},
 	],
@@ -111,7 +106,6 @@ const OTHER_KINDS = [
 			notice: 'silent',
 			find: 'cache_minutes',
 			use: 'cache_seconds',
-			action: 'Give the time in seconds, as `cache_seconds`',
 			calls: { before: 'cache_minutes = 5', after: 'cache_seconds = 300' },
 		},
 	],
@@ -132,22 +126,32 @@ async function problemsOf(entries, more = {}) {
 	return check.problems.map((problem) => problem.replace(/^contract\.(?:entries\[0\]\.)?/, ''));
 }
 
-/** Checks that one entry has exactly one problem. */
+/** Checks that one entry has exactly one problem. A safe one stands beside an edit, because it is refused by itself. */
 async function assertProblem(entry, expected, more) {
-	const problems = await problemsOf([entry], more);
+	const problems = await problemsOf([entry, ...(entry.notice === 'safe' ? [OPTION] : [])], more);
 
 	assert.equal(problems.length, 1, problems.join('\n'));
 	assert.match(problems[0], expected);
 }
 
 describe('contract', () => {
+	it('refuses a contract that asks nothing of anyone, and something new that nobody has to give', async () => {
+		const kept = { ...SAFE, before: RESULT.before, after: RESULT.after };
+
+		assert.deepEqual(await problemsOf([kept, OPTION]), []);
+		assert.deepEqual(await problemsOf([kept, kept]), [
+			'entries: ask nothing of anyone, so there is no contract to show; remove these names from `change.publicChanges`, or give `skip` with that reason',
+		]);
+		await assertProblem({ ...SAFE, after: RENAMED.after }, /is new and safe, so nobody uses it yet/);
+	});
+
 	it('takes what is removed, renamed, changed and new', async () => {
 		const changed = {
 			...OPTION,
 			before: at('detect', 'detect(path: string, format?: string)', 1),
 			after: at('detect', 'detect(path: string)', 1),
 		};
-		const added = { ...SAFE, after: at('loadGuide', 'loadGuide(path: string)', 2) };
+		const added = { ...RENAMED, before: undefined };
 
 		assert.deepEqual(await problemsOf([OPTION, RENAMED, changed, RESULT, added]), []);
 	});
@@ -200,7 +204,7 @@ describe('contract', () => {
 
 	it('refuses the calls of an entry that is safe, because nobody has to edit one', async () => {
 		await assertProblem(
-			{ ...SAFE, after: at('loadGuide', 'loadGuide(path: string)', 2), calls: OPTION.calls },
+			{ ...SAFE, before: RESULT.before, after: RESULT.after, calls: OPTION.calls },
 			/calls: is for code that has to change or gives another result; leave it out of a safe entry/,
 		);
 	});
@@ -213,19 +217,32 @@ describe('contract', () => {
 		await assertProblem({ ...SAFE, before: OPTION.before }, /notice: "format" is gone/);
 		await assertProblem(from('old.ts', 1, 1), /stillWorks: the old name "load" does not stand in these lines/);
 		await assertProblem(from('long.ts', 1, 60), /stillWorks\.lines: may hold 40 lines/);
-		assert.deepEqual(await problemsOf([from('old.ts', 2, 2)]), []);
+		assert.deepEqual(await problemsOf([from('old.ts', 2, 2), OPTION]), []);
+	});
+
+	it('checks where an old name still works in every entry, and takes that only for a name that is gone', async () => {
+		const from = (first) => ({ file: 'old.ts', lines: [first, first] });
+
+		await assertProblem(
+			{ ...RENAMED, notice: 'run', stillWorks: from(1) },
+			/stillWorks: the old name "load" does not stand/,
+		);
+		assert.deepEqual(await problemsOf([{ ...RENAMED, notice: 'run', stillWorks: from(2) }]), []);
+		await assertProblem(
+			{ ...RESULT, stillWorks: from(2) },
+			/stillWorks: is for an old name that is gone; leave it out/,
+		);
 	});
 
 	it('asks for the code of a caller before and after, and for what then happens, unless it is safe', async () => {
 		for (const notice of ['silent', 'run', 'build']) {
-			for (const field of ['find', 'action', 'ifNothing']) {
+			for (const field of ['find', 'ifNothing']) {
 				await assertProblem({ ...OPTION, notice, [field]: '' }, new RegExp(`${field}: needs text`));
 			}
 
 			await assertProblem({ ...OPTION, notice, calls: undefined }, /calls\.before: needs text/);
 		}
 
-		await assertProblem({ ...RESULT, calls: { before: 'save() // 1 file' } }, /calls\.after: needs text/);
 		await assertProblem({ ...OPTION, what: '' }, /what: needs text/);
 		await assertProblem({ ...OPTION, where: undefined }, /where: needs text/);
 	});
@@ -244,10 +261,7 @@ describe('contract', () => {
 		await assertProblem(edited("read('a')", "loadGuide('a')"), /find: "load" does not stand in `calls\.before`/);
 		await assertProblem(edited("load('a')", "load(loadGuide('a'))"), /find: "load" is still in `calls\.after`/);
 		await assertProblem(edited("load('a')", "read('a')"), /use: "loadGuide" does not stand in `calls\.after`/);
-		await assertProblem(
-			{ ...RESULT, calls: { before: 'save()', after: 'save()' } },
-			/calls\.after: is the same as `before`/,
-		);
+		await assertProblem(edited("load('a')", "load('a')"), /calls\.after: is the same as `before`/);
 		assert.deepEqual(
 			await problemsOf([edited("load('a')", "loadGuide(load('a'))", { use: "loadGuide(load('a'))" })]),
 			[],
@@ -262,15 +276,20 @@ describe('contract', () => {
 		assert.deepEqual(await problemsOf([using('await loadGuide')]), []);
 	});
 
-	it('refuses the same result for something that is gone, and another use for the same call', async () => {
-		await assertProblem({ ...RENAMED, notice: 'result', use: undefined }, /notice: "load" is gone/);
-		await assertProblem({ ...RESULT, use: 'save()' }, /use: is for code that has to change/);
+	it('refuses what comes out of a call, because nobody ran it', async () => {
+		assert.deepEqual(await problemsOf([RESULT]), []);
+		await assertProblem(
+			{ ...RESULT, calls: { before: 'save() // 1 file', after: 'save() // 2 files' } },
+			/calls\.after: is for code that has to change\. The same call stays, and what it gives is never typed/,
+		);
 	});
 
-	it('refuses a heading that is no instruction', async () => {
-		for (const action of ['`format` is gone', 'If you set a format, drop it', 'You drop the format']) {
-			await assertProblem({ ...OPTION, action }, /action: has to start with what to do/);
-		}
+	it('refuses the same result for something that is gone, and another use for the same call', async () => {
+		await assertProblem(
+			{ ...RENAMED, notice: 'result', use: undefined, calls: { before: "load('a')" } },
+			/notice: "load" is gone/,
+		);
+		await assertProblem({ ...RESULT, use: 'save()' }, /use: is for code that has to change/);
 	});
 
 	it('says what to give in place of the fields of an earlier form', async () => {
@@ -279,6 +298,7 @@ describe('contract', () => {
 		assert.equal(problems.length, 2);
 		assert.match(problems[0], /effect: is not a known field; the fields are .*notice, find, use/);
 		assert.match(problems[1], /notice: must be one of silent, run, build, result, safe/);
+		await assertProblem({ ...OPTION, action: 'Leave out the format' }, /action: is not a known field/);
 	});
 
 	it('wants an entry for each thing that the change names, and nothing that is unknown', async () => {

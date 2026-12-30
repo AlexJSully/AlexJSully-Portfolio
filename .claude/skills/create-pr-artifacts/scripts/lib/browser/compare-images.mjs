@@ -4,8 +4,11 @@
 /** Size of the squares that changed pixels are counted in. */
 const CELL = 8;
 
-/** A channel difference at or below this is anti-aliasing noise. */
+/** A channel difference at or below this is anti-aliasing noise, unless every pixel of its square has one above {@link SLIGHT}. */
 const TOLERANCE = 16;
+
+/** A channel difference above this counts where every pixel of a square has one, as when a whole area changes its colour. */
+const SLIGHT = 2;
 
 /** Changed squares this many apart belong to one region. */
 const REACH = 3;
@@ -14,7 +17,8 @@ const REACH = 3;
 const MAX_PINS = 6;
 
 /**
- * Counts the differing pixels of two images of one size in a grid.
+ * Counts the differing pixels of two images in a grid, where a pixel that only one of them has differs. A square in which all
+ * pixels differ slightly counts whole.
  *
  * @param {import('playwright-core').Page} page A blank page to work in.
  * @param {Buffer} first PNG.
@@ -34,7 +38,7 @@ export async function countDifferences(page, first, second, shift) {
 	}
 
 	return page.evaluate(
-		async ({ images, cell, tolerance, shift }) => {
+		async ({ images, cell, tolerance, slight, shift }) => {
 			const [a, b] = await Promise.all(
 				images.map(async (source) => {
 					const image = new Image();
@@ -55,33 +59,46 @@ export async function countDifferences(page, first, second, shift) {
 			const columns = Math.ceil(width / cell);
 			const rows = Math.ceil(height / cell);
 			const counts = new Array(columns * rows).fill(0);
+			const slightCounts = new Array(columns * rows).fill(0);
 
 			const isIn = (image, x, y) => x >= 0 && y >= 0 && x < image.width && y < image.height;
-			const isSame = (x, y, fromX, fromY) => {
+			const isSame = (most, x, y, fromX, fromY) => {
 				const i = (fromY * a.width + fromX) * 4;
 				const j = (y * b.width + x) * 4;
 
-				return [0, 1, 2].every((channel) => Math.abs(a.data[i + channel] - b.data[j + channel]) <= tolerance);
+				return [0, 1, 2].every((channel) => Math.abs(a.data[i + channel] - b.data[j + channel]) <= most);
 			};
-			const hasMoved = (x, y) => {
+			const hasMoved = (most, x, y) => {
 				const [fromX, fromY] = [x - shift.x, y - shift.y];
 
-				return !isIn(a, fromX, fromY) || isSame(x, y, fromX, fromY);
+				return !isIn(a, fromX, fromY) || isSame(most, x, y, fromX, fromY);
 			};
+			const isAlike = (most, x, y) =>
+				isIn(a, x, y) && isIn(b, x, y) && (isSame(most, x, y, x, y) || (shift && hasMoved(most, x, y)));
 
 			for (let y = 0; y < height; y += 1) {
 				for (let x = 0; x < width; x += 1) {
-					const inBoth = isIn(a, x, y) && isIn(b, x, y);
+					if (!isAlike(slight, x, y)) {
+						const square = Math.floor(y / cell) * columns + Math.floor(x / cell);
 
-					if (!inBoth || !(isSame(x, y, x, y) || (shift && hasMoved(x, y)))) {
-						counts[Math.floor(y / cell) * columns + Math.floor(x / cell)] += 1;
+						slightCounts[square] += 1;
+						counts[square] += isAlike(tolerance, x, y) ? 0 : 1;
 					}
 				}
 			}
 
+			slightCounts.forEach((count, square) => {
+				const [column, row] = [square % columns, Math.floor(square / columns)];
+				const area = Math.min(cell, width - column * cell) * Math.min(cell, height - row * cell);
+
+				if (count === area) {
+					counts[square] = area;
+				}
+			});
+
 			return { columns, rows, width, height, counts };
 		},
-		{ images: [first, second].map(toDataUri), cell: CELL, tolerance: TOLERANCE, shift },
+		{ images: [first, second].map(toDataUri), cell: CELL, tolerance: TOLERANCE, slight: SLIGHT, shift },
 	);
 }
 

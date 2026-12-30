@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { MAKING, PULL, SOURCES } from '../../test-support/pull-request.mjs';
 import { inlineCode } from '../text/html.mjs';
 import { renderPage } from './page.mjs';
@@ -68,7 +68,8 @@ describe('a source in a browser', () => {
 		page = await browser.newPage({ viewport: { width: 900, height: 600 }, ...options });
 		page.setDefaultTimeout(5000);
 		await page.context().route('**/*', (route) => route.fulfill({ body: 'x' }));
-		await page.setContent(
+		await mountAsGitHub(
+			page,
 			renderPage(
 				{ ...PULL, sources: SOURCES },
 				{

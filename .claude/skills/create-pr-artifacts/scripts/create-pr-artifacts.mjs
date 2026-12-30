@@ -11,6 +11,7 @@ import { publish } from './lib/commands/publish.mjs';
 import { CliError, EXIT, describeError } from './lib/core/cli-error.mjs';
 import { doAlone } from './lib/core/processes/heavy-work.mjs';
 import { cacheDir, loadRun, resumeClock, saveRun, stopClock } from './lib/core/run-state.mjs';
+import { hidePersonal } from './lib/core/text/private-data.mjs';
 import { completeApp } from './lib/project/detect-app.mjs';
 import { ensurePrepared } from './lib/project/workspace.mjs';
 import { ARTIFACTS } from './lib/pull-request/validate-data.mjs';
@@ -20,24 +21,27 @@ const HELP = `Builds GitHub pull request artifacts, and publishes them when told
 Usage: node create-pr-artifacts.mjs <command> [options]
 
 Commands
-  collect <number|url> [--repo owner/name] [--with names] [--without names] | [--only names]
+  collect <number|url> [--repo owner/name] [--publish] [--with names] [--without names] | [--only names]
       Reads the pull request, says which artifacts could apply, and prints the form that
       says what the pull request changes. --with names what the user asked for, and --without
       what the user ruled out. The pull request decides about the rest. --only stands in
-      place of both: it asks for its names and rules out all others.
+      place of both: it asks for its names and rules out all others. --publish means the user's
+      own request says to publish, so nobody asks them again.
       Names: ${ARTIFACTS.join(', ')}. Join several with commas.
   forms --run <folder>
       Checks what <folder>/data.json says about the change, then prints the form of each
       artifact.
-  build --run <folder> [--continue]
+  build --run <folder>
       Checks <folder>/data.json, then makes a draft of each artifact, and writes what their
-      audit asks. Run it again after a fix: whatever is done stays done. --continue goes on
-      after the pause at ten minutes.
+      audit asks. Run it again after a fix: whatever is done stays done.
   audit --run <folder>
       Checks the answers to the audit, and finishes each artifact of which every statement
       was approved. Only then may anybody see it.
   publish --run <folder> --yes [--only name,name]
-      Publishes to the pull request. --yes means the user has seen the files and agreed.
+      Publishes to the pull request. --yes means the user asked for it, in the request
+      or after seeing the files. This is the only command that writes to GitHub. It adds to
+      the Artifacts tab with gh pr-artifact publish, and makes no branch, commit, tag,
+      release or comment.
   setup --yes
       Downloads the headless browser and the code highlighter into the user's cache, once
       for each version.
@@ -68,7 +72,7 @@ const OPTIONS = {
 	with: { type: 'string' },
 	without: { type: 'string' },
 	run: { type: 'string' },
-	continue: { type: 'boolean' },
+	publish: { type: 'boolean' },
 	yes: { type: 'boolean' },
 	only: { type: 'string' },
 	'trust-code': { type: 'boolean' },
@@ -91,17 +95,17 @@ async function withRun(folder, work) {
 }
 
 const COMMANDS = {
-	collect: async ({ repo, with: asked, without, only }, [reference]) =>
-		collect({ reference, repo, with: asked, without, only }),
+	collect: async ({ repo, with: asked, without, only, publish: isAsked }, [reference]) =>
+		collect({ reference, repo, with: asked, without, only, publish: isAsked }),
 
 	forms: ({ run: folder }) => withRun(folder, forms),
 
-	build: ({ run: folder, continue: proceed }) =>
+	build: ({ run: folder }) =>
 		withRun(folder, async (run) => {
 			const { result: results, memory } = await doAlone(
 				'build',
 				run,
-				(watch) => build(run, { proceed }, report, { memory: watch }),
+				(watch) => build(run, report, { memory: watch }),
 				report,
 			);
 			const has = (wanted) => Object.values(results).some(({ status }) => status === wanted);
@@ -183,7 +187,7 @@ const COMMANDS = {
 		return Object.entries(sides)
 			.map(
 				([side, { state, reason, ms }]) =>
-					`${side}: ${state}${reason ? `, ${reason}` : ''} ${JSON.stringify(ms)}`,
+					`${side}: ${state}${reason ? `, ${hidePersonal(reason)}` : ''} ${JSON.stringify(ms)}`,
 			)
 			.join('\n');
 	},
@@ -209,6 +213,15 @@ async function main() {
 	if (!Object.hasOwn(COMMANDS, name)) {
 		throw new CliError(
 			`There is no command "${name}". The commands are ${Object.keys(COMMANDS).join(', ')}. See --help.`,
+			EXIT.usage,
+		);
+	}
+
+	const extra = rest[name === 'collect' ? 1 : 0];
+
+	if (extra !== undefined) {
+		throw new CliError(
+			`"${extra}" stands alone. Write a list without spaces, such as --without performance,demo. See --help.`,
 			EXIT.usage,
 		);
 	}

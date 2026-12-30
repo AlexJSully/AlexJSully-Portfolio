@@ -28,12 +28,12 @@ const REQUEST_LIMIT_MS = 10_000;
 
 /** The program that reports what a command used, how to ask it on each system, and how to read its answer. */
 const TIME_PROGRAM = '/usr/bin/time';
-const USAGE = {
+export const USAGE = {
 	darwin: {
 		args: ['-l', '-o'],
 		read: (text) => ({
 			memory: Number(/(\d+)\s+maximum resident set size/.exec(text)?.[1]),
-			processor: secondsToMs(...(/([\d.]+) user\s+([\d.]+) sys/.exec(text)?.slice(1) ?? [])),
+			processor: secondsToMs(...(/([\d.,]+) user\s+([\d.,]+) sys/.exec(text)?.slice(1) ?? [])),
 		}),
 	},
 	linux: {
@@ -49,9 +49,14 @@ const USAGE = {
 /** The least processor time shown, because the system reports it in steps of 10 ms. */
 const LEAST_PROCESSOR_MS = 100;
 
-/** Adds the time a command spent in its own code and in the system's, or `NaN` when either is missing. */
-function secondsToMs(user, system) {
-	return Math.round((Number(user) + Number(system)) * 1000);
+/**
+ * Adds the time a command spent in its own code and in the system's, or `NaN` when either is missing. Some languages write
+ * a comma in a number.
+ */
+function secondsToMs(...seconds) {
+	const [user, system] = seconds.map((text) => Number(text.replace(',', '.')));
+
+	return Math.round((user + system) * 1000);
 }
 
 /** Runs a command line and returns its result with what it used, which is `NaN` where the system reports nothing. */

@@ -13,8 +13,13 @@ const PACKAGE_MANAGERS = [
 	{ lockfile: 'bun.lockb', name: 'bun', install: 'bun install --frozen-lockfile --ignore-scripts' },
 ];
 
-/** Yarn 2 and later keep their settings in this file and spell the same install differently. */
-const MODERN_YARN = { settings: '.yarnrc.yml', install: 'yarn install --immutable --mode=skip-build' };
+/** Yarn 2 and later have a settings file or a lockfile of their own, and spell the same install differently. */
+const MODERN_YARN = {
+	settings: '.yarnrc.yml',
+	version: /^yarn@(?:[2-9]|\d{2})/,
+	lock: /^__metadata:/m,
+	install: 'yarn install --immutable --mode=skip-build',
+};
 
 /** Scripts that serve a page, preferring one that serves the built output. */
 const SERVE_SCRIPTS = ['start', 'preview', 'serve', 'dev'];
@@ -307,6 +312,24 @@ function isWebExtension({ engines, browser, dependencies, devDependencies }) {
 	return Boolean(engines?.vscode && browser) && Object.hasOwn(needed, '@vscode/test-web');
 }
 
+/**
+ * Returns the install command and the name of the package manager whose lockfile is in a folder. Among several, it is the
+ * one that `packageManager` of a `package.json` names.
+ */
+async function findManager(folder, manifest, present, readFile) {
+	const root = parseManifest(await readFile(posix.join(folder, 'package.json')));
+	const named = String(root.packageManager ?? manifest.packageManager ?? '');
+	const locked = PACKAGE_MANAGERS.filter(({ lockfile }) => present.has(posix.join(folder, lockfile)));
+	const manager = locked.find(({ name }) => named.startsWith(`${name}@`)) ?? locked[0];
+	const isModernYarn =
+		manager.name === 'yarn' &&
+		(present.has(posix.join(folder, MODERN_YARN.settings)) ||
+			MODERN_YARN.version.test(named) ||
+			MODERN_YARN.lock.test((await readFile(posix.join(folder, manager.lockfile))) ?? ''));
+
+	return isModernYarn ? { ...manager, install: MODERN_YARN.install } : manager;
+}
+
 /** Describes the Node.js project in `dir`, or returns null when it has nothing to serve or build. */
 async function nodeApp(dir, present, readFile) {
 	const manifest = parseManifest(await readFile(posix.join(dir, 'package.json')));
@@ -324,17 +347,14 @@ async function nodeApp(dir, present, readFile) {
 	const installDir = folders.find((folder) =>
 		PACKAGE_MANAGERS.some(({ lockfile }) => present.has(posix.join(folder, lockfile))),
 	);
-	const manager = PACKAGE_MANAGERS.find(({ lockfile }) => present.has(posix.join(installDir ?? dir, lockfile)));
-	const modernYarn = manager?.name === 'yarn' && present.has(posix.join(installDir, MODERN_YARN.settings));
+	const manager = installDir === undefined ? null : await findManager(installDir, manifest, present, readFile);
 	const hasPackages = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }).length > 0;
 	const runner = `${manager?.name ?? 'npm'} run`;
 	const build = scripts.build && serve !== 'dev' ? `${runner} build` : null;
 	const isRefused = build !== null && actsOutside('build', scripts);
 	let install = manager?.install ?? null;
 
-	if (modernYarn) {
-		install = MODERN_YARN.install;
-	} else if (!manager && hasPackages) {
+	if (!manager && hasPackages) {
 		install = 'npm install --ignore-scripts --no-audit --no-fund --no-package-lock';
 	}
 

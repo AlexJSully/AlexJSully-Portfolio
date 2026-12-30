@@ -4,6 +4,7 @@ import { describeStored, describeTyped, isStored, isTyped } from '../lib/browser
 import { choosePins } from '../lib/browser/compare-images.mjs';
 import { sayStep } from '../lib/browser/say-step.mjs';
 import { describeSetup } from '../lib/browser/scene-setup.mjs';
+import { withoutBackticks } from '../lib/core/text/code-span.mjs';
 import { shortSha } from '../lib/core/text/short-sha.mjs';
 import { kindOf } from '../lib/pull-request/applicability.mjs';
 import { renderChip } from './colours/chip.mjs';
@@ -14,7 +15,7 @@ import { compareStyle, renderChoices, renderComparison, renderModes } from './pa
 import { renderFold, renderSection } from './parts/section.mjs';
 import { ON_FOCUS } from './parts/tip.mjs';
 import { renderViewer } from './parts/viewer.mjs';
-import { escapeHtml, inlineCode, plural, renderMadeUp, scrollable } from './text/html.mjs';
+import { escapeHtml, inlineCode, plural, renderSynthetic, scrollable } from './text/html.mjs';
 
 /** Limits that keep a page with many requests readable. */
 const MAX_LOG_ROWS = 25;
@@ -50,6 +51,7 @@ main:has(#pins:not(:checked)) .pins{display:none}
 .pin:hover,.pin[data-active=true]{transform:translate(-50%,-50%) scale(1.2);z-index:1}
 .pin:active{transform:translate(-50%,-50%)}
 .pin-list{display:grid;gap:4px;margin:10px 0 0;padding:0;list-style:none}
+.pin-list+p{margin-top:8px;font-size:13px}
 .pin-list button{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;width:100%;padding:5px 9px;border:1px solid var(--edge);border-radius:7px;background:var(--inset);color:var(--fg);font:inherit;font-size:13px;text-align:left;cursor:pointer}
 .pin-list button:hover{border-color:var(--accent)}
 .pin-list button:active{background:var(--accent-bg)}
@@ -120,7 +122,9 @@ function renderPins({ width, height, regions, names }) {
 	const rows = [];
 	const sizes = [];
 
-	for (const [index, region] of choosePins(regions).pinned.entries()) {
+	const { pinned, unpinned } = choosePins(regions);
+
+	for (const [index, region] of pinned.entries()) {
 		const number = index + 1;
 		const isMost = (region.width * region.height) / (width * height) > MOST_OF_THE_SCREEN;
 		const isShared = names.filter((name) => name === names[index]).length > 1;
@@ -150,7 +154,7 @@ function renderPins({ width, height, regions, names }) {
 		pins: pins.join(''),
 		list:
 			rows.length > 0
-				? `<ol class="pin-list">${rows.join('')}</ol>${renderFold('Size of each change', `<ol class="steps">${sizes.join('')}</ol>`)}`
+				? `<ol class="pin-list">${rows.join('')}</ol>${unpinned > 0 ? `<p class="muted">Pins mark the ${pinned.length} largest of ${regions.length} changes.</p>` : ''}${renderFold('Size of each change', `<ol class="steps">${sizes.join('')}</ol>`)}`
 				: '',
 	};
 }
@@ -196,7 +200,7 @@ const isApart = ({ setup, views }) => Boolean(setup?.moved) || views.some(({ apa
 /** Renders one size of a state. */
 function renderView(pr, title, view, views) {
 	const { pins, list } = renderPins(view);
-	const label = `${title} on ${view.size}`;
+	const label = `${withoutBackticks(title)} on ${view.size}`;
 	// A quick pull on the curtain would otherwise start dragging the image, which lets go of the curtain.
 	const picture = (source, when) =>
 		`<img draggable="false" src="${source}" width="${view.width}" height="${view.height}" alt="${escapeHtml(`${label}, ${when}`)}">`;
@@ -249,13 +253,13 @@ function renderLogTable(caption, headings, rows) {
 function renderState(pr, { title, summary, steps: followed, setup, views }, number, isOnly) {
 	const { messages, requests, errors, failed } = collectLogs(views);
 	const steps = ['Open the page', ...followed.map((step) => sayStep(step, step.on === 'mobile'))];
-	const isReal = setup?.madeUp === false;
+	const isReal = setup?.synthetic === false;
 	const start = [isReal ? '' : describeSetup(setup), describeStored(followed), describeTyped(followed)]
 		.filter(Boolean)
 		.join(' ');
 
 	const logs = `${renderLogTable(
-		'Console errors and warnings',
+		'Console errors, warnings and dialogs',
 		['Commit', 'Screen', 'Level', 'Message', 'Location'],
 		messages.map(({ side, size, level, text, location }) => [side, size, level, text, location]),
 	)}${renderLogTable(
@@ -264,57 +268,72 @@ function renderState(pr, { title, summary, steps: followed, setup, views }, numb
 		requests.map(({ side, size, method, path, status }) => [side, size, method, path, status || 'no answer']),
 	)}`;
 
-	return `<div class="state state--${number}">${isOnly ? '' : `<h3 class="sr">${escapeHtml(title)}</h3><p>${inlineCode(summary)}</p>`}${isReal ? `<p class="muted">${inlineCode(describeSetup(setup))}</p>` : ''}${start && renderMadeUp(start)}${views.map((view) => renderView(pr, title, view, views)).join('')}${renderFold(`Steps to this state (${steps.length})`, `<ol class="steps">${steps.map((step) => `<li>${inlineCode(step)}</li>`).join('')}</ol>`, { isOpen: true })}${renderFold(`Console and network: ${plural(errors.head, 'console error')} and ${plural(failed.head, 'failed request')} after, ${errors.base} and ${failed.base} before`, logs)}</div>`;
+	return `<div class="state state--${number}">${isOnly ? '' : `<h3 class="sr">${inlineCode(title)}</h3><p>${inlineCode(summary)}</p>`}${isReal ? `<p class="muted">${inlineCode(describeSetup(setup))}</p>` : ''}${start && renderSynthetic(start)}${views.map((view) => renderView(pr, title, view, views)).join('')}${renderFold(`Steps to this state (${steps.length})`, `<ol class="steps">${steps.map((step) => `<li>${inlineCode(step)}</li>`).join('')}</ol>`, { isOpen: true })}${renderFold(`Console and network: ${plural(errors.head, 'console error')} and ${plural(failed.head, 'failed request')} after, ${errors.base} and ${failed.base} before`, logs)}</div>`;
 }
 
 /** Says what the pictures of one state leave out. */
-function limitsOf({ title, views }) {
+function limitsOf({ views }) {
 	const sides = views.flatMap((view) => Object.values(view.sides));
 	const blocked = [...new Set(sides.flatMap(({ log }) => log.blocked))].sort();
 	const emails = Math.max(...sides.map((side) => side.emails));
 	const stuck = views.flatMap((view) => view.sides.base.steps).find(({ status }) => status === 'failed');
 	const limits = [
-		'Screenshots show one screen of the page at each size, not the whole page.',
-		'Both commits get the same random numbers, so that random decoration looks the same.',
+		{ text: 'Screenshots show one screen of the page at each size, not the whole page.' },
+		{ text: 'Both commits get the same random numbers, so that random decoration looks the same.' },
 	];
 
 	if (blocked.length > 0) {
-		limits.push(`Requests to other hosts were blocked, so content from them is missing: ${blocked.join(', ')}.`);
+		limits.push({
+			text: `Requests to other hosts were blocked, so content from them is missing: ${blocked.join(', ')}.`,
+		});
 	}
 
 	if (emails > 0) {
-		limits.push('Email addresses are covered with dots.');
+		limits.push({ text: 'Email addresses are covered with dots.' });
 	}
 
 	if (stuck) {
-		limits.push(
-			`${title}: the base commit could not do \`${stuck.title}\`, so its screenshot shows the page before that step.`,
-		);
+		limits.push({
+			text: `The base commit could not do \`${stuck.title}\`, so its screenshot shows the page before that step.`,
+			isOfState: true,
+		});
 	}
 
-	for (const side of ['base', 'head']) {
-		const error = views.map((view) => view.sides[side].status).find((status) => status >= 400);
+	const [older, newer] = ['base', 'head'].map((side) =>
+		views.map((view) => view.sides[side].status).find((status) => status >= 400),
+	);
+	const errors =
+		older === newer
+			? [[older, 'both commits, and their screenshots show']]
+			: [
+					[older, 'base, and its screenshot shows'],
+					[newer, 'head, and its screenshot shows'],
+				];
 
-		if (error) {
-			limits.push(`${title}: the page answered with status ${error} on ${side}, and its screenshot shows that.`);
-		}
+	for (const [status, where] of errors.filter(([found]) => found)) {
+		limits.push({ text: `The page answered with status ${status} on ${where} that.`, isOfState: true });
 	}
 
-	for (const { size, regions, unstable } of views) {
-		const { unpinned } = choosePins(regions);
-
-		if (unpinned > 0) {
-			limits.push(`${title}: ${plural(unpinned, 'smaller changed region')} on ${size} without a pin.`);
-		}
-
+	for (const { size, unstable } of views) {
 		if (unstable > 0) {
-			limits.push(
-				`Parts of the ${size} page that change by themselves between two captures of base were ignored.`,
-			);
+			limits.push({
+				text: `Parts of the ${size} page that change by themselves between two captures of base were ignored.`,
+			});
 		}
 	}
 
 	return limits;
+}
+
+/** Lists the limits of all states, each once, with the states that it holds for where it does not hold for the whole page. */
+function listLimits(states) {
+	const found = states.flatMap((state) => limitsOf(state).map((limit) => ({ ...limit, title: state.title })));
+
+	return [...Map.groupBy(found, ({ text }) => text)].map(([text, alike]) => {
+		const titles = new Intl.ListFormat('en-CA').format(alike.map(({ title }) => `"${title}"`));
+
+		return alike[0].isOfState && states.length > 1 ? `In ${titles}: ${text}` : text;
+	});
 }
 
 /** Renders the choice between states, and the styles that show only the chosen one. */
@@ -325,7 +344,7 @@ function renderStateChoice(states) {
 
 	const labels = states.map(
 		({ title, views }, index) =>
-			`<label><input class="sr" type="radio" name="state" id="state-${index + 1}" autocomplete="off"${index === 0 ? ' checked' : ''}>${escapeHtml(title)}<span class="muted">${countChanges(views)}</span></label>`,
+			`<label><input class="sr" type="radio" name="state" id="state-${index + 1}" autocomplete="off"${index === 0 ? ' checked' : ''}>${inlineCode(title)}<span class="muted">${countChanges(views)}</span></label>`,
 	);
 	const rules = states.map(
 		(_, index) => `main:has(#state-${index + 1}:checked) .state:not(.state--${index + 1}){display:none}`,
@@ -343,7 +362,8 @@ const renderOnlySize = ([[, text]], [[, note]]) =>
 
 /**
  * Renders the choice of a screen size, with what each size holds of the chosen state. It begins at the preferred size, or
- * at the one that changed when nothing did there. Its styles hide the switch for the pins wherever the chosen size has none.
+ * at the one that changed when nothing did there, in the first state that has a change. Its styles hide the switch for the pins
+ * wherever the chosen size has none.
  */
 function renderSizeChoice(states, preferred) {
 	const { views } = states[0];
@@ -369,7 +389,9 @@ function renderSizeChoice(states, preferred) {
 			),
 	]);
 
-	const changed = views.filter(({ regions }) => regions.length > 0).map(({ size }) => size);
+	const changed = states
+		.map((state) => state.views.filter(({ regions }) => regions.length > 0).map(({ size }) => size))
+		.find((sizes) => sizes.length > 0) ?? [preferred];
 
 	return {
 		sizes:
@@ -397,8 +419,8 @@ function describeMaking(pr, states) {
 			`Scripts opened ${states.length === 1 ? 'the page' : `the page in ${states.length} states`} twice on each commit in a headless browser, at ${sizes} pixels, and compared the pictures pixel by pixel. The second picture tells a change from what moves by itself.`,
 		],
 		versions: pr.versions,
-		madeUp: [
-			...(scene && scene.madeUp !== false ? [`The scene that both commits start from: ${scene.about}`] : []),
+		synthetic: [
+			...(scene && scene.synthetic !== false ? [`The scene that both commits start from: ${scene.about}`] : []),
 			...(all.some(isStored) ? ['The saved data that the page starts from.'] : []),
 			...(all.some(isTyped) ? ['The text that is typed in.'] : []),
 		],
@@ -408,7 +430,7 @@ function describeMaking(pr, states) {
 			'',
 			...states.map(
 				({ title, path }) =>
-					`# ${title.replaceAll('`', '')}: open http://localhost:${PORT}${path}, and follow the steps to this state.`,
+					`# ${withoutBackticks(title)}: open http://localhost:${PORT}${path}, and follow the steps to this state.`,
 			),
 		],
 	};
@@ -463,7 +485,7 @@ export function renderVisualDiff(pr, states, preferred = 'desktop') {
 		chips: [chip('console error', errors), chip('failed request', failed)],
 		style: [compareStyle(), STYLE, style, sizeStyle].join('\n'),
 		body: `${renderSection('The pictures', `${choice}${renderViewer(tools, pictures)}`, { id: RECORDED })}${fileList}`,
-		notes: [...new Set(states.flatMap(limitsOf))],
+		notes: listLimits(states),
 		making: describeMaking(pr, states),
 	});
 }

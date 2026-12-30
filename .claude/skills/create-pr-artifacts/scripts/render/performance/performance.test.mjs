@@ -34,7 +34,7 @@ const MEASUREMENT = {
 	methods: [],
 	added: [],
 	app: { dir: '', installDir: '', install: 'npm ci', build: 'npm run build', start: null, outputDir: null, env: {} },
-	machine: 'Test CPU, 8 cores',
+	machine: 'Test system, Node.js 26',
 	notes: [],
 };
 
@@ -115,11 +115,11 @@ describe('renderPerformance', () => {
 
 		assert.match(
 			summary,
-			/<h2>Start<\/h2>.*<p class="muted">Time<\/p><div class="row"><strong>55 ms<\/strong><span class="muted">was 110 ms<\/span><span class="chip chip--better"><span class="sign" aria-hidden="true">▼<\/span>40% to 58% less</,
+			/<h2>Start<\/h2>.*<p class="muted">Time<\/p><div class="row"><strong>55\u00a0ms<\/strong><span class="muted">was 110\u00a0ms<\/span><span class="chip chip--better"><span class="sign" aria-hidden="true">▼<\/span>40% to 58% less</,
 		);
 		assert.match(
 			summary,
-			/<h2>The page .*JavaScript memory<\/p><div class="row"><strong>5\.1 kB to 5\.3 kB<\/strong><span class="muted">was 5\.0 kB to 5\.2 kB<\/span><span class="chip chip--fact">no clear difference</,
+			/<h2>The page .*JavaScript memory<\/p><div class="row"><strong>5\.1\u00a0kB to 5\.3\u00a0kB<\/strong><span class="muted">was 5\.0\u00a0kB to 5\.2\u00a0kB<\/span><span class="chip chip--fact">no clear difference</,
 		);
 		assert.match(summary, /<h2>Size, compressed<\/h2>/);
 		assert.doesNotMatch(summary, /class="track"/);
@@ -211,21 +211,21 @@ describe('renderPerformance', () => {
 	it('shows the totals, the change of each file, and how it was measured', () => {
 		assert.match(
 			html,
-			/<strong>1\.6 kB<\/strong><span class="muted">was 1\.1 kB<\/span><span class="chip chip--worse"><span class="sign" aria-hidden="true">▲<\/span>45% larger</,
+			/<strong>1\.6\u00a0kB<\/strong><span class="muted">was 1\.1\u00a0kB<\/span><span class="chip chip--worse"><span class="sign" aria-hidden="true">▲<\/span>45% larger</,
 		);
 		assert.match(html, /app-\*\.js<\/code> <span class="muted">\(2 files\)/);
 		assert.match(html, /after <code translate="no">npm run build<\/code>/);
-		assert.match(html, /Test CPU, 8 cores/);
+		assert.match(html, /Test system, Node.js 26/);
 	});
 
 	it('states a change in speed or memory only when the runs support it', () => {
 		assert.match(
 			html,
-			/<h3>Time<\/h3><span class="chip chip--better"><span class="sign" aria-hidden="true">▼<\/span>40% to 58% less<.*<span>110 ms<\/span>.*<strong>55 ms</,
+			/<h3>Time<\/h3><span class="chip chip--better"><span class="sign" aria-hidden="true">▼<\/span>40% to 58% less<.*<span>110\u00a0ms<\/span>.*<strong>55\u00a0ms</,
 		);
 		assert.match(
 			html,
-			/<h3>JavaScript memory<\/h3><span class="chip chip--fact">no clear difference<.*<span>5\.0 kB to 5\.2 kB<\/span>.*<strong>5\.1 kB to 5\.3 kB</,
+			/<h3>JavaScript memory<\/h3><span class="chip chip--fact">no clear difference<.*<span>5\.0\u00a0kB to 5\.2\u00a0kB<\/span>.*<strong>5\.1\u00a0kB to 5\.3\u00a0kB</,
 		);
 	});
 

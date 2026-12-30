@@ -37,6 +37,13 @@ describe('readOwnFigures', () => {
 			assert.throws(() => readOwnFigures(line, '`x`'), /`x` printed `measure \w+` in a form that cannot be read/);
 		}
 
+		for (const value of ['-5', 'NaN', 'Infinity', 'undefined']) {
+			assert.throws(
+				() => readOwnFigures(`measure Delta: ${value} count`, '`x`'),
+				/`x` printed `\S+` for `measure Delta`, which is no number from 0 up/,
+			);
+		}
+
 		assert.deepEqual(readOwnFigures('measure Frame rate: 58.2 fps', '`x`'), {
 			'Frame rate': { value: 58.2, unit: 'fps', better: 'more' },
 		});

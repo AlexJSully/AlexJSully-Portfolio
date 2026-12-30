@@ -9,9 +9,6 @@ const STATE_FILE = 'run.json';
 /** After this much work, a run starts nothing optional, which keeps a usual run within 3 to 5 minutes. */
 const OPTIONAL_WORK_MS = 5 * 60_000;
 
-/** After this much work, a run stops between artifacts and asks whether to go on. */
-const PAUSE_MS = 10 * 60_000;
-
 /** The most time between two commands that counts as work, so a person's reading time does not. */
 const MAX_COUNTED_GAP_MS = 2 * 60_000;
 
@@ -115,13 +112,12 @@ export function stopClock(run, now = Date.now()) {
  *
  * @param {Record<string, any>} run The run.
  * @param {number} [now] Current time in milliseconds.
- * @returns {{ ms: number, optionalWork: boolean, pause: boolean }} The time worked, whether optional
- *     work may start, and whether to stop and ask.
+ * @returns {{ ms: number, optionalWork: boolean }} The time worked, and whether optional work may start.
  */
 export function clock(run, now = Date.now()) {
 	const ms = run.workedMs + (now - run.lastActiveAt);
 
-	return { ms, optionalWork: ms < OPTIONAL_WORK_MS, pause: ms >= PAUSE_MS };
+	return { ms, optionalWork: ms < OPTIONAL_WORK_MS };
 }
 
 /** The file of a run that holds the words and the choices of whoever makes the artifacts. */

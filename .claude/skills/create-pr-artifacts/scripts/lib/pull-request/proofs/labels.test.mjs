@@ -38,7 +38,7 @@ describe('proveEdits', () => {
 
 		assert.deepEqual(others, []);
 		assert.equal(edit.path, 'contract.entries[0].calls');
-		assert.equal(edit.about, 'Leave out `x`');
+		assert.equal(edit.about, 'The module: x');
 		assert.equal(
 			edit.text,
 			"A caller has this, and changes it.\nBefore:\nimport { x } from 'gone';\nAfter:\n(nothing)\nWho does nothing: Build fails.",
@@ -62,7 +62,7 @@ describe('proveEdits', () => {
 				contract: {
 					entries: [
 						{ ...entry, notice: 'safe', calls: undefined },
-						{ ...entry, notice: 'result', calls: { before: 'x() // 1', after: 'x() // 2' } },
+						{ ...entry, notice: 'result', calls: { before: 'x()' } },
 					],
 				},
 			},
@@ -72,7 +72,7 @@ describe('proveEdits', () => {
 		assert.equal(edits.length, 1);
 		assert.match(
 			edits[0].text,
-			/^A caller has this, and what comes out differs\.[\s\S]*Same code, other result\.$/,
+			/^A caller has this, and what comes out differs\.\nBefore:\nx\(\)\nAfter:\n\(the same call\)\n[\s\S]*Same code, other result\.$/,
 		);
 		assert.deepEqual(await proveEdits({ contract: { skip: 'x' } }, COMMITS), []);
 		assert.deepEqual(await proveEdits({}, COMMITS), []);

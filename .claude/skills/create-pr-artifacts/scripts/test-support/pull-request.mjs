@@ -1,4 +1,4 @@
-// A made-up pull request for tests of the pages.
+// A synthetic pull request for tests of the pages.
 
 /** How the application of the pull request is built and served. */
 const APP = {
@@ -27,10 +27,10 @@ export const PULL = {
 	files: [],
 };
 
-/** How a made-up page was made. */
+/** How a synthetic page was made. */
 export const MAKING = { ran: ['A script read `a.js`.'] };
 
-/** Who checked a made-up page. */
+/** Who checked a synthetic page. */
 export const AUDIT = { by: 'Model 1', isFresh: true, statements: 4, sources: 2 };
 
 /** One source of each kind. */

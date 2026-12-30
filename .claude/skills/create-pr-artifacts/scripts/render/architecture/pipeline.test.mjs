@@ -1,107 +1,125 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { followRecords, readStages } from '../../lib/runs/read-stages.mjs';
-import { PULL } from '../../test-support/pull-request.mjs';
-import { describeFlow, renderPipeline } from './pipeline.mjs';
+import { followPrinted, recordedOf } from '../../test-support/flow.mjs';
+import { BAD, GOOD, ORDER_FLOW } from '../../test-support/orders.mjs';
+import { describeFlow } from './pipeline.mjs';
 
-const STAGE = { id: 'read', role: 'source', label: 'Read', note: 'Reads a line.', file: 'a.ts', lines: [1, 2] };
+const PRINTED = { head: { accepted: { out: [GOOD], refused: { b2: 'no <address>' } } } };
 
-const STAGES = [
-	STAGE,
-	{ ...STAGE, id: 'check', role: 'check', label: 'Check', only: 'head' },
-	{ ...STAGE, id: 'save', role: 'sink', label: 'Save' },
-];
-const ROWS = '[{"id":"a","total":"1"},{"id":"b","total":"<2>"}]';
-const base = readStages(`stage read: ${ROWS}\nstage save: ${ROWS}`, 'id', ['read', 'save']);
-const head = readStages(
-	`stage read: ${ROWS}\nstage check: [{"id":"a","total":"1"}]\nrefused check: {"b":"no <number>"}\nstage save: [{"id":"a","total":"1"}]`,
-	'id',
-	['read', 'check', 'save'],
-);
-const records = followRecords(STAGES, { base, head });
-const { html, notes } = renderPipeline(PULL, {
-	input: 'Made-up orders.',
-	command: 'node a.js',
-	stages: STAGES,
-	records,
-	services: [],
-	files: [],
-});
+/** The flow with one more box, which only one commit has. */
+function withStage(side, box) {
+	const node = { id: box, label: box, shape: 'documents', kind: 'context' };
+	const [source, check] = ORDER_FLOW.recorded.stages;
+
+	return {
+		...ORDER_FLOW,
+		[side]: { ...ORDER_FLOW[side], nodes: [...ORDER_FLOW[side].nodes, node] },
+		recorded: {
+			...ORDER_FLOW.recorded,
+			stages: [source, { ...source, box, role: 'transform', file: 'other.cjs', lines: [1, 2] }, check],
+		},
+	};
+}
 
 describe('renderPipeline', () => {
-	it('says first what it comes to, and in a note what the records are', () => {
+	it('says what it comes to, and what the records are', () => {
+		const { comes, notes } = recordedOf(ORDER_FLOW, PRINTED);
+
+		assert.equal(comes, '1 of 2 records is treated differently; 1 reaches the end, and 2 did before.');
+		assert.match(notes[0], /The records are synthetic\. Other records can go another way\./);
+	});
+
+	it('has a way for each record, those that the commits treat differently first, and says how each ends', () => {
+		const { scenes, story } = recordedOf(ORDER_FLOW, PRINTED);
+
+		assert.match(scenes[0].label, /<b>1<\/b> <code translate="no">b2<\/code>.*got through before, refused after\./);
+		assert.match(scenes[0].label, /Treated differently/);
 		assert.match(
-			html,
-			/1 of 2 records is treated differently; 1 reaches the end, and 2 did before\. Made-up orders\./,
+			scenes[1].label,
+			/<b>2<\/b> <code translate="no">a1<\/code>.*got through before and after\..*The same/,
 		);
-		assert.match(notes[0], /`node a\.js` on both commits/);
+		assert.match(scenes[0].start, /Not in this record:[\s\S]*All of it[\s\S]*&quot;b2&quot;/);
+		assert.ok(story.indexOf('b2') < story.indexOf('a1'));
 	});
 
-	it('marks the records as made up, above what happens to them', () => {
+	it('fills the boxes with what happens to a record, and puts it on the arrows that it takes', () => {
+		const { before, after } = recordedOf(ORDER_FLOW, PRINTED).scenes[0].fill(ORDER_FLOW);
+		const textsOf = ({ nodes }) => nodes.map(({ marks }) => marks.map(({ text }) => text));
+		const data = ['{', '  "id": "b2",', '  "total": 12', '}'];
+
+		assert.deepEqual(textsOf(before), [data, ['● Gets through as it is']]);
+		assert.deepEqual(textsOf(after), [data, ['✕ Refused', 'no <address>']]);
+		assert.deepEqual(before.edges[0].token, { number: 1, is: 'passed', sign: '●' });
+		assert.deepEqual(after.edges[0].token, { number: 1, is: 'refused', sign: '✕' });
+	});
+
+	it('fills the box of what is read beside the records with its file, and shows it at each step from there', () => {
+		const data = {
+			...ORDER_FLOW,
+			after: {
+				...ORDER_FLOW.after,
+				nodes: [...ORDER_FLOW.after.nodes, { id: 'rules', label: 'Rules', shape: 'document', kind: 'new' }],
+				edges: [...ORDER_FLOW.after.edges, { from: 'rules', to: 'accepted' }],
+			},
+			recorded: {
+				...ORDER_FLOW.recorded,
+				reads: [{ box: 'rules', path: 'demo/rules.txt', text: 'address 1..1\n', why: 'x' }],
+			},
+		};
+		const [scene] = recordedOf(data, PRINTED).scenes;
+		const { after } = scene.fill(data);
+
+		assert.deepEqual(after.nodes[2].marks, [{ text: 'address 1..1' }]);
+		assert.equal(after.edges[1].token, undefined);
 		assert.match(
-			html,
-			/<h2>What happens to each record<\/h2>[^\n]*?<p class="made-up"><span class="chip chip--made"><span class="sign" aria-hidden="true">✎<\/span>Made-up data<\/span> <span>What each commit does with these records was recorded/,
+			scene.tell({ from: 'rules', to: 'accepted' }),
+			/only after the change.*address 1\.\.1.*no &lt;address&gt;/,
 		);
+		assert.match(scene.holds('rules'), /address 1\.\.1/);
 	});
 
-	it('draws a lane for each record on both commits, and says the same in words', () => {
-		assert.match(html, /aria-label="Before: a passes as it is, b passes as it is"/);
-		assert.match(html, /aria-label="After: a passes as it is, b refused"/);
-		assert.match(html, /Before: there is no such stage\./);
-		assert.match(html, /The underlined ones are treated differently at some stage\./);
-		assert.match(html, /1 out<br>1 refused/);
+	it('takes no step to where its record never gets', () => {
+		const made = { out: [GOOD, BAD, { id: 'n1' }] };
+		const [scene] = recordedOf(withStage('after', 'sorted'), {
+			head: { accepted: { out: [GOOD] }, sorted: made },
+			base: {},
+		}).scenes.filter(({ label }) => label.includes('n1'));
+
+		assert.equal(scene.takes({ from: 'received', to: 'sorted' }), true);
+		assert.equal(scene.takes({ from: 'sorted', to: 'received' }), false);
 	});
 
-	it('shows what happens to a record that the commits treat differently, and folds the others', () => {
-		const [, told, folded] =
-			/What happens to each record(.*)<summary>1 record that both commits treat alike(.*)/s.exec(html);
+	it('names the code of a stage on the commit that has it', () => {
+		for (const side of ['before', 'after']) {
+			const data = withStage(side, 'sorted');
+			const filled = recordedOf(data, PRINTED).scenes[0].fill(data);
+			const node = filled[side].nodes.find(({ id }) => id === 'sorted');
 
-		assert.match(told, /2\. <code translate="no">b<\/code>/);
-		assert.match(told, /Refused: no &lt;number&gt;/);
-		assert.doesNotMatch(told, /1\. <code/);
-		assert.match(folded, /Every stage passes it on as it is\./);
+			assert.deepEqual(node.files, [{ path: 'other.cjs', lines: [1, 2] }], side);
+		}
 	});
 
-	it('shortens a long value around what differs in it', () => {
-		const row = (end) => `[{"id":"a","total":"${'x'.repeat(200)}${end}${'y'.repeat(200)}"}]`;
-		const stages = [STAGE, STAGES[2]];
-		const side = (end) => readStages(`stage read: ${row('one')}\nstage save: ${row(end)}`, 'id', ['read', 'save']);
-		const { html: shown } = renderPipeline(PULL, {
-			input: 'x',
-			command: 'node a.js',
-			stages,
-			records: followRecords(stages, { base: side('one'), head: side('two') }),
-			services: [],
-			files: [],
-		});
+	it('names the command that ran, or the one of each commit, and says so', () => {
+		const one = recordedOf(ORDER_FLOW, PRINTED);
+		const command = { before: 'node demo/run.cjs', after: 'node demo/run.cjs --strict' };
+		const two = recordedOf({ ...ORDER_FLOW, recorded: { ...ORDER_FLOW.recorded, command } }, PRINTED);
 
-		assert.match(shown, />…x+oney+…<\/code> → <code translate="no">…x+twoy+…</);
-		assert.doesNotMatch(shown, /x{100}|y{100}/);
-	});
-
-	it('links a stage to its lines on the commit that has it', () =>
-		assert.match(html, new RegExp(`blob/${PULL.headSha}/a\\.ts#L1-L2`)));
-
-	it('links a stage that is gone to its lines on the base commit', () => {
-		const gone = { ...STAGE, id: 'old', role: 'check', label: 'Old', file: 'old.ts', only: 'base' };
-		const stages = [STAGE, gone, STAGES[2]];
-		const side = (ids) =>
-			readStages(ids.map((id) => `stage ${id}: [{"id":"a","total":"1"}]`).join('\n'), 'id', ids);
-		const { html: shown } = renderPipeline(PULL, {
-			input: 'x',
-			command: 'node a.js',
-			stages,
-			records: followRecords(stages, { base: side(['read', 'old', 'save']), head: side(['read', 'save']) }),
-			services: [],
-			files: [],
-		});
-
-		assert.match(shown, new RegExp(`blob/${PULL.baseSha}/old\\.ts#L1-L2`));
+		assert.match(
+			one.making.ran.join(),
+			/Scripts ran `node demo\/run\.cjs` on both commits in turns, 3 times on each/,
+		);
+		assert.match(
+			two.making.ran.join(),
+			/ran `node demo\/run\.cjs` on the commit before and `node demo\/run\.cjs --strict` on the one after/,
+		);
+		assert.ok(!one.notes.join().includes('command of its own') && two.notes.join().includes('command of its own'));
 	});
 });
 
 describe('describeFlow', () => {
 	it('counts the records that differ, and those that reach the end', () => {
+		const records = followPrinted(ORDER_FLOW, PRINTED);
+
 		assert.equal(
 			describeFlow(records),
 			'1 of 2 records is treated differently; 1 reaches the end, and 2 did before',

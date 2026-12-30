@@ -14,7 +14,6 @@ describe('describeWork', () => {
 		);
 		assert.equal(counted('build'), '1 edit to look for in your code');
 		assert.equal(counted('result', 'result'), 'No edits in your code, 2 results that differ');
-		assert.equal(counted('safe'), 'Nothing to change in your code');
 	});
 });
 
@@ -54,23 +53,29 @@ describe('renderNotice', () => {
 });
 
 describe('renderMap', () => {
-	it('frames what belongs together, and leads each row to the edit of the same place', () => {
-		const html = renderMap([
-			['Options of `load`', [entry('silent', 'maxAge', 'ttl'), entry('build', 'format')]],
-			['<Card>', [entry('result', 'title')]],
-		]);
-		const rows = [...html.matchAll(/<li>(.*?)<\/li>/g)].map(([, row]) => row);
+	it('frames what belongs together, and opens each row to what there is to say about it', () => {
+		const html = renderMap(
+			[
+				['Options of `load`', [entry('silent', 'maxAge', 'ttl'), entry('build', 'format')]],
+				['<Card>', [entry('result', 'title')]],
+			],
+			({ find }, number) => `<p>${number}: ${find}</p>`,
+		);
+		const rows = [...html.matchAll(/<details class="change">(.*?)<\/details>/g)].map(([, row]) => row);
 
 		assert.deepEqual(
 			[...html.matchAll(/<h3>(.*?)<\/h3>/g)].map(([, where]) => where),
 			['Options of <code translate="no">load</code>', '&lt;Card&gt;'],
 		);
 		assert.deepEqual(
-			rows.map((row) => /edit-(\d)/.exec(row)[1]),
-			['1', '2', '3'],
+			rows.map((row) => /<\/summary><div class="change-body"><p>(.*)<\/p><\/div>$/.exec(row)[1]),
+			['1: maxAge', '2: format', '3: title'],
 		);
-		assert.match(rows[0], /<code class="old">maxAge<\/code>.* becomes <\/span><code class="new">ttl<\/code>/);
-		assert.match(rows[1], /<code class="old">format<\/code>.*leave it out/);
+		assert.match(
+			rows[0],
+			/<code class="old" [^>]*>maxAge<\/code>.* becomes <\/span><code class="new" [^>]*>ttl<\/code>/,
+		);
+		assert.match(rows[1], /<code class="old" [^>]*>format<\/code>.*leave it out/);
 		assert.match(rows[2], /gives another result/);
 	});
 });

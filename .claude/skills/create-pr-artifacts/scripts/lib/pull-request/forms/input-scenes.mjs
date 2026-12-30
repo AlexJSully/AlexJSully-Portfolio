@@ -1,4 +1,4 @@
-// Checks that a demo shows what the project works on, before a command reads it: made-up or real input.
+// Checks that a demo shows what the project works on, before a command reads it.
 import { posix } from 'node:path';
 import { isInside } from './checker.mjs';
 import { madeFileIn, standInsIn } from './on-camera.mjs';

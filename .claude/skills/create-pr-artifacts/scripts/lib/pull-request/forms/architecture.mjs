@@ -1,29 +1,26 @@
 // The form of the architecture comparison, with its walks and its data, and its checks.
-import { compareRecord } from '../record-changes.mjs';
+import { holdsName } from '../code-names.mjs';
+import { linesAt } from '../excerpts.mjs';
+import { DATA_SHAPES } from '../shapes.mjs';
 import { checkCovers } from './change.mjs';
-import { checkPlace, listOf } from './checker.mjs';
+import { COMMIT_OF, checkPlace, listOf } from './checker.mjs';
 import { EXAMPLE_GRAPH, GRAPH_RULE, checkGraph } from './graph.mjs';
-import { checkRecorded } from './recorded.mjs';
-import { SAMPLE, checkSamples } from './samples.mjs';
+import { checkRecorded, recorded } from './recorded.mjs';
 
 const SIDES = ['before', 'after'];
-const COMMIT = { before: 'base', after: 'head' };
 
 /** Limits of the form: how many entries each list holds, and how many characters each text has. */
 const MAX_POINTS = 5;
 const MAX_WHY = 200;
 const MAX_PLACES = 3;
 const WALK = { fewest: 2, most: 8 };
+const DATA_WALK = { fewest: 1, most: 8 };
 const MAX_STEP_TITLE = 60;
 const MAX_STEP_TEXT = 200;
 const MAX_RECORDS = 4;
 const MAX_FIELDS = 12;
 const MAX_NAME = 40;
-const MAX_EXAMPLE = 60;
 const MAX_SKIP = 200;
-
-/** The fewest boxes that show the data. */
-const FEWEST_SAMPLES = 2;
 
 /** Checks the code that a part names, and that every part that differs says why. */
 async function checkParts(check, data, path, context) {
@@ -42,7 +39,7 @@ async function checkParts(check, data, path, context) {
 		if (node.why) {
 			check.statement(node.why, `${at}.why`, MAX_WHY, {
 				beside: places.map(({ path: file, lines }) =>
-					lines ? { file, side: COMMIT[side], lines } : { patch: file },
+					lines ? { file, side: COMMIT_OF[side], lines } : { patch: file },
 				),
 				about: node.label,
 			});
@@ -61,7 +58,7 @@ async function checkParts(check, data, path, context) {
 
 				return checkPlace(
 					check,
-					{ file: place.path, side: COMMIT[side], lines: place.lines },
+					{ file: place.path, side: COMMIT_OF[side], lines: place.lines },
 					{
 						file: `${placeAt}.path`,
 						lines: `${placeAt}.lines`,
@@ -115,8 +112,8 @@ function checkDataStep(check, { dataStep }, path, steps) {
 }
 
 /** Checks the steps of a walk against the arrows of its diagram. `fields` are those a step has beside the usual ones. */
-function checkWalk(check, data, path, fields = []) {
-	check.list(data.walk, `${path}.walk`, WALK.fewest, WALK.most).forEach((step, index) => {
+function checkWalk(check, data, path, fields, { fewest, most } = WALK) {
+	check.list(data.walk, `${path}.walk`, fewest, most).forEach((step, index) => {
 		const at = `${path}.walk[${index}]`;
 
 		check.keys(step, at, ['title', 'from', 'to', ...SIDES, ...fields]);
@@ -129,27 +126,50 @@ function checkWalk(check, data, path, fields = []) {
 	});
 }
 
-/** Checks the fields of a record on one side. */
-function checkFields(check, version, path, earlier) {
+/** Checks the fields of a record on one side, each of which has to stand in the code that defines the record. */
+async function checkFields(check, version, path, { side, earlier, context }) {
 	if (version === null) {
 		return;
 	}
 
+	const { file, lines } = version ?? {};
 	const names = new Set();
+	const known = check.problems.length;
 
-	check.keys(version, path, ['fields']);
+	check.keys(version, path, ['file', 'lines', 'fields']);
+	await checkPlace(
+		check,
+		{ file, lines, side },
+		{ file: `${path}.file`, lines: `${path}.lines`, removed: 'name removed code in `before`' },
+		context,
+	);
+
+	const content = check.problems.length === known ? await context.getFile(side, file) : null;
+	const shown = content === null ? undefined : linesAt(content, lines).join('\n');
+
 	check.list(version?.fields, `${path}.fields`, 1, MAX_FIELDS).forEach((field, index) => {
 		const at = `${path}.fields[${index}]`;
 
-		check.keys(field, at, ['name', 'type', 'example', ...(earlier ? ['was'] : [])]);
+		check.keys(field, at, ['name', 'type', ...(earlier ? ['was'] : [])]);
 		check.text(field.type, `${at}.type`, MAX_NAME);
 
-		if (check.text(field.name, `${at}.name`, MAX_NAME) && names.has(field.name)) {
-			check.add(`${at}.name`, `"${field.name}" is used twice`);
-		}
+		if (check.text(field.name, `${at}.name`, MAX_NAME)) {
+			// The name of a value inside another one, such as `address.city`, ends with the name that the code gives it.
+			const [own] = field.name
+				.split(/[.[\]]+/)
+				.filter(Boolean)
+				.slice(-1);
 
-		if (field.example) {
-			check.text(field.example, `${at}.example`, MAX_EXAMPLE);
+			if (names.has(field.name)) {
+				check.add(`${at}.name`, `"${field.name}" is used twice`);
+			}
+
+			if (shown !== undefined && own && !holdsName(shown, own)) {
+				check.add(
+					`${at}.name`,
+					`"${field.name}" is not in lines ${lines.join(' to ')} of ${file}; point to the lines that define the record`,
+				);
+			}
 		}
 
 		if (field.was && !earlier?.includes(field.was)) {
@@ -158,20 +178,6 @@ function checkFields(check, version, path, earlier) {
 
 		names.add(field.name);
 	});
-}
-
-/**
- * Returns the names of the boxes, their data and the arrows of a side as one text. It leaves out what may differ though
- * the data does not, such as the words on an arrow and the kind of a box.
- */
-function flowOf(graph) {
-	return [
-		...listOf(graph?.nodes).map((node) => [node?.id, node?.label, ...listOf(node?.sample)]),
-		...listOf(graph?.edges).map((edge) => [edge?.from, edge?.to, edge?.record]),
-	]
-		.map((entry) => JSON.stringify(entry))
-		.sort()
-		.join('\n');
 }
 
 /** Checks the boxes where the data starts and ends. Most flows name none. */
@@ -194,10 +200,8 @@ function checkEnds(check, { ends, before, after }, path) {
 	}
 }
 
-/** Checks how data flows, what it holds and how it is read, and that one of them changes. */
-function checkData(check, data, path) {
-	const known = check.problems.length;
-
+/** Checks where data goes, and how records are sent along that way. Only the run says what the data becomes. */
+async function checkData(check, data, path, context) {
 	check.keys(data, path, ['summary', ...SIDES, 'records', 'walk', 'ends', 'recorded']);
 	check.statement(data.summary, `${path}.summary`, 400);
 
@@ -205,7 +209,7 @@ function checkData(check, data, path) {
 	const records = check.list(listed, `${path}.records`, 0, MAX_RECORDS);
 	const ids = records.map(({ id }) => id);
 
-	records.forEach((record, index) => {
+	for (const [index, record] of records.entries()) {
 		const at = `${path}.records[${index}]`;
 		const earlier = listOf(record.before?.fields).map((field) => field?.name);
 
@@ -220,13 +224,12 @@ function checkData(check, data, path) {
 			check.add(at, 'needs its fields before, after, or both');
 		}
 
-		checkFields(check, record.before, `${at}.before`, null);
-		checkFields(check, record.after, `${at}.after`, earlier);
-	});
+		await checkFields(check, record.before, `${at}.before`, { side: 'base', earlier: null, context });
+		await checkFields(check, record.after, `${at}.after`, { side: 'head', earlier, context });
+	}
 
 	for (const side of SIDES) {
-		checkGraph(check, data[side], `${path}.${side}`, { node: ['sample'], edge: ['record'] });
-		checkSamples(check, data[side], `${path}.${side}`);
+		checkGraph(check, data[side], `${path}.${side}`, { edge: ['record'], shapes: DATA_SHAPES });
 		listOf(data[side]?.edges).forEach((edge, index) => {
 			if (edge?.record === undefined) {
 				return;
@@ -243,40 +246,49 @@ function checkData(check, data, path) {
 		});
 	}
 
-	const shown = SIDES.flatMap((side) => listOf(data[side]?.nodes).filter((node) => node?.sample));
-
-	if (new Set(shown.map(({ id }) => id)).size < FEWEST_SAMPLES) {
-		check.add(
-			path,
-			`needs a \`sample\` in ${FEWEST_SAMPLES} boxes or more, so that a reader sees the data that goes in and what comes out`,
-		);
-	}
-
 	checkMoves(check, data, path);
-	checkWalk(check, data, path);
+	checkWalk(check, data, path, [], DATA_WALK);
 	checkEnds(check, data, `${path}.ends`);
-
-	if (
-		check.problems.length === known &&
-		flowOf(data.before) === flowOf(data.after) &&
-		records.every((record) => compareRecord(record).every(({ status }) => status === 'same'))
-	) {
-		check.add(
-			path,
-			'shows no change: every box holds the same sample on both sides, and every record has the same fields and goes the same way. Use an input that the change treats differently, or write {"skip": "the reason"} when there is none',
-		);
-	}
+	await checkRecorded(check, data, `${path}.recorded`, context);
 }
 
 const EXAMPLE_PART = { why: '', files: [{ path: '', lines: [1, 20] }] };
 const EXAMPLE_NODES = EXAMPLE_GRAPH.nodes.map((node) =>
 	node.kind === 'context' ? node : { ...node, ...EXAMPLE_PART },
 );
-const EXAMPLE_SAMPLES = { form: ['mail: sam'], api: ['mail: sam', 'known: yes'] };
 const EXAMPLE_STEP = { title: '', from: 'form', to: 'api', before: '', after: '' };
 const EXAMPLE_FLOW = {
-	nodes: EXAMPLE_GRAPH.nodes.map((node) => ({ ...node, sample: EXAMPLE_SAMPLES[node.id] })),
-	edges: EXAMPLE_GRAPH.edges.map((edge) => ({ ...edge, record: 'order' })),
+	nodes: [
+		{ id: 'form', label: '', detail: '', shape: 'document', kind: 'context' },
+		{ id: 'accepted', label: '', detail: '', shape: 'object', kind: 'changed' },
+	],
+	edges: [{ from: 'form', to: 'accepted', label: '', record: 'order' }],
+};
+
+/** The diagram of the data, which a change needs that names some in `change`. */
+export const dataFlow = {
+	form: {
+		summary: '',
+		before: EXAMPLE_FLOW,
+		after: { nodes: [], edges: [] },
+		records: [
+			{
+				id: 'order',
+				name: '',
+				before: { file: '', lines: [1, 9], fields: [{ name: 'mail', type: 'string' }] },
+				after: { file: '', lines: [1, 9], fields: [{ name: 'email', type: 'string', was: 'mail' }] },
+			},
+		],
+		walk: [{ ...EXAMPLE_STEP, to: 'accepted' }],
+		recorded: recorded.form,
+	},
+	rules: [
+		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise, or where the code that does it cannot run here, it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. Its boxes are the data and nothing else: a record, a file or a store, never a function, a script or a service. What works on the data stands on the arrow. \`shape\` is one of ${DATA_SHAPES.join(', ')}. **You never write what a box holds**: scripts send synthetic records through the code of both commits, and the page shows what comes out, before beside after. Its \`walk\` has ${DATA_WALK.fewest} to ${DATA_WALK.most} steps of the same form.`,
+		...recorded.rules,
+		'`"ends":{"start":"","end":""}` in `data` names the box where something goes in and the box where the result comes out, such as an archive and what is loaded from it. Leave it out where nothing passes through, as in a loop, a cache or a schedule.',
+		`\`dataStep\` on a step of the architecture's own \`walk\` is the number of the step in \`data.walk\` that happens then, which the page shows beside it, or null where none does. Leave it out when \`data\` is skipped.`,
+		`\`records\` of \`data\` may be left out, and is for data whose fields change: up to ${MAX_RECORDS}, each with up to ${MAX_FIELDS} fields \`before\` and \`after\`, or null on the side without it. \`file\` and \`lines\` are where that commit defines the record, and every \`name\` has to stand there. An arrow may name the \`record\` it carries. \`was\` is the earlier name of a renamed field.`,
+	],
 };
 
 /** What to fill in, what the form does not show, and how it is checked. */
@@ -287,30 +299,13 @@ export const architecture = {
 		summary: '',
 		before: { ...EXAMPLE_GRAPH, nodes: EXAMPLE_NODES, points: [''] },
 		after: { nodes: [], edges: [], points: [] },
-		walk: [{ ...EXAMPLE_STEP, dataStep: 1 }],
-		data: {
-			summary: '',
-			before: EXAMPLE_FLOW,
-			after: { nodes: [], edges: [] },
-			records: [
-				{
-					id: 'order',
-					name: '',
-					before: { fields: [{ name: 'mail', type: 'string', example: '' }] },
-					after: { fields: [{ name: 'email', type: 'string', example: '', was: 'mail' }] },
-				},
-			],
-			walk: [EXAMPLE_STEP],
-		},
+		walk: [EXAMPLE_STEP],
+		data: { skip: '' },
 	},
 	rules: [
 		GRAPH_RULE,
 		`Architecture: \`after\` is filled in like \`before\`. A part that is new, changed or removed says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`. \`points\` holds up to ${MAX_POINTS} sentences for each side.`,
 		`\`walk\` has ${WALK.fewest} to ${WALK.most} steps, and follows a \`situation\` that it covers from start to end. Each goes along an arrow, in either direction, that joins \`from\` and \`to\` on at least one side. \`before\` and \`after\` say in up to ${MAX_STEP_TEXT} characters what happens there, with the same text in both where nothing changes.`,
-		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. \`sample\` is made-up data as it is at a box, never a real value: up to ${SAMPLE.lines} lines of ${SAMPLE.characters} characters, each an item of the list, in ${FEWEST_SAMPLES} boxes or more, with spaces to indent. A Chinese, Japanese or Korean character counts as two. Follow one input that is in the \`situation\` of a behaviour it covers, and write equal lines alike on both sides, because the page marks each line that is gone, new or moved. Its \`walk\` has the same form.`,
-		'`"ends":{"start":"","end":""}` in `data` names the box where something goes in and the box where the result comes out, such as an archive and what is loaded from it. Leave it out where nothing passes through, as in a loop, a cache or a schedule.',
-		`\`dataStep\` on a step of the architecture's own \`walk\` is the number of the step in \`data.walk\` that happens then, which the page shows beside it, or null where none does. Leave it out when \`data\` is skipped.`,
-		`\`records\` of \`data\` may be left out, and is for data whose fields change: up to ${MAX_RECORDS}, each with up to ${MAX_FIELDS} fields \`before\` and \`after\`, or null on the side without it. An arrow may name the \`record\` it carries. \`example\` is made up, and \`was\` is the earlier name of a renamed field.`,
 	],
 	/** Returns the behaviours it shows. */
 	covers: ({ covers }) => covers,
@@ -346,8 +341,7 @@ export const architecture = {
 			check.keys(flow, `${path}.data`, ['skip']);
 			check.text(flow.skip, `${path}.data.skip`, MAX_SKIP);
 		} else if (flow) {
-			checkData(check, flow, `${path}.data`);
-			await checkRecorded(check, flow, `${path}.data.recorded`, context);
+			await checkData(check, flow, `${path}.data`, context);
 		} else {
 			check.add(
 				`${path}.data`,

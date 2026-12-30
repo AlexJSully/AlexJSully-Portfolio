@@ -22,6 +22,7 @@ const MAX_ANSWERS = 12;
 const MAX_REQUESTS = 5;
 const MAX_FILES = 3;
 const MAX_NAME = 60;
+const MAX_WHY = 200;
 
 const MAX_CODE_LINES = 20;
 
@@ -38,6 +39,7 @@ const WAYS = ['command', 'requests', 'page'];
 export const BLANK_SERVICE = {
 	name: '',
 	kind: 'third-party',
+	why: '',
 	env: { API_URL: '{url}/v1' },
 	hosts: [],
 	answers: [{ call: 'GET /v1/items*', status: 200, body: {} }],
@@ -54,7 +56,7 @@ export const PLAY_RULES = [
 /** How the services that a project calls, and their answers, are described. */
 export const SERVICE_RULES = [
 	`\`services\` are what the project calls over HTTP and does not hold: a cloud store, an API of another company (\`third-party\`), or another service of the same people (\`internal\`). A local stand-in plays each. \`env\` holds the variables from which the project, or its cloud library, takes the address, such as \`AWS_ENDPOINT_URL\`, with \`{url}\` for that of the stand-in, and fake values for a key. When the address is a parameter, a program in \`files\` passes it on. When it is fixed in the code, that program first leads the project's HTTP client to the stand-in, such as by an interceptor. For what a page itself calls, give \`hosts\` in place of \`env\`, or the kind \`own\` for the project's own server, where a call without an answer reaches the real code.`,
-	`\`answers\` say what a service sends, with made-up values. \`call\` is a method, or \`*\`, and an address in which \`*\` stands for anything. The first that fits is taken, at most \`times\` times: \`{"call":"GET /v1/items*","status":503,"times":2}\` fails twice. \`"drops":true\` closes the connection. Every answer takes the same short time, and no page shows how long a call takes, because that would be made up as well. \`afterMs\`, from ${LATE_MS.least} to ${LATE_MS.most}, is only for a caller that gives up on a slow answer. A situation can put its own \`answers\`, each with its \`service\`, before these.`,
+	`\`why\` says in up to ${MAX_WHY} characters how the form of the answers is known, with a source: the official docs of the service, or the code that reads them. \`answers\` say what it sends in that form, with synthetic values. \`call\` is a method, or \`*\`, and an address in which \`*\` stands for anything. It means the address with any query, unless it has a \`?\`, as in \`GET /v1/items?*page=2*\`. The first that fits is taken, at most \`times\` times: \`{"call":"GET /v1/items*","status":503,"times":2}\` fails twice. \`"drops":true\` closes the connection. \`build\` refuses an answer that no call got. Every answer takes the same short time, and no page shows how long a call takes, because that would be synthetic as well. \`afterMs\`, from ${LATE_MS.least} to ${LATE_MS.most}, is only for a caller that gives up on a slow answer. A situation can put its own \`answers\`, each with its \`service\`, before these.`,
 ];
 
 /** Says why a header cannot be sent, or returns `null` when it can. */
@@ -88,6 +90,11 @@ function checkAnswers(check, answers, path, services) {
 
 		if (!CALL_PATTERN.test(call ?? '')) {
 			check.add(`${at}.call`, 'must be a method and an address, such as "GET /v1/items*"');
+		} else if (!call.includes('?') && /\*[^/(]*[=&]/.test(call)) {
+			check.add(
+				`${at}.call`,
+				'names a part of the query without a `?`, so it fits no call; write it as "GET /v1/items?*page=2*"',
+			);
 		}
 
 		if (status !== undefined && !isWhole(status, 200, 599)) {
@@ -132,6 +139,7 @@ export function checkServices(check, services = [], path) {
 		const isReached = Object.values(env ?? {}).some((value) => String(value).includes('{url}')) || hosts.length > 0;
 
 		check.keys(service, at, Object.keys(BLANK_SERVICE));
+		check.statement(service.why, `${at}.why`, MAX_WHY, { needsSource: true, about: name });
 		checkEnv(check, env, `${at}.env`);
 		checkAnswers(check, service.answers, `${at}.answers`);
 

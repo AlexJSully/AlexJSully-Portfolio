@@ -9,8 +9,8 @@ import { countReusable, readFileCache, readMemory, watchMemory } from './memory.
 
 const GB = 2 ** 30;
 
-/** Watches made-up readings, whose values a test changes while the watch runs. */
-async function watchMadeUp(first) {
+/** Watches synthetic readings, whose values a test changes while the watch runs. */
+async function watchSynthetic(first) {
 	const reading = { total: 16 * GB, available: 12 * GB, isCritical: false, ...first };
 	const watch = await watchMemory({ read: async () => ({ ...reading }), measure: async () => 5, everyMs: 5 });
 
@@ -43,7 +43,7 @@ describe('readFileCache', () => {
 
 describe('watchMemory', () => {
 	it('lets work start while there is enough memory, and two things at once while there is plenty', async () => {
-		const { reading, watch } = await watchMadeUp();
+		const { reading, watch } = await watchSynthetic();
 
 		try {
 			watch.require();
@@ -59,7 +59,7 @@ describe('watchMemory', () => {
 	});
 
 	it('starts nothing with too little memory, and says how much there is', async () => {
-		const { watch } = await watchMadeUp({ available: 1.5 * GB });
+		const { watch } = await watchSynthetic({ available: 1.5 * GB });
 
 		watch.end();
 		assert.throws(watch.require, {
@@ -70,14 +70,14 @@ describe('watchMemory', () => {
 	});
 
 	it('asks for less on a small computer', async () => {
-		const { watch } = await watchMadeUp({ total: 4 * GB, available: 1.5 * GB });
+		const { watch } = await watchSynthetic({ total: 4 * GB, available: 1.5 * GB });
 
 		watch.end();
 		watch.require();
 	});
 
 	it('stops the work once when memory runs low, and starts nothing after that', async () => {
-		const { reading, watch } = await watchMadeUp();
+		const { reading, watch } = await watchSynthetic();
 		let stopped = 0;
 
 		watch.onLow(() => (stopped += 1));
@@ -95,7 +95,7 @@ describe('watchMemory', () => {
 	});
 
 	it('believes the system when that reports that memory runs out', async () => {
-		const { reading, watch } = await watchMadeUp();
+		const { reading, watch } = await watchSynthetic();
 
 		reading.isCritical = true;
 		await sleep(40);

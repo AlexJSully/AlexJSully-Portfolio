@@ -41,7 +41,7 @@ const KINDS = {
 	},
 	Contract: {
 		noun: 'contract',
-		reads: 'Lists what other code can rely on and how the change alters it: start with what stops working, then read what to do about it.',
+		reads: 'Lists what the people who use the project have to change in their code: each row is one edit, and opens to show it as code.',
 		shares: 'The model listed the changes and wrote the text. Scripts checked each name and signature against the code of its commit.',
 	},
 	Performance: {
@@ -52,12 +52,12 @@ const KINDS = {
 	'Network calls': {
 		noun: 'network comparison',
 		reads: 'Compares the calls that the program makes before and after the change: read each row from left to right, as time passes.',
-		shares: 'The model chose the situations, and wrote the text and any made-up data. Scripts ran the code and recorded every call.',
+		shares: 'The model chose the situations, and wrote the text and any synthetic data. Scripts ran the code and recorded every call.',
 	},
 	'Bug fix': {
 		noun: 'bug fix',
 		reads: 'Shows the same situations before and after the repair: read what is right, then what each commit did.',
-		shares: 'The model chose the situations, said what is right, and wrote the text and any made-up data. Scripts ran both commits and checked what came out.',
+		shares: 'The model chose the situations, named the source of what is right, and wrote the text and any synthetic data. Scripts ran both commits and checked what came out.',
 	},
 	Demo: {
 		noun: 'demo',
@@ -96,7 +96,7 @@ export function renderAbout(kind, chosen) {
  * @param {keyof typeof KINDS} kind What the artifact is.
  * @param {{ link: (text: string, url: string) => string, text: (value: string) => string }} format Writes a link and
  *     escapes a value, in the language of the artifact.
- * @returns {string} Two or three sentences.
+ * @returns {string} Four sentences.
  */
 export function describeOrigin(pr, kind, { link, text }) {
 	const { model = 'unknown', tool, effort } = pr.madeWith ?? {};

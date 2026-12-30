@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { serve } from '../../test-support/browser.mjs';
+import { commitsOf } from '../../test-support/commits.mjs';
 import { USE, startExample, writes } from '../../test-support/example-site.mjs';
 import { filmDemo } from './film-demo.mjs';
 
@@ -19,6 +20,23 @@ after(() => stop());
 const film = (scenes, more = {}) => filmDemo(live, { scenes, ...more });
 
 describe('filmDemo', () => {
+	it('keeps no film of a command that prints what can be about a real person, unless the code has it', async () => {
+		const scenes = [{ kind: 'cli', title: 'Look it up', command: `node -p "'Call 555-' + '234-5678'"` }];
+
+		await assert.rejects(film(scenes), ({ message }) => {
+			assert.match(message, /^the film of the demo holds a phone number, which the code/);
+			assert.doesNotMatch(message, /234-5678/);
+
+			return true;
+		});
+
+		await assert.rejects(film(scenes, { compare: true }), /the film of the demo holds a phone number/);
+
+		const commits = commitsOf({ 'base:a.js': '', 'head:a.js': 'call("555-234-5678")' });
+
+		assert.equal((await filmDemo({ ...live, commits }, { scenes })).clips.length, 1);
+	});
+
 	it('refuses a demo in which every command fails, as when a tool only says what it needs', async () => {
 		await assert.rejects(
 			film([{ kind: 'cli', title: 'x', command: 'node --version; node -e "process.exit(5)"' }]),

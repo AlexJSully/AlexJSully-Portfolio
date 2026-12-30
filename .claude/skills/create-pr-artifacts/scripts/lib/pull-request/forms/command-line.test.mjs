@@ -82,6 +82,13 @@ describe('readCommandLine', () => {
 		});
 	}
 
+	it('reads a quote without an end before many backslashes in time', () => {
+		const started = performance.now();
+
+		readCommandLine(`node -e "say('it');x=5'${'\\\\d'.repeat(34)}"`);
+		assert.ok(performance.now() - started < 1000);
+	});
+
 	it('finds code that is printed into a program', () => {
 		assert.equal(readCommandLine('echo "two(1) // one()" | node').at(-1).code, 'two(1) ');
 		assert.equal(readCommandLine('echo "two(1)" | node a.mjs').at(-1).code, null);

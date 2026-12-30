@@ -167,40 +167,28 @@ export function openCommits(run, { readFile = readFileAt, download = downloadArc
 	const listed = (side) =>
 		once(`list ${side}`, async () => listAll(run, side, await folderOf(side), { list, readFile }));
 
+	/** Reads every text file of one commit that is not too large, once for all searches. */
+	const textsOf = (side) =>
+		once(`texts ${side}`, async () => {
+			const folder = await folderOf(side);
+			const { paths, others, isComplete } = await listed(side);
+			const small = paths.filter((path) => statSync(join(folder, path)).size <= MAX_FILE_BYTES);
+			const read = small.map((path) => [path, readFileSync(join(folder, path), 'utf8')]);
+			const texts = [...read, ...others].filter(([, content]) => isText(content));
+
+			return { texts, large: paths.length - small.length, isComplete };
+		});
+
 	/** Searches every file of one commit. */
 	const searchFor = async (side, pattern) => {
-		const folder = await folderOf(side);
-		const { paths, others, isComplete } = await listed(side);
-		const found = { places: [], searched: 0, large: 0, isComplete };
-
-		/** Looks for the words in one file. */
-		const look = (path, content) => {
-			if (!isText(content)) {
-				return;
-			}
-
+		const { texts, large, isComplete } = await textsOf(side);
+		const places = texts.flatMap(([path, content]) => {
 			const index = content.search(pattern);
 
-			found.searched += 1;
+			return index === -1 ? [] : [{ path, line: content.slice(0, index).split('\n').length }];
+		});
 
-			if (index !== -1) {
-				found.places.push({ path, line: content.slice(0, index).split('\n').length });
-			}
-		};
-
-		for (const path of paths) {
-			const file = join(folder, path);
-
-			if (statSync(file).size > MAX_FILE_BYTES) {
-				found.large += 1;
-			} else {
-				look(path, readFileSync(file, 'utf8'));
-			}
-		}
-
-		others.forEach(([path, content]) => look(path, content));
-
-		return found;
+		return { places, searched: texts.length, large, isComplete };
 	};
 	const search = (side, words) => once(`search ${side} ${words}`, () => searchFor(side, wordPattern(words)));
 	const searchAddress = (side, address) =>

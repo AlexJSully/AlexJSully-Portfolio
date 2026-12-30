@@ -22,6 +22,19 @@ describe('renderDemo', () => {
 		);
 	});
 
+	it('puts a long command in a block under its step, and leaves a short one in the sentence', () => {
+		const long = `make guide ${'--option `value` '.repeat(5).trim()}`;
+		const text = draw({
+			steps: ['Make it: `make` exits with code 0.', `Check it: \`\` ${long} \`\` exits with code 0.`],
+		});
+
+		assert.ok(
+			text.includes(
+				`1. Make it: \`make\` exits with code 0.\n2. Check it: this command exits with code 0.\n\n   \`\`\`sh\n   ${long}\n   \`\`\`\n\n`,
+			),
+		);
+	});
+
 	it('ends with how it was made, who checked it, and how to repeat it', () => {
 		const text = draw({ steps: [] }, { ...PR, madeWith: { model: 'Model_1 <x>' } });
 
@@ -59,16 +72,16 @@ describe('renderDemo', () => {
 		assert.doesNotMatch(draw(), /not part of this pull request/);
 	});
 
-	it('says how the demo was prepared off camera, and which data is made up, without a private value', () => {
+	it('says how the demo was prepared off camera, and which data is synthetic, without a private value', () => {
 		const text = draw({
-			madeUp: 'The answers are made up',
+			synthetic: 'The answers are synthetic',
 			prepare: ['npm run seed'],
 			env: { NODE_OPTIONS: '--require ./demo/a.cjs', MAIL: 'jo@company.io' },
 			start: 'npm run host -- {port}',
 			hasPages: true,
 		});
 
-		assert.ok(text.indexOf('**Made-up data:** The answers are made up.\n') < text.indexOf('![](./demo.mp4)'));
+		assert.ok(text.indexOf('**Synthetic data:** The answers are synthetic.\n') < text.indexOf('![](./demo.mp4)'));
 		assert.match(
 			text,
 			/export NODE_OPTIONS='--require \.\/demo\/a\.cjs'\nexport MAIL='\[REDACTED\]'\n# Off camera, before the first scene\.\nnpm run seed\n.*\nexport PORT=8080\nnpm run host -- 8080\n/,
@@ -86,26 +99,38 @@ describe('renderDemo', () => {
 		assert.match(text, /that<sup>\[2\]\([^)]*\)<\/sup><sup>3<\/sup>\. It is `a\[\^retry\]`<sup>\[1\]/);
 		assert.match(
 			text,
-			/### 3 sources\n\n1\. \[src\/retry\.ts, line 12\]\(.*\): `` const LIMIT = 3; ``\n2\. .*The author says this\.: "A failed call is tried again\."\n3\. \[Example documentation\]\(https:\/\/docs\.example\.com\/retry\) \(external: not checked, and may be dangerous\)\n/,
+			/### 3 sources\n\n1\. \[src\/retry\.ts, line 12\]\(.*\): `` const LIMIT = 3; ``\n2\. .*The author says this: "A failed call is tried again\."\n3\. \[Example documentation\]\(https:\/\/docs\.example\.com\/retry\) \(external: not checked, and may be dangerous\)\n/,
 		);
 		assert.match(draw({ summary: 'See [^unknown].' }), /See \\\[\^unknown\\\]\./);
 	});
 
-	it('explains the terms that it uses, folded, in three parts, and marks an invented example', () => {
+	it('explains the terms that it uses, folded, in three parts', () => {
 		const term = {
 			term: 'Retry',
 			simple: 'Trying again.',
 			technical: 'A new attempt after a failure[^retry].',
-			example: 'A call is sent twice.',
-			madeUp: true,
+			example: 'The limit is `3`[^retry].',
 		};
 		const text = draw({ summary: 'A retry follows.' }, { ...PR, terms: [term, { ...term, term: 'Lease' }] });
 
 		assert.match(
 			text,
-			/<details><summary>Glossary: \d terms? explained<\/summary>[\s\S]*\*\*Retry\*\*\n- In simple words: Trying again\.\n- Technical definition: A new attempt after a failure<sup>.*<\/sup>\.\n- Example: A call is sent twice\. \(Made-up data\)/,
+			/<details><summary>Glossary: \d terms? explained<\/summary>[\s\S]*\*\*Retry\*\*\n- In simple words: Trying again\.\n- Technical definition: A new attempt after a failure<sup>.*<\/sup>\.\n- Example: The limit is `3`<sup>/,
+		);
+		assert.doesNotMatch(
+			draw({ summary: 'A retry.' }, { ...PR, terms: [{ ...term, example: undefined }] }),
+			/Example:/,
 		);
 		assert.doesNotMatch(text, /Lease/);
+	});
+
+	it('explains a term whose name holds a character that HTML writes in another way', () => {
+		const term = { simple: 'A way.', technical: 'A method[^retry].' };
+		const terms = ["Dijkstra's algorithm", 'R&D'].map((name) => ({ ...term, term: name }));
+		const text = draw({ summary: "R&D uses Dijkstra's algorithm." }, { ...PR, terms });
+
+		assert.match(text, /\*\*Dijkstra's algorithm\*\*/);
+		assert.match(text, /\*\*R\\&D\*\*/);
 	});
 
 	it('shows markup characters as they are, except in code', () => {

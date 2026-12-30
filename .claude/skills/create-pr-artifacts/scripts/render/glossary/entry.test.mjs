@@ -9,7 +9,6 @@ const LIFT = {
 	simple: 'Pressing a lift button five times calls the lift once.',
 	technical: 'A call that can be sent again.[^retry] [^docs] It changes nothing.[^retry]',
 	example: '`PUT /orders/42` sent twice.',
-	madeUp: true,
 };
 const render = (changes = {}, isShown = true) => renderEntry(PULL, { ...LIFT, ...changes }, SOURCES, isShown);
 const headingsOf = (html) => [...html.matchAll(/<h4>(.*?)<\/h4>/g)].map(([, name]) => name.replace(/<[^>]*>/g, ''));
@@ -31,12 +30,7 @@ describe('renderEntry', () => {
 	it('starts with the simple words, and ends with where a reader can go on', () => {
 		const html = render();
 
-		assert.deepEqual(headingsOf(html), [
-			'In simple words',
-			'Technical definition',
-			'Example✎Made-up data',
-			'Read more',
-		]);
+		assert.deepEqual(headingsOf(html), ['In simple words', 'Technical definition', 'Example', 'Read more']);
 		assert.match(html, /<h3 id="[^"]+">Idempotent &lt;call&gt;<\/h3><p class="muted">Also: idempotency<\/p>/);
 	});
 
@@ -52,16 +46,14 @@ describe('renderEntry', () => {
 	});
 
 	it('lists no source without an address, and no empty list', () => {
-		assert.deepEqual(
-			headingsOf(render({ technical: 'It changes nothing.[^none]' })).at(-1),
-			'Example✎Made-up data',
-		);
+		assert.deepEqual(headingsOf(render({ technical: 'It changes nothing.[^none]' })).at(-1), 'Example');
 	});
 
-	it('marks an example as made up only when it is, and draws nothing without a drawing', () => {
-		const html = render({ example: 'See the limit.[^retry]', madeUp: false });
+	it('has no part for an example that nobody could prove, and no drawing without one', () => {
+		const html = render({ example: undefined });
 
-		assert.doesNotMatch(html, /Made-up data|class="idea"/);
+		assert.deepEqual(headingsOf(html), ['In simple words', 'Technical definition', 'Read more']);
+		assert.doesNotMatch(html, /class="idea"/);
 	});
 
 	it('puts the drawing between the simple words and the definition', () => {

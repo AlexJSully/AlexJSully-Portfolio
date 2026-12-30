@@ -1,8 +1,9 @@
 // The data file that a model fills in: its blank form, its rules, and the check that reports every mistake at once.
 import { ASKED } from '../../render/page/origin.mjs';
 import { privateValueProblems } from '../core/text/guard.mjs';
+import { textsIn } from '../core/text/private-data.mjs';
 import { openDocs } from '../project/docs.mjs';
-import { architecture } from './forms/architecture.mjs';
+import { architecture, dataFlow } from './forms/architecture.mjs';
 import { bugFix } from './forms/bug-fix.mjs';
 import { COVERS_RULE, behaviourIds, change } from './forms/change.mjs';
 import { Checker, checkCommand, checkEnv, isInside, listOf } from './forms/checker.mjs';
@@ -12,12 +13,13 @@ import { contract } from './forms/contract.mjs';
 import { demo } from './forms/demo.mjs';
 import { network } from './forms/network.mjs';
 import { performance } from './forms/performance.mjs';
-import { recorded } from './forms/recorded.mjs';
+import { filesOf } from './forms/recorded.mjs';
 import { scene, setupOf, thingsOf } from './forms/scene.mjs';
 import { sources } from './forms/sources.mjs';
 import { terms } from './forms/terms.mjs';
 import { visualDiff } from './forms/visual-diff.mjs';
 import { prove } from './proofs/proofs.mjs';
+import { checkSyntheticData, proveSynthetic } from './synthetic-data.mjs';
 
 /** The name of a model, a tool or an effort level, which leaves no room for a sentence. */
 export const MODEL_NAME = /^[\p{L}\d][\p{L}\d .:()/_-]{0,59}$/u;
@@ -37,13 +39,18 @@ const FORMS = {
 /** The artifacts that can open a page, which the scene puts in one state. */
 const OPENS_PAGES = ['visual-diff', 'performance', 'network', 'bug-fix', 'demo'];
 
-/** Returns the files that are in both commits before these are built, by the path of their list in the data. */
+/** Returns the files that a build adds to both commits, by the path of their list in the data. */
 const filesIn = (data) =>
 	Object.entries({
 		'performance.files': data.performance?.files,
 		'network.files': data.network?.files,
 		'bug-fix.files': data['bug-fix']?.files,
-		'architecture.data.recorded.files': data.architecture?.data?.recorded?.files,
+		...Object.fromEntries(
+			['inputs', 'reads', 'files'].map((list) => [
+				`architecture.data.recorded.${list}`,
+				filesOf({ [list]: data.architecture?.data?.recorded?.[list] }),
+			]),
+		),
 	}).map(([path, files]) => [path, listOf(files)]);
 
 /** The most characters of the reason for an artifact. */
@@ -54,7 +61,9 @@ const SHARED_RULES = [
 	COVERS_RULE,
 	`\`chosen\` says in one sentence of up to ${MAX_CHOSEN} characters why this kind of artifact helps to review this change: what it shows that the list of changed files does not. The page shows it beside its name, and \`audit\` compares it with \`change\`, so take every fact in it from there. Write "${ASKED}" when the user asked for this artifact by name.`,
 	...sources.rules,
-	'Say of every input whether it is made up, as its field asks. The page prints that beside the input, so call nothing real that you invented.',
+	'Data that a page shows, or that is used to make it, is synthetic: records, answers of services, saved state, typed text, and the input of a demo or a measurement. Never use data of a real person, account, organization or system, from any source. Read the official specification, the schema and the tests until you know what a valid record needs and when the changed rule applies to it. Then write new records of that form with plainly fictional names, and reserved values such as `example.com` and 555-0100. When in doubt about a value, write a new one.',
+	'The code, tests, docs and settings of the project may be shown as they are.',
+	'What came out is never typed. A script runs the code of both commits and writes it down.',
 	...terms.rules,
 	'`madeWith` is printed at the end of every artifact, so that readers know what wrote it. `model` is the name and version of the AI model you are, and `tool` is the agent or editor you run in. Take both only from your instructions or your host, never from a guess or from these rules, and write "unknown" for a model that nothing names. `effort` is your thinking or reasoning effort. Leave out `tool` or `effort` when you do not know it. In Claude Code the script reads the effort itself, and that value replaces yours.',
 	'No text states a measured value, because only a script puts a figure on a page. Never write a comparison such as "3 times faster" or "40% less". Name an amount, such as "150 ms" or "5 MB", only when the changed code sets it and the source of the sentence holds it.',
@@ -69,14 +78,14 @@ export const ARTIFACTS = Object.keys(FORMS);
  *
  * @param {string[]} names Artifacts to include.
  * @param {{ hasPages?: boolean, changesData?: boolean }} [options] Whether the project serves pages that an artifact can
- *     open, and whether the change alters data, whose records the architecture then follows.
+ *     open, and whether the change alters data, whose way the architecture then shows.
  * @returns {string[]} The rules, each once.
  */
 export function rulesFor(names, { hasPages = false, changesData = false } = {}) {
 	const shown = hasPages && names.some((name) => OPENS_PAGES.includes(name)) ? scene.rules : [];
 	const rules = ARTIFACTS.filter((name) => names.includes(name)).flatMap((name) => [
 		...FORMS[name].rules,
-		...(name === 'architecture' && changesData ? recorded.rules : []),
+		...(name === 'architecture' && changesData ? dataFlow.rules : []),
 	]);
 
 	return [...new Set([...SHARED_RULES, ...shown, ...rules])];
@@ -87,13 +96,16 @@ export function rulesFor(names, { hasPages = false, changesData = false } = {}) 
  *
  * @param {string[]} names Artifacts to include.
  * @param {{ hasPages?: boolean, changesData?: boolean }} [options] Whether the project serves pages that an artifact can
- *     open, and whether the change alters data, whose records the architecture then follows.
+ *     open, and whether the change alters data, whose way the architecture then shows.
  * @returns {Record<string, object>} The forms.
  */
 export function blankForms(names, { hasPages = false, changesData = false } = {}) {
 	const shown = hasPages && names.some((name) => OPENS_PAGES.includes(name)) ? { scene: scene.form } : {};
-	const { form } = architecture;
-	const followed = { ...form, data: { ...form.data, recorded: recorded.form } };
+	const followed = {
+		...architecture.form,
+		walk: architecture.form.walk.map((step) => ({ ...step, dataStep: 1 })),
+		data: dataFlow.form,
+	};
 	const forms = ARTIFACTS.filter((name) => names.includes(name)).map((name) => [
 		name,
 		{ chosen: '', ...(name === 'architecture' && changesData ? followed : FORMS[name].form) },
@@ -157,15 +169,6 @@ function checkChosen(check, chosen, name, { purpose, usedBy, behaviours }) {
 			about: `Why there is an artifact called ${name}`,
 		});
 	}
-}
-
-/** Returns every text in the data, at any depth, as it was written. */
-function textsIn(value) {
-	if (typeof value === 'string') {
-		return [value];
-	}
-
-	return value && typeof value === 'object' ? Object.entries(value).flat().flatMap(textsIn) : [];
 }
 
 /** Checks a replacement for the detected way to run the application. */
@@ -291,7 +294,6 @@ export async function checkData(filledIn, { applies, ruledOut, pull, commits, do
 				...context,
 				behaviours,
 				publicChanges: data.change?.publicChanges,
-				changedData: data.change?.data,
 				things: thingsOf(data.scene),
 				hasScene: Boolean(data.scene),
 				setup: setupOf(data.scene),
@@ -313,7 +315,13 @@ export async function checkData(filledIn, { applies, ruledOut, pull, commits, do
 
 	checkPrivate(check, data);
 
-	const proofs = await prove(check, data, { pull, files, commits, docs });
+	await checkSyntheticData(check, data, commits);
 
-	return { problems: check.problems, proofs };
+	const proofs = await prove(check, data, { pull, files, commits, docs });
+	const isUsable = check.problems.length === 0;
+
+	return {
+		problems: check.problems,
+		proofs: { ...proofs, entries: isUsable ? [...proofs.entries, ...proveSynthetic(proofs.data)] : [] },
+	};
 }

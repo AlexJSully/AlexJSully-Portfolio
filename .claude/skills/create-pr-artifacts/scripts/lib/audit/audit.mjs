@@ -219,6 +219,6 @@ export function describeWaiting(run) {
 function askFor(waiting, files, dir) {
 	return [
 		`Now audit them: ${plural(waiting.length, 'statement')} ${waiting.length === 1 ? 'waits' : 'wait'} for an answer. Read ${files.questions}, write ${files.answers} as it says, and run: audit --run "${dir}"`,
-		'Let one agent that has not seen how the pages were written do it, when your host can start one, and give it nothing but that file. In a later round, continue with the same agent.',
+		'Let one agent that has not seen how the pages were written do it, when your host can start one, and give it nothing but that file. In a later round, continue with the same agent. The audit is part of the work, so never ask the user whether to do it.',
 	];
 }

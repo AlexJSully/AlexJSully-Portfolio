@@ -3,13 +3,19 @@
 /**
  * One field of a record.
  *
- * @typedef {{ name: string, type: string, example?: string, was?: string }} Field
+ * @typedef {{ name: string, type: string, was?: string }} Field
+ */
+
+/**
+ * One version of a record, with the code that defines it.
+ *
+ * @typedef {{ file: string, lines: [number, number], fields: Field[] }} Version
  */
 
 /**
  * A record before and after the pull request. A side without it is `null`.
  *
- * @typedef {{ id: string, name: string, before: { fields: Field[] } | null, after: { fields: Field[] } | null }} DataRecord
+ * @typedef {{ id: string, name: string, before: Version | null, after: Version | null }} DataRecord
  */
 
 /**

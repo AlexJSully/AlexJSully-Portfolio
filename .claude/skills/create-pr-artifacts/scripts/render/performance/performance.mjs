@@ -14,6 +14,7 @@ import {
 	formatRange,
 	isClear,
 	isUnchanged,
+	keepTogether,
 	renderBadge,
 	renderName,
 	renderRunsBadge,
@@ -25,12 +26,13 @@ import {
 import { METHOD_STYLE, renderMethods, repeatMeasurement } from './method.mjs';
 import { RUNS_STYLE, renderFigures, renderTable } from './runs.mjs';
 import { SIZES_STYLE, changedFiles, renderFiles, renderSizes, total } from './sizes.mjs';
-import { describeVerdict } from './verdict.mjs';
+import { describeVerdict, headVerdict } from './verdict.mjs';
 
 const STYLE = `
-.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;grid-auto-flow:dense}
+.summary{display:flex;flex-wrap:wrap;gap:14px}
+.summary>.stat{flex:1 1 300px}
 .stat .section-body{display:grid;gap:12px;align-content:start}
-.stat--wide{grid-column:1/-1}
+.summary>.stat--wide{flex-basis:100%}
 .stat--wide .figures{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 .stat strong{font-size:24px;line-height:1.2;letter-spacing:-.02em}
 .stat .from{font-size:13px}
@@ -54,7 +56,7 @@ const LEGEND = [
 
 /** Renders one figure of a card: its value after the change, its value before, and how they compare. */
 function renderStat(label, after, before, badge) {
-	return `<div><p class="muted">${label}</p><div class="row"><strong>${after}</strong><span class="muted">was ${before}</span>${badge}</div></div>`;
+	return `<div><p class="muted">${label}</p><div class="row"><strong>${keepTogether(after)}</strong><span class="muted">was ${keepTogether(before)}</span>${badge}</div></div>`;
 }
 
 /** Renders the total size of one set of files. */
@@ -116,8 +118,8 @@ function describeSource(figures, target, added) {
 /** Renders the card of one measurement: each figure now and before. Empty when it has only those of the whole program. */
 function renderSummary(group, list, { methods, added }) {
 	const figures = list.filter(({ around }) => !around);
-	const { target = '', madeUp } = methods.find(({ name }) => name === group) ?? {};
-	const mark = madeUp ? `${renderChip('made', 'Made-up input')} ` : '';
+	const { target = '', synthetic } = methods.find(({ name }) => name === group) ?? {};
+	const mark = synthetic ? `${renderChip('made', 'Synthetic input')} ` : '';
 	const stats = figures.map((series) =>
 		renderStat(renderName(series), sayRuns(series, 'head'), sayRuns(series, 'base'), renderRunsBadge(series)),
 	);
@@ -146,7 +148,7 @@ function describeSample(runs) {
  * @property {import('./method.mjs').Method[]} methods How the page, the commands and the requests were measured.
  * @property {import('../../lib/project/detect-app.mjs').App} app How both commits were built and served.
  * @property {string | null} served Folder that was served as plain files, or `null` when a command served the page.
- * @property {string} machine The computer, and the version of each tool that ran.
+ * @property {string} machine The system, and the version of each tool that ran.
  * @property {string[]} notes What was not measured, and why.
  */
 
@@ -276,12 +278,12 @@ function describeRuns({ built, pageLoad, methods }) {
 	];
 }
 
-/** Says which of the data that was measured is made up. */
-function describeMadeUp({ methods, added }) {
-	const isMadeUp = methods.filter(({ madeUp }) => madeUp);
+/** Says which of the data that was measured is synthetic. */
+function describeSynthetic({ methods, added }) {
+	const isSynthetic = methods.filter(({ synthetic }) => synthetic);
 
 	return [
-		...isMadeUp.map(({ name, input }) => `The input of ${name.includes('`') ? name : `"${name}"`}: ${input}`),
+		...isSynthetic.map(({ name, input }) => `The input of ${name.includes('`') ? name : `"${name}"`}: ${input}`),
 		...(added.length > 0
 			? [
 					`${added.map(({ path }) => `\`${path}\``).join(', ')}: written for this measurement and not part of the pull request.`,
@@ -348,7 +350,7 @@ export function renderPerformance(pr, note, measurement) {
 
 	return renderPage(pr, {
 		kind: 'Performance',
-		heading: 'What was measured, before and after',
+		heading: headVerdict(measurement),
 		summary: describeVerdict(measurement),
 		detail: note,
 		style: STYLE,
@@ -357,7 +359,7 @@ export function renderPerformance(pr, note, measurement) {
 		making: {
 			ran: describeRuns(measurement),
 			versions: machine,
-			madeUp: describeMadeUp(measurement),
+			synthetic: describeSynthetic(measurement),
 			details: renderMethods(pr, methods, added, runs, conditionsOf(measurement)),
 			commands: repeatMeasurement(pr, app, methods, added, { built: built?.folder ?? null, served }),
 			compare: 'Your times differ with your computer, so compare before with after, not with the figures here.',

@@ -21,8 +21,8 @@ const NEXT = /\s*>\s*/;
  *
  * @typedef {object} Setup
  * @property {string} about What is put in place, in words.
- * @property {boolean} [madeUp] Whether its data is made up, which it is unless this is `false`.
- * @property {string[]} [files] The files of the project that its data is from, when it is not made up.
+ * @property {boolean} [synthetic] Whether its data was written for the run, which it is unless this is `false`.
+ * @property {string[]} [files] The files of the project that put its data there, when that is `false`.
  * @property {Record<string, string>} [store] Values for its local storage.
  * @property {string} [set] A script that puts the state in place.
  * @property {string} [ready] An expression that is true once nothing moves any more.
@@ -107,6 +107,21 @@ async function runInTime(page, script, limitMs) {
 }
 
 /**
+ * Requires that a point is in the part of the page that the window shows.
+ *
+ * @param {import('playwright-core').Page} page The page.
+ * @param {{ x: number, y: number }} point The point, in pixels of the window.
+ * @throws {Error} When it is outside.
+ */
+export function requireInWindow(page, { x, y }) {
+	const { width, height } = page.viewportSize();
+
+	if (x < 0 || y < 0 || x > width || y > height) {
+		throw new Error(`it is at ${Math.round(x)}, ${Math.round(y)}, outside the window of ${width} by ${height}`);
+	}
+}
+
+/**
  * Finds where a thing is now.
  *
  * @param {import('playwright-core').Page} page The page.
@@ -129,13 +144,7 @@ export async function placeOf(page, code) {
 		throw new Error('the page does not have it now, so its expression returned no place');
 	}
 
-	const { width, height } = page.viewportSize();
-
-	if (place.x < 0 || place.y < 0 || place.x > width || place.y > height) {
-		throw new Error(
-			`it is at ${Math.round(place.x)}, ${Math.round(place.y)}, outside the window of ${width} by ${height}`,
-		);
-	}
+	requireInWindow(page, place);
 
 	return place;
 }
@@ -257,8 +266,8 @@ export function describeSetup(setup) {
 		return '';
 	}
 
-	const { about, madeUp, files = [] } = setup;
-	const from = madeUp === false ? ` from ${files.map((file) => `\`${file}\``).join(', ')}` : '';
+	const { about, synthetic, files = [] } = setup;
+	const from = synthetic === false ? ` from ${files.map((file) => `\`${file}\``).join(', ')}` : '';
 
-	return `Both commits start from the same ${from ? '' : 'made-up '}scene${from}, which is put in place before the first step: ${about.replace(/\.$/, '')}.`;
+	return `Both commits start from the same ${from ? '' : 'synthetic '}scene${from}, which is put in place before the first step: ${about.replace(/\.$/, '')}.`;
 }

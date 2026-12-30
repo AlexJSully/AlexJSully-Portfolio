@@ -6,8 +6,25 @@ import { SKILL_SOURCES } from './glossary/skill-terms.mjs';
 import { describeCheck, quote, serveCommands, setUp } from './page/methods.mjs';
 import { describeOrigin, explainKind } from './page/origin.mjs';
 import { describeThirdParty, nameThirdParty, splitThirdParty } from './page/third-party.mjs';
-import { plural } from './text/html.mjs';
+import { escapeHtml, plural } from './text/html.mjs';
 import { createCitations, escapeMarkdown, fence, fold } from './text/markdown.mjs';
+
+/** A command that is too long to read inside a sentence, before the code that it exits with. */
+const LONG_COMMAND = /(`+) ?((?:(?!\1).){61,}?) ?\1(?= exits with code)/s;
+
+/** Writes a step of a numbered list. A long command stands in a block of its own under the sentence. */
+function writeStep(step, index) {
+	const mark = `${index + 1}. `;
+	const [, , command] = LONG_COMMAND.exec(step) ?? [];
+
+	if (!command) {
+		return `${mark}${escapeMarkdown(step)}`;
+	}
+
+	const block = fence(command, 'sh').replace(/^/gm, ' '.repeat(mark.length));
+
+	return `${mark}${escapeMarkdown(step.replace(LONG_COMMAND, 'this command'))}\n\n${block}`;
+}
 
 /**
  * Renders the demo's text. The video stands in a paragraph of its own, which is the form that
@@ -19,7 +36,7 @@ import { createCitations, escapeMarkdown, fence, fold } from './text/markdown.mj
  * @param {string} demo.summary What to notice in it.
  * @param {boolean} demo.compared Whether it shows both commits side by side.
  * @param {string[]} demo.steps What happens in it, in order.
- * @param {string} [demo.madeUp] Which data in the video is made up.
+ * @param {string} [demo.synthetic] Which data in the video is synthetic.
  * @param {{ path: string, text: string }[]} [demo.files] Files that only the demo needed.
  * @param {string[]} [demo.prepare] Commands that ran before the video.
  * @param {Record<string, string>} [demo.env] Variables that were set for the demo.
@@ -29,7 +46,7 @@ import { createCitations, escapeMarkdown, fence, fold } from './text/markdown.mj
  * @param {string} demo.video File name of the video, beside the Markdown.
  * @returns {string} Markdown.
  */
-export function renderDemo(pr, { title, summary, compared, steps, notes, madeUp, video, ...made }) {
+export function renderDemo(pr, { title, summary, compared, steps, notes, synthetic, video, ...made }) {
 	const { cite, list: listSources } = createCitations(pr, { ...SKILL_SOURCES, ...pr.sources });
 	const list = (items, mark) => items.map((item, index) => `${mark(index)} ${item}`).join('\n');
 	const count = (index) => `${index + 1}.`;
@@ -40,9 +57,9 @@ export function renderDemo(pr, { title, summary, compared, steps, notes, madeUp,
 		compared
 			? `Before (\`${shortSha(pr.baseSha)}\`) is on the left, and after (\`${shortSha(pr.headSha)}\`) is on the right.`
 			: `Recorded with this pull request applied, at commit \`${shortSha(pr.headSha)}\`.`,
-		...(madeUp ? [`**Made-up data:** ${cite(/[.\]]$/.test(madeUp) ? madeUp : `${madeUp}.`)}`] : []),
+		...(synthetic ? [`**Synthetic data:** ${cite(/[.\]]$/.test(synthetic) ? synthetic : `${synthetic}.`)}`] : []),
 		`![](./${video})`,
-		...(steps.length > 0 ? ['## What happens', list(steps.map(escapeMarkdown), count)] : []),
+		...(steps.length > 0 ? ['## What happens', steps.map(writeStep).join('\n')] : []),
 	];
 	const terms = renderTerms(pr, [title, summary, ...steps, ...notes], cite);
 	const origin = describeOrigin(pr, 'Demo', { link: (text, url) => `[${text}](${url})`, text: escapeMarkdown });
@@ -77,9 +94,9 @@ export function renderDemo(pr, { title, summary, compared, steps, notes, madeUp,
 
 /** Explains the terms that the text uses, folded, each with its parts, and with the steps of its drawing. */
 function renderTerms({ terms }, texts, cite) {
-	const text = texts.join('\n').replace(/`[^`]*`/g, '');
+	const text = escapeHtml(texts.join('\n').replace(/`[^`]*`/g, ''));
 	const used = allTerms(terms).filter((term) => patternOf(term).test(text));
-	const entries = used.map(({ simple, technical, example, madeUp, diagram, ...term }) =>
+	const entries = used.map(({ simple, technical, example, diagram, ...term }) =>
 		[
 			`${termLine(term)}${cite(simple)}`,
 			...(diagram
@@ -88,7 +105,7 @@ function renderTerms({ terms }, texts, cite) {
 					]
 				: []),
 			`- Technical definition: ${cite(technical)}`,
-			`- Example: ${cite(example)}${madeUp ? ' (Made-up data)' : ''}`,
+			...(example ? [`- Example: ${cite(example)}`] : []),
 		].join('\n'),
 	);
 
@@ -113,7 +130,7 @@ function renderRepeat(pr, { files = [], prepare = [], env = {}, start, hasPages 
 	return [
 		...(files.length > 0
 			? [
-					'These files got the demo ready, or stood in for real input. They are not part of this pull request.',
+					'These files got the demo ready, or are synthetic input. They are not part of this pull request.',
 					...files.map(({ path, text }) => fold(path, fence(text))),
 				]
 			: []),

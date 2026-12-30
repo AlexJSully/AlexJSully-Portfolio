@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { assertClear } from '../../test-support/contrast.mjs';
 import { MAKING, PULL, SOURCES } from '../../test-support/pull-request.mjs';
 import { renderPage } from '../page/page.mjs';
@@ -13,14 +13,16 @@ const term = (name, rest = {}) => ({
 	simple: `Like a ${name.length} step walk.`,
 	technical: 'Its exact meaning.[^retry]',
 	example: 'One of them.',
-	madeUp: true,
 	...rest,
 });
 const LIFT = term('Idempotent', {
 	also: ['idempotency'],
 	simple: 'Pressing a lift button five times calls the lift once.',
 });
-const RETRY = term('retry', { technical: 'A new attempt.[^retry]', example: 'See the limit.[^retry]', madeUp: false });
+const RETRY = term('retry', {
+	technical: 'A new attempt.[^retry]',
+	example: 'See the limit.[^retry]',
+});
 
 describe('patternOf', () => {
 	it('finds a term in any case, in the plural and in its other forms, but not inside a word', () => {
@@ -141,7 +143,8 @@ describe('the glossary in a browser', () => {
 		await page?.context().close();
 		page = await browser.newPage({ viewport: { width: 1000, height: 600 }, ...options });
 		page.setDefaultTimeout(5000);
-		await page.setContent(
+		await mountAsGitHub(
+			page,
 			renderPage(
 				{ ...PULL, sources: SOURCES, terms },
 				{

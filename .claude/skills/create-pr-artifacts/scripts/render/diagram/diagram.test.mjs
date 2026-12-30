@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { drawBeforeAndAfter, markArrows, markReplacements, renderAsText, renderDiagram } from './diagram.mjs';
+import { after, before, describe, it } from 'node:test';
+import { openTestBrowser } from '../../test-support/browser.mjs';
+import {
+	DIAGRAM_STYLE,
+	drawBeforeAndAfter,
+	listGraph,
+	markArrows,
+	markReplacements,
+	renderDiagram,
+} from './diagram.mjs';
 
 /** Builds a graph from arrows such as `a>b`. */
 function graph(...arrows) {
@@ -85,7 +93,7 @@ function pointsAlong(svg) {
 /** Returns a graph with a sample of eight lines in one of its boxes. */
 const withLongSample = (shape, id) => ({
 	...shape,
-	nodes: shape.nodes.map((node) => (node.id === id ? { ...node, sample: Array(8).fill('id: 1') } : node)),
+	nodes: shape.nodes.map((node) => (node.id === id ? { ...node, marks: Array(8).fill({ text: 'id: 1' }) } : node)),
 });
 
 const OPTIONS = { id: 'd', title: 'Flow' };
@@ -199,6 +207,65 @@ describe('renderDiagram', () => {
 
 		assert.deepEqual(linesOf(label), ['aVeryLongIdentifier', 'ThatDoesNotFitOnOne', 'Line']);
 		assert.deepEqual(linesOf('x'.repeat(30)), ['x'.repeat(21), 'x'.repeat(9)]);
+	});
+});
+
+describe('a drawn diagram', () => {
+	const NAMES = [
+		'設定ファイルを読み込むサービス',
+		'MAX_RETRY_COUNT_OF_WORKER',
+		'사용자 설정 관리 서비스',
+		'MWMWMWMWMWMWMWMW',
+	];
+	let browser;
+
+	before(async () => {
+		browser = await openTestBrowser();
+	});
+
+	after(() => browser?.close());
+
+	it('keeps every name in its box, its words, or the name of its boundary, whatever its characters', async () => {
+		const page = await browser.newPage();
+
+		for (const name of NAMES) {
+			const { nodes, edges } = graph('a>b');
+			const shape = {
+				nodes: nodes.map((node) => ({ ...node, label: name, detail: name, group: 'g' })),
+				edges: edges.map((edge) => ({ ...edge, label: name })),
+				groups: [{ id: 'g', label: name.slice(0, 9) }],
+			};
+
+			await page.setContent(`<style>${DIAGRAM_STYLE}</style>${renderDiagram(shape, OPTIONS)}`);
+
+			const outside = await page.evaluate(() =>
+				[...document.querySelectorAll('.box text, .words text, .frame-name text')]
+					.filter((text) => {
+						const inner = text.getBoundingClientRect();
+						const outer = text.parentNode.querySelector('rect').getBoundingClientRect();
+
+						return inner.left < outer.left || inner.right > outer.right;
+					})
+					.map((text) => text.textContent),
+			);
+
+			assert.deepEqual(outside, [], name);
+		}
+	});
+
+	it('shows no backticks in the picture, and code in the text', () => {
+		const { nodes, edges } = graph('a>b');
+		const html = renderDiagram(
+			{
+				nodes: nodes.map((node) => ({ ...node, label: '`readUser`', detail: 'Calls `fetch`', group: 'g' })),
+				edges: edges.map((edge) => ({ ...edge, label: 'A `User`' })),
+				groups: [{ id: 'g', label: 'The `api`' }],
+			},
+			OPTIONS,
+		);
+
+		assert.doesNotMatch(html.replace(/ on\w+="[^"]*"/g, ''), /`/);
+		assert.match(html, /<strong><code translate="no">readUser<\/code><\/strong>/);
 	});
 });
 
@@ -320,6 +387,18 @@ describe('drawBeforeAndAfter, for a page that lets a reader pick', () => {
 		}
 	});
 
+	it('moves words along their arrow when no place beside its middle is clear of the boxes', () => {
+		const { nodes, edges } = graph('a>b', 'b>c', 'a>d', 'd>a', 'a>c');
+		const named = { nodes, edges: edges.map((edge) => ({ ...edge, label: 'Sends the mail' })) };
+		const { after } = drawBeforeAndAfter(named, named);
+
+		assert.equal(wordsOf(after).length, 5);
+
+		for (const words of wordsOf(after)) {
+			Object.values(boxes(after)).forEach((box) => assert.ok(!overlap(box, words)));
+		}
+	});
+
 	it('never puts words over a box of either side', () => {
 		const named = (shape) => ({
 			...shape,
@@ -351,7 +430,7 @@ describe('markArrows', () => {
 			],
 		);
 		assert.match(drawBeforeAndAfter(before, after).after, /class="link link--added e2"/);
-		assert.match(renderAsText([before, after], 1), /<li>a → c \(added by this PR\)<\/li>/);
+		assert.match(listGraph([before, after], 1), /<li>a → c \(added by this PR\)<\/li>/);
 	});
 
 	it('marks a second arrow between the same boxes that one side lacks', () => {
@@ -385,25 +464,50 @@ describe('markArrows', () => {
 	});
 });
 
-describe('renderAsText', () => {
-	it('marks each line of data that one side lacks, as the picture does', () => {
-		const holding = (...sample) => ({
-			nodes: [{ id: 'a', label: 'a', shape: 'process', kind: 'context', sample }],
+describe('listGraph', () => {
+	it('lists the data in each box with its marks, as the picture does', () => {
+		const holding = (...marks) => ({
+			nodes: [{ id: 'a', label: 'a', shape: 'process', kind: 'context', marks: [{ text: 'id: 1' }, ...marks] }],
 			edges: [],
 		});
-		const versions = [holding('id: 1', 'old: <2>'), holding('id: 1', 'new: 2')];
+		const versions = [
+			holding({ text: 'old: <2>', change: 'removed' }),
+			holding({ text: 'new: 2', change: 'added' }),
+		];
 
 		assert.match(
-			renderAsText(versions, 0),
+			listGraph(versions, 0),
 			/<pre class="sample" translate="no"> {2}id: 1\n<span class="removed">− old: &lt;2&gt;<\/span><\/pre>/,
 		);
 		assert.match(
-			renderAsText(versions, 1),
+			listGraph(versions, 1),
 			/<pre class="sample" translate="no"> {2}id: 1\n<span class="added">\+ new: 2<\/span><\/pre>/,
 		);
 	});
 
 	it('lists every box and arrow', () => {
-		assert.match(renderAsText([graph('a>b')]), /<strong>a<\/strong> \(process, not changed\).*<li>a → b<\/li>/);
+		assert.match(listGraph([graph('a>b')]), /<strong>a<\/strong> \(process, not changed\).*<li>a → b<\/li>/);
+	});
+});
+
+describe('a record on an arrow', () => {
+	const token = { number: 2, is: 'refused', sign: '✕' };
+	const moving = { ...graph('a>b'), edges: [{ from: 'a', to: 'b', token }] };
+
+	it('goes along the arrow of the side that sends it, with its number and what happens to it', () => {
+		const { before, after } = drawBeforeAndAfter(graph('a>b'), moving);
+		const [, path] = after.match(/class="link e0" d="([^"]+)"/);
+
+		assert.ok(!before.includes('class="token'));
+		assert.ok(after.includes(`<g class="token token--refused e0" style="offset-path:path('${path}')"`));
+		assert.match(after, />2<\/text><g class="end"[^>]*><circle r="12"\/><text y="4\.5">✕</);
+	});
+
+	it('moves only for a reader who allows motion', () => {
+		assert.match(
+			DIAGRAM_STYLE,
+			/@media \(prefers-reduced-motion:no-preference\)\{\.token\{animation:var\(--travel,none\)/,
+		);
+		assert.equal(DIAGRAM_STYLE.match(/--travel/g).length, 1);
 	});
 });

@@ -88,6 +88,12 @@ export const LEAST_DIFFERENCE = 0.09;
 /** How much of a colour is in the background behind text of that colour. */
 const TINT = 0.14;
 
+/** How much of a colour is behind a word that differs, the strongest first, down to that of its line. */
+const MARKS = [0.36, 0.3, 0.24, 0.18, TINT];
+
+/** The groups whose colour marks words. */
+const MARKED = ['new', 'removed'];
+
 /** How far a colour of highlighted code is moved to that of the text, so that code stays quieter than a tag. */
 const QUIET = 0.15;
 
@@ -103,6 +109,11 @@ const inkOn = (colour) => (contrast(DARK_INK, colour) >= contrast(WHITE, colour)
 
 /** Returns the background of a tag, which has a little of the colour of its text. */
 const tintOf = (card, colour) => mix(card, colour, TINT);
+
+/** Returns the strongest background of a word that differs on which the text can be read. */
+const markOf = (card, colour, fg) =>
+	MARKS.map((part) => mix(card, colour, part).map(Math.round)).find((back) => contrast(fg, back) >= READABLE) ??
+	tintOf(card, colour);
 
 /** Returns a colour that can be read on some backgrounds and on the one that is made from it, or `null` without one. */
 function readableOnTint(colour, backgrounds, card) {
@@ -213,7 +224,8 @@ export function pickGroupColours(surfaces, tokens) {
 
 	const { picked, own } = found;
 	const tints = Object.fromEntries(TINTED.map((group) => [group, tintOf(card, picked[group])]));
-	const behindCode = [inset, card, tints.new, tints.removed, tints.changed];
+	const marks = MARKED.map((group) => [`${group}-mark`, markOf(card, picked[group], fg)]);
+	const behindCode = [inset, card, tints.new, tints.removed, tints.changed, ...marks.map(([, back]) => back)];
 	const syntax = SYNTAX_KINDS.map((kind) => {
 		const colour = parseColour(tokens?.syntax[kind]) ?? parseColour(SYNTAX[theme][kind]);
 
@@ -226,6 +238,7 @@ export function pickGroupColours(surfaces, tokens) {
 				[`${group}-bg`, tints[group]],
 			]),
 		),
+		...Object.fromEntries(marks),
 		attention: picked.attention,
 		'on-attention': inkOn(picked.attention),
 		...Object.fromEntries(syntax),

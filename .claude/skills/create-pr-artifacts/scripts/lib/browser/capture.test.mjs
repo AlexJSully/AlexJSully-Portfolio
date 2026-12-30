@@ -31,6 +31,10 @@ const ANSWERS = {
 		`<script>const add = document.addEventListener;
 			document.addEventListener = function (type, ...rest) { if (type === 'scroll') location.reload(); add.call(this, type, ...rest); };</script>`,
 	],
+	'/late-answer': [
+		200,
+		`<button onclick="setTimeout(async () => { document.querySelector('p').textContent = await (await fetch('/slow')).text(); }, 200)">Load</button><p>Loading</p>`,
+	],
 	'/broken': [500, 'Something went wrong'],
 };
 
@@ -115,6 +119,58 @@ describe('followSteps', () => {
 				/The first of 2 elements that match it is hidden\. Add ` >> visible=true`/,
 			);
 			assert.match(await reasonFor('p'), /The element that matches it is hidden/);
+
+			await page.setContent(
+				'<button disabled>Off</button><a href="#x">Go</a><div id="cover" style="position:fixed;inset:60px 0 0"></div><a href="#x" style="position:absolute;top:90px">Under</a><style>div{z-index:1}</style>',
+			);
+			assert.match(await reasonFor('button'), /The element is disabled\./);
+			assert.match(await reasonFor('text=Under'), /Something else covers the element: <div id="cover"/);
+		} finally {
+			await browser.close();
+		}
+	});
+
+	it('fails when a press or the start of a drag would miss the element', async () => {
+		const browser = await openTestBrowser();
+
+		try {
+			const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
+
+			await page.setContent(`<style>body{margin:0}body>*{position:absolute}</style>
+				<div id="free" style="top:0;width:100px;height:40px"><span>Free</span></div>
+				<div id="under" style="top:60px;width:100px;height:40px"></div><div id="over" style="top:50px;width:120px;height:60px"></div>
+				<div id="off" style="position:fixed;left:900px;top:0;width:100px;height:40px"></div>
+				<label style="top:150px"><input type="checkbox" style="opacity:0"><i style="position:absolute;inset:0">Box</i></label>`);
+
+			const outcomeOf = async (step) => (await followSteps(page, [step]))[0];
+			const hold = (selector) => outcomeOf({ action: 'hold', selector, value: '10' });
+			const drag = (selector, value) => outcomeOf({ action: 'drag', selector, value });
+
+			assert.equal((await hold('#free')).status, 'passed');
+			assert.equal((await hold('input')).status, 'passed');
+			assert.match((await hold('#under')).actual, /something else covers it: div#over/);
+			assert.match((await hold('#off')).actual, /it is at 950, 20, outside the window of 400 by 300/);
+			assert.equal((await drag('#free', '20% > 80%')).status, 'passed');
+			assert.match((await drag('#under', '20% > 80%')).actual, /something else covers it: div#over/);
+			assert.match((await drag('#free', '#off')).actual, /it is at 950, 20, outside the window/);
+		} finally {
+			await browser.close();
+		}
+	});
+
+	it('drags a slider that is at its end', async () => {
+		const browser = await openTestBrowser();
+
+		try {
+			const page = await browser.newPage();
+
+			await page.setContent('<input type="range" value="100" style="width:200px">');
+
+			const [{ status }] = await followSteps(page, [{ action: 'drag', selector: 'input', value: '50%' }]);
+			const value = await page.locator('input').evaluate((element) => element.valueAsNumber);
+
+			assert.equal(status, 'passed');
+			assert.ok(value > 40 && value < 60, `it is at ${value}`);
 		} finally {
 			await browser.close();
 		}
@@ -133,13 +189,13 @@ describe('describeStep', () => {
 });
 
 describe('describeStored', () => {
-	it('names the keys of made-up data, and says nothing without any', () => {
+	it('names the keys of synthetic data, and says nothing without any', () => {
 		assert.match(
 			describeStored([
 				{ action: 'store', value: 'save={"a":"b=c"}' },
 				{ action: 'click', selector: 'a' },
 			]),
-			/made-up saved data \(`save`\)/,
+			/synthetic saved data \(`save`\)/,
 		);
 		assert.equal(describeStored([{ action: 'click', selector: 'a' }]), '');
 	});
@@ -154,6 +210,12 @@ describe('captureState', () => {
 		browser = await openTestBrowser();
 		site = await serve((request, response) => {
 			const [status, body] = ANSWERS[request.url] ?? [200, PAGE];
+
+			if (request.url === '/slow') {
+				setTimeout(() => response.end('Loaded'), 1000);
+
+				return;
+			}
 
 			response.writeHead(status, { 'content-type': 'text/html' }).end(body);
 		});
@@ -300,6 +362,17 @@ describe('captureState', () => {
 
 		try {
 			assert.deepEqual(await name([{ x: 0, y: 0, width: 8, height: 8 }]), ['div#far']);
+		} finally {
+			await close();
+		}
+	});
+
+	it('waits for the answer to what a step asks for', async () => {
+		const steps = [{ action: 'click', selector: 'button' }];
+		const { page, close } = await captureState(browser, origin, { path: '/late-answer', steps }, 'desktop');
+
+		try {
+			assert.equal(await page.locator('p').textContent(), 'Loaded');
 		} finally {
 			await close();
 		}

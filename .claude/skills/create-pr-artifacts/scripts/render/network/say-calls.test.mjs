@@ -70,7 +70,15 @@ describe('listFigures', () => {
 	it('sets the figures that differ apart', () => {
 		const differing = listFigures(compared({}, { waitedMs: 1500 }, ['waitedMs'])).filter(({ differs }) => differs);
 
-		assert.deepEqual(differing, [{ name: 'Pause before retries', before: 'none', after: '1.50 s', differs: true }]);
+		assert.deepEqual(differing, [
+			{
+				name: 'Pause before retries',
+				before: 'none',
+				after: '1.50 s',
+				said: ['no pause before retries', 'a pause of 1.50 s before retries'],
+				differs: true,
+			},
+		]);
 	});
 
 	it('names no time but the pause that the code itself makes', () => {

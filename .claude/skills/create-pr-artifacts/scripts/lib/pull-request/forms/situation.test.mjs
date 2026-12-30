@@ -75,8 +75,23 @@ describe('the services that stand-ins play', () => {
 		assert.match(await problemsWith(CASE, [{ ...SERVICE, kind: 'x' }]), /kind: must be one of cloud, third-party/);
 		assert.match(await problemsWith(CASE, [{ ...SERVICE, answers: [] }]), /answers: has 0 items/);
 
+		assert.equal(
+			await problemsWith(CASE, [{ ...SERVICE, answers: [{ call: 'GET /a?*page=2*' }, { call: 'GET /a*' }] }]),
+			'',
+		);
+
+		for (const call of ['GET /bucket/year=2026/*', 'GET /Users(id=5)', 'GET /*/Users(id=5)']) {
+			assert.equal(await problemsWith(CASE, [{ ...SERVICE, answers: [{ call }] }]), '', call);
+		}
+
+		assert.match(
+			await problemsWith(CASE, [{ ...SERVICE, why: 'It answers so.' }]),
+			/services\[0\]\.why: ends without a source/,
+		);
+
 		for (const [answer, reason] of [
 			[{ call: 'rates' }, /call: must be a method and an address/],
+			[{ call: 'GET /a*page=2*' }, /call: names a part of the query without a `\?`, so it fits no call/],
 			[{ call: 'GET /a', status: 99 }, /status: must be 200 to 599/],
 			[{ call: 'GET /a', afterMs: 90 }, /afterMs: must be 1000 to 5000 milliseconds, for a caller that gives up/],
 			[{ call: 'GET /a', times: 0 }, /times: must be 1 or more/],

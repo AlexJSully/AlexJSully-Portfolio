@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { markSamples, renderSample, signLine } from './sample.mjs';
+import { markSamples, renderLines, shortenSample, signLine } from './sample.mjs';
 
 describe('markSamples', () => {
 	it('marks each line that the other version lacks, and counts a repeated line', () => {
-		const [, lines] = markSamples([{ sample: ['id: 1', 'x'] }, { sample: ['id: 1', 'x', 'x'] }]);
+		const [, lines] = markSamples(['id: 1', 'x'], ['id: 1', 'x', 'x']);
 
 		assert.deepEqual(lines, [{ text: 'id: 1' }, { text: 'x' }, { text: 'x', change: 'added' }]);
 		assert.deepEqual(lines.map(signLine), ['  id: 1', '  x', '+ x']);
@@ -18,7 +18,7 @@ describe('markSamples', () => {
 			[['a', 'b', 'c'], ['c', 'a', 'b'], 2],
 			[['a', 'b', 'c', 'd'], ['b', 'a', 'd', 'c'], 2],
 		]) {
-			const [older, newer] = markSamples([{ sample: before }, { sample: after }]).map(keptOf);
+			const [older, newer] = markSamples(before, after).map(keptOf);
 
 			assert.equal(older.length, kept);
 			assert.deepEqual(older, newer);
@@ -27,10 +27,7 @@ describe('markSamples', () => {
 
 	it('matches a long text from its start and its end, without comparing every line with every other', () => {
 		const long = (word) => Array.from({ length: 30_000 }, (_, index) => `${word} ${index}`);
-		const [older, newer] = markSamples([
-			{ sample: ['first', ...long('was'), 'last'] },
-			{ sample: ['first', ...long('now'), 'last'] },
-		]);
+		const [older, newer] = markSamples(['first', ...long('was'), 'last'], ['first', ...long('now'), 'last']);
 
 		for (const lines of [older, newer]) {
 			assert.deepEqual(
@@ -39,34 +36,43 @@ describe('markSamples', () => {
 			);
 		}
 
-		const [, added] = markSamples([{ sample: long('x') }, { sample: long('x').toSpliced(9, 0, 'new') }]);
+		const [, added] = markSamples(long('x'), long('x').toSpliced(9, 0, 'new'));
 
 		assert.deepEqual(
 			added.filter(({ change }) => change),
 			[{ text: 'new', change: 'added' }],
 		);
 	});
+});
 
-	it('marks nothing where the box is on one side only', () => {
-		assert.deepEqual(markSamples([{ sample: ['x'] }, null]), [[{ text: 'x' }], []]);
+describe('renderLines', () => {
+	it('writes each line with its sign, or with the same room where it has none', () => {
+		assert.equal(
+			renderLines([{ text: '  kept: <1>' }, { text: 'x', change: 'added' }]),
+			'<pre class="sample" translate="no">    kept: &lt;1&gt;\n<span class="added">+ x</span></pre>',
+		);
 	});
 });
 
-describe('renderSample', () => {
-	it('shows a sample once when it is the same, and nothing for a box without one', () => {
-		const same = { sample: ['  kept: <1>'] };
+describe('shortenSample', () => {
+	const linesOf = (...texts) => texts.map((text) => ({ text }));
 
-		assert.match(
-			renderSample('Input', { faces: [same, same] }),
-			/Same before and after<\/h4><pre class="sample" translate="no"> {4}kept: &lt;1&gt;</,
-		);
-		assert.equal(renderSample('Input', { faces: [{}, null] }), '');
+	it('keeps data that fits in a box as it is, and gives a box without data none', () => {
+		const lines = [{ text: 'a' }, { text: 'c', change: 'added' }];
+
+		assert.deepEqual(shortenSample(lines), lines);
+		assert.deepEqual(shortenSample(), []);
 	});
 
-	it('says where there was no data', () => {
-		assert.match(
-			renderSample('Input', { faces: [{}, { sample: ['x'] }] }),
-			/Before<\/h4><p class="muted">Nothing\.[\s\S]*After<\/h4>[\s\S]*<span class="added">\+ x</,
+	it('shows the first lines of longer data, and says that more follows', () => {
+		assert.deepEqual(shortenSample(linesOf(...'abcdefghi')), linesOf(...'abcdefg', '…'));
+		assert.deepEqual(shortenSample(linesOf(...'abcdefgh')), linesOf(...'abcdefgh'));
+	});
+
+	it('cuts a line that is wider than a box', () => {
+		assert.deepEqual(
+			shortenSample(linesOf('x'.repeat(80), '\u6f22'.repeat(40))),
+			linesOf(`${'x'.repeat(35)}…`, `${'\u6f22'.repeat(17)}…`),
 		);
 	});
 });

@@ -10,7 +10,8 @@ import { planArtifacts } from '../builders/plan.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { canColour, findSyntax } from '../core/colour/colour-code.mjs';
 import { UNWATCHED } from '../core/processes/memory.mjs';
-import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
+import { readDataFile, saveRun } from '../core/run-state.mjs';
+import { hidePersonal } from '../core/text/private-data.mjs';
 import { openCommits } from '../project/commits.mjs';
 import { completeApp } from '../project/detect-app.mjs';
 import { openDocs } from '../project/docs.mjs';
@@ -18,6 +19,7 @@ import { ensurePrepared, serveSide } from '../project/workspace.mjs';
 import { opensPage, settle } from '../pull-request/applicability.mjs';
 import { chooseScreen } from '../pull-request/screen.mjs';
 import { questionsAbout } from '../pull-request/subjects.mjs';
+import { personalIn, requireSynthetic } from '../pull-request/synthetic-data.mjs';
 import { addedFiles, checkData, coversOf } from '../pull-request/validate-data.mjs';
 import { drawRecord, fileNameOf } from '../records/draw.mjs';
 import { keysOf } from '../records/keys.mjs';
@@ -27,7 +29,7 @@ import { isKept, keep, readKept, recordOf, sumOf } from '../records/record.mjs';
  * One artifact of a run.
  *
  * @typedef {object} Result
- * @property {'draft' | 'ready' | 'skipped' | 'failed' | 'waiting' | 'stopped'} status How it went. A `draft` waits for its
+ * @property {'draft' | 'ready' | 'skipped' | 'failed' | 'stopped'} status How it went. A `draft` waits for its
  *     audit. One that is `stopped` was not made, because memory ran low.
  * @property {string} [key] Identifies the data it was made from.
  * @property {string} [measureKey] Identifies the part of that data on which its measurements rest.
@@ -94,7 +96,7 @@ function measuredBefore({ dir }, name, earlier, measureKey) {
 
 /** Says what to know about an artifact, in one line. */
 const describe = ({ summary, note }) =>
-	[summary, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ') || undefined;
+	hidePersonal([summary, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ')) || undefined;
 
 /** Finds the coloured words of the code on a page, and says what stays plain. */
 async function findColours(record, { dir }, { getFile, canColour: isInstalled, report }) {
@@ -116,6 +118,9 @@ async function findColours(record, { dir }, { getFile, canColour: isInstalled, r
 /** Keeps the record of an artifact, and draws its draft from that, after checking that it may be published. */
 async function draft(run, { name, form }, { measured, versions, served, video, review, covers, ...made }, services) {
 	const { dir } = run;
+
+	await requireSynthetic(services.commits, personalIn([form, measured, made.failures]), 'what the scripts recorded');
+
 	const plain = recordOf(name, { ...run, versions, served }, { form, measured });
 	const { syntax, isPlain } = await findColours(plain, run, services);
 	const record = keep(dir, name, { ...plain, pr: { ...plain.pr, syntax } });
@@ -150,7 +155,10 @@ async function draft(run, { name, form }, { measured, versions, served, video, r
 	};
 }
 
-/** Makes the draft of one artifact and returns how it went. A mistake in these scripts is reported as `failed`. */
+/**
+ * Makes the draft of one artifact and returns how it went. A mistake in these scripts is reported as `failed`. A reason can
+ * repeat what the project printed.
+ */
 async function attempt(step, earlier, services) {
 	const { memory } = services;
 
@@ -173,10 +181,10 @@ async function attempt(step, earlier, services) {
 		}
 
 		if (error instanceof CliError) {
-			return { status: 'skipped', reason: error.message, review: error.review };
+			return { status: 'skipped', reason: hidePersonal(error.message), review: error.review };
 		}
 
-		return { status: 'failed', reason: error.stack ?? String(error) };
+		return { status: 'failed', reason: hidePersonal(error.stack ?? String(error)) };
 	}
 }
 
@@ -215,13 +223,12 @@ function removeOthers(folder, results) {
  * Makes a draft of every artifact that the data describes, and opens their audit.
  *
  * @param {Record<string, any>} run The run, updated and saved.
- * @param {{ proceed?: boolean }} options Whether to go on after the pause at ten minutes.
  * @param {(line: string) => void} report Receives progress.
  * @param {object} [services] Replacements for GitHub, sites with documentation, the browser, the prepared commits, and
  *     the environment, and the watch on `memory`.
  * @returns {Promise<Record<string, Result>>} One result per artifact, in build order.
  */
-export async function build(run, { proceed = false }, report, services = {}) {
+export async function build(run, report, services = {}) {
 	const used = {
 		openBrowser,
 		ensurePrepared,
@@ -243,7 +250,7 @@ export async function build(run, { proceed = false }, report, services = {}) {
 		terms: data.terms ?? [],
 		sources,
 	};
-	const live = createLive(settings, used);
+	const live = createLive(settings, { ...used, commits });
 	const results = {};
 	let looks = [];
 
@@ -276,17 +283,12 @@ export async function build(run, { proceed = false }, report, services = {}) {
 
 			const measured = form.skip ? null : measuredBefore(run, name, earlier, keys.measureKey);
 
-			if (clock(run).pause && !proceed && !measured) {
-				results[name] = { status: 'waiting' };
-				continue;
-			}
-
 			if (!form.skip) {
 				report(`${measured ? 'Drawing' : 'Building'} ${name}...`);
 			}
 
 			results[name] = {
-				...(await attempt(step, measured, { ...used, getFile: commits.getFile, report })),
+				...(await attempt(step, measured, { ...used, commits, getFile: commits.getFile, report })),
 				...keys,
 				isRedrawn: Boolean(measured),
 			};

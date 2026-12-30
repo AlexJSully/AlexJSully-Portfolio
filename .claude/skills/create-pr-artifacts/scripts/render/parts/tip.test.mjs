@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openTestBrowser } from '../../test-support/browser.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { PULL } from '../../test-support/pull-request.mjs';
 import { renderPage } from '../page/page.mjs';
 
@@ -29,7 +29,7 @@ describe('the box beside something', () => {
 	const open = async (options = {}) => {
 		page = await browser.newPage({ viewport: { width: 700, height: 600 }, ...options });
 		page.setDefaultTimeout(5000);
-		await page.setContent(HTML);
+		await mountAsGitHub(page, HTML);
 	};
 	const box = () => page.locator('#preview');
 	const kind = () => page.getByRole('button', { name: 'Performance' });
@@ -93,5 +93,15 @@ describe('the box beside something', () => {
 		assert.equal(await box().isVisible(), false);
 		await page.locator('.dot').tap();
 		assert.match(await box().textContent(), /50 ms/);
+		await page.evaluate(() =>
+			document.body.append(
+				Object.assign(document.createElement('div'), {
+					id: 'beside',
+					style: 'position:fixed;left:0;bottom:0;width:90px;height:90px',
+				}),
+			),
+		);
+		await page.locator('#beside').tap();
+		assert.equal(await box().isVisible(), false);
 	});
 });

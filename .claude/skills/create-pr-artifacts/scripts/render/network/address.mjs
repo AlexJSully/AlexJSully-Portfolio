@@ -7,8 +7,11 @@ const MAX_VALUE = 48;
 /** The shortest start of a value that is worth leaving out. */
 const LEAST_SHARED = 12;
 
+/** A part of an address that a machine made, such as a hash: many letters and digits without a break. */
+const LONG_ID = /(?<![a-z\d])(?=[a-z]*\d)[a-z\d]{24,}(?![a-z\d])/gi;
+
 /** The parts of an address that only say which of many things it is: those with a digit, except a version such as `v1`. */
-const VARIABLE_PART = /(?<=[/=,…:\s])(?!v\d+(?:[/?]|$))(?=[a-z_-]*\d)[\w-]+/gi;
+const VARIABLE_PART = /(?<=[/=,…:\s])(?!v\d+(?:[/?]|$))(?=[a-z_-]*\d)[\w…-]+/gi;
 
 /** Returns an address without the parts that say which of many things it is. */
 export const shapeOf = (address) => address.replace(VARIABLE_PART, '*');
@@ -25,6 +28,9 @@ function decode(text) {
 		return text;
 	}
 }
+
+/** Leaves out the middle of each long part that a machine made. */
+const shortenIds = (path) => path.replace(LONG_ID, (id) => `${id.slice(0, 6)}…${id.slice(-4)}`);
 
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
 
@@ -72,8 +78,8 @@ function writeValue(value, others) {
 }
 
 /**
- * Names the address of each call. Of a query, only the fields that differ between the calls to one path are written, or all
- * of it when none does.
+ * Names the address of each call. A long id in its path is written without its middle. Of a query, only the fields that differ
+ * between the calls to one path are written, or its first 60 characters when none does.
  *
  * @param {{ service: string, method: string, path: string }[]} calls The calls of both commits.
  * @returns {(call: { service: string, method: string, path: string }) => string} Returns the name of a call's address.
@@ -93,7 +99,7 @@ export function nameAddresses(calls) {
 		const queries = queriesOf.get(keyOf(call));
 		const valuesOf = (name) => queries.map((fields) => fields.find((field) => field[0] === name)?.[1]);
 		const own = query.filter(([name]) => new Set(valuesOf(name)).size > 1);
-		const path = decode(start);
+		const path = shortenIds(decode(start));
 
 		if (query.length === 0) {
 			return path;

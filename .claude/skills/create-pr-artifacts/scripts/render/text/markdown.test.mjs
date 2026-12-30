@@ -24,6 +24,17 @@ describe('code in Markdown', () => {
 		cite('One[^why].');
 		assert.match(list()[0], /``` say ``@octocat`` twice ```/);
 	});
+
+	it('puts no full stop between what a source is and its words', () => {
+		const { cite, list } = createCitations(PULL, {
+			why: { ...SOURCES.retry, quote: 'retry()', about: 'After the change.' },
+			bare: { ...SOURCES.retry, quote: '', about: 'After the change.' },
+		});
+
+		cite('One[^why], two[^bare].');
+		assert.match(list()[0], /After the change: `` retry\(\) ``$/);
+		assert.match(list()[1], /After the change\.$/);
+	});
 });
 
 describe('fence and fold', () => {

@@ -1,114 +1,261 @@
-// Shows what goes into a flow of data and what comes out of it before and after the change, in the form that the data has.
-import { shownFace } from '../diagram/diagram.mjs';
-import { markSamples, renderLines, signLine } from '../diagram/sample.mjs';
-import { escapeHtml, scrollable } from '../text/html.mjs';
+// Tells what happens to each record from start to end: the synthetic data that goes in, then what comes out of each stage on
+// both commits, as the run printed it. The boxes of the diagram and the text beside it are written from the same outcomes.
+import { linesOf, linesOfFile } from '../../lib/runs/read-stages.mjs';
+import { fillLines } from '../diagram/box.mjs';
+import { renderBothSides } from '../diagram/focus.mjs';
+import { SAMPLE, markSamples, plainLines, shortenSample, signLine } from '../diagram/sample.mjs';
+import { renderFold } from '../parts/section.mjs';
+import { holdCode } from '../text/code.mjs';
+import { capitalize, escapeHtml, inlineCode } from '../text/html.mjs';
+import { COMMITS, STEPS, renderMark, sayWay } from './record-steps.mjs';
 
-/** A line that names a value, as in JSON, in YAML or in the head of a request. */
-const NAMED = /^(\s*(?:- )?)("[^"]+"|[\w$.-]+)(:(?:\s.*|))$/;
+/** The least share of the lines that goes in and that has to come out again, for a reader to follow the marks on the others. */
+const LEAST_KEPT = 0.5;
 
-/** The first line of a request, and that of an answer. */
-const MESSAGE = /^(?:(?:GET|POST|PUT|PATCH|DELETE|HEAD) \/\S*|(?:HTTP\/[\d.]+ )?[1-5]\d\d [A-Z]\w+)/;
+/** The sign of a place where unchanged lines are left out. */
+const GAP = { text: '…' };
 
-/** Style of the strip. */
-export const ENDS_STYLE = `
-.ends{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin:12px 0 16px}
-.ends>div{display:grid;gap:6px;align-content:start;min-width:0;padding:10px 12px;border:1px solid var(--line);border-top:3px solid var(--muted);border-radius:8px}
-.ends .ends-after{border-top-color:var(--fg)}
-.ends h3 span{color:var(--muted);font-weight:400}
-.ends :is(td,th){padding:3px 8px;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}
-.ends .sign{width:1ch;padding-right:0}
+/** Style of the records. */
+export const STORY_STYLE = `
+.story{display:grid;gap:14px;margin:16px 0 0;padding:0;list-style:none}
+.story>li{padding-top:10px;border-top:1px solid var(--line)}
+.story h3{font-size:15px}
+.story h4{margin:0 0 4px;font-size:13px}
+.story h4 span{color:var(--muted);font-weight:400}
+.way-of{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:6px}
+.told,.reads-in,.what-happens{display:grid;gap:4px}
+.leg{display:grid;grid-template-columns:132px repeat(2,minmax(0,1fr));gap:6px 18px}
+.leg>strong{color:var(--muted);font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.leg>.both{grid-column:span 2}
+.leg>.parts{padding:8px 10px;margin:-8px 0;border-radius:6px;background:var(--changed-bg)}
+.outcome+.data-in,.outcome+.reason,.reason+.data-in{margin-top:6px}
+.data-in{margin:0;padding:6px 8px;max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--inset);font-size:13px;line-height:1.6}
+.data-in .datum{display:grid;grid-template-columns:2ch minmax(0,1fr);white-space:pre-wrap;overflow-wrap:anywhere}
+.data-in .sign{display:block;width:auto;height:auto;background:none;font:inherit;font-weight:700}
+.data-in .added{color:var(--new)}.data-in .removed{color:var(--removed)}
+.reason{padding:6px 8px;border-left:3px solid var(--removed);background:var(--removed-bg);color:var(--fg);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.outcome .sign{display:inline-grid;vertical-align:middle}
+@media (max-width:760px){.leg{grid-template-columns:minmax(0,1fr);gap:8px}.leg>.both{grid-column:auto}.leg>.parts{margin:0}}
 `;
 
-/** A number whose digits are grouped by commas, such as `1,234`. */
-const GROUPED = /(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])/g;
-
 /**
- * Returns the cells of each line when all of them are the rows of one table.
+ * Renders data line by line, in the colours of its format.
  *
- * @param {string[]} texts The lines.
- * @returns {string[][] | null} The cells, or `null` for anything else.
+ * @param {import('../diagram/sample.mjs').SampleLine[]} lines The lines.
+ * @param {string} path The file that it is from, whose ending is the format.
+ * @returns {string} HTML.
  */
-function cellsOf(texts) {
-	for (const [separator, isPlain] of [
-		// Two of them are the "or" of code.
-		[/\s*(?<!\|)\|(?!\|)\s*/, () => true],
-		// A comma with a space after it, or beside a name or a bracket, is part of a sentence or of code.
-		[',', (text) => !/, |[:{}[\]()]/.test(text) && texts.some((other) => other.replace(GROUPED, '').includes(','))],
-	]) {
-		const rows = texts.map((text) => text.replace(/^\s*\|\s*|\s*\|\s*$/g, '').split(separator));
+function renderData(lines, path) {
+	const within = lines.map(({ text }) => text).join('\n');
+	const written = lines.map((line, index) => {
+		const text = holdCode({ path, line: index + 1, within }, escapeHtml(line.text));
+		const sign = signLine({ text: '', change: line.change }).trim();
 
-		if (
-			rows.length > 1 &&
-			rows[0].length > 1 &&
-			texts.every(isPlain) &&
-			rows.every((row) => row.length === rows[0].length)
-		) {
-			return rows;
-		}
-	}
-
-	return null;
-}
-
-/** Renders rows as a table, of which the first one names the columns. */
-function renderTable(rows, lines, name) {
-	const cells = rows.map((row, index) => {
-		const { change = '' } = lines[index];
-		const tag = index === 0 ? 'th' : 'td';
-
-		return `<tr${change && ` class="${change}"`}><td class="sign">${escapeHtml(signLine({ text: '', change: change || undefined }).trim())}</td>${row.map((cell) => `<${tag}>${escapeHtml(cell)}</${tag}>`).join('')}</tr>`;
+		return `<span class="datum"><span class="sign${line.change ? ` ${line.change}` : ''}">${sign}</span><span>${text || ' '}</span></span>`;
 	});
 
-	return `<div class="scroll"${scrollable(name)}><table>${cells.join('')}</table></div>`;
+	return `<pre class="data-in" translate="no" tabindex="0">${written.join('')}</pre>`;
 }
 
-/** Renders lines with the name of each value, and the first line of a request or an answer, in bold. */
-function renderNamed(lines) {
-	return renderLines(lines, (text, index) => {
-		if (index === 0 && MESSAGE.test(text)) {
-			return `<b>${escapeHtml(text)}</b>`;
+/** Marks what a stage does to a record, unless less than half of its lines stay. */
+function markStage(before, after) {
+	const [older, newer] = markSamples(before, after);
+	const kept = newer.filter(({ change }) => !change);
+
+	if (kept.length < before.length * LEAST_KEPT) {
+		return plainLines(after);
+	}
+
+	const lines = [];
+
+	for (const line of newer) {
+		while (older[0]?.change) {
+			lines.push(older.shift());
 		}
 
-		const [, indent, name, rest] = NAMED.exec(text) ?? [];
+		if (!line.change) {
+			older.shift();
+		}
 
-		return name ? `${indent}<b>${escapeHtml(name)}</b>${escapeHtml(rest)}` : escapeHtml(text);
+		lines.push(line);
+	}
+
+	return [...lines, ...older];
+}
+
+/** Returns the marked lines with one line around them, or all of them where none has a mark. */
+function keepChanged(lines) {
+	if (!lines.some(({ change }) => change)) {
+		return lines;
+	}
+
+	const isNear = (index) => lines.slice(Math.max(0, index - 1), index + 2).some(({ change }) => change);
+
+	return lines.flatMap((line, index) => {
+		if (isNear(index)) {
+			return line;
+		}
+
+		return index === 0 || isNear(index - 1) ? GAP : [];
 	});
 }
 
-/** Renders one version of a sample as a table when it is one, and as text otherwise. */
-function renderForm(lines, name) {
-	if (lines.length === 0) {
-		return '<p class="muted">Nothing.</p>';
+/** Says how often a record comes out, where that is more than once. */
+const sayTimes = (count) => (count > 1 ? `, ${count} times` : '');
+
+/** Returns the lines of a box that say what a stage does to a record: only what differs, or the reason why it stops. */
+function markBox({ is, count, reason, before, value }, key) {
+	const [sign, words] = STEPS[is];
+	const head = { text: `${sign} ${words}${sayTimes(count)}`.trim(), is };
+	const width = SAMPLE.characters;
+	const lines = {
+		altered: () => keepChanged(markStage(linesOf(before, key, width), linesOf(value, key, width))),
+		new: () => plainLines(linesOf(value, key, width)),
+		refused: () => plainLines(fillLines(reason.split(/\s+/), width, { isMonospace: true })),
+	}[is]?.();
+
+	return shortenSample([head, ...(lines ?? [])]);
+}
+
+/** Says what a stage of one commit does to a record, with the data where the stage alters or makes it. */
+function renderOutcome({ is, count, reason, before, value }, { key, path }) {
+	if (is === 'absent') {
+		return `<p class="muted">${STEPS.absent[1]}.</p>`;
 	}
 
-	const rows = cellsOf(lines.map(({ text }) => text));
+	const lines = {
+		altered: () => markStage(linesOf(before, key), linesOf(value, key)),
+		new: () => markSamples([], linesOf(value, key))[1],
+	}[is]?.();
+	const data = lines ? renderData(lines, path) : '';
+	const words = is === 'left' ? `${STEPS.left[1]}. The code gives no reason.` : STEPS[is][1];
 
-	return rows ? renderTable(rows, lines, name) : renderNamed(lines);
+	const said = `${renderMark(is)} ${words}${sayTimes(count)}`;
+	const told =
+		reason === undefined
+			? `<p class="outcome">${said}</p>`
+			: `<p class="outcome">${said}, in the words of the code:</p><p class="reason"><code translate="no">${escapeHtml(reason)}</code></p>`;
+
+	return `${told}${data}`;
 }
 
 /**
- * Renders what goes in and what comes out before and after.
+ * What each stage does to one record.
  *
- * @param {import('../diagram/diagram.mjs').Merged['nodes']} nodes The boxes.
- * @param {{ start: string, end: string }} [ends] The boxes where the data starts and ends, if the flow has them.
- * @returns {string} HTML, which is empty unless both boxes hold data.
+ * @typedef {Map<string, { label: string, html: [string, string], marks: [import('../diagram/sample.mjs').SampleLine[], import('../diagram/sample.mjs').SampleLine[]] }>} Outcomes
+ *     By the id of the stage: its name, and what a reader sees and what its box holds, each before and after the change.
  */
-export function renderStartToEnd(nodes, ends) {
-	const [start, end] = [ends?.start, ends?.end].map((id) => nodes.find((node) => node.id === id));
 
-	if (![start, end].every((node) => node?.faces.some((face) => face?.sample))) {
-		return '';
+/**
+ * Returns what each stage does to one record on both commits.
+ *
+ * @param {ReturnType<typeof import('../../lib/runs/read-stages.mjs').followRecords>[number]} record The record.
+ * @param {{ path: string, text: string } | undefined} input Its file, which a record that a stage makes does not have.
+ * @param {{ stages: { id: string, label: string }[], key: string }} run The stages, and the field that names a record.
+ * @returns {Outcomes} The outcomes.
+ */
+export function outcomesOf(record, input, { stages, key }) {
+	const outcomes = new Map();
+
+	for (const [index, { id, label }] of stages.entries()) {
+		const isStart = index === 0 && input;
+		const each = COMMITS.map(({ side }) => {
+			const step = record[side][id];
+
+			if (!step) {
+				return { html: '<p class="muted">There is no such place.</p>', marks: [] };
+			}
+
+			return isStart
+				? {
+						html: renderData(plainLines(linesOfFile(input)), input.path),
+						marks: shortenSample(plainLines(linesOfFile(input, SAMPLE.characters))),
+					}
+				: {
+						html: renderOutcome(step, { key, path: input?.path ?? 'data.json' }),
+						marks: markBox(step, key),
+					};
+		});
+
+		outcomes.set(id, {
+			label,
+			html: each.map(({ html }) => html),
+			marks: each.map(({ marks }) => marks),
+		});
 	}
 
-	const panel = (heading, node, lines, style = '') =>
-		`<div${style}><h3>${heading} <span>${escapeHtml(shownFace(node).label)}</span></h3>${renderForm(lines, heading)}</div>`;
-	const [earlierIn, laterIn] = markSamples(start.faces);
-	const [out, outNow] = markSamples(end.faces);
-	const isSameInput = [...earlierIn, ...laterIn].every(({ change }) => !change) && start.faces.every(Boolean);
+	return outcomes;
+}
 
-	return `<div class="ends">${
-		isSameInput
-			? panel('What goes in', start, laterIn)
-			: panel('What went in before', start, earlierIn) + panel('What goes in after', start, laterIn)
-	}${panel('What came out before', end, out)}${panel('What comes out after', end, outNow, ' class="ends-after"')}</div>`;
+/** Renders one part of a story, once where both commits give the same. */
+function renderLeg(word, [before, after]) {
+	const cells =
+		before === after
+			? `<div class="both"><h4><span>The same before and after</span></h4>${after}</div>`
+			: COMMITS.map(
+					({ when }, index) =>
+						`<div class="side parts"><h4>${capitalize(when)}</h4>${[before, after][index]}</div>`,
+				).join('');
+
+	return `<div class="leg"><strong>${word}</strong>${cells}</div>`;
+}
+
+/**
+ * Says why a record is there, and what is not in it.
+ *
+ * @param {{ why: string, lacks?: string[] } | undefined} input Its file.
+ * @returns {string} HTML.
+ */
+export function renderWhy(input) {
+	if (!input) {
+		return '<p class="muted">It is in no file. A stage made it.</p>';
+	}
+
+	const lacks = (input.lacks ?? []).map((field) => `\`${field}\``);
+
+	return `<div class="told"><p>${inlineCode(input.why)}</p>${lacks.length > 0 ? `<p><strong>Not in this record:</strong> ${inlineCode(lacks.join(', '))}</p>` : ''}</div>`;
+}
+
+/** Tells the way of one record under its verdict. One that both commits treat alike is closed at first. */
+function renderRecord({ record, input, outcomes }, index, stages) {
+	const legs = [...outcomes.values()].map(({ label, html }, place) =>
+		renderLeg(`${place === 0 && input ? 'Goes in as ' : ''}${inlineCode(label)}`, html),
+	);
+	const heading = `<h3>${index + 1}. <code translate="no">${escapeHtml(record.name)}</code>: ${sayWay(record, stages)}</h3>`;
+
+	return `<li>${renderFold(heading, `<div class="way-of">${renderWhy(input)}${legs.join('')}</div>`, { isOpen: !record.isAlike })}</li>`;
+}
+
+/** Says on which commit something is read that the other one has no box for. */
+const READ_ON = { base: ', only before the change', head: ', only after the change' };
+
+/**
+ * Shows something that the code reads beside the records.
+ *
+ * @param {{ label: string, path: string, text: string, why: string, only?: 'base' | 'head' }} read What is read.
+ * @returns {string} HTML.
+ */
+export const renderRead = (read) =>
+	`<div class="reads-in"><p class="muted">Read beside every record${READ_ON[read.only] ?? ''}:</p><h3>${inlineCode(read.label)}</h3><p>${inlineCode(read.why)}</p>${renderData(plainLines(linesOfFile(read)), read.path)}</div>`;
+
+/**
+ * Shows what happens to a record at one place, before and after the change.
+ *
+ * @param {string} name The record.
+ * @param {string} label The place.
+ * @param {[string, string]} html What happens on each commit.
+ * @returns {string} HTML.
+ */
+export const renderHere = (name, label, html) =>
+	`<div class="what-happens"><p><strong>What happens to <code translate="no">${escapeHtml(name)}</code> at ${inlineCode(label)}</strong></p>${renderBothSides(...html)}</div>`;
+
+/**
+ * Renders the way of every record as text, after what is read beside all of them.
+ *
+ * @param {{ told: { record: object, input?: object, outcomes: Outcomes }[], reads: Parameters<typeof renderRead>[0][], stages: { id: string }[] }} content
+ *     Each record with its file and what each stage does to it, what is read, and the stages.
+ * @returns {string} HTML.
+ */
+export function renderStory({ told, reads, stages }) {
+	return `${reads.map(renderRead).join('')}<ol class="story">${told.map((item, index) => renderRecord(item, index, stages)).join('')}</ol>`;
 }

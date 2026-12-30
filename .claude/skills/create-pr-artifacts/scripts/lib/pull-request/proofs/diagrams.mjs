@@ -1,6 +1,7 @@
 // Writes the diagrams of the data, and the tables of its records, as text, so that an auditor can compare each box, arrow
 // and field with the code.
-import { listOf } from '../forms/checker.mjs';
+import { COMMIT_OF, commandOn, listOf } from '../forms/checker.mjs';
+import { stagesOf } from '../forms/recorded.mjs';
 import { SHAPES } from '../shapes.mjs';
 import { cut, numberedLines } from './locate.mjs';
 
@@ -22,16 +23,15 @@ function diagramsOf(data) {
 }
 
 /** Says all that one box holds. */
-function describeBox({ label, shape, kind, detail, group, sample }, groups) {
+function describeBox({ label, shape, kind, detail, group }, groups) {
 	const frame = listOf(groups).find(({ id }) => id === group);
 	const about = [
 		SHAPES[shape]?.name.toLowerCase() ?? shape,
 		...(kind ? [kind] : []),
 		...(frame ? [`in "${frame.label}"`] : []),
 	];
-	const rows = listOf(sample).map((row) => `    ${row}`);
 
-	return [`- ${label} (${about.join(', ')})${detail ? `: ${detail}` : ''}`, ...rows].join('\n');
+	return `- ${label} (${about.join(', ')})${detail ? `: ${detail}` : ''}`;
 }
 
 /** Says what a diagram shows. */
@@ -40,18 +40,13 @@ function describe({ title, nodes, edges, groups }, side) {
 	const arrows = listOf(edges).map(
 		({ from, to, label }) => `- ${labels.get(from)} -> ${labels.get(to)}${label ? `: ${label}` : ''}`,
 	);
-	const hasSamples = nodes.some(({ sample }) => listOf(sample).length > 0);
-
 	const about = side
 		? `A diagram of the code ${side === 'base' ? 'before' : 'after'} the change.`
 		: `A drawing of the idea, "${title}".`;
-	const samples = side
-		? 'made-up data that has to be what the code makes of the data in the box before'
-		: 'made-up data';
 
 	return [
 		about,
-		`Boxes${hasSamples ? `, with ${samples}` : ''}:`,
+		'Boxes:',
 		...nodes.map((node) => describeBox(node, groups)),
 		...(arrows.length > 0 ? ['Arrows:', ...arrows] : ['No arrows.']),
 	].join('\n');
@@ -77,25 +72,77 @@ const IDEA = {
 /** What an auditor is told where the data names no code. */
 const NO_CODE = { name: 'No code', text: 'Nothing here names its code. Open the code and look for each part.' };
 
-/** Returns what the tables of the records state. */
-const proveRecords = ({ architecture = {} }) =>
-	listOf(architecture.data?.records).map(({ name, before, after }, index) => ({
-		path: `architecture.data.records[${index}]`,
-		text: [
-			`The fields of ${name}.`,
-			...describeFields('Before the change', before),
-			...describeFields('After it', after),
-		].join('\n'),
-		isCompound: true,
-		evidence: [NO_CODE],
-	}));
+/** Returns lines of a commit as evidence. */
+async function readLines(commits, side, name, { file, lines }) {
+	const content = await commits.getFile(side, file);
+
+	return {
+		name: `${name}: ${file}`,
+		text: cut(numberedLines(content, lines ?? [1, content.split('\n').length], 0), MAX_LINES),
+	};
+}
+
+/** Returns what the tables of the records state, with the code that defines each. */
+const proveRecords = ({ architecture = {} }, commits) =>
+	Promise.all(
+		listOf(architecture.data?.records).map(async ({ name, before, after }, index) => ({
+			path: `architecture.data.records[${index}]`,
+			text: [
+				`The fields of ${name}.`,
+				...describeFields('Before the change', before),
+				...describeFields('After it', after),
+			].join('\n'),
+			isCompound: true,
+			evidence: await Promise.all([
+				...(before ? [readLines(commits, 'base', 'Before the change', before)] : []),
+				...(after ? [readLines(commits, 'head', 'After it', after)] : []),
+			]),
+		})),
+	);
+
+/** Returns what the stages state: what the code does to the data at each box. */
+function proveStages({ architecture = {} }, commits) {
+	const { data } = architecture;
+
+	return Promise.all(
+		(data?.recorded ? stagesOf(data) : []).map(async ({ role, label, note, only, ...place }, index) => ({
+			path: `architecture.data.recorded.stages[${index}]`,
+			text: `The code at this place ${role === 'source' ? `takes in "${label}"` : `is the ${role} from which "${label}" comes`}${note ? `: ${note}` : ''}.`,
+			evidence: [await readLines(commits, only ?? 'head', label, place)],
+		})),
+	);
+}
+
+/** Returns what the page says of the program that sends the records, which could otherwise make up a result. */
+function proveProgram({ architecture = {} }) {
+	const { recorded } = architecture.data ?? {};
+
+	return recorded
+		? [
+				{
+					path: 'architecture.data.recorded.command',
+					text: `The program calls the project's own functions with the records of its files. Which record gets through, and why one is refused, comes from what these functions return. The program may add \`${recorded.key}\` to name a record, and may choose what it passes to these functions. It alters nothing else in what it prints.`,
+					evidence: [
+						{
+							name: 'The command',
+							text: ['before', 'after']
+								.map((side) => commandOn(recorded.command, COMMIT_OF[side]))
+								.join('\n'),
+						},
+						...listOf(recorded.files).map(({ path, text }) => ({ name: path, text })),
+					],
+				},
+			]
+		: [];
+}
 
 /**
  * Returns what each diagram and each table of fields states, with the code that the boxes name.
  *
  * @param {Record<string, any>} data The data, without a mistake in its form.
  * @param {import('../../project/commits.mjs').Commits} commits The two commits.
- * @returns {Promise<import('./proofs.mjs').Entry[]>} One entry for each diagram, then one for each record.
+ * @returns {Promise<import('./proofs.mjs').Entry[]>} One entry for each diagram, for each record and stage,
+ *     and for the program that sends records.
  */
 export async function proveDiagrams(data, commits) {
 	const diagrams = await Promise.all(
@@ -104,14 +151,7 @@ export async function proveDiagrams(data, commits) {
 				listOf(files).map(({ path: file, lines }) => ({ label, file, lines })),
 			);
 			const evidence = await Promise.all(
-				places.map(async ({ label, file, lines }) => {
-					const content = await commits.getFile(side, file);
-
-					return {
-						name: `${label}: ${file}`,
-						text: cut(numberedLines(content, lines ?? [1, content.split('\n').length], 0), MAX_LINES),
-					};
-				}),
+				places.map(({ label, ...place }) => readLines(commits, side, label, place)),
 			);
 
 			return {
@@ -123,5 +163,10 @@ export async function proveDiagrams(data, commits) {
 		}),
 	);
 
-	return [...diagrams, ...proveRecords(data)];
+	return [
+		...diagrams,
+		...(await proveRecords(data, commits)),
+		...(await proveStages(data, commits)),
+		...proveProgram(data),
+	];
 }

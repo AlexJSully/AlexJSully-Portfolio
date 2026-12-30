@@ -59,8 +59,30 @@ const SAY = {
 	press: (step) => `Press ${code(step.value)}${step.selector ? ` on ${nameTarget(step)}` : ''}`,
 	drag: sayDrag,
 	wait: ({ value }) => `Wait ${Number(value) / 1000} seconds`,
-	store: ({ value }) => `Store a made-up value for ${code(value.split('=')[0])}, and load the page again`,
+	store: ({ value }) => `Store a synthetic value for ${code(value.split('=')[0])}, and load the page again`,
 };
+
+/**
+ * Joins steps in a row that only wait, because a reader waits once.
+ *
+ * @param {import('./capture.mjs').Step[]} steps The steps.
+ * @returns {import('./capture.mjs').Step[]} The steps, with one wait in the place of several.
+ */
+export function joinWaits(steps) {
+	const joined = [];
+
+	for (const step of steps) {
+		const last = joined.at(-1);
+
+		if (step.action === 'wait' && last?.action === 'wait' && last.on === step.on) {
+			joined[joined.length - 1] = { ...last, value: String(Number(last.value) + Number(step.value)) };
+		} else {
+			joined.push(step);
+		}
+	}
+
+	return joined;
+}
 
 /** What is said of a step that only one size of a page needs. */
 const ONLY = { mobile: ' (phone only)', desktop: ' (desktop only)' };

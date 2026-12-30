@@ -11,8 +11,12 @@ const RECORDS = {
 			entries: [
 				{
 					covers: ['a'],
-					notice: 'safe',
+					notice: 'build',
 					where: 'The module',
+					find: 'one',
+					use: 'two',
+					calls: { before: 'one', after: 'two' },
+					ifNothing: 'The build fails.',
 					what: 'Names it.',
 					after: { name: 'two', signature: 'two', file: 'a.ts', lines: [2, 2] },
 				},

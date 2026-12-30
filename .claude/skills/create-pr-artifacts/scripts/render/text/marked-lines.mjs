@@ -1,5 +1,5 @@
 // Shows lines of code before and after as one short edit, with a sign on each line that goes or comes and a mark on the
-// words that differ.
+// words that differ where most of them stay.
 import { markSamples } from '../diagram/sample.mjs';
 import { dedent, holdCode } from './code.mjs';
 import { escapeHtml, scrollable } from './html.mjs';
@@ -12,9 +12,12 @@ export const LINES_STYLE = `
 .lines div::before{content:attr(data-sign);display:inline-block;width:18px;text-indent:0;font-weight:700}
 .lines .was{background:var(--removed-bg)}.lines .now{background:var(--new-bg)}
 .lines .was::before{color:var(--removed)}.lines .now::before{color:var(--new)}
-.lines mark{color:inherit;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;background:none}
-.lines .was mark{text-decoration-color:var(--removed)}.lines .now mark{text-decoration-color:var(--new)}
+.lines mark{padding:1px 0;border-radius:3px;color:inherit}
+.lines .was mark{background:var(--removed-mark)}.lines .now mark{background:var(--new-mark)}
 `;
+
+/** The least share of the words of both versions that stays, for a reader to follow the marks on the others. */
+const LEAST_KEPT = 0.5;
 
 /** How a line is shown: its class, its sign, and what a screen reader says before it. */
 const SIDES = {
@@ -24,7 +27,7 @@ const SIDES = {
 };
 
 /** Splits a text into words, signs, and the space between them. */
-const wordsOf = (text) => text.match(/\w+|\s+|[^\w\s]/g) ?? [];
+const wordsOf = (text) => text.match(/\w+|\s+|[^\w\s]/gu) ?? [];
 
 /**
  * Finds the words of two texts that differ.
@@ -34,7 +37,7 @@ const wordsOf = (text) => text.match(/\w+|\s+|[^\w\s]/g) ?? [];
  * @returns {{ before: { text: string, isChanged: boolean }[], after: { text: string, isChanged: boolean }[] }} Both in parts.
  */
 export function compareWords(before, after) {
-	const marked = markSamples([{ sample: wordsOf(before) }, { sample: wordsOf(after) }]);
+	const marked = markSamples(wordsOf(before), wordsOf(after));
 	const [was, now] = marked.map((words) => {
 		const parts = [];
 
@@ -56,7 +59,7 @@ export function compareWords(before, after) {
 
 /** Joins the lines of both versions into one list, in which what goes stands above what comes in its place. */
 function joinLines(before, after) {
-	const [older, newer] = markSamples([{ sample: before }, { sample: after }]);
+	const [older, newer] = markSamples(before, after);
 	const blocks = [];
 
 	while (older.length + newer.length > 0) {
@@ -92,10 +95,15 @@ function markWords(parts) {
 		.split('\n');
 }
 
-/** Returns the lines that go and that come in one place as HTML. Lines that share no word carry no marks. */
+/** Counts the words in some parts of a text. */
+const countWords = (parts) => parts.reduce((sum, { text }) => sum + (text.match(/[\p{L}\p{N}_]+/gu)?.length ?? 0), 0);
+
+/** Returns the lines that go and that come in one place as HTML, without marks where most of their words differ. */
 function writeBlock({ removed, added }) {
 	const { before, after } = compareWords(removed.join('\n'), added.join('\n'));
-	const isAlike = before.some(({ text, isChanged }) => !isChanged && /\w/.test(text));
+	const parts = [...before, ...after];
+	const kept = countWords(parts.filter(({ isChanged }) => !isChanged));
+	const isAlike = kept > 0 && kept >= countWords(parts) * LEAST_KEPT;
 
 	return isAlike
 		? { removed: markWords(before), added: markWords(after) }

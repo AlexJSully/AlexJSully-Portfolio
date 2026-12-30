@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { nameArrows, renderCarried, renderDataChanges, renderDataStep, renderLinkedStep } from './data-flow.mjs';
+import { nameArrows, renderCarried, renderDataChanges, renderDestinations, renderLinkedStep } from './data-flow.mjs';
 
 const RECORDS = [
 	{
@@ -9,7 +9,7 @@ const RECORDS = [
 		before: {
 			fields: [
 				{ name: 'id', type: 'int' },
-				{ name: 'mail', type: 'string', example: 'sam' },
+				{ name: 'mail', type: 'string' },
 				{ name: 'age', type: 'int' },
 				{ name: 'phone', type: 'string' },
 			],
@@ -38,7 +38,7 @@ const MERGED = {
 };
 
 describe('renderDataChanges', () => {
-	const html = renderDataChanges(MERGED, RECORDS);
+	const html = renderDataChanges(RECORDS);
 
 	it('says what happens to each field with a sign and a word', () => {
 		const said = [...html.matchAll(/<tr class="is-\w+"><th[^>]*>([^<]*)/g)].map(([, text]) => text);
@@ -47,6 +47,12 @@ describe('renderDataChanges', () => {
 		assert.match(html, /Event, a new record/);
 		assert.match(html, /User &lt;b&gt;/);
 	});
+
+	it('is not there without a record', () => assert.equal(renderDataChanges([]), ''));
+});
+
+describe('renderDestinations', () => {
+	const html = renderDestinations(MERGED, RECORDS);
 
 	it('lists each destination that is new or dropped, and no other', () => {
 		assert.match(html, />−<\/strong> User &lt;b&gt; no longer goes from api to log</);
@@ -59,7 +65,7 @@ describe('renderDataChanges', () => {
 		const listed = (...faces) => {
 			const edges = [[sent, sent], faces].map((pair) => ({ from: 'api', to: 'log', faces: pair }));
 
-			return renderDataChanges({ ...MERGED, edges }, RECORDS);
+			return renderDestinations({ ...MERGED, edges }, RECORDS);
 		};
 
 		assert.match(
@@ -75,58 +81,31 @@ describe('renderDataChanges', () => {
 	it('says nothing when only the way that data is read changes', () => {
 		const edges = [{ from: 'api', to: 'db', faces: [{}, {}] }];
 
-		assert.equal(renderDataChanges({ ...MERGED, edges }, []), '');
+		assert.equal(renderDestinations({ ...MERGED, edges }, []), '');
 	});
 
 	it('names an arrow that carries no record in general words', () => {
 		const edges = [{ from: 'api', to: 'db', faces: [null, { change: 'added' }] }];
 
-		assert.match(renderDataChanges({ ...MERGED, edges }, []), />\+<\/strong> Data now goes from api to db</);
-	});
-
-	it('says that the examples are made up, where there are any', () => {
-		assert.match(html, /such as sam[\s\S]*Made-up data<\/span> <span>The examples show the form of each field\./);
-		assert.ok(
-			!renderDataChanges(
-				MERGED,
-				[RECORDS[0], RECORDS[1]].map((record) => ({ ...record, before: null })),
-			).includes('Made-up data'),
-		);
+		assert.match(renderDestinations({ ...MERGED, edges }, []), />\+<\/strong> Data now goes from api to db</);
 	});
 });
 
-describe('the data at a step', () => {
-	const sampled = (id, before, after) => ({
-		id,
-		faces: [
-			{ label: id, sample: before },
-			{ label: id, sample: after },
-		],
-	});
-	const nodes = [sampled('file', ['a: 1'], ['a: 1']), sampled('check', ['found: 0'], ['found: <1>']), box('log')];
-	const step = (from, to) => ({ title: 'Check `a`', from, to, before: 'Finds none.', after: 'Finds it.' });
+describe('renderLinkedStep', () => {
+	const step = { title: 'Check `a`', from: 'api', to: 'db', before: 'Finds none.', after: 'Finds it.' };
 
-	it('shows what goes in and what comes out, with the lines that only one side has', () => {
-		const html = renderDataStep(step('file', 'check'), [MERGED.edges[2]], { nodes, records: RECORDS });
-
-		assert.match(html, /In file<[\s\S]*Same before and after<[\s\S]*In check</);
-		assert.match(html, /<span class="removed">− found: 0<\/span>[\s\S]*<span class="added">\+ found: &lt;1&gt;</);
-		assert.match(html, /Event/);
-	});
-
-	it('is shown beside a step of the parts, with a button that goes there', () => {
-		const html = renderLinkedStep(step('file', 'check'), 1, { view: 'data', nodes });
+	it('shows what happens to the record there, with a button that goes to that step', () => {
+		const html = renderLinkedStep(step, { view: 'data', index: 4, told: '<p>Refused</p>' });
 
 		assert.match(
 			html,
-			/In the data<\/span> Check <code translate="no">a<\/code>[\s\S]*found: 0[\s\S]*data-1[^>]*>See it in the data/,
+			/In the data<\/span> Check <code translate="no">a<\/code><\/h3><p>Refused<\/p>[\s\S]*data-4[^>]*>See it in the data/,
 		);
+		assert.ok(!html.includes('Finds'));
 	});
 
-	it('is told in words where neither box holds any', () => {
-		const html = renderLinkedStep(step('log', 'log'), 0, { view: 'data', nodes });
-
-		assert.match(html, /Finds none\.[\s\S]*Finds it\./);
+	it('is told in words where no run says it', () => {
+		assert.match(renderLinkedStep(step, { view: 'data', index: 0, told: '' }), /Finds none\.[\s\S]*Finds it\./);
 	});
 });
 

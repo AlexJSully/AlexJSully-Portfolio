@@ -10,10 +10,11 @@ describe('the form of a bug fix', () => {
 	it('says what is right, in the way that fits how it is played', async () => {
 		const { page: _, ...asked } = CASE;
 		const command = { ...asked, command: 'node cli.js' };
+		const { why } = CASE.expect;
 
-		assert.equal(await problemsWith({ cases: [{ ...command, expect: { has: 'total 3', exit: 0 } }] }), '');
+		assert.equal(await problemsWith({ cases: [{ ...command, expect: { has: 'total 3', exit: 0, why } }] }), '');
 		assert.equal(
-			await problemsWith({ cases: [{ ...asked, requests: [{ call: 'GET /a' }], expect: { status: 200 } }] }),
+			await problemsWith({ cases: [{ ...asked, requests: [{ call: 'GET /a' }], expect: { status: 200, why } }] }),
 			'',
 		);
 		assert.match(
@@ -28,6 +29,14 @@ describe('the form of a bug fix', () => {
 		assert.match(await problemsWith({ cases: [{ ...command, expect: { exit: '0' } }] }), /exit: must be a whole/);
 	});
 
+	it('names a source for what is right, which is not the run itself', async () => {
+		const problemsOfWhy = (why) => problemsWith({ cases: [{ ...CASE, expect: { shows: 'nav', why } }] });
+
+		assert.match(await problemsOfWhy(undefined), /expect\.why: needs text/);
+		assert.match(await problemsOfWhy('It has to open.'), /expect\.why: ends without a source/);
+		assert.match(await problemsOfWhy('It has to open.[^run]'), /expect\.why: ends without a source/);
+	});
+
 	it('reads the cause on the base commit and the fix on the head commit', async () => {
 		assert.match(
 			await problemsWith({ cause: { ...FIX.cause, lines: [1, 2] } }),
@@ -38,6 +47,14 @@ describe('the form of a bug fix', () => {
 			/fix\.file: gone\.ts is not in the head/,
 		);
 		assert.match(await problemsWith({ cause: { ...FIX.cause, text: '' } }), /cause\.text: needs text/);
+	});
+
+	it('shows the same stretch of a file before and after, so that no line looks added that is not', async () => {
+		assert.match(
+			await problemsWith({ fix: { ...FIX.fix, lines: [2, 2] } }),
+			/fix\.lines: starts or ends elsewhere than `cause\.lines`.* \[1, 1\] for `cause` and \[1, 2\] for `fix`/,
+		);
+		assert.equal(await problemsWith({ fix: { ...FIX.fix, file: 'user.ts', lines: [1, 1] } }), '');
 	});
 
 	it('names the test that guards it, or says that there is none', async () => {

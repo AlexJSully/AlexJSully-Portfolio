@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MARKER, partsOf, withoutMarkers } from '../../lib/core/text/markers.mjs';
+import { median } from '../../lib/measure/series.mjs';
 import { ownerOf } from '../../lib/project/docs-hosts.mjs';
 import { patternOf } from './glossary.mjs';
 import { SKILL_SOURCES, SKILL_TERMS } from './skill-terms.mjs';
 
 describe('SKILL_TERMS', () => {
-	for (const { term, simple, technical, example, madeUp } of SKILL_TERMS) {
+	for (const { term, simple, technical, example } of SKILL_TERMS) {
 		it(`explains "${term}" in three parts, the first of them without another term`, () => {
 			assert.ok([simple, technical, example].every((part) => withoutMarkers(part).trim().endsWith('.')));
-			assert.equal(typeof madeUp, 'boolean');
 			assert.doesNotMatch(simple, /`/);
 
 			for (const other of SKILL_TERMS) {
@@ -23,6 +23,28 @@ describe('SKILL_TERMS', () => {
 			}
 		});
 	}
+});
+
+describe('the examples of SKILL_TERMS', () => {
+	const numbersOf = (name) =>
+		[...SKILL_TERMS.find(({ term }) => term === name).example.matchAll(/\d+/g)].map(([number]) => Number(number));
+
+	it('gives the median and the mean that its numbers have', () => {
+		const [, , , middle, mean] = numbersOf('median');
+		const values = numbersOf('median').slice(0, 3);
+
+		assert.equal(middle, median(values));
+		assert.equal(mean, Math.round(values.reduce((sum, value) => sum + value, 0) / values.length));
+	});
+
+	it('gives the time that a frame has at its rate', () => {
+		const [rate, ms] = numbersOf('frame rate');
+
+		assert.equal(ms, Math.round(1000 / rate));
+	});
+
+	it('shows a short name that a commit can have', () =>
+		assert.match(SKILL_TERMS.find(({ term }) => term === 'commit').example, /`[\da-f]{7}`/));
 });
 
 describe('SKILL_SOURCES', () => {

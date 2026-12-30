@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { changedFiles, renderFiles, renderSizes } from './sizes.mjs';
+import { SIZES_STYLE, changedFiles, renderFiles, renderSizes } from './sizes.mjs';
 
 describe('changedFiles', () => {
 	it('lists added, removed and resized files, the largest change first', () => {
@@ -58,6 +58,11 @@ describe('renderSizes', () => {
 		assert.equal(html.match(/9\.00 MB/g).length, 4);
 		assert.match(html, /id="unit-gzip" aria-label="Size of the files: Compressed"/);
 		assert.match(html, /id="unit-raw" aria-label="Size of the files: Uncompressed"/);
+	});
+
+	it('outlines the bar before the change and fills the one after it', () => {
+		assert.match(SIZES_STYLE, /\.bar--base\{[^}]*border:2px solid var\(--older\)[^}]*\}/);
+		assert.doesNotMatch(/\.bar--base\{[^}]*\}/.exec(SIZES_STYLE)[0], /background:var\(--older\)/);
 	});
 
 	it('draws both commits on one scale, and colours each kind by how it changed', () => {
