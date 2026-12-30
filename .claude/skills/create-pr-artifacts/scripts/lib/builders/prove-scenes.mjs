@@ -3,7 +3,7 @@ import { compareLooks, compareText, playOnce } from '../browser/compare-scenes.m
 import { FILMED } from '../browser/record-scenes.mjs';
 import { isAimed } from '../browser/same-start.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { code } from '../core/code-span.mjs';
+import { code } from '../core/text/code-span.mjs';
 import { isElsewhere } from '../pull-request/screen.mjs';
 import { prepareScenes } from './prepare-scenes.mjs';
 import { findElsewhere } from './try-screens.mjs';
@@ -94,7 +94,7 @@ function requireSameInput(scenes, base, head) {
 		const more = other.length > MOST_NAMED ? ` and ${other.length - MOST_NAMED} more` : '';
 
 		throw new CliError(
-			`${nameOf(scenes, index)} shows files that are not the same on the base commit (${named.join(', ')}${more}), so a difference after it says nothing about the change. Give the demo its own copy of the input in \`files\`, in a folder that neither commit has`,
+			`${nameOf(scenes, index)} shows files that are not the same on the base commit (${named.join(', ')}${more}), so a difference after it says nothing about the change. Give the demo its own copy of the input in \`files\`, in a folder that neither commit has. Let \`prepare\` write no time and no full path into it`,
 		);
 	}
 }

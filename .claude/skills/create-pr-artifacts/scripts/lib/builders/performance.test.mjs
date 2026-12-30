@@ -5,9 +5,10 @@ import { after, before, describe, it } from 'node:test';
 import { APP, OPEN, startExample } from '../../test-support/example-site.mjs';
 import { FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
+import { makePage } from '../../test-support/recorded.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { pageProblems } from '../core/guard.mjs';
-import { buildPerformance, describeDoubt } from './performance.mjs';
+import { pageProblems } from '../core/text/guard.mjs';
+import { describeDoubt, measurePerformance } from './performance.mjs';
 
 const METHOD = { calls: 'The `main` function.', input: 'No data.', perRun: 'Starts once.', leavesOut: 'Nothing.' };
 
@@ -19,6 +20,9 @@ before(async () => {
 });
 
 after(() => stop());
+
+/** Measures what a form asks for, and draws the page. */
+const make = (used, form) => makePage('performance', used.run, form, measurePerformance(used, form));
 
 describe('describeDoubt', () => {
 	const same = { base: [5, 6, 7], head: [6, 7, 8] };
@@ -36,7 +40,7 @@ describe('describeDoubt', () => {
 		assert.deepEqual(describeDoubt({ name: 'One', control: 'Costs the same.' }, [same]), []));
 });
 
-describe('buildPerformance', () => {
+describe('measurePerformance', () => {
 	const none = { ...APP, kind: 'none' };
 
 	it('measures sizes, speed and memory of a page, and notes what it could not measure', async () => {
@@ -45,19 +49,31 @@ describe('buildPerformance', () => {
 			{ name: 'Answer', request: '/', ...METHOD },
 		];
 		const page = { path: '/', steps: OPEN, input: 'One menu.', leavesOut: 'The canvas.' };
-		const { html, summary } = await buildPerformance(live, { note: 'Adds a link.', page, timing });
+		const { text, summary } = await make(live, { note: 'Adds a link.', page, timing });
 
-		assert.deepEqual(pageProblems(html), []);
-		assert.match(html, /First load of <code translate="no">\/<\/code>/);
+		assert.deepEqual(pageProblems(text), []);
+		assert.match(text, /First load of <code translate="no">\/<\/code>/);
 		assert.match(
 			summary,
 			/^Answer: Response time .*, Response size .*; The page `\/`: Largest contentful paint .*, JavaScript memory .*; compressed built files .*; compressed first load /,
 		);
-		assert.match(html, /Click <code translate="no">button<\/code>/);
-		assert.match(html, /One menu\.[\s\S]*5 runs of each commit/);
-		assert.match(html, /headless Chromium \d+/);
-		assert.match(html, /Up to 10 <code translate="no">GET \/<\/code> requests/);
-		assert.match(html, /&quot;Fail&quot; was not measured: .* exited with code 3 on the base commit/);
+		assert.match(text, /Click <code translate="no">button<\/code>/);
+		assert.match(text, /One menu\.[\s\S]*5 runs of each commit/);
+		assert.match(text, /Up to 10 <code translate="no">GET \/<\/code> requests/);
+		assert.match(text, /&quot;Fail&quot; was not measured: .* exited with code 3 on the base commit/);
+	});
+
+	it('gives up at the first error after everything was stopped, and blames no command for it', async () => {
+		const run = { ...live.run, app: none };
+		const timing = [
+			{ name: 'Count', command: 'node -p 1', ...METHOD },
+			{ name: 'Fail', command: 'node -e "process.exit(3)"', ...METHOD },
+		];
+
+		await assert.rejects(
+			measurePerformance({ ...live, run, isStopped: () => true }, { note: 'x', timing }),
+			/exited with code 3/,
+		);
 	});
 
 	it('keeps the output of a program out of the page when it served nothing', async () => {
@@ -68,30 +84,30 @@ describe('buildPerformance', () => {
 			{ name: 'Count', command: 'node -p "process.cwd()"', ...METHOD },
 			{ name: 'Ask', request: '/', ...METHOD },
 		];
-		const { html, summary } = await buildPerformance({ ...live, urlOf }, { note: 'x', timing });
+		const { text, summary } = await make({ ...live, urlOf }, { note: 'x', timing });
 
-		assert.match(html, /No page was measured: .* did not serve a page on the base commit\./);
-		assert.ok(!html.includes('record 42'));
+		assert.match(text, /No page was measured: .* did not serve a page on the base commit\./);
+		assert.ok(!text.includes('record 42'));
 		assert.match(summary, /No page was measured/);
 	});
 
 	it('hides a secret variable of the application in what a command printed', async () => {
 		const run = { ...live.run, app: { ...none, env: { DB_TOKEN: FAKE_SECRET } } };
 		const timing = [{ name: 'Connect', command: `node -p "'with ' + process.env.DB_TOKEN"`, ...METHOD }];
-		const { html } = await buildPerformance({ ...live, run }, { note: 'x', timing });
+		const { text } = await make({ ...live, run }, { note: 'x', timing });
 
-		assert.match(html, /Both commits:<\/p><pre class="block" translate="no">with \[REDACTED\]<\/pre>/);
-		assert.ok(!html.includes(FAKE_SECRET));
+		assert.match(text, /Both commits:<\/p><pre class="block"[^>]*>with \[REDACTED\]<\/pre>/);
+		assert.ok(!text.includes(FAKE_SECRET));
 	});
 
 	it('measures no page and serves nothing when the change asks only for a command', async () => {
 		const print = "console.log('measure Queries: ' + (process.cwd().endsWith('base') ? 9 : 1) + ' count')";
 		const timing = [{ name: 'Report', command: `node -e "${print}"`, ...METHOD }];
 		const urlOf = () => assert.fail('nothing should be served');
-		const { html, summary } = await buildPerformance({ ...live, urlOf }, { note: 'x', timing });
+		const { text, summary } = await make({ ...live, urlOf }, { note: 'x', timing });
 
-		assert.match(summary, /^Report: Queries 9 → 1; compressed built files /);
-		assert.ok(!html.includes('First load') && !html.includes('contentful paint'));
+		assert.match(summary, /^Report: Queries 9 → 1 \(89% less\); compressed built files /);
+		assert.ok(!text.includes('First load') && !text.includes('contentful paint'));
 	});
 
 	it('returns the behaviours that it measured, without those of a command that failed', async () => {
@@ -100,23 +116,23 @@ describe('buildPerformance', () => {
 			{ name: 'Fail', command: 'node -e "process.exit(3)"', ...METHOD, covers: ['lost'] },
 		];
 
-		assert.deepEqual((await buildPerformance(live, { note: 'x', timing })).covers, ['batch']);
+		assert.deepEqual((await make(live, { note: 'x', timing })).covers, ['batch']);
 	});
 
 	it('measures the first page when nothing else is asked for', async () => {
-		const { html, summary } = await buildPerformance(live, { note: 'x', timing: [] });
+		const { text, summary } = await make(live, { note: 'x', timing: [] });
 
-		assert.match(html, /First load of <code translate="no">\/<\/code>/);
+		assert.match(text, /First load of <code translate="no">\/<\/code>/);
 		assert.match(summary, /The page `\/`: Largest contentful paint /);
 	});
 
 	it('measures the page on the screen that the change is shown on, and says so', async () => {
 		const run = { ...live.run, screen: { show: 'phone', reason: 'x', isOnly: false } };
-		const { html } = await buildPerformance({ ...live, run }, { note: 'x', timing: [] });
+		const { text } = await make({ ...live, run }, { note: 'x', timing: [] });
 
-		assert.match(html, /empty cache, at 390 by 844, as on a phone/);
-		assert.match(html, /headless browser at 390 by 844, as on a phone\./);
-		assert.doesNotMatch(html, /1280 by 800/);
+		assert.match(text, /empty cache, at 390 by 844, as on a phone/);
+		assert.match(text, /headless browser at 390 by 844, as on a phone\./);
+		assert.doesNotMatch(text, /1280 by 800/);
 	});
 
 	it('leaves out sizes that are the same when something else was measured', async () => {
@@ -128,9 +144,9 @@ describe('buildPerformance', () => {
 			writeFileSync(join(live.run.dir, side, 'media', 'a.js'), 'x');
 		}
 
-		const { html, summary } = await buildPerformance({ ...live, run }, { note: 'x', timing });
+		const { text, summary } = await make({ ...live, run }, { note: 'x', timing });
 
-		assert.ok(!html.includes('Built files') && !summary.includes('built files'));
+		assert.ok(!text.includes('Built files') && !summary.includes('built files'));
 	});
 
 	it('misses no built files in a project that builds nothing, once a command was measured', async () => {
@@ -138,7 +154,7 @@ describe('buildPerformance', () => {
 		const summaryOf = async (build) => {
 			const app = { ...APP, kind: 'node', outputDir: 'nowhere', build };
 
-			return (await buildPerformance({ ...live, run: { ...live.run, app } }, { note: 'x', timing })).summary;
+			return (await make({ ...live, run: { ...live.run, app } }, { note: 'x', timing })).summary;
 		};
 
 		assert.doesNotMatch(await summaryOf(null), /No folder of built files/);
@@ -147,12 +163,12 @@ describe('buildPerformance', () => {
 
 	it('still measures what was asked for once the run has used its time, with the fewest runs', async () => {
 		const late = { ...live, mayContinue: () => false };
-		const { html } = await buildPerformance(late, {
+		const { text } = await make(late, {
 			note: 'x',
 			timing: [{ name: 'Start', command: 'node -e 0', ...METHOD }],
 		});
 
-		assert.match(html, /<h3>Start<\/h3>[\s\S]*5 runs of each commit/);
+		assert.match(text, /<h3>Start<\/h3>[\s\S]*5 runs of each commit/);
 	});
 
 	it('measures the commands of a project without a page, and serves nothing', async () => {
@@ -162,14 +178,14 @@ describe('buildPerformance', () => {
 			{ name: 'Count', command: 'node -p "process.cwd()"', ...METHOD, inputFiles: ['index.html', 'no.json'] },
 			{ name: 'Ask', request: '/', ...METHOD },
 		];
-		const { html, summary } = await buildPerformance({ ...live, run, urlOf }, { note: 'x', timing });
+		const { text, summary } = await make({ ...live, run, urlOf }, { note: 'x', timing });
 
 		assert.match(summary, /^Count: Time /);
-		assert.match(html, /index\.html<\/code><\/a>, [\d.]+ k?B before, [\d.]+ k?B after/);
-		assert.match(html, /no\.json<\/code><\/a>, absent/);
-		assert.match(html, /Both commits:<\/p><pre class="block" translate="no">\.<\/pre>/);
-		assert.ok(!html.includes('First load') && !html.includes('level 9'));
-		assert.match(html, /&quot;Ask&quot; was not measured, because the project started no server/);
+		assert.match(text, /index\.html<\/code><\/a>, [\d.]+ k?B before, [\d.]+ k?B after/);
+		assert.match(text, /no\.json<\/code><\/a>, absent/);
+		assert.match(text, /Both commits:<\/p><pre class="block"[^>]*>\.<\/pre>/);
+		assert.ok(!text.includes('First load') && !text.includes('level 9'));
+		assert.match(text, /&quot;Ask&quot; was not measured, because the project started no server/);
 	});
 
 	it('measures a page that only the scene serves, and says when nothing serves the page it is asked for', async () => {
@@ -183,8 +199,8 @@ describe('buildPerformance', () => {
 		const timing = [{ name: 'Count', command: 'node -e 0', ...METHOD }];
 		const unserved = { ...live, run: { ...live.run, app: none } };
 		const [measured, missed] = [
-			await buildPerformance(own, { note: 'x', page }),
-			await buildPerformance(unserved, { note: 'x', page, timing }),
+			await make(own, { note: 'x', page }),
+			await make(unserved, { note: 'x', page, timing }),
 		];
 
 		assert.match(measured.summary, /The page `\/`: Largest contentful paint /);
@@ -199,10 +215,7 @@ describe('buildPerformance', () => {
 		const page = { path: '/map.html', steps: [DRAG], input: 'One map.', leavesOut: 'The menu.' };
 		const timing = [{ name: 'Count', command: 'node -e 0', ...METHOD }];
 
-		await assert.rejects(
-			buildPerformance({ ...live, run }, { note: 'x', page, timing }),
-			/do not start from the same view/,
-		);
+		await assert.rejects(make({ ...live, run }, { note: 'x', page, timing }), /do not start from the same view/);
 	});
 
 	it('makes no page when nothing could be measured, and says why', async () => {
@@ -210,7 +223,7 @@ describe('buildPerformance', () => {
 		const timing = [{ name: 'Fail', command: 'node -e "process.exit(3)"', ...METHOD }];
 
 		await assert.rejects(
-			buildPerformance({ ...live, run }, { note: 'x', timing }),
+			make({ ...live, run }, { note: 'x', timing }),
 			/nothing was timed\. "Fail" was not measured: .* exited with code 3 on the base commit/,
 		);
 	});

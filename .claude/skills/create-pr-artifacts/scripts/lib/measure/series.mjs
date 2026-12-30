@@ -8,12 +8,14 @@ import { CliError } from '../core/cli-error.mjs';
  * @property {string} group What was measured, with code in backticks.
  * @property {string} name The figure, such as `Time`.
  * @property {string} about What the figure is.
- * @property {'ms' | 'bytes' | 'count' | 'fps' | 'score'} unit Unit of every value.
+ * @property {'ms' | 'simulated ms' | 'bytes' | 'count' | 'fps' | 'score'} unit Unit of every value. `simulated ms` is time that
+ *     passes only inside a simulation.
  * @property {'less' | 'more' | 'neither'} [better] Which direction is an improvement; `less` when left out.
  * @property {number[]} base One value per counted run of the base commit.
  * @property {number[]} head One value per counted run of the head commit.
  * @property {{ base: [number, number][], head: [number, number][] }} [trace] The course of one run of each commit, as times in
  *     milliseconds with their values.
+ * @property {boolean} [isOwn] Whether the measured command printed it, and nothing outside measured it.
  * @property {boolean} [around] Whether it covers a whole command that also reports figures of its own.
  */
 
@@ -37,7 +39,15 @@ export async function onCommit(side, measure) {
 	try {
 		return await measure();
 	} catch (error) {
-		throw error instanceof CliError ? new CliError(`${error.message} on the ${side} commit`) : error;
+		if (!(error instanceof CliError)) {
+			throw error;
+		}
+
+		// What a program printed stands below the first line.
+		const [first, ...printed] = error.message.split('\n');
+		const named = `${first.replace(/:$/, '')} on the ${side} commit${printed.length > 0 ? ':' : ''}`;
+
+		throw new CliError([named, ...printed].join('\n'));
 	}
 }
 

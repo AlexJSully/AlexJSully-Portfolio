@@ -42,7 +42,7 @@ export const change = {
 		`\`behaviours\` holds 1 to ${MAX_BEHAVIOURS}. Each is one concrete \`situation\`, such as a certain input, setting or action, in which the result differs: \`before\` and \`after\` say what comes out, in up to ${MAX_RESULT} characters each. For a speed-up they say what is done less often, and for code that only moves, which part does the work. Name a situation precisely enough to set it up: "an archive with a drafts folder beside package", never "various archives". \`id\` is a short name, and \`files\` holds up to ${MAX_FILES} changed files that make the difference.`,
 		`\`example\` is one made-up case, in up to ${MAX_TEXT} characters, that shows as many of the behaviours as one case can. The artifacts share it.`,
 		'`publicChanges` names, as the code spells them, what others outside this project already call, type, set or read and the change removes, renames or alters: a function of a library, an endpoint, a command, an option, a setting, a field of a file. Add what is new only when they now have to give it. Write [] when there is none, as for a page or a game.',
-		'`calls` names each service or address whose HTTP calls change: whether, how often, in which order, or how many at once they are made, what is sent, how long the caller waits, or what follows a failure. `data` names the data that the change reads, alters, filters, checks, joins, stores or sends in another way. `fixes` says in one sentence what went wrong before, when the change repairs that. Each decides whether its artifact is offered, so write [] or "" where nothing of the kind changes.',
+		'`calls` names each service or address whose HTTP calls change: whether, how often, in which order, or how many at once they are made, what is sent, whether the caller pauses before it tries again, or what follows a failure. `data` names the data that the change reads, alters, filters, checks, joins, stores or sends in another way. `fixes` says in one sentence what went wrong before, when the change repairs that. Each decides whether its artifact is offered, so write [] or "" where nothing of the kind changes.',
 		SCREEN_RULE,
 		'Take all of it from the diff, and use the description, the commits, the issues, the documentation and the tests to understand the diff. Where they disagree, the diff is right.',
 	],
@@ -125,13 +125,16 @@ export function behaviourIds(data) {
  * @param {{ behaviours: unknown[] }} context The ids that the change has.
  * @param {string} kind What the part is, such as `a measurement`.
  */
-export function checkScope(check, { covers, control }, path, context, kind) {
+export function checkScope(check, { covers, control, ...part }, path, context, kind) {
 	if (control === undefined) {
 		checkCovers(check, covers, `${path}.covers`, context);
 	} else if (covers !== undefined) {
 		check.add(`${path}.control`, `is for ${kind} that shows no behaviour; leave out \`covers\` or \`control\``);
 	} else {
-		check.text(control, `${path}.control`, MAX_CONTROL);
+		check.statement(control, `${path}.control`, MAX_CONTROL, {
+			beside: [{ form: part }],
+			about: part.title ?? part.name,
+		});
 	}
 }
 

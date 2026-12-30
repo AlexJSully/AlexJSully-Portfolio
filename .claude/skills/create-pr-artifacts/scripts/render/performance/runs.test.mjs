@@ -10,23 +10,36 @@ describe('renderFigures', () => {
 		const html = renderFigures(GROUP, [series([50, 60, 70], [80, 90, 100])]);
 
 		assert.equal(html.match(/<i /g).length, 6);
-		assert.match(html, /--x:100\.0%" title="100 ms"/);
-		assert.match(html, /--x:50\.0%" title="50 ms"/);
-		assert.match(html, /class="figure tone--bad"/);
-		assert.match(html, /<h2>Parse <code translate="no">a &lt;b&gt;<\/code><\/h2>/);
+		assert.match(html, /--x:100\.0%" data-tip="After, run 3 of 3: 100 ms"/);
+		assert.match(html, /--x:50\.0%" data-tip="Before, run 1 of 3: 50 ms"/);
+		assert.match(html, /class="figure tone--worse"/);
+		assert.match(html, /<h2>Every run: Parse <code translate="no">a &lt;b&gt;<\/code><\/h2>/);
+	});
+
+	it('writes each run with the digits that tell the two commits apart, in the chart and in the table', () => {
+		const close = [series([17.4, 17.5], [16.5, 16.6])];
+
+		assert.match(renderFigures(GROUP, close), /data-tip="Before, run 1 of 2: 17\.4 ms"/);
+		assert.match(renderTable(close), /<td>17\.4 ms, 17\.5 ms<\/td><td>16\.5 ms, 16\.6 ms<\/td>/);
 	});
 
 	it('puts the verdict and the values beside the dots, and a range where the runs support no difference', () => {
 		const html = renderFigures(GROUP, [series([20, 22], [10, 12]), series([5, 9], [6, 8], { name: 'Wait' })]);
 
-		assert.match(html, /<h3>Time<\/h3><span class="chip chip--green">▼ 48% less<.*<span>21 ms<.*<strong>11 ms</);
-		assert.match(html, /<h3>Wait<\/h3><span class="chip">no clear.*<span>5 ms to 9 ms<.*<strong>6 ms to 8 ms</);
+		assert.match(
+			html,
+			/<h3>Time<\/h3><span class="chip chip--better"><span class="sign" aria-hidden="true">▼<\/span>40% to 55% less<.*<span>21 ms<.*<strong>11 ms</,
+		);
+		assert.match(
+			html,
+			/<h3>Wait<\/h3><span class="chip chip--fact">no clear.*<span>5 ms to 9 ms<.*<strong>6 ms to 8 ms</,
+		);
 	});
 
-	it('folds the whole program away when it also reports figures of its own', () => {
+	it('sets the whole program apart when it also reports figures of its own', () => {
 		const html = renderFigures(GROUP, [series([5], [4]), series([50], [40], { around: true })]);
 
-		assert.match(html, /5 ms[\s\S]*<summary>Show the whole program[\s\S]*50 ms/);
+		assert.match(html, /5 ms[\s\S]*<summary>The whole program[\s\S]*50 ms/);
 		assert.ok(!renderFigures(GROUP, [series([50], [40], { around: false })]).includes('whole program'));
 	});
 

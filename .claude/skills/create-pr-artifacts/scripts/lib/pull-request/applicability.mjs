@@ -25,7 +25,10 @@ const KINDS = [
 		'test',
 		/(?:^|\/)(?:tests?|__tests__|e2e|cypress|spec|fixtures|__fixtures__|testdata|__mocks__)\/|[._-](?:test|spec|cy|stories)\.|_test\.\w+$|(?:^|\/)test_[^/]+\.py$|[a-z\d]Tests?\.(?:cs|fs|java|kts?|scala|groovy|swift|php)$|Tests\//,
 	],
-	['docs', /\.(?:md|mdx|rst|adoc|txt)$|(?:^|\/)(?:LICENSE|CHANGELOG)(?:-\w+)?$/i],
+	[
+		'docs',
+		/\.(?:md|mdx|rst|adoc)$|(?<!(?:^|\/)(?:(?:requirements|constraints)[^/]*|requirements\/[^/]+|CMakeLists))\.txt$|(?:^|\/)(?:LICENSE|CHANGELOG)(?:-\w+)?$/i,
+	],
 	['tooling', /(?:^|\/)\.[^/]+/],
 	[
 		'ui',
@@ -38,7 +41,7 @@ const KINDS = [
 	],
 	[
 		'manifest',
-		/(?:^|\/)(?:package\.json|requirements\.txt|pyproject\.toml|Cargo\.toml|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|Gemfile|composer\.json)$/,
+		/(?:^|\/)(?:package\.json|(?:requirements|constraints)[^/]*\.txt|requirements\/[^/]+\.txt|CMakeLists\.txt|pyproject\.toml|Cargo\.toml|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|Gemfile|composer\.json)$/,
 	],
 	[
 		'source',

@@ -1,20 +1,26 @@
 // The data file that a model fills in: its blank form, its rules, and the check that reports every mistake at once.
-import { privateValueProblems } from '../core/guard.mjs';
+import { ASKED } from '../../render/page/origin.mjs';
+import { privateValueProblems } from '../core/text/guard.mjs';
+import { openDocs } from '../project/docs.mjs';
 import { architecture } from './forms/architecture.mjs';
 import { bugFix } from './forms/bug-fix.mjs';
 import { COVERS_RULE, behaviourIds, change } from './forms/change.mjs';
 import { Checker, checkCommand, checkEnv, isInside, listOf } from './forms/checker.mjs';
+import { numbersInCode } from './forms/claims.mjs';
 import { codeTour } from './forms/code-tour.mjs';
 import { contract } from './forms/contract.mjs';
 import { demo } from './forms/demo.mjs';
 import { network } from './forms/network.mjs';
 import { performance } from './forms/performance.mjs';
 import { recorded } from './forms/recorded.mjs';
-import { scene, thingsOf } from './forms/scene.mjs';
+import { scene, setupOf, thingsOf } from './forms/scene.mjs';
+import { sources } from './forms/sources.mjs';
+import { terms } from './forms/terms.mjs';
 import { visualDiff } from './forms/visual-diff.mjs';
+import { prove } from './proofs/proofs.mjs';
 
 /** The name of a model, a tool or an effort level, which leaves no room for a sentence. */
-const MODEL_NAME = /^[\p{L}\d][\p{L}\d .:()/_-]{0,59}$/u;
+export const MODEL_NAME = /^[\p{L}\d][\p{L}\d .:()/_-]{0,59}$/u;
 
 /** What each artifact asks for. */
 const FORMS = {
@@ -40,10 +46,18 @@ const filesIn = (data) =>
 		'architecture.data.recorded.files': data.architecture?.data?.recorded?.files,
 	}).map(([path, files]) => [path, listOf(files)]);
 
+/** The most characters of the reason for an artifact. */
+const MAX_CHOSEN = 160;
+
 /** What holds for every artifact. */
 const SHARED_RULES = [
 	COVERS_RULE,
+	`\`chosen\` says in one sentence of up to ${MAX_CHOSEN} characters why this kind of artifact helps to review this change: what it shows that the list of changed files does not. The page shows it beside its name, and \`audit\` compares it with \`change\`, so take every fact in it from there. Write "${ASKED}" when the user asked for this artifact by name.`,
+	...sources.rules,
+	'Say of every input whether it is made up, as its field asks. The page prints that beside the input, so call nothing real that you invented.',
+	...terms.rules,
 	'`madeWith` is printed at the end of every artifact, so that readers know what wrote it. `model` is the name and version of the AI model you are, and `tool` is the agent or editor you run in. Take both only from your instructions or your host, never from a guess or from these rules, and write "unknown" for a model that nothing names. `effort` is your thinking or reasoning effort. Leave out `tool` or `effort` when you do not know it. In Claude Code the script reads the effort itself, and that value replaces yours.',
+	'No text states a measured value, because only a script puts a figure on a page. Never write a comparison such as "3 times faster" or "40% less". Name an amount, such as "150 ms" or "5 MB", only when the changed code sets it and the source of the sentence holds it.',
 	'Unless a rule below says otherwise, a title has up to 90 characters, and a summary, detail or note up to 400.',
 ];
 
@@ -82,10 +96,16 @@ export function blankForms(names, { hasPages = false, changesData = false } = {}
 	const followed = { ...form, data: { ...form.data, recorded: recorded.form } };
 	const forms = ARTIFACTS.filter((name) => names.includes(name)).map((name) => [
 		name,
-		name === 'architecture' && changesData ? followed : FORMS[name].form,
+		{ chosen: '', ...(name === 'architecture' && changesData ? followed : FORMS[name].form) },
 	]);
 
-	return { madeWith: { model: '', tool: '', effort: '' }, ...shown, ...Object.fromEntries(forms) };
+	return {
+		madeWith: { model: '', tool: '', effort: '' },
+		sources: sources.form,
+		terms: terms.form,
+		...shown,
+		...Object.fromEntries(forms),
+	};
 }
 
 /**
@@ -126,6 +146,16 @@ function checkMadeWith(check, madeWith) {
 		if (madeWith?.[key] && !MODEL_NAME.test(madeWith[key])) {
 			check.add(`madeWith.${key}`, 'must be a name, or be left out');
 		}
+	}
+}
+
+/** Checks why an artifact was made, which rests on what the data says about the change. */
+function checkChosen(check, chosen, name, { purpose, usedBy, behaviours }) {
+	if (chosen !== ASKED) {
+		check.statement(chosen, `${name}.chosen`, MAX_CHOSEN, {
+			beside: [{ form: { purpose, usedBy, behaviours }, name: 'What the change does' }],
+			about: `Why there is an artifact called ${name}`,
+		});
 	}
 }
 
@@ -187,24 +217,33 @@ export function validateChange(data, context) {
 }
 
 /**
- * Checks the data file.
+ * Checks the data file, and finds the proof of each text that a page states as a fact.
  *
- * @param {any} data The parsed file.
- * @param {object} context
- * @param {string[]} context.applies Artifacts that need a form or a reason to skip.
- * @param {string[]} context.ruledOut Artifacts that the user does not want.
- * @param {import('./github.mjs').ChangedFile[]} context.files The changed files.
- * @param {(side: string, path: string) => Promise<string | null>} context.getFile Reads a file of a commit.
- * @returns {Promise<string[]>} Every problem, each starting with the path of the value; empty when the data is usable.
+ * @param {any} filledIn The parsed file.
+ * @param {object} pullRequest
+ * @param {string[]} pullRequest.applies Artifacts that need a form or a reason to skip.
+ * @param {string[]} pullRequest.ruledOut Artifacts that the user does not want.
+ * @param {Record<string, any>} pullRequest.pull The run, with what people wrote about the pull request and its files.
+ * @param {import('../project/commits.mjs').Commits} pullRequest.commits The two commits.
+ * @param {ReturnType<typeof openDocs>} [pullRequest.docs] Reads a page of documentation.
+ * @returns {Promise<{ problems: string[], proofs: import('./proofs/proofs.mjs').Proofs | null }>} Every problem, each
+ *     starting with the path of the value, and empty when the data is usable. The proofs are complete only then.
  */
-export async function validateData(data, context) {
-	const check = new Checker();
+export async function checkData(filledIn, { applies, ruledOut, pull, commits, docs = openDocs(pull) }) {
+	const { files } = pull;
+	const check = new Checker(numbersInCode(files));
+	const context = { files, getFile: commits.getFile };
 
-	if (!data || typeof data !== 'object' || Array.isArray(data)) {
-		return ['the file must hold one JSON object'];
+	if (!filledIn || typeof filledIn !== 'object' || Array.isArray(filledIn)) {
+		return { problems: ['the file must hold one JSON object'], proofs: null };
 	}
 
-	check.keys(data, 'data', ['madeWith', 'app', 'look', 'change', 'scene', ...ARTIFACTS]);
+	// An artifact that is `null` is left out, as one without a key is.
+	const data = Object.fromEntries(
+		Object.entries(filledIn).filter(([name, form]) => form !== null || !ARTIFACTS.includes(name)),
+	);
+
+	check.keys(data, 'data', ['madeWith', 'app', 'look', 'change', 'sources', 'terms', 'scene', ...ARTIFACTS]);
 	checkMadeWith(check, data.madeWith);
 	change.check(check, data.change, 'change', context);
 
@@ -219,17 +258,25 @@ export async function validateData(data, context) {
 		check.text(data.look?.skip, 'look.skip', 200);
 	}
 
+	if (data.sources !== undefined) {
+		sources.check(check, data.sources, 'sources');
+	}
+
+	if (data.terms !== undefined) {
+		terms.check(check, data.terms, 'terms');
+	}
+
 	if (data.scene) {
-		scene.check(check, data.scene, 'scene');
+		await scene.check(check, data.scene, 'scene', context);
 	}
 
 	for (const name of ARTIFACTS) {
 		const form = data[name];
 
-		if (form && context.ruledOut.includes(name)) {
+		if (form && ruledOut.includes(name)) {
 			check.add(name, 'was ruled out by the user; leave it out');
 		} else if (!form) {
-			if (context.applies.includes(name)) {
+			if (applies.includes(name)) {
 				check.add(name, 'is missing; fill in its form, or write {"skip": "the reason"}');
 			}
 		} else if (typeof form !== 'object' || Array.isArray(form)) {
@@ -237,13 +284,17 @@ export async function validateData(data, context) {
 		} else if ('skip' in form) {
 			check.text(form.skip, `${name}.skip`, 200);
 		} else {
-			await FORMS[name].check(check, form, name, {
+			const { chosen, ...own } = form;
+
+			checkChosen(check, chosen, name, data.change ?? {});
+			await FORMS[name].check(check, own, name, {
 				...context,
 				behaviours,
 				publicChanges: data.change?.publicChanges,
 				changedData: data.change?.data,
 				things: thingsOf(data.scene),
 				hasScene: Boolean(data.scene),
+				setup: setupOf(data.scene),
 			});
 		}
 	}
@@ -252,7 +303,7 @@ export async function validateData(data, context) {
 
 	for (const [path, files] of filesIn(data)) {
 		files.forEach((file, index) => {
-			const kept = added.find(({ path }) => path === file?.path);
+			const kept = added.find((each) => each?.path === file?.path);
 
 			if (kept && kept.text !== file.text) {
 				check.add(`${path}[${index}]`, `"${file.path}" is also in another artifact, with another text`);
@@ -262,5 +313,7 @@ export async function validateData(data, context) {
 
 	checkPrivate(check, data);
 
-	return check.problems;
+	const proofs = await prove(check, data, { pull, files, commits, docs });
+
+	return { problems: check.problems, proofs };
 }

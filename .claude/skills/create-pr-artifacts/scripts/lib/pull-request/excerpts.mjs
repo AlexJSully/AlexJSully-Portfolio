@@ -1,5 +1,5 @@
 // Reads which lines a patch changes, and cuts the lines a tour stop shows out of a file.
-import { redactFile } from '../core/guard.mjs';
+import { redactFile } from '../core/text/guard.mjs';
 
 /** The most lines one stop shows. The rest is one click away on GitHub. */
 export const MAX_EXCERPT_LINES = 40;
@@ -35,6 +35,18 @@ export function changedLines(patch) {
 
 	return changed;
 }
+
+/**
+ * Finds the changed file that a path stands for on one commit, because a moved file has another path before the change.
+ *
+ * @template {{ path: string, previousPath?: string }} File
+ * @param {File[]} files The changed files.
+ * @param {string} side The commit, base or head.
+ * @param {string} path The path on that commit.
+ * @returns {File | undefined} The file, if the pull request changes it.
+ */
+export const changedFileAt = (files, side, path) =>
+	files.find((file) => path === ((side === 'base' && file.previousPath) || file.path));
 
 /**
  * Lines of a file, as one stop shows them.

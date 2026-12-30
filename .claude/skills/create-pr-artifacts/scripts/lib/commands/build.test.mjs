@@ -1,56 +1,28 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { CHANGE, METHOD, SERVICE, STAGE } from '../../test-support/forms.mjs';
-import { createRun, loadRun } from '../core/run-state.mjs';
-import { build, describeResults } from './build.mjs';
-
-const GRAPH = {
-	nodes: [
-		{ id: 'a', label: 'A', shape: 'function', kind: 'new', why: 'Reads input.' },
-		{ id: 'b', label: 'B', shape: 'module', kind: 'context' },
-	],
-	edges: [{ from: 'a', to: 'b' }],
-	points: [],
-};
+import {
+	DATA,
+	GRAPH,
+	RUNNING,
+	WALKED,
+	auditWith,
+	buildWith,
+	newRun,
+	writeCommit,
+} from '../../test-support/build-run.mjs';
+import { SERVICE, STAGE } from '../../test-support/forms.mjs';
+import { CliError, EXIT } from '../core/cli-error.mjs';
+import { UNWATCHED } from '../core/processes/memory.mjs';
+import { loadRun } from '../core/run-state.mjs';
+import { sumOf } from '../records/record.mjs';
 
 /** How data goes, with what it is at each place. */
 const FLOW = {
-	nodes: GRAPH.nodes.map(({ why: _why, ...node }) => ({ ...node, sample: ['a', 'b'] })),
+	nodes: GRAPH.nodes.map(({ why: _why, files: _files, ...node }) => ({ ...node, sample: ['a', 'b'] })),
 	edges: GRAPH.edges,
 };
-
-const WALKED = { title: 'Read', from: 'a', to: 'b', before: 'Nothing.', after: 'Reads a line.' };
-
-/** What the pull request changes: two behaviours, of which the second is shown nowhere. */
-const BEHAVIOURS = [
-	{ ...CHANGE.behaviours[0], files: ['a.ts'] },
-	{ ...CHANGE.behaviours[0], id: 'close', files: ['a.ts'] },
-];
-
-const DATA = {
-	madeWith: { model: 'Model 1', effort: 'low' },
-	change: { ...CHANGE, behaviours: BEHAVIOURS },
-	'code-tour': {
-		summary: 'Adds a parser.',
-		verify: [{ covers: ['menu'], title: 'Empty', detail: 'None.', stops: [1] }],
-		flow: null,
-		stops: [{ title: 'Parser', file: 'a.ts', lines: [1, 2], note: 'Reads.' }],
-	},
-	architecture: {
-		covers: ['menu'],
-		title: 'Parser',
-		summary: 'New part.',
-		before: GRAPH,
-		after: GRAPH,
-		walk: [WALKED, WALKED],
-		data: { skip: 'It reads the same lines.' },
-	},
-	performance: { note: 'Adds a parser.', timing: [{ name: 'Start', command: 'node a.js', ...METHOD }] },
-};
-
-const NEVER = () => assert.fail('this must not run');
 
 /** Settings of a project that has only commands. */
 const NODE_APP = {
@@ -64,66 +36,60 @@ const NODE_APP = {
 	env: {},
 };
 
-/** What `build` uses to run the code of both commits. */
-const RUNNING = {
-	openBrowser: async () => ({ close: async () => {} }),
-	ensurePrepared: async () => ({ base: { state: 'ready' }, head: { state: 'ready' } }),
-	readFile: async () => 'one\n',
-};
-
 let run;
 
 beforeEach(() => {
-	run = createRun({
-		repo: 'o/r',
-		number: 7,
-		title: 'Add parser',
-		author: 'sam',
-		baseRef: 'main',
-		baseSha: 'a'.repeat(40),
-		headSha: 'b'.repeat(40),
-		files: [{ path: 'a.ts', status: 'added', additions: 2, deletions: 0, patch: '@@ -0,0 +1,2 @@\n+one\n+two' }],
-		app: null,
-		verdicts: { 'code-tour': { applies: true, reason: 'x' } },
-		trusted: false,
-		results: {},
-	});
+	run = newRun();
 });
 
 afterEach(() => rmSync(run.dir, { recursive: true, force: true }));
 
-/** Writes the data file and builds with GitHub replaced by one file. */
-function buildWith(data, options = {}, services = {}, report = () => {}) {
-	writeFileSync(join(run.dir, 'data.json'), JSON.stringify(data));
+/** Returns the status of each artifact. */
+const statusesOf = (results) => Object.entries(results).map(([name, { status }]) => [name, status]);
 
-	const readFile = async (_repo, path) => (path === 'a.ts' ? 'one\ntwo\n' : null);
-
-	return build(run, options, report, {
-		readFile,
-		openBrowser: NEVER,
-		ensurePrepared: NEVER,
-		serveSide: NEVER,
-		env: {},
-		...services,
-	});
-}
+/** Returns which artifacts were kept from an earlier build. */
+const keptOf = (results) => Object.entries(results).map(([name, { reused = false }]) => [name, reused]);
 
 describe('build', () => {
 	it('makes the pages that need no code, and runs none without approval', async () => {
-		const results = await buildWith(DATA);
+		const results = await buildWith(run, DATA);
 
-		assert.deepEqual(
-			Object.entries(results).map(([name, { status }]) => [name, status]),
-			[
-				['code-tour', 'ready'],
-				['architecture', 'ready'],
-				['performance', 'skipped'],
-			],
-		);
+		assert.deepEqual(statusesOf(results), [
+			['code-tour', 'draft'],
+			['architecture', 'draft'],
+			['performance', 'skipped'],
+		]);
 		assert.match(results.performance.reason, /has not approved running code by sam/);
 		assert.equal(results.architecture.reason, 'without a data diagram: It reads the same lines.');
-		assert.match(readFileSync(results['code-tour'].file, 'utf8'), /class="changed" data-line="2">two/);
+		assert.match(readFileSync(results['code-tour'].file, 'utf8'), /class="changed" data-line="2">const parsed/);
 		assert.deepEqual(loadRun(run.dir).results, JSON.parse(JSON.stringify(results)));
+	});
+
+	it('colours the code of a page, and draws it again once the highlighter is installed', async () => {
+		const lines = [];
+		const plain = await buildWith(run, DATA, {}, {}, (line) => lines.push(line));
+
+		assert.ok(plain['code-tour'].isPlain);
+		assert.equal(lines.filter((line) => /^Code has no colours, because highlight\.js is not/.test(line)).length, 1);
+
+		const coloured = await buildWith(run, DATA, {}, { canColour: () => true });
+		const html = readFileSync(coloured['code-tour'].file, 'utf8');
+
+		assert.match(html, /data-line="2"><span class="hl-ke">const<\/span> parsed = <span class="hl-ti">two</);
+		assert.match(html, /<blockquote class="code" translate="no"><span class="hl-ke">const<\/span> parsed/);
+		assert.match(
+			html,
+			/<p>Used for this page: <a href="#[^"]+">highlight\.js [\d.]+<\/a>; <a href="#[^"]+">Octicons/,
+		);
+		assert.equal(coloured['code-tour'].isRedrawn, true);
+		assert.equal((await buildWith(run, DATA, {}, { canColour: () => true }))['code-tour'].reused, true);
+	});
+
+	it('refuses an artifact without the reason why it was made, or with a long one', async () => {
+		const withReason = (chosen) => ({ ...DATA, architecture: { ...DATA.architecture, chosen } });
+
+		await assert.rejects(buildWith(run, withReason(undefined)), /architecture\.chosen/);
+		await assert.rejects(buildWith(run, withReason(`${'x'.repeat(160)}.`)), /architecture\.chosen[^\n]*160/);
 	});
 
 	it('gives the pages the look of the project, and makes them again when it is turned off', async () => {
@@ -131,16 +97,16 @@ describe('build', () => {
 
 		run.looks = { app: null, change: { dir: '', name: 'Shop', source: 'its style sheets', light }, changeDir: '' };
 
-		const styled = await buildWith(DATA);
+		const styled = await buildWith(run, DATA);
 
 		assert.match(readFileSync(styled.architecture.file, 'utf8'), /--page:#ffffff/);
-		assert.match(describeResults(run), /\nLook: that of Shop \([^)]*\) for code-tour, architecture\. /);
+		assert.match(run.look, /^Look: that of Shop \([^)]*\) for code-tour, architecture\. /);
 
-		const plain = await buildWith({ ...DATA, look: { skip: 'Another design.' } });
+		const plain = await buildWith(run, { ...DATA, look: { skip: 'Another design.' } });
 
 		assert.ok(!plain.architecture.reused);
 		assert.doesNotMatch(readFileSync(plain.architecture.file, 'utf8'), /--page:#ffffff/);
-		assert.ok(!describeResults(run).includes('Look: '));
+		assert.ok(!run.look);
 	});
 
 	it('makes each page of a recorded situation from the running code, and says which behaviour it shows', async () => {
@@ -163,27 +129,33 @@ describe('build', () => {
 			writeFileSync(join(run.dir, side, 'a.cjs'), program(tries));
 		}
 
+		writeCommit(run, 'base', { 'a.ts': 'one\n' });
+
 		const names = ['network', 'bug-fix', 'architecture'];
 
 		run.verdicts = Object.fromEntries(names.map((name) => [name, { applies: true, reason: 'x' }]));
 		run.trusted = true;
 		run.app = NODE_APP;
 
-		const { madeWith, change } = DATA;
+		const { madeWith, change, sources } = DATA;
 		const place = { file: 'a.ts', lines: [1, 1] };
 		const command = 'node a.cjs';
 		const results = await buildWith(
+			run,
 			{
 				madeWith,
+				sources,
 				change: { ...change, calls: ['Rates'], data: ['orders'], fixes: 'No rate was found.' },
 				network: {
-					summary: 'x',
+					chosen: 'asked',
+					summary: 'x[^run]',
 					services: [SERVICE],
 					cases: [{ covers: ['menu'], title: 'It fails', command }],
 				},
 				'bug-fix': {
+					chosen: 'asked',
 					title: 'No rate',
-					reported: 'x',
+					reported: 'x[^parser]',
 					cause: { text: 'x', ...place },
 					fix: { text: 'x', ...place },
 					guard: null,
@@ -191,10 +163,11 @@ describe('build', () => {
 					cases: [{ covers: ['menu'], title: 'It fails', command, expect: { has: 'rate found', exit: 0 } }],
 				},
 				architecture: {
+					chosen: 'asked',
 					...DATA.architecture,
 					covers: ['close'],
 					data: {
-						summary: 'x',
+						summary: 'x[^parser]',
 						before: FLOW,
 						after: { ...FLOW, nodes: [FLOW.nodes[0], { ...FLOW.nodes[1], sample: ['a'] }] },
 						walk: [WALKED, WALKED],
@@ -219,9 +192,9 @@ describe('build', () => {
 		assert.deepEqual(
 			names.map((name) => [results[name].status, results[name].reason, results[name].covers]),
 			[
-				['ready', '"It fails": 2 calls instead of 1; 1 new attempt after a failure, and none before', ['menu']],
-				['ready', '"It fails": wrong in 3 of 3 runs before, right in all 3 after', ['menu']],
-				['ready', '1 of 2 records is treated differently; 1 reach the end, and 2 did before', ['close']],
+				['draft', '"It fails": 2 calls instead of 1; 1 retry after a failure, and none before', ['menu']],
+				['draft', '"It fails": wrong in 3 of 3 runs before, right in all 3 after', ['menu']],
+				['draft', '1 of 2 records is treated differently; 1 reaches the end, and 2 did before', ['close']],
 			],
 		);
 	});
@@ -240,6 +213,8 @@ describe('build', () => {
 			writeFileSync(join(run.dir, side, 'a.cjs'), program(tries));
 		}
 
+		writeCommit(run, 'base', { 'a.ts': 'one\n' });
+
 		run.verdicts = Object.fromEntries(['network', 'bug-fix'].map((name) => [name, { applies: true, reason: 'x' }]));
 		run.trusted = true;
 		run.app = NODE_APP;
@@ -247,17 +222,21 @@ describe('build', () => {
 		const place = { file: 'a.ts', lines: [1, 1] };
 		const situation = { covers: ['menu'], title: 'It fails' };
 		const results = await buildWith(
+			run,
 			{
 				madeWith: DATA.madeWith,
+				sources: DATA.sources,
 				change: { ...DATA.change, calls: ['Rates'], fixes: 'No rate was found.' },
 				network: {
-					summary: 'x',
+					chosen: 'asked',
+					summary: 'x[^run]',
 					services: [SERVICE],
 					cases: [{ ...situation, command: 'node a.cjs /rates' }],
 				},
 				'bug-fix': {
+					chosen: 'asked',
 					title: 'No rate',
-					reported: 'x',
+					reported: 'x[^parser]',
 					cause: { text: 'x', ...place },
 					fix: { text: 'x', ...place },
 					guard: null,
@@ -271,12 +250,12 @@ describe('build', () => {
 
 		assert.equal(results['bug-fix'].status, 'skipped');
 		assert.match(results['bug-fix'].reason, /nothing answers `GET \/other` of "Rates"/);
-		assert.equal(results.network.status, 'ready');
+		assert.equal(results.network.status, 'draft');
 	});
 
 	it('lists every mistake of the data file and builds nothing', async () => {
 		await assert.rejects(
-			buildWith({ ...DATA, 'code-tour': { ...DATA['code-tour'], summary: '', stops: [] } }),
+			buildWith(run, { ...DATA, 'code-tour': { ...DATA['code-tour'], summary: '', stops: [] } }),
 			({ message, exitCode }) => {
 				assert.match(message, /summary: needs text[\s\S]*stops: has 0 items/);
 				assert.equal(exitCode, 4);
@@ -287,10 +266,24 @@ describe('build', () => {
 		assert.deepEqual(run.results, {});
 	});
 
+	it('remembers the data of the last build that finished, and not that of one that was refused', async () => {
+		const sumNow = () => sumOf(readFileSync(join(run.dir, 'data.json')));
+
+		await buildWith(run, DATA);
+
+		const built = sumNow();
+
+		assert.equal(loadRun(run.dir).builtFrom, built);
+		await assert.rejects(buildWith(run, { ...DATA, change: {} }), { exitCode: EXIT.invalidData });
+		assert.notEqual(sumNow(), built);
+		assert.equal(loadRun(run.dir).builtFrom, built);
+	});
+
 	it('explains a broken build of the application once per artifact, without stopping the others', async () => {
 		run.trusted = true;
 
 		const results = await buildWith(
+			run,
 			DATA,
 			{},
 			{
@@ -303,44 +296,180 @@ describe('build', () => {
 		);
 
 		assert.equal(results.performance.reason, '`npm run build` failed');
-		assert.equal(results.architecture.status, 'ready');
+		assert.equal(results.architecture.status, 'draft');
 	});
 
 	it('keeps what is done when the same data is built again, and removes what is no longer wanted', async () => {
-		const first = await buildWith(DATA);
+		const first = await buildWith(run, DATA);
+		const { madeWith, change, sources, 'code-tour': tour } = DATA;
+		const second = await buildWith(run, { madeWith, change, sources, 'code-tour': tour });
 
-		writeFileSync(first['code-tour'].file, 'kept');
-
-		const second = await buildWith({
-			madeWith: DATA.madeWith,
-			change: DATA.change,
-			'code-tour': DATA['code-tour'],
-		});
-
-		assert.equal(readFileSync(second['code-tour'].file, 'utf8'), 'kept');
+		assert.deepEqual(keptOf(second), [['code-tour', true]]);
+		assert.equal(existsSync(second['code-tour'].file), true);
 		assert.equal(existsSync(first.architecture.file), false);
 	});
 
+	it('makes a page again when its record was changed by hand', async () => {
+		await buildWith(run, DATA);
+		writeFileSync(join(run.dir, 'records', 'code-tour.json'), '{}');
+
+		assert.deepEqual(keptOf(await buildWith(run, DATA)).slice(0, 2), [
+			['code-tour', false],
+			['architecture', true],
+		]);
+	});
+
+	it('makes a page again when it, its draft or its video was changed by hand', async () => {
+		await buildWith(run, DATA);
+		writeFileSync(run.results.architecture.file, 'x');
+		assert.equal((await buildWith(run, DATA)).architecture.reused, undefined);
+
+		await auditWith(run);
+		writeFileSync(run.results['code-tour'].file, 'x');
+
+		const again = await buildWith(run, DATA);
+
+		assert.deepEqual(keptOf(again).slice(0, 2), [
+			['code-tour', false],
+			['architecture', true],
+		]);
+		assert.equal(again['code-tour'].status, 'ready', 'what it states was approved before');
+		assert.match(readFileSync(again['code-tour'].file, 'utf8'), /Adds a parser/);
+
+		const video = join(run.dir, 'out', 'demo.mp4');
+
+		writeFileSync(video, 'filmed');
+		Object.assign(run.results['code-tour'], {
+			video,
+			sums: { ...again['code-tour'].sums, video: sumOf('filmed') },
+		});
+		assert.equal((await buildWith(run, DATA))['code-tour'].reused, true);
+		writeFileSync(video, 'another');
+
+		const { isRedrawn, video: kept } = (await buildWith(run, DATA))['code-tour'];
+
+		assert.deepEqual([isRedrawn, kept], [false, undefined], 'nothing of the old video is taken');
+	});
+
+	it('lets no audit finish the drafts of a build that was stopped halfway', async () => {
+		await buildWith(run, DATA);
+
+		const changed = { ...DATA, 'code-tour': { ...DATA['code-tour'], summary: 'Fixes all.[^parser]' } };
+		const stopped = (line) => {
+			if (line.includes('performance')) {
+				throw new Error('stopped');
+			}
+		};
+
+		await assert.rejects(buildWith(run, changed, {}, {}, stopped), /stopped/);
+		run = loadRun(run.dir);
+		await assert.rejects(auditWith(run), /statements\.json is not what build wrote\. Run build again\./);
+	});
+
+	it('draws a page again without measuring it when only a statement is corrected', async () => {
+		for (const side of ['base', 'head']) {
+			mkdirSync(join(run.dir, side), { recursive: true });
+			// The count is outside both commits, whose files are put back after every run.
+			writeFileSync(join(run.dir, side, 'a.cjs'), "require('node:fs').appendFileSync('../runs', 'x');");
+		}
+
+		run.trusted = true;
+		run.app = { ...NODE_APP, start: 'npm start' };
+		run.verdicts = { performance: { applies: true, reason: 'x' } };
+
+		const { madeWith, change, sources, performance } = DATA;
+		const { command: _command, perRun: _perRun, ...method } = performance.timing[0];
+		const failing = { ...method, name: 'Answer', request: '/' };
+		const services = {
+			...RUNNING,
+			serveSide: async () => {
+				throw new CliError('`npm start` did not serve a page:\nport 80 is taken');
+			},
+		};
+		const withNote = (note, command = 'node a.cjs') =>
+			buildWith(
+				run,
+				{
+					madeWith,
+					change,
+					sources,
+					performance: { chosen: 'asked', note, timing: [{ ...performance.timing[0], command }, failing] },
+				},
+				{},
+				services,
+			);
+		const runs = () => readFileSync(join(run.dir, 'runs'), 'utf8').length;
+
+		const first = (await withNote('Adds a parser.[^parser]')).performance;
+
+		assert.deepEqual([first.status, first.failures.length], ['draft', 1]);
+
+		const measured = runs();
+		const corrected = await withNote('Adds one parser.[^parser]');
+
+		assert.equal(runs(), measured);
+		assert.equal(corrected.performance.isRedrawn, true);
+		assert.deepEqual(corrected.performance.failures, first.failures);
+		assert.match(readFileSync(corrected.performance.file, 'utf8'), /Adds one parser\./);
+		await withNote('Adds one parser.[^parser]', 'node a.cjs again');
+		assert.ok(runs() > measured);
+	});
+
+	it('leaves a page in the drafts until its audit, and keeps what was approved', async () => {
+		const drafts = await buildWith(run, DATA);
+
+		assert.match(readFileSync(drafts['code-tour'].file, 'utf8'), /Draft, not checked yet/);
+		assert.deepEqual(readdirSync(join(run.dir, 'out')), []);
+
+		await auditWith(run);
+		assert.deepEqual(readdirSync(join(run.dir, 'out')).toSorted(), ['architecture.html', 'code-tour.html']);
+		assert.deepEqual(readdirSync(join(run.dir, 'draft')), []);
+		assert.deepEqual(statusesOf(await buildWith(run, DATA)).slice(0, 2), [
+			['code-tour', 'ready'],
+			['architecture', 'ready'],
+		]);
+
+		// The title above a statement is judged with it, so another one is asked about again.
+		const renamed = { ...DATA, architecture: { ...DATA.architecture, title: 'Reader' } };
+
+		assert.deepEqual(statusesOf(await buildWith(run, renamed)).slice(0, 2), [
+			['code-tour', 'ready'],
+			['architecture', 'draft'],
+		]);
+		await buildWith(run, DATA);
+
+		const restated = { ...DATA, 'code-tour': { ...DATA['code-tour'], summary: 'Adds one.[^parser]' } };
+
+		assert.deepEqual(statusesOf(await buildWith(run, restated)).slice(0, 2), [
+			['code-tour', 'draft'],
+			['architecture', 'ready'],
+		]);
+		assert.deepEqual(readdirSync(join(run.dir, 'out')), ['architecture.html']);
+	});
+
 	it('makes an architecture whose records were not recorded again, and any other only once', async () => {
-		const flow = { summary: 'x', before: FLOW, after: { ...FLOW, edges: [] }, walk: [WALKED, WALKED] };
+		const flow = { summary: 'x[^parser]', before: FLOW, after: { ...FLOW, edges: [] }, walk: [WALKED, WALKED] };
 		const walk = [WALKED, WALKED].map((step) => ({ ...step, dataStep: null }));
 		const recorded = { input: 'x', command: 'node a.cjs', key: 'id', stages: [STAGE, { ...STAGE, box: 'b' }] };
 		const withRecorded = (form) => ({
 			...DATA,
 			architecture: { ...DATA.architecture, walk, data: { ...flow, recorded: form } },
 		});
-		const first = await buildWith(withRecorded(recorded));
+		const first = await buildWith(run, withRecorded(recorded));
 
-		assert.equal(first.architecture.status, 'ready');
+		assert.equal(first.architecture.status, 'draft');
 		assert.match(
 			first.architecture.reason,
 			/^without recorded records: the user has not approved running code by sam/,
 		);
 		assert.deepEqual(Object.keys(first), ['code-tour', 'architecture', 'performance']);
-		assert.ok(!(await buildWith(withRecorded(recorded))).architecture.reused);
+		assert.ok(!(await buildWith(run, withRecorded(recorded))).architecture.reused);
 
-		await buildWith(withRecorded({ skip: 'No command reaches it.' }));
-		assert.equal((await buildWith(withRecorded({ skip: 'No command reaches it.' }))).architecture.reused, true);
+		await buildWith(run, withRecorded({ skip: 'No command reaches it.' }));
+		assert.equal(
+			(await buildWith(run, withRecorded({ skip: 'No command reaches it.' }))).architecture.reused,
+			true,
+		);
 	});
 
 	it('keeps what is done when it is stopped halfway', async () => {
@@ -350,69 +479,150 @@ describe('build', () => {
 			}
 		};
 
-		await assert.rejects(buildWith(DATA, {}, {}, stopped), /stopped/);
+		await assert.rejects(buildWith(run, DATA, {}, {}, stopped), /stopped/);
 		run = loadRun(run.dir);
 
-		assert.equal((await buildWith(DATA))['code-tour'].reused, true);
+		assert.equal((await buildWith(run, DATA))['code-tour'].reused, true);
+	});
+
+	it('starts nothing heavy with too little memory, keeps the other pages, and makes the rest next time', async () => {
+		const memory = {
+			...UNWATCHED,
+			require: () => {
+				throw new CliError('only 1.0 GB of memory is free', EXIT.lowMemory);
+			},
+		};
+
+		run.trusted = true;
+
+		const results = await buildWith(run, DATA, {}, { memory });
+
+		assert.equal(results['code-tour'].status, 'draft');
+		assert.deepEqual(results.performance.status, 'stopped');
+		assert.equal(results.performance.reason, 'only 1.0 GB of memory is free');
+	});
+
+	it('says that memory ran low, and not what broke when the work was stopped', async () => {
+		let reason = null;
+		const memory = { ...UNWATCHED, reason: () => reason };
+		const ensurePrepared = async () => {
+			reason = 'it was stopped to protect this computer';
+
+			throw new TypeError('the browser has closed');
+		};
+
+		run.trusted = true;
+
+		const { performance } = await buildWith(
+			run,
+			DATA,
+			{},
+			{ openBrowser: RUNNING.openBrowser, memory, ensurePrepared },
+		);
+
+		assert.deepEqual([performance.status, performance.reason], ['stopped', reason]);
+	});
+
+	it('makes no page of what was measured until memory ran low', async () => {
+		let reason = null;
+		const memory = { ...UNWATCHED, reason: () => reason };
+		const { madeWith, change, sources, performance } = DATA;
+		const timing = [{ ...performance.timing[0], command: 'node a.cjs' }];
+
+		for (const side of ['base', 'head']) {
+			mkdirSync(join(run.dir, side), { recursive: true });
+			writeFileSync(join(run.dir, side, 'a.cjs'), '');
+		}
+
+		run.trusted = true;
+		run.app = NODE_APP;
+		run.verdicts = { performance: { applies: true, reason: 'x' } };
+
+		const results = await buildWith(
+			run,
+			{
+				madeWith,
+				change,
+				sources,
+				performance: { chosen: 'asked', note: 'Adds one.[^parser]', timing },
+			},
+			{},
+			{
+				openBrowser: RUNNING.openBrowser,
+				memory,
+				ensurePrepared: () => {
+					reason = 'it was stopped to protect this computer';
+
+					return RUNNING.ensurePrepared();
+				},
+			},
+		);
+
+		assert.deepEqual([results.performance.status, results.performance.reason], ['stopped', reason]);
 	});
 
 	it('reports a mistake in these scripts as failed, with its stack', async () => {
 		run.trusted = true;
 
 		const openBrowser = () => Promise.reject(new TypeError('x is not a function'));
-		const { performance } = await buildWith(DATA, {}, { openBrowser });
+		const { performance } = await buildWith(run, DATA, {}, { openBrowser });
 
 		assert.equal(performance.status, 'failed');
-		assert.match(
-			describeResults(run),
-			/a fault in this skill:\n- performance: TypeError: x is not a function\n +at /,
-		);
+		assert.match(performance.reason, /^TypeError: x is not a function\n +at /);
 	});
 
 	it('builds again when a file it would keep is gone, such as a video', async () => {
-		await buildWith(DATA);
+		await buildWith(run, DATA);
 		run.results['code-tour'].video = join(run.dir, 'out', 'demo.mp4');
 
-		const again = await buildWith(DATA);
+		const again = await buildWith(run, DATA);
 
 		assert.equal(again['code-tour'].reused, undefined);
-		assert.match(describeResults(run), /- code-tour: /);
+	});
+
+	it('draws a page again when the scripts draw it another way by now, and keeps the others', async () => {
+		await buildWith(run, DATA);
+		run.results['code-tour'].drawn = 'what an earlier version drew';
+
+		const again = await buildWith(run, DATA);
+
+		assert.deepEqual(keptOf(again).slice(0, 2), [
+			['code-tour', false],
+			['architecture', true],
+		]);
 	});
 
 	it('keeps the pages that need no application when only its settings change', async () => {
-		await buildWith(DATA);
+		await buildWith(run, DATA);
 
-		const again = await buildWith({ ...DATA, app: { build: 'make' } });
+		const again = await buildWith(run, { ...DATA, app: { build: 'make' } });
 
-		assert.deepEqual(
-			Object.entries(again).map(([name, { reused = false }]) => [name, reused]),
-			[
-				['code-tour', true],
-				['architecture', true],
-				['performance', false],
-			],
-		);
+		assert.deepEqual(keptOf(again), [
+			['code-tour', true],
+			['architecture', true],
+			['performance', false],
+		]);
 	});
 
 	it('makes what runs the application again when the scene that it starts from changes', async () => {
-		await buildWith(DATA);
+		await buildWith(run, DATA);
 
-		const again = await buildWith({ ...DATA, scene: { about: 'one map', set: 'game.look(30)' } });
+		const again = await buildWith(run, {
+			...DATA,
+			scene: { about: 'one map', madeUp: true, set: 'game.look(30)' },
+		});
 
-		assert.deepEqual(
-			Object.entries(again).map(([name, { reused = false }]) => [name, reused]),
-			[
-				['code-tour', true],
-				['architecture', true],
-				['performance', false],
-			],
-		);
+		assert.deepEqual(keptOf(again), [
+			['code-tour', true],
+			['architecture', true],
+			['performance', false],
+		]);
 	});
 
 	it('names the model, with the effort that Claude Code reports ahead of the one in the data', async () => {
 		const footerOf = async (tool, env) => {
 			const madeWith = { ...DATA.madeWith, tool };
-			const results = await buildWith({ ...DATA, madeWith }, {}, { env });
+			const results = await buildWith(run, { ...DATA, madeWith }, {}, { env });
 
 			return /using Model 1 [^)]*\)/.exec(readFileSync(results['code-tour'].file, 'utf8'))?.[0];
 		};
@@ -426,15 +636,17 @@ describe('build', () => {
 	});
 
 	it('replaces a private value in the code it shows', async () => {
-		const results = await buildWith(DATA, {}, { readFile: async () => 'mail = jo@company.io\n2\n' });
+		writeCommit(run, 'head', { 'a.ts': 'mail = jo@company.io\nconst parsed = two(line);\n' });
+
+		const results = await buildWith(run, DATA);
 
 		assert.match(readFileSync(results['code-tour'].file, 'utf8'), /mail = \[REDACTED\]/);
 	});
 
 	it('refuses to save a page with a private value anywhere else', async () => {
-		run.title = 'Write to jo@company.io';
+		run.baseRef = 'for-jo@company.io';
 
-		const results = await buildWith(DATA);
+		const results = await buildWith(run, DATA);
 
 		assert.equal(results['code-tour'].status, 'skipped');
 		assert.match(results['code-tour'].reason, /contains an email address/);
@@ -443,160 +655,7 @@ describe('build', () => {
 	it('waits for the user after ten minutes, and goes on when told to', async () => {
 		run.workedMs = 11 * 60_000;
 
-		assert.equal((await buildWith(DATA))['code-tour'].status, 'waiting');
-		assert.match(
-			describeResults(run),
-			/Ten minutes of work are used\. Not built yet: code-tour, architecture, performance/,
-		);
-		assert.equal((await buildWith(DATA, { proceed: true }))['code-tour'].status, 'ready');
-	});
-});
-
-describe('describeResults', () => {
-	it('says which artifacts show each behaviour, and which behaviour none shows', async () => {
-		await buildWith(DATA);
-
-		assert.match(
-			describeResults(run),
-			/What shows each behaviour:\n- menu: code-tour, architecture\n- close: no artifact shows it\. Add it to one, or tell the user why none can\n/,
-		);
-		run.workedMs = 11 * 60_000;
-		await buildWith({ ...DATA, architecture: { ...DATA.architecture, title: 'Other' } });
-		assert.doesNotMatch(describeResults(run), /What shows each behaviour/);
-	});
-
-	it('asks once why a change lacks what its subject usually has, and refuses nothing', async () => {
-		const about = (title) => ({
-			...DATA,
-			change: { ...DATA.change, about: ['data'] },
-			architecture: { ...DATA.architecture, title },
-		});
-
-		assert.equal((await buildWith(about('One'))).architecture.status, 'ready');
-		assert.match(describeResults(run), /Answer these once, for yourself:\n- The change is about data, and/);
-		await buildWith(about('Two'));
-		assert.doesNotMatch(describeResults(run), /Answer these once/);
-	});
-
-	it('says which screen was chosen and why, when an artifact opens a page', async () => {
-		const page = { covers: ['menu'], path: '/', input: 'No data.', leavesOut: 'Nothing.' };
-		const withPage = { ...DATA, performance: { note: 'x', page } };
-		const asked = { ...DATA.change, screen: { show: 'phone', reason: 'The user asked for it.' } };
-		const shownFor = async (data, isMobileApp) => {
-			run.isMobileApp = isMobileApp;
-			await buildWith(data);
-
-			return /\nShown on a [^\n]*/.exec(describeResults(run))?.[0].trim();
-		};
-
-		assert.equal(await shownFor(DATA, true), undefined);
-		assert.match(await shownFor(withPage), /^Shown on a desktop: nothing says .*"screen":\{"show":"phone"/);
-		assert.match(await shownFor(withPage, true), /^Shown on a phone: the application is a mobile app\./);
-		assert.match(await shownFor({ ...withPage, change: asked }), /^Shown on a phone: The user asked for it\. If/);
-	});
-
-	it('makes a contract without running code, and says why there is none when nothing that others use changes', async () => {
-		run.verdicts.contract = { applies: true, reason: 'x' };
-
-		const entry = {
-			covers: ['close'],
-			notice: 'safe',
-			where: 'The module',
-			what: 'Names the second line.',
-			after: { name: 'two', signature: 'two', file: 'a.ts', lines: [2, 2] },
-		};
-		const contract = { summary: 'One is new.', entries: [entry] };
-		const naming = (publicChanges) => ({ ...DATA.change, publicChanges });
-
-		await assert.rejects(buildWith({ ...DATA, change: naming(['two']) }), /contract: is missing/);
-
-		const { contract: made } = await buildWith({ ...DATA, change: naming(['two']), contract });
-
-		assert.deepEqual(
-			[made.status, made.reason, made.covers],
-			['ready', 'Nothing to change in your code, 1 safe change', ['close']],
-		);
-		await buildWith({ ...DATA, change: naming([]) });
-		assert.match(describeResults(run), /Not offered:\n- contract: nothing that others call, set or read changes\n/);
-	});
-
-	it('finds where the repository still has a name that is gone, once its code is there', async () => {
-		const patch = '@@ -1,2 +1,2 @@\n one\n-oldName\n+newName';
-		const readFile = async (_repo, _path, sha) => (sha === run.baseSha ? 'one\noldName\n' : 'one\nnewName\n');
-		const at = (name) => ({ name, signature: name, file: 'a.ts', lines: [2, 2] });
-		const entry = {
-			covers: ['menu'],
-			where: 'The module',
-			notice: 'build',
-			find: 'oldName',
-			use: 'newName',
-			action: 'Call `newName` instead',
-			calls: { before: 'oldName()', after: 'newName()' },
-			ifNothing: 'The import fails.',
-			what: 'Names the second line.',
-			before: at('oldName'),
-			after: at('newName'),
-		};
-		const data = {
-			madeWith: DATA.madeWith,
-			change: { ...DATA.change, publicChanges: ['oldName'] },
-			contract: { summary: 'One is renamed.', entries: [entry] },
-		};
-		const pageFor = async (title) => {
-			data.contract.summary = title;
-
-			const { contract } = await buildWith(data, {}, { readFile });
-
-			return readFileSync(contract.file, 'utf8');
-		};
-
-		run.files = [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 1, patch }];
-		run.verdicts = { contract: { applies: true, reason: 'x' } };
-		assert.doesNotMatch(await pageFor('Not there yet.'), /this repository|This repository/);
-
-		mkdirSync(join(run.dir, 'head', 'docs'), { recursive: true });
-		writeFileSync(join(run.dir, 'head.downloaded'), 'x');
-		assert.match(await pageFor('Nowhere.'), /The old name is nowhere else in this repository/);
-		writeFileSync(join(run.dir, 'head', 'docs', 'use.md'), 'Call it:\noldName()\n');
-		assert.match(await pageFor('In one file.'), /the old name is still in <a [^>]*\/docs\/use\.md#L2-L2">/);
-	});
-
-	it('says why an artifact was never offered', async () => {
-		run.verdicts['visual-diff'] = { applies: false, reason: 'no file of the interface changes' };
-		await buildWith(DATA);
-
-		assert.match(describeResults(run), /Not offered:\n- visual-diff: no file of the interface changes\n/);
-	});
-
-	it('names first what the user asked for and did not get, and what they ruled out', async () => {
-		run.verdicts = {
-			performance: { applies: true, asked: true },
-			architecture: { applies: true },
-			demo: { applies: false, ruledOut: true },
-		};
-		await buildWith({ ...DATA, architecture: { skip: 'Same parts.' } });
-
-		assert.match(
-			describeResults(run),
-			/You asked for this, but it was not made:\n- performance: the user has not approved[^\n]*\n\nSkipped, as the data says:\n- architecture: Same parts\.\n\nLeft out, as you asked: demo\./,
-		);
-		await assert.rejects(buildWith({ ...DATA, demo: { skip: 'x' } }), /demo: was ruled out by the user/);
-	});
-
-	it('lists files, reasons and pictures', async () => {
-		await buildWith({ ...DATA, demo: { skip: 'Nothing to show.' } });
-		run.results['code-tour'].review = ['/tmp/x.jpg', '/tmp/y.jpg'];
-
-		const text = describeResults(run);
-
-		assert.match(text, /Ready \(2\):\n- code-tour: .*code-tour\.html \(\d+ kB\)/);
-		assert.match(text, /Skipped, as the data says:[\s\S]*- demo: Nothing to show\./);
-		assert.match(text, /Look at each of these once:\n- \/tmp\/x\.jpg\n- \/tmp\/y\.jpg/);
-
-		run.results.demo.chosen = false;
-		assert.match(describeResults(run), /Could not be made:[\s\S]*- demo/);
-
-		run.results['code-tour'].reused = true;
-		assert.ok(!describeResults(run).includes('x.jpg'));
+		assert.equal((await buildWith(run, DATA))['code-tour'].status, 'waiting');
+		assert.equal((await buildWith(run, DATA, { proceed: true }))['code-tour'].status, 'draft');
 	});
 });

@@ -1,62 +1,59 @@
-// Says in a sentence or two what a performance comparison found, for a reader who stops there.
-import { median } from '../../lib/measure/series.mjs';
-import { FORMATS, SMALLEST_SHARE, isClear, isUnchanged, sayShare, shareOf } from './figures.mjs';
+// Counts in one sentence what a performance comparison found, above the cards that name each figure.
+import { plural } from '../text/html.mjs';
+import { SMALLEST_SHARE, isClear, isUnchanged, limitsOf, shareOf, toneOfRuns } from './figures.mjs';
 import { total } from './sizes.mjs';
 
-/** Joins names as a sentence does. */
-const listed = (names) => new Intl.ListFormat('en-CA').format(names);
+/** What is said about each number of figures, in the order in which it is said. */
+const SAID = {
+	better: 'better',
+	worse: 'worse',
+	neither: 'neither better nor worse',
+	tiny: 'changed by under 0.1%',
+	same: 'the same',
+	unclear: 'with no clear difference',
+};
 
-/** Opens a sentence with a capital, unless it opens with code. */
-const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** Says which figures are clearly apart, or stay the same, in one sentence for each measurement. */
-function describeRuns(series, isSingle) {
-	return Object.entries(Object.groupBy(series, ({ group }) => group)).map(([group, figures]) => {
-		const said = figures.map((figure) => {
-			const [before, after] = [median(figure.base), median(figure.head)];
-
-			return isUnchanged(figure)
-				? `${figure.name} stays at ${FORMATS[figure.unit](after)}`
-				: `${figure.name} is ${sayShare(before, after, ['lower', 'higher'])}`;
-		});
-
-		return `${isSingle ? capital(listed(said)) : `${group}: ${listed(said)}`}.`;
-	});
-}
-
-/** Says how the size of a set of files changed. Returns nothing when it was not measured. */
-function describeSize(name, pair) {
-	if (!pair) {
-		return [];
+/** Returns what the runs of one figure support. */
+function findingOf(series) {
+	if (isUnchanged(series)) {
+		return 'same';
 	}
 
-	const [before, after] = [total(pair.base.groups, 'gzip'), total(pair.head.groups, 'gzip')];
+	if (!isClear(series)) {
+		return 'unclear';
+	}
 
-	return before === after || shareOf(before, after) < SMALLEST_SHARE
-		? [`${name}: the same size.`]
-		: [`${name}: ${sayShare(before, after, ['smaller', 'larger'])}, compressed.`];
+	if (shareOf(...limitsOf(series).farthest) < SMALLEST_SHARE) {
+		return 'tiny';
+	}
+
+	if (series.better === 'neither') {
+		return 'neither';
+	}
+
+	return toneOfRuns(series) === 'better' ? 'better' : 'worse';
 }
 
+/** Returns the compressed total of a set of files as one run of each commit, or nothing when it was not measured. */
+const sizeOf = (pair) =>
+	pair ? [{ base: [total(pair.base.groups, 'gzip')], head: [total(pair.head.groups, 'gzip')] }] : [];
+
 /**
- * Says what was found: first what is clearly different, then what is not, then the sizes.
+ * Says how many figures got better or worse, and how many show nothing.
  *
  * @param {import('./performance.mjs').Measurement} measurement What was measured.
- * @returns {string} For example `Time is 50% lower. No clear difference: Peak memory. Built files: 0.6% larger, compressed.`.
+ * @returns {string} For example `11 figures: 2 better, 1 worse, 8 with no clear difference.`.
  */
 export function describeVerdict({ built, pageLoad, pageRuns, timings }) {
-	const main = [...timings, ...pageRuns].filter(({ around }) => !around);
-	const { known = [], unclear = [] } = Object.groupBy(main, (series) =>
-		isClear(series) || isUnchanged(series) ? 'known' : 'unclear',
-	);
-	const isSingle = new Set(main.map(({ group }) => group)).size === 1;
-	const names = [...new Set(unclear.map(({ group, name }) => (isSingle ? name : `${name} (${group})`)))];
+	const figures = [
+		...[...timings, ...pageRuns].filter(({ around }) => !around),
+		...sizeOf(built),
+		...sizeOf(pageLoad),
+	].map(findingOf);
+	const counts = Object.entries(SAID)
+		.map(([finding, words]) => [figures.filter((other) => other === finding).length, words])
+		.filter(([count]) => count > 0)
+		.map(([count, words]) => `${count} ${words}`);
 
-	return [
-		...describeRuns(known, isSingle),
-		...(names.length > 0
-			? [`No clear difference: ${names.join(names.some((name) => name.includes(',')) ? '; ' : ', ')}.`]
-			: []),
-		...describeSize('Built files', built),
-		...describeSize('First load', pageLoad),
-	].join(' ');
+	return `${plural(figures.length, 'figure')}: ${counts.join(', ')}.`;
 }

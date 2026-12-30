@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { PULL } from '../test-support/calls.mjs';
+import { compareRuns } from '../lib/runs/compare-runs.mjs';
+import { readCalls } from '../lib/runs/read-calls.mjs';
+import { openTestBrowser } from '../test-support/browser.mjs';
+import { madeCall } from '../test-support/calls.mjs';
+import { assertClear } from '../test-support/contrast.mjs';
+import { SERVICE } from '../test-support/forms.mjs';
+import { PULL, mainOf } from '../test-support/pull-request.mjs';
 import { renderBugFix } from './bug-fix.mjs';
 
 const side = (text, isMet, wrong, rest = {}) => ({
@@ -54,6 +60,16 @@ describe('renderBugFix', () => {
 		);
 	});
 
+	it('gives every block of code a name of its own', () => {
+		const html = page({ fix: place('b.js', 'y();', 'head'), guard: place('a.test.js', 'it();', 'head') });
+		const names = [...html.matchAll(/<pre class="lines"[^>]*aria-label="([^"]*, lines? [^"]*)"/g)].map(
+			([, name]) => name,
+		);
+
+		assert.equal(names.length, 3);
+		assert.equal(new Set(names).size, 3, names.join());
+	});
+
 	it('names the test that guards it, or says that none does', () => {
 		assert.match(page(), /No test in this pull request fails if the fault comes back/);
 		assert.match(page({ guard: place('a.test.js', 'it();', 'head') }), /About a\.test\.js\./);
@@ -68,6 +84,33 @@ describe('renderBugFix', () => {
 		assert.match(html, /Still right on both commits.*No card.*It has to stay\./s);
 	});
 
+	it('names calls that differ, and nothing that depends on how long a made-up answer takes', () => {
+		const chain = (ms, count) => ({
+			calls: readCalls(
+				Array.from({ length: count }, (_, at) => madeCall(`/${at}`, at * ms, { end: (at + 1) * ms })),
+			),
+			text: 'x',
+			exit: 0,
+		});
+		const draw = (ms, before) => {
+			const compared = compareRuns({ base: [chain(ms, before)], head: [chain(90, 1)] });
+
+			return page({ services: [SERVICE], cases: [{ ...CASE, compared }] });
+		};
+
+		assert.match(draw(10, 3), /Calls to other services: 1 call instead of 3\./);
+		assert.equal(draw(10, 3), draw(90, 3));
+		assert.doesNotMatch(draw(10, 1), /Calls to other services/);
+	});
+
+	it('says who answered before it shows what came out, and marks that as made up', () => {
+		const html = page({ services: [SERVICE] });
+
+		assert.ok(html.indexOf('Who answered the calls') < html.indexOf('An order with a gift card'));
+		assert.match(html, /Made-up data<\/span> <span>What comes out depends on made-up answers of Rates\./);
+		assert.doesNotMatch(mainOf(page()), /Made-up data/);
+	});
+
 	it('shows pictures of a page, with words for whoever cannot see them, and where it stopped', () => {
 		const pictures = { base: 'data:a', head: 'data:b', width: 1280 };
 		const base = side('', false, 3, { failed: { title: 'Click Menu' } });
@@ -75,5 +118,27 @@ describe('renderBugFix', () => {
 
 		assert.match(html, /alt="An order with a gift card, before the change: wrong"/);
 		assert.match(html, /It stops at <code translate="no">Click Menu<\/code>/);
+	});
+});
+
+describe('what stands on the page', () => {
+	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
+		assertClear(page()));
+
+	it('makes a link that stands alone tall enough to select', async (test) => {
+		const browser = await openTestBrowser();
+
+		test.after(() => browser.close());
+
+		const tab = await browser.newPage();
+
+		await tab.setContent(page());
+
+		const heights = await tab
+			.locator('.because .where')
+			.evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
+
+		assert.equal(heights.length, 2);
+		assert.ok(Math.min(...heights) >= 24, `${heights}`);
 	});
 });

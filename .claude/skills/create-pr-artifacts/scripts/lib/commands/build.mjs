@@ -1,185 +1,177 @@
-// Turns the filled-in data into finished artifacts. A problem with one never stops the others, and a second
-// call reuses whatever is already done with the same data.
-import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+// Turns the filled-in data into drafts, whose statements an audit then checks. A problem with one never stops the others,
+// and a second call reuses whatever is already done with the same data.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { renderCodeTour } from '../../render/code-tour.mjs';
-import { describeContract, renderContract } from '../../render/contract.mjs';
+import { openAudit, problemsOf } from '../audit/audit.mjs';
 import { openBrowser } from '../browser/browser.mjs';
-import { buildArchitecture } from '../builders/architecture.mjs';
-import { buildBugFix } from '../builders/bug-fix.mjs';
-import { buildDemo } from '../builders/demo.mjs';
 import { createLive } from '../builders/live.mjs';
 import { describeLooks, findArtifactLooks } from '../builders/looks.mjs';
-import { buildNetwork } from '../builders/network.mjs';
-import { buildPerformance } from '../builders/performance.mjs';
-import { buildVisualDiff } from '../builders/visual-diff.mjs';
+import { planArtifacts } from '../builders/plan.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { pageProblems, privateValueProblems } from '../core/guard.mjs';
+import { canColour, findSyntax } from '../core/colour/colour-code.mjs';
+import { UNWATCHED } from '../core/processes/memory.mjs';
 import { clock, readDataFile, saveRun } from '../core/run-state.mjs';
+import { openCommits } from '../project/commits.mjs';
 import { completeApp } from '../project/detect-app.mjs';
-import { SIDES, ensurePrepared, serveSide, sideDir } from '../project/workspace.mjs';
-import { NOT_REVIEWED, kindOf, opensPage, runsCode, settle } from '../pull-request/applicability.mjs';
-import { changedLines, excerptOf } from '../pull-request/excerpts.mjs';
-import { findLeft } from '../pull-request/find-callers.mjs';
-import { readFileAt } from '../pull-request/github.mjs';
-import { chooseScreen, describeScreen } from '../pull-request/screen.mjs';
+import { openDocs } from '../project/docs.mjs';
+import { ensurePrepared, serveSide } from '../project/workspace.mjs';
+import { opensPage, settle } from '../pull-request/applicability.mjs';
+import { chooseScreen } from '../pull-request/screen.mjs';
 import { questionsAbout } from '../pull-request/subjects.mjs';
-import { addedFiles, coversOf, validateData } from '../pull-request/validate-data.mjs';
+import { addedFiles, checkData, coversOf } from '../pull-request/validate-data.mjs';
+import { drawRecord, fileNameOf } from '../records/draw.mjs';
+import { keysOf } from '../records/keys.mjs';
+import { isKept, keep, readKept, recordOf, sumOf } from '../records/record.mjs';
 
 /**
  * One artifact of a run.
  *
  * @typedef {object} Result
- * @property {'ready' | 'skipped' | 'failed' | 'waiting'} status How it went.
+ * @property {'draft' | 'ready' | 'skipped' | 'failed' | 'waiting' | 'stopped'} status How it went. A `draft` waits for its
+ *     audit. One that is `stopped` was not made, because memory ran low.
  * @property {string} [key] Identifies the data it was made from.
+ * @property {string} [measureKey] Identifies the part of that data on which its measurements rest.
+ * @property {string} [record] The sum of the record that its page is drawn from.
  * @property {boolean} [reused] Whether it was kept from an earlier build of this run.
- * @property {string} [file] The page or Markdown to publish.
+ * @property {boolean} [isRedrawn] Whether only its words changed, so that nothing was measured again.
+ * @property {string} [file] The draft, or the page or Markdown to publish.
+ * @property {string} [drawn] The sum of its draft, as the scripts drew it.
  * @property {string} [video] A video to attach.
+ * @property {{ file?: string, video?: string }} [sums] The sums of the finished file and of the video.
  * @property {string | string[]} [review] A picture, or several, for a person to review.
  * @property {boolean} [chosen] Whether the data said to skip it.
  * @property {string} [reason] Why there is none, or what to know about it.
+ * @property {string[]} [failures] What the project printed when something could not be measured.
  * @property {string[]} [covers] The behaviours of the change that it shows.
+ * @property {boolean} [isPlain] Whether its code has no colours, because the highlighter is not installed.
  * @property {boolean} [isPartial] Whether something is missing from it, so that the next build makes it again.
  */
 
+/** The statuses of a page that is there. */
+const MADE = ['draft', 'ready'];
+
 /** Reads the data file and checks it, reporting every mistake at once. */
-async function readData(run, getFile) {
-	const { file, data } = readDataFile(run);
+async function readData(run, commits, services) {
+	const { file, text, data } = readDataFile(run);
 	const verdicts = settle(run.verdicts, data?.change);
 	const named = (key) => Object.keys(verdicts).filter((name) => verdicts[name][key]);
-	const problems = await validateData(data, {
+	const { problems, proofs } = await checkData(data, {
 		applies: named('applies'),
 		ruledOut: named('ruledOut'),
-		files: run.files,
-		getFile,
+		pull: run,
+		commits,
+		docs: openDocs(run, services),
 	});
 
 	if (problems.length > 0) {
 		throw new CliError(`Fix these in ${file}, then run build again:\n- ${problems.join('\n- ')}`, EXIT.invalidData);
 	}
 
-	return data;
+	return { ...proofs, sum: sumOf(text) };
 }
 
-/** Returns a reader of repository files that asks GitHub once per file. */
-function cachedFiles(run, read) {
-	const cache = new Map();
+/** Returns whether the files of a result are still what these scripts wrote. */
+const isUntouched = ({ status, file, drawn, video, sums = {} }) =>
+	[
+		[file, status === 'ready' ? sums.file : drawn],
+		[video, sums.video],
+	].every(([path, sum]) => !path || (existsSync(path) && sumOf(readFileSync(path)) === sum));
 
-	return (side, path) => {
-		const key = `${side}:${path}`;
+/** Returns what an earlier build of this run measured for an artifact, when only the words around it are different now. */
+function measuredBefore({ dir }, name, earlier, measureKey) {
+	const { status, record, video, sums, failures, isPartial } = earlier ?? {};
+	const isSame = MADE.includes(status) && !isPartial && earlier.measureKey === measureKey;
 
-		if (!cache.has(key)) {
-			cache.set(key, read(run.repo, path, run[`${side}Sha`]));
-		}
-
-		return cache.get(key);
-	};
-}
-
-/** Builds the code tour from the files at each commit. */
-async function buildCodeTour(run, data, getFile) {
-	const changedIn = new Map(run.files.map(({ path, patch }) => [path, changedLines(patch)]));
-	const stops = await Promise.all(
-		data.stops.map(async (stop) => {
-			const side = stop.side ?? 'head';
-			const changed = changedIn.get(stop.file)?.[side] ?? new Set();
-
-			return { ...stop, side, excerpt: excerptOf(await getFile(side, stop.file), stop.lines, changed) };
-		}),
-	);
-	const reviewable = run.files.filter(({ path }) => !NOT_REVIEWED.includes(kindOf(path)));
-
-	return {
-		html: renderCodeTour(run, { ...data, verify: data.verify ?? [], flow: data.flow ?? null, stops }, reviewable),
-	};
-}
-
-/** Adds to each entry whose name is gone where the head commit still has it, when its code is there to search. */
-function withLeft({ dir }, entries) {
-	const isGone = ({ before, after, stillWorks }) => before && before.name !== after?.name && !stillWorks;
-
-	if (!existsSync(join(dir, 'head.downloaded'))) {
-		return entries;
+	if (!isSame || !isKept(dir, name, record) || !isUntouched({ video, sums })) {
+		return null;
 	}
 
-	const { left, isComplete } = findLeft(
-		sideDir(dir, 'head'),
-		entries.filter(isGone).map(({ before }) => before.name),
-	);
+	const { measured, pr } = readKept(dir, name, record);
+	const { reason: summary, review, covers } = earlier;
 
-	return entries.map((entry) => {
-		// The page says by itself what the defining file still has the name for.
-		const places = isGone(entry)
-			? left[entry.before.name]?.filter(({ path }) => !entry.stillThere || path !== entry.before.file)
-			: null;
-
-		return places?.length > 0 || (places && isComplete) ? { ...entry, left: places } : entry;
-	});
+	return { measured, versions: pr.versions, served: pr.served, summary, review, covers, video, failures };
 }
 
-/** Lists the artifacts to build, those that need no running application first. The others name its settings and the screen. */
-function plan(settings, data, getFile, live, lookFor) {
-	/** Returns the running application, with the look of one artifact. */
-	const running = async (run, needed) => ({ ...(await live.get(needed)), run });
-	const makers = {
-		'code-tour': (form, run) => buildCodeTour(run, form, getFile),
-		architecture: (form, run) => buildArchitecture(run, form, () => running(run)),
-		contract: (form, run) => ({
-			html: renderContract(run, { ...form, entries: withLeft(run, form.entries) }),
-			summary: describeContract(form.entries),
-		}),
-		'bug-fix': async (form, run) => buildBugFix(await running(run), form, getFile),
-		network: async (form, run) => buildNetwork(await running(run), form),
-		'visual-diff': async (form, run) => buildVisualDiff(await running(run), form),
-		performance: async (form, run) => buildPerformance(await running(run), form),
-		demo: async (form, run) => buildDemo(await running(run, form.compare ? SIDES : ['head']), form),
-	};
+/** Says what to know about an artifact, in one line. */
+const describe = ({ summary, note }) =>
+	[summary, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ') || undefined;
 
-	return Object.entries(makers)
-		.filter(([name]) => data[name])
-		.map(([name, make]) => [name, make, runsCode(name, data[name])])
-		.sort(([, , one], [, , other]) => one - other)
-		.map(([name, make, isRun]) => {
-			const look = lookFor(name);
+/** Finds the coloured words of the code on a page, and says what stays plain. */
+async function findColours(record, { dir }, { getFile, canColour: isInstalled, report }) {
+	const wanted = [];
 
-			return {
-				name,
-				look,
-				make: (form) => make(form, { ...settings, look }),
-				form: data[name],
-				app: isRun ? settings.app : null,
-				screen: isRun ? { ...settings.screen, reason: null } : null,
-				scene: isRun ? settings.scene : undefined,
-			};
-		});
+	drawRecord(record, undefined, wanted);
+
+	if (wanted.length === 0 || !isInstalled()) {
+		return { isPlain: wanted.length > 0 };
+	}
+
+	const { syntax, problems } = await findSyntax(wanted, { getFile, dir });
+
+	problems.forEach((problem) => report(`Some code of ${record.name} has no colours: ${problem}`));
+
+	return { syntax, isPlain: false };
 }
 
-/** Writes an artifact after checking that it may be published. */
-function save(run, name, { html, markdown, video, review, note, motion, summary, covers, isPartial = false }) {
-	const file = join(run.dir, 'out', `${name}.${html ? 'html' : 'md'}`);
-	const problems = html ? pageProblems(html) : privateValueProblems(markdown);
+/** Keeps the record of an artifact, and draws its draft from that, after checking that it may be published. */
+async function draft(run, { name, form }, { measured, versions, served, video, review, covers, ...made }, services) {
+	const { dir } = run;
+	const plain = recordOf(name, { ...run, versions, served }, { form, measured });
+	const { syntax, isPlain } = await findColours(plain, run, services);
+	const record = keep(dir, name, { ...plain, pr: { ...plain.pr, syntax } });
+	const file = join(dir, 'draft', fileNameOf(name));
+	const text = drawRecord(readKept(dir, name, record));
+	const problems = problemsOf(file, text);
 
 	if (problems.length > 0) {
 		throw new CliError(`it was not saved, because it ${problems.join(', and ')}`);
 	}
 
-	writeFileSync(file, html ?? markdown);
+	writeFileSync(file, text);
 
-	const about = [motion, note && `the video is WebM, because ${note}`].filter(Boolean).join('; ');
+	const beside = video && join(dir, 'draft', basename(video));
 
-	return { status: 'ready', file, video, review, reason: about || summary, covers, isPartial };
+	if (video && video !== beside) {
+		copyFileSync(video, beside);
+	}
+
+	return {
+		status: 'draft',
+		record,
+		file,
+		drawn: sumOf(text),
+		...(video && { video: beside, sums: { video: sumOf(readFileSync(beside)) } }),
+		review,
+		reason: describe(made),
+		covers: covers ?? coversOf(name, form),
+		isPlain,
+		isPartial: made.isPartial ?? false,
+		failures: made.failures ?? [],
+	};
 }
 
-/** Builds one artifact and returns how it went. A mistake in these scripts is reported as `failed`. */
-async function attempt(run, { name, form, make }) {
-	if (form.skip) {
-		return { status: 'skipped', chosen: true, reason: form.skip };
+/** Makes the draft of one artifact and returns how it went. A mistake in these scripts is reported as `failed`. */
+async function attempt(step, earlier, services) {
+	const { memory } = services;
+
+	if (step.form.skip) {
+		return { status: 'skipped', chosen: true, reason: step.form.skip };
 	}
 
 	try {
-		return save(run, name, { covers: coversOf(name, form), ...(await make(form)) });
+		const made = earlier ?? (await step.measure());
+
+		// A step that goes on after its programs were stopped leaves things out.
+		if (!earlier && memory.reason()) {
+			return { status: 'stopped', reason: memory.reason() };
+		}
+
+		return await draft(step.run, step, made, services);
 	} catch (error) {
+		if (memory.reason() || error.exitCode === EXIT.lowMemory) {
+			return { status: 'stopped', reason: memory.reason() ?? error.message };
+		}
+
 		if (error instanceof CliError) {
 			return { status: 'skipped', reason: error.message, review: error.review };
 		}
@@ -195,27 +187,61 @@ function withEffort(madeWith, env) {
 	return { ...madeWith, effort: reported || madeWith.effort };
 }
 
+/** Returns whether an earlier result of the same data can stay as it is, which includes that it would be drawn the same now. */
+function canStay({ dir }, name, earlier, key, isInstalled) {
+	return (
+		MADE.includes(earlier?.status) &&
+		!earlier.isPartial &&
+		!(earlier.isPlain && isInstalled()) &&
+		earlier.key === key &&
+		isKept(dir, name, earlier.record) &&
+		isUntouched(earlier) &&
+		sumOf(drawRecord(readKept(dir, name, earlier.record))) === earlier.drawn
+	);
+}
+
+/** Removes the files of a folder that no result names. */
+function removeOthers(folder, results) {
+	const wanted = Object.values(results).flatMap(({ file, video }) => [file, video]);
+
+	for (const name of readdirSync(folder)) {
+		if (!wanted.includes(join(folder, name))) {
+			rmSync(join(folder, name));
+		}
+	}
+}
+
 /**
- * Builds every artifact the data describes.
+ * Makes a draft of every artifact that the data describes, and opens their audit.
  *
  * @param {Record<string, any>} run The run, updated and saved.
  * @param {{ proceed?: boolean }} options Whether to go on after the pause at ten minutes.
  * @param {(line: string) => void} report Receives progress.
- * @param {object} [services] Replacements for GitHub, the browser, the prepared commits, and the environment.
+ * @param {object} [services] Replacements for GitHub, sites with documentation, the browser, the prepared commits, and
+ *     the environment, and the watch on `memory`.
  * @returns {Promise<Record<string, Result>>} One result per artifact, in build order.
  */
 export async function build(run, { proceed = false }, report, services = {}) {
-	const used = { readFile: readFileAt, openBrowser, ensurePrepared, serveSide, env: process.env, ...services };
-	const getFile = cachedFiles(run, used.readFile);
-	const data = await readData(run, getFile);
-	const madeWith = withEffort(data.madeWith, used.env);
+	const used = {
+		openBrowser,
+		ensurePrepared,
+		serveSide,
+		canColour,
+		env: process.env,
+		memory: UNWATCHED,
+		...services,
+	};
+	const commits = openCommits(run, services);
+	const { data, sources, entries, paths, sum } = await readData(run, commits, services);
 	const settings = {
 		...run,
-		madeWith,
+		madeWith: withEffort(data.madeWith, used.env),
 		app: completeApp(run.app, data.app),
 		added: addedFiles(data),
 		screen: chooseScreen(data.change, Boolean(run.isMobileApp)),
 		scene: data.scene,
+		terms: data.terms ?? [],
+		sources,
 	};
 	const live = createLive(settings, used);
 	const results = {};
@@ -224,40 +250,46 @@ export async function build(run, { proceed = false }, report, services = {}) {
 	const asked = run.asked ?? [];
 
 	run.change = data.change;
+	// The statements of the last build are not those of the drafts to come, so no audit goes on until this build ends.
+	run.stated = undefined;
 	// The screen matters only to an artifact that opens a page.
 	run.screen = Object.entries(data).some(([name, form]) => opensPage(name, form)) ? settings.screen : null;
 	run.questions = questionsAbout(data).filter((question) => !asked.includes(question));
 	run.asked = [...asked, ...run.questions];
+	['draft', 'out'].forEach((folder) => mkdirSync(join(run.dir, folder), { recursive: true }));
 
 	try {
-		const steps = plan(settings, data, getFile, live, await findArtifactLooks(run, settings, data, live, report));
+		const lookFor = await findArtifactLooks(run, settings, data, live, report);
+		const steps = planArtifacts(settings, data, { getFile: commits.getFile, live, lookFor });
 
-		looks = steps.map(({ name, look }) => [name, look]);
+		looks = steps.map(({ name, run: { look } }) => [name, look]);
 
 		for (const step of steps) {
-			const key = createHash('sha256')
-				.update(
-					JSON.stringify([step.form, step.app, madeWith, run.headSha, step.look, step.screen, step.scene]),
-				)
-				.digest('hex');
-			const earlier = run.results[step.name];
-			const isKept = [earlier?.file, earlier?.video].every((file) => !file || existsSync(file));
+			const { name, form } = step;
+			const keys = keysOf(name, step.run, form, paths);
+			const earlier = run.results[name];
 
-			if (earlier?.status === 'ready' && !earlier.isPartial && earlier.key === key && isKept) {
-				results[step.name] = { ...earlier, reused: true };
+			if (canStay(run, name, earlier, keys.key, used.canColour)) {
+				results[name] = { ...earlier, reused: true };
 				continue;
 			}
 
-			if (clock(run).pause && !proceed) {
-				results[step.name] = { status: 'waiting' };
+			const measured = form.skip ? null : measuredBefore(run, name, earlier, keys.measureKey);
+
+			if (clock(run).pause && !proceed && !measured) {
+				results[name] = { status: 'waiting' };
 				continue;
 			}
 
-			if (!step.form.skip) {
-				report(`Building ${step.name}...`);
+			if (!form.skip) {
+				report(`${measured ? 'Drawing' : 'Building'} ${name}...`);
 			}
 
-			results[step.name] = { ...(await attempt(settings, step)), key };
+			results[name] = {
+				...(await attempt(step, measured, { ...used, getFile: commits.getFile, report })),
+				...keys,
+				isRedrawn: Boolean(measured),
+			};
 			// A build that is stopped halfway keeps what is done.
 			run.results = { ...run.results, ...results };
 			saveRun(run);
@@ -266,119 +298,19 @@ export async function build(run, { proceed = false }, report, services = {}) {
 		await live.stop();
 	}
 
-	const wanted = Object.values(results).flatMap(({ file, video }) => [file, video]);
-
-	for (const name of readdirSync(join(run.dir, 'out'))) {
-		if (!wanted.includes(join(run.dir, 'out', name))) {
-			rmSync(join(run.dir, 'out', name));
-		}
-	}
-
 	run.results = results;
-	run.look = describeLooks(Object.fromEntries(looks.filter(([name]) => results[name].status === 'ready')));
-	saveRun(run);
 
-	return results;
-}
-
-/** Says which artifacts show each behaviour of the change, so that one which nobody sees stands out. */
-function describeCoverage({ change, results }) {
-	const all = Object.entries(results);
-
-	// Until everything is built, a behaviour without an artifact says nothing.
-	if (all.some(([, { status }]) => status === 'waiting')) {
-		return [];
-	}
-
-	const lines = change.behaviours.map(({ id }) => {
-		const shownBy = all.filter(([, { covers = [] }]) => covers.includes(id)).map(([name]) => name);
-
-		return `- ${id}: ${shownBy.join(', ') || 'no artifact shows it. Add it to one, or tell the user why none can'}`;
-	});
-
-	return ['', 'What shows each behaviour:', ...lines];
-}
-
-/** Lists the artifacts that were never offered, each with its reason. */
-function describeNotOffered({ verdicts, results, change }) {
-	const lines = Object.entries(settle(verdicts, change))
-		.filter(([name, { applies, ruledOut }]) => !applies && !ruledOut && !results[name])
-		.map(([name, { reason }]) => `- ${name}: ${reason}`);
-
-	return lines.length > 0 ? ['', 'Not offered:', ...lines] : [];
-}
-
-/**
- * Describes the results for a person.
- *
- * @param {Record<string, any>} run The run.
- * @returns {string} One line per artifact, then what to do next.
- */
-export function describeResults(run) {
-	const minutes = (clock(run).ms / 60_000).toFixed(1);
-	const all = Object.entries(run.results);
-	const size = (file) => `${Math.ceil(statSync(file).size / 1000)} kB`;
-	const of = (status) => all.filter(([, result]) => result.status === status);
-	const isAsked = ([name]) => run.verdicts[name]?.asked;
-	const others = (status) => of(status).filter((entry) => !isAsked(entry));
-	const skipped = Object.groupBy(others('skipped'), ([, { chosen }]) => (chosen ? 'chosen' : 'unable'));
-	const ruledOut = Object.keys(run.verdicts).filter((name) => run.verdicts[name].ruledOut);
-	const lines = [];
-
-	for (const [name, { file, video, reason }] of of('ready')) {
-		const attached = video ? `, with ${basename(video)} (${size(video)})` : '';
-
-		lines.push(`- ${name}: ${file} (${size(file)}${attached})${reason ? `; ${reason}` : ''}`);
-	}
-
-	const sections = [`Ready (${lines.length}):`, ...(lines.length > 0 ? lines : ['- nothing'])];
-
-	for (const [results, heading] of [
-		[[...of('skipped'), ...of('failed')].filter(isAsked), 'You asked for this, but it was not made:'],
-		[skipped.chosen ?? [], 'Skipped, as the data says:'],
-		[skipped.unable ?? [], 'Could not be made:'],
-		[others('failed'), 'Failed, which is a fault in this skill:'],
-	]) {
-		const entries = results.map(([name, { reason }]) => `- ${name}: ${reason}`);
-
-		sections.push(...(entries.length > 0 ? ['', heading, ...entries] : []));
-	}
-
-	sections.push(...describeNotOffered(run));
-
-	if (ruledOut.length > 0) {
-		sections.push('', `Left out, as you asked: ${ruledOut.join(', ')}.`);
-	}
-
-	sections.push(...describeCoverage(run));
-
-	if (run.screen) {
-		sections.push('', describeScreen(run.screen));
-	}
-
-	if (run.look) {
-		sections.push('', run.look);
-	}
-
-	if (run.questions?.length > 0) {
-		sections.push('', 'Answer these once, for yourself:', ...run.questions.map((question) => `- ${question}`));
-	}
-
-	const pictures = all.flatMap(([, { review, reused }]) => (review && !reused ? review : []));
-
-	if (pictures.length > 0) {
-		sections.push('', 'Look at each of these once:', ...pictures.map((file) => `- ${file}`));
-	}
-
-	if (of('waiting').length > 0) {
-		sections.push(
-			'',
-			`Ten minutes of work are used. Not built yet: ${of('waiting')
-				.map(([name]) => name)
-				.join(', ')}.`,
-			`Ask the user whether to go on. If yes: build --run "${run.dir}" --continue`,
+	if (Object.values(results).some(({ isPlain }) => isPlain)) {
+		report(
+			'Code has no colours, because highlight.js is not installed. Ask the user whether to download it; if yes, run setup --yes and build again.',
 		);
 	}
 
-	return [...sections, '', `Time worked since collect, without waiting for the user: ${minutes} minutes.`].join('\n');
+	run.look = describeLooks(Object.fromEntries(looks.filter(([name]) => MADE.includes(results[name].status))));
+	await openAudit(run, entries, commits);
+	['draft', 'out'].forEach((folder) => removeOthers(join(run.dir, folder), run.results));
+	run.builtFrom = sum;
+	saveRun(run);
+
+	return run.results;
 }

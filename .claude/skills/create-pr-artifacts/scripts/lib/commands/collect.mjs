@@ -4,9 +4,11 @@ import { closeSync, openSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { openBrowser } from '../browser/browser.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { redact } from '../core/guard.mjs';
-import { createRun } from '../core/run-state.mjs';
-import { shortSha } from '../core/short-sha.mjs';
+import { preparing, workFolder } from '../core/processes/heavy-work.mjs';
+import { stopEarlier } from '../core/processes/leftovers.mjs';
+import { DATA, createRun } from '../core/run-state.mjs';
+import { redact } from '../core/text/guard.mjs';
+import { shortSha } from '../core/text/short-sha.mjs';
 import { detectApp, findProject } from '../project/detect-app.mjs';
 import { isMobileApp } from '../project/detect-mobile.mjs';
 import { findLooks } from '../project/find-look.mjs';
@@ -170,8 +172,10 @@ function printedDiff(files, wholeDiff, total) {
 	return parts.join('\n\n');
 }
 
-/** Starts preparing both commits in a process that goes on after this one ends. */
-export function startPreparing(run) {
+/** Starts preparing both commits in a process that goes on after this one ends, in place of an earlier one. */
+export async function startPreparing(run) {
+	await stopEarlier(workFolder(), preparing(run));
+
 	const log = openSync(join(run.dir, 'logs', 'prepare.log'), 'a');
 
 	spawn(process.execPath, [CLI, 'prepare', '--run', run.dir], {
@@ -205,7 +209,7 @@ function approvals(run) {
 
 	if (!run.browserReady && !run.browserProblem) {
 		needs.push(
-			'The headless browser is not installed. Ask the user whether to download it (playwright-core and Chromium headless shell, into the user cache, once). If yes: setup --yes',
+			'The headless browser and the code highlighter are not installed. Ask the user whether to download them (playwright-core with the Chromium headless shell and its FFmpeg video encoder, and highlight.js, into the user cache, once for each version). If yes: setup --yes',
 		);
 	}
 
@@ -270,7 +274,7 @@ function report(run) {
 	const page = [
 		...lines,
 		'',
-		`First understand the change. Read everything below, then write ${join(run.dir, 'data.json')} in this form:`,
+		`First understand the change. Read everything below, then write ${join(run.dir, DATA)} in this form:`,
 		JSON.stringify(CHANGE.form),
 		...CHANGE.rules,
 		...(about.includes('other')
@@ -363,7 +367,7 @@ export async function collect(
 	);
 
 	if (run.trusted && needsCode) {
-		prepare(run);
+		await prepare(run);
 	}
 
 	return report(run);

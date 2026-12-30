@@ -19,6 +19,19 @@ describe('readOwnFigures', () => {
 		});
 	});
 
+	it('refuses a time that is longer than the command ran, unless it is one inside a simulation', () => {
+		const read = (line) => readOwnFigures(line, '`x`', 800.4);
+
+		assert.throws(
+			() => read('measure First house: 5020 ms'),
+			/`x` printed 5020 ms for `measure First house`, but ran for only 800 ms, so no clock measured that/,
+		);
+		assert.deepEqual(read('measure First house: 5020 simulated ms'), {
+			'First house': { value: 5020, unit: 'simulated ms', better: 'less' },
+		});
+		assert.equal(read('measure Start: 800 ms').Start.value, 800);
+	});
+
 	it('refuses a unit or an ending that it cannot read, and ignores a line without a number', () => {
 		for (const line of ['measure Queries: 14', 'measure Queries: 14 queries', 'measure Hits: 9 count, higher']) {
 			assert.throws(() => readOwnFigures(line, '`x`'), /`x` printed `measure \w+` in a form that cannot be read/);
@@ -49,7 +62,14 @@ describe('ownSeries', () => {
 			[hits.name, hits.unit, hits.better, hits.base, hits.head],
 			['Hits', 'count', 'more', [1], [5]],
 		);
-		assert.match(hits.about, /More is better\.$/);
+		assert.match(hits.about, /^Measured inside the command, which printed it\. More is better\.$/);
+		assert.equal(hits.isOwn, true);
+	});
+
+	it('says that simulated time is not time that passed', () => {
+		const samples = { base: [run('measure A: 5 simulated ms')], head: [run('measure A: 4 simulated ms')] };
+
+		assert.match(ownSeries(samples, 'x', '`x`')[0].about, /^Time that passed inside the simulation, which nobody/);
 	});
 
 	it('refuses a figure that changes its unit or direction, or that a run lacks', () => {

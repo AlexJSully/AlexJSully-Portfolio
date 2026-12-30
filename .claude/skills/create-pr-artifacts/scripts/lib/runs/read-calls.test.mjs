@@ -28,12 +28,12 @@ describe('reading calls', () => {
 		]);
 
 		assert.deepEqual(
-			calls.map(({ retry, waitedMs, isAgain }) => [retry, waitedMs, isAgain]),
+			calls.map(({ retry, follows, waitedMs, isAgain }) => [retry, follows, waitedMs, isAgain]),
 			[
-				[0, 0, false],
-				[1, 100, false],
-				[2, 200, false],
-				[0, 0, true],
+				[0, null, 0, false],
+				[1, 0, 100, false],
+				[2, 1, 200, false],
+				[0, null, 0, true],
 			],
 		);
 		assert.deepEqual(addUp(calls), {
@@ -43,9 +43,7 @@ describe('reading calls', () => {
 			failed: 2,
 			atOnce: 1,
 			waitedMs: 300,
-			spanMs: 350,
 			bytesSent: 0,
-			bytesReceived: 20,
 		});
 	});
 
@@ -62,9 +60,33 @@ describe('reading calls', () => {
 		);
 	});
 
+	it('names the service that a caller turns away from, once its failed call is not retried', () => {
+		const other = { service: 'Other' };
+		const failed = call('/a', 0, { status: 503 });
+		const leftBy = (calls) => readCalls(calls).map(({ leaves }) => leaves);
+
+		assert.deepEqual(leftBy([failed, call('/b', 20, other), call('/c', 40, other)]), [null, failed.service, null]);
+		assert.deepEqual(leftBy([failed, call('/b', 20, other), call('/a', 40)]), [null, null, null]);
+		assert.deepEqual(leftBy([failed, call('/b', 20), call('/c', 40, other)]), [null, null, null]);
+		assert.deepEqual(leftBy([call('/b', 0, other), failed, call('/c', 40, other)]), [null, null, null]);
+	});
+
 	it('counts how many calls are open at once', () => {
 		assert.equal(addUp(readCalls([call('/a', 0), call('/b', 5), call('/c', 9), call('/d', 30)])).atOnce, 3);
-		assert.equal(addUp([]).spanMs, 0);
+		assert.equal(addUp([]).atOnce, 0);
+	});
+
+	it('takes a moment of work before a new attempt for no pause', () => {
+		const calls = readCalls([call('/a', 0, { status: 503 }), call('/a', 14)]);
+
+		assert.deepEqual([calls[1].retry, calls[1].waitedMs], [1, 0]);
+	});
+
+	it('comes to the same however long and large the answers are', () => {
+		const chain = (ms, bytesReceived) =>
+			readCalls([0, 1].map((at) => call(`/${at}`, at * ms, { end: (at + 1) * ms, bytesReceived })));
+
+		assert.deepEqual(addUp(chain(10, 1)), addUp(chain(900, 5000)));
 	});
 });
 

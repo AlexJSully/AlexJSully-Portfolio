@@ -1,5 +1,6 @@
 // The scene that every page of the data starts from, and its checks.
 import { checkCommand } from './checker.mjs';
+import { checkInput } from './made-up.mjs';
 
 /** The most characters of each part, and the most things. */
 const MAX_ABOUT = 200;
@@ -20,6 +21,22 @@ const THING_NAME = /^(?:the|a|an|one|its) [\p{L}\d][\p{L}\d ,'-]*$/iu;
  */
 export const thingsOf = (scene) => (scene?.things && typeof scene.things === 'object' ? Object.keys(scene.things) : []);
 
+/**
+ * Returns what puts a page into the scene, as evidence for what a text says of that page.
+ *
+ * @param {any} scene The scene of the data file, if it has one.
+ * @returns {{ form: object }[]} One piece of evidence, or none without a scene.
+ */
+export function setupOf(scene) {
+	if (!scene) {
+		return [];
+	}
+
+	const { store, set, ready, start } = scene;
+
+	return [{ form: { store, set, ready, start } }];
+}
+
 /** Checks values that are each stored or evaluated under a name. */
 function checkTexts(check, values, path, max) {
 	if (typeof values !== 'object' || values === null || Array.isArray(values)) {
@@ -35,15 +52,29 @@ function checkTexts(check, values, path, max) {
 
 /** What to fill in, what the form does not show, and how it is checked. */
 export const scene = {
-	form: { about: '', start: '', store: {}, set: '', ready: '', things: { 'the depot': '' }, moved: '' },
+	form: {
+		about: '',
+		madeUp: true,
+		files: [],
+		start: '',
+		store: {},
+		set: '',
+		ready: '',
+		things: { 'the depot': '' },
+		moved: '',
+	},
 	rules: [
-		`\`scene\` puts every page that an artifact opens into one state before the first step, on both commits. Give it when steps act on a picture, such as a canvas, a map or a chart, or when the state is random, saved or slow to reach. Else leave it out. \`about\` tells the reader what is put in place. Take the rest from the project's own tests and scripts: \`start\` serves the build or mode with the test hooks, with {port}; \`store\` is saved data by key; \`set\` is a script that puts the same data and view in place and holds them still; \`ready\` is an expression that is true once it is. \`things\` names up to ${MAX_THINGS} targets, each with an expression of its place in the window now, as an element or {x, y} in CSS pixels. A step takes the name as its selector, and a drag also as its value.`,
+		`\`scene\` puts every page that an artifact opens into one state before the first step, on both commits. Give it when steps act on a picture, such as a canvas, a map or a chart, or when the state is random, saved or slow to reach. Else leave it out. \`about\` tells the reader what is put in place. \`madeUp\` is true when that data is invented, which the page then says, and false when it is that of the project's own \`files\`. Take the rest from the project's own tests and scripts: \`start\` serves the build or mode with the test hooks, with {port}; \`store\` is saved data by key; \`set\` is a script that puts the same data and view in place and holds them still; \`ready\` is an expression that is true once it is. \`things\` names up to ${MAX_THINGS} targets, each with an expression of its place in the window now, as an element or {x, y} in CSS pixels. A step takes the name as its selector, and a drag also as its value.`,
 		'`build` refuses a visual diff, a demo or a performance `page` whose things start in different places, or whose step touches something else on base. It does not compare the starts of a `network` or `bug-fix` page. Give `moved` only when the change itself moves them. When nothing can line the two up, skip that artifact and say why.',
 	],
 	/** Checks the filled-in scene. */
-	check(check, data, path) {
+	async check(check, data, path, { getFile }) {
 		check.keys(data, path, Object.keys(scene.form));
-		check.text(data.about, `${path}.about`, MAX_ABOUT);
+
+		const { store, set, ready, start } = data;
+
+		check.statement(data.about, `${path}.about`, MAX_ABOUT, { beside: setupOf(data) });
+		await checkInput(check, data, { madeUp: `${path}.madeUp`, files: `${path}.files` }, getFile);
 
 		if (data.start) {
 			checkCommand(check, data.start, `${path}.start`);
@@ -55,11 +86,14 @@ export const scene = {
 		for (const [field, max] of [
 			['set', MAX_SET],
 			['ready', MAX_EXPRESSION],
-			['moved', MAX_ABOUT],
 		]) {
 			if (data[field]) {
 				check.text(data[field], `${path}.${field}`, max);
 			}
+		}
+
+		if (data.moved) {
+			check.statement(data.moved, `${path}.moved`, MAX_ABOUT);
 		}
 
 		const names = thingsOf(data);

@@ -56,7 +56,7 @@ export const writes = (file, text) =>
 export async function startExample() {
 	const dir = mkdtempSync(join(tmpdir(), 'live-'));
 
-	for (const folder of ['base', 'head', 'media', 'out', 'review']) {
+	for (const folder of ['base', 'draft', 'head', 'media', 'out', 'records', 'review']) {
 		mkdirSync(join(dir, folder));
 	}
 
@@ -73,6 +73,9 @@ export async function startExample() {
 		baseSha: 'a'.repeat(40),
 		headSha: 'b'.repeat(40),
 		files: [],
+		madeWith: { model: 'unknown' },
+		sources: {},
+		terms: [],
 		trusted: true,
 		screen: { show: 'desktop', reason: 'x', isOnly: false },
 		workedMs: 0,

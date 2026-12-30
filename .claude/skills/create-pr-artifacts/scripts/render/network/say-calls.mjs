@@ -1,6 +1,9 @@
 // Says in words how the calls of both commits compare.
-import { plural } from '../page.mjs';
 import { formatMs } from '../performance/figures.mjs';
+import { plural } from '../text/html.mjs';
+
+/** Writes a number of retries. */
+const sayRetries = (count) => (count === 1 ? '1 retry' : `${count} retries`);
 
 /** What each difference is called, in the order in which a reader wants to know it. */
 const SAY = {
@@ -10,17 +13,16 @@ const SAY = {
 			: `${plural(head.calls, 'call')} instead of ${base.calls || 'none'}`,
 	retries: ({ base, head }) =>
 		head.retries === 0
-			? 'no new attempt after a failure any more'
-			: `${plural(head.retries, 'new attempt')} after a failure, ${base.retries === 0 ? 'and none before' : `was ${base.retries}`}`,
+			? 'no retry after a failure any more'
+			: `${sayRetries(head.retries)} after a failure, ${base.retries === 0 ? 'and none before' : `was ${base.retries}`}`,
 	again: ({ base, head }) =>
 		head.again === 0
 			? `no call is repeated any more, was ${base.again}`
 			: `${plural(head.again, 'call')} repeated without a failure, was ${base.again}`,
 	waitedMs: ({ base, head }) =>
-		`${formatMs(head.waitedMs)} of waiting between attempts${base.waitedMs > 0 ? `, was ${formatMs(base.waitedMs)}` : ''}`,
+		`${head.waitedMs > 0 ? `a pause of ${formatMs(head.waitedMs)}` : 'no pause'} before retries${base.waitedMs > 0 ? `, was ${formatMs(base.waitedMs)}` : ''}`,
 	atOnce: ({ base, head }) => `up to ${head.atOnce} at the same time, was ${base.atOnce}`,
 	failed: ({ base, head }) => `${plural(head.failed, 'failed call')}, was ${base.failed}`,
-	spanMs: ({ base, head }) => `all answered after ${formatMs(head.spanMs)}, was ${formatMs(base.spanMs)}`,
 	sent: () => 'something else is sent',
 };
 
@@ -31,7 +33,7 @@ const MOST_NAMED = 3;
  * Says what differs between the calls of both commits.
  *
  * @param {ReturnType<typeof import('../../lib/runs/compare-runs.mjs').compareRuns>} compared Both commits.
- * @returns {string} A sentence without its end, such as `3 calls instead of 1; 2 new attempts after a failure, and none before`.
+ * @returns {string} A sentence without its end, such as `3 calls instead of 1; 2 retries after a failure, and none before`.
  */
 export function describeCalls({ base, head, differences }) {
 	const figures = { base: base.figures, head: head.figures };
@@ -45,9 +47,18 @@ export function describeCalls({ base, head, differences }) {
 	}
 
 	if (differences.includes('order')) {
-		const isMoved = head.marks.every(({ change }) => change !== 'only');
+		const calls = plural(head.calls.length, 'call');
+		const others = head.marks.filter(({ change }) => change === 'only').length;
 
-		return isMoved ? 'the same calls in another order' : `${plural(head.calls.length, 'call')}, to other addresses`;
+		if (others === 0) {
+			return 'the same calls in another order';
+		}
+
+		if (others < head.calls.length) {
+			return `${others} of ${calls} to another method or address`;
+		}
+
+		return `${calls}, to ${others === 1 ? 'another method or address' : 'other methods or addresses'}`;
 	}
 
 	return `the same ${head.calls.length === 1 ? 'call' : plural(head.calls.length, 'call')} on both commits`;
@@ -72,15 +83,17 @@ export function sayEnd({ status, ended, isFailed }) {
 		: { text: String(status), tone: 'good', long: `status ${status}, answered` };
 }
 
-/** The figures of a commit, with how each is written. */
+/**
+ * The figures of a commit, with how each is written. How long the calls take is not among them, because a
+ * stand-in answers.
+ */
 const FIGURES = {
 	calls: ['Calls', String],
-	retries: ['New attempts after a failure', String],
+	retries: ['Retries after a failure', String],
 	again: ['Repeated without a failure', String],
 	failed: ['Failed calls', String],
 	atOnce: ['Most at the same time', String],
-	waitedMs: ['Waiting between attempts', formatMs],
-	spanMs: ['First call to last answer', formatMs],
+	waitedMs: ['Pause before retries', (ms) => (ms > 0 ? formatMs(ms) : 'none')],
 };
 
 /**

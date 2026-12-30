@@ -1,13 +1,13 @@
 // Shows made-up data as it is at one box, with a sign on each line that is gone, new or moved.
-import { renderBothSides } from '../focus.mjs';
-import { escapeHtml } from '../page.mjs';
+import { escapeHtml } from '../text/html.mjs';
+import { renderBothSides } from './focus.mjs';
 
 /** The sign of a line that is gone or moved, in the version before, and of one that is new or moved, in the one after. */
 const SIGNS = { removed: '−', added: '+' };
 
 /** Style of samples outside a diagram. */
 export const SAMPLE_STYLE = `
-.sample{margin:0;padding:6px 8px;overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--inset);font-size:12px;line-height:1.5}
+.sample{margin:0;padding:6px 8px;overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--inset);font-size:13px;line-height:1.5}
 .samples{display:grid;gap:8px}
 .samples h4{color:var(--fg)}
 `;

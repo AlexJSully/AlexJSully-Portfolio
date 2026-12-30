@@ -24,7 +24,9 @@ const MAX_FILES = 3;
 const MAX_NAME = 60;
 
 const MAX_CODE_LINES = 20;
-const MAX_WAIT_MS = 5000;
+
+/** How late an answer may come, in milliseconds. Only a caller that gives up can tell it from one that comes at once. */
+const LATE_MS = { least: 1000, most: 5000 };
 
 /** Who can run a service. */
 const SERVICE_KINDS = ['cloud', 'third-party', 'internal', 'own'];
@@ -38,7 +40,7 @@ export const BLANK_SERVICE = {
 	kind: 'third-party',
 	env: { API_URL: '{url}/v1' },
 	hosts: [],
-	answers: [{ call: 'GET /v1/items*', status: 200, body: {}, afterMs: 50 }],
+	answers: [{ call: 'GET /v1/items*', status: 200, body: {} }],
 };
 export const BLANK_FILE = { path: 'demo/run.mjs', text: '' };
 
@@ -46,11 +48,13 @@ export const BLANK_FILE = { path: 'demo/run.mjs', text: '' };
 export const PLAY_RULES = [
 	COMMAND_RULE,
 	...STEP_RULES,
-	`A situation has one of three ways to play it, best first: a \`page\` with its \`path\` and \`steps\` where a person meets it, or up to ${MAX_REQUESTS} \`requests\` to the project's own server, such as \`{"call":"POST /orders","body":{"id":1}}\`, or a \`command\`. Each runs at least three times on both commits, from the same start. Where no command of the project reaches the changed code, run a small program from \`files\`, up to ${MAX_FILES}, that calls it on either commit and prints what it returns, without a copy of the project's code.`,
+	`A situation has one of three ways to play it, best first: a \`page\` with its \`path\` and \`steps\` where a person meets it, or up to ${MAX_REQUESTS} \`requests\` to the project's own server, such as \`{"call":"POST /orders","body":{"id":1}}\`, or a \`command\`. Each runs two or three times on both commits, from the same start, after one run that is not counted. Where no command of the project reaches the changed code, run a small program from \`files\`, up to ${MAX_FILES}, that calls it on either commit and prints what it returns, without a copy of the project's code.`,
 ];
+
+/** How the services that a project calls, and their answers, are described. */
 export const SERVICE_RULES = [
 	`\`services\` are what the project calls over HTTP and does not hold: a cloud store, an API of another company (\`third-party\`), or another service of the same people (\`internal\`). A local stand-in plays each. \`env\` holds the variables from which the project, or its cloud library, takes the address, such as \`AWS_ENDPOINT_URL\`, with \`{url}\` for that of the stand-in, and fake values for a key. When the address is a parameter, a program in \`files\` passes it on. When it is fixed in the code, that program first leads the project's HTTP client to the stand-in, such as by an interceptor. For what a page itself calls, give \`hosts\` in place of \`env\`, or the kind \`own\` for the project's own server, where a call without an answer reaches the real code.`,
-	`\`answers\` say what a service sends, with made-up values. \`call\` is a method, or \`*\`, and an address in which \`*\` stands for anything. The first that fits is taken, at most \`times\` times: \`{"call":"GET /v1/items*","status":503,"times":2}\` fails twice. \`afterMs\` is how long it takes, up to ${MAX_WAIT_MS}, and \`"drops":true\` closes the connection. A situation can put its own \`answers\`, each with its \`service\`, before these.`,
+	`\`answers\` say what a service sends, with made-up values. \`call\` is a method, or \`*\`, and an address in which \`*\` stands for anything. The first that fits is taken, at most \`times\` times: \`{"call":"GET /v1/items*","status":503,"times":2}\` fails twice. \`"drops":true\` closes the connection. Every answer takes the same short time, and no page shows how long a call takes, because that would be made up as well. \`afterMs\`, from ${LATE_MS.least} to ${LATE_MS.most}, is only for a caller that gives up on a slow answer. A situation can put its own \`answers\`, each with its \`service\`, before these.`,
 ];
 
 /** Says why a header cannot be sent, or returns `null` when it can. */
@@ -90,8 +94,11 @@ function checkAnswers(check, answers, path, services) {
 			check.add(`${at}.status`, 'must be 200 to 599');
 		}
 
-		if (afterMs !== undefined && !isWhole(afterMs, 0, MAX_WAIT_MS)) {
-			check.add(`${at}.afterMs`, `must be 0 to ${MAX_WAIT_MS} milliseconds`);
+		if (afterMs !== undefined && !isWhole(afterMs, LATE_MS.least, LATE_MS.most)) {
+			check.add(
+				`${at}.afterMs`,
+				`must be ${LATE_MS.least} to ${LATE_MS.most} milliseconds, for a caller that gives up; else leave it out`,
+			);
 		}
 
 		if (times !== undefined && !isWhole(times, 1, 1000)) {
@@ -166,11 +173,12 @@ function checkRequests(check, requests, path) {
  * @param {{ behaviours: unknown[], things: string[] }} context The pull request.
  * @param {{ services?: unknown, fields?: string[] }} [form] The services, and the fields that only this form has.
  */
-export function checkSituation(check, item, path, context, { services, fields = [] } = {}) {
+function checkSituation(check, item, path, context, { services, fields = [] } = {}) {
 	const ways = WAYS.filter((way) => item[way] !== undefined);
+	const { answers = [] } = item;
 
 	check.keys(item, path, ['covers', 'control', 'title', ...WAYS, 'answers', ...fields]);
-	check.text(item.title, `${path}.title`, 90);
+	check.prose(item.title, `${path}.title`, 90);
 	checkScope(check, item, path, context, 'a situation');
 
 	if (ways.length !== 1) {
@@ -181,10 +189,11 @@ export function checkSituation(check, item, path, context, { services, fields = 
 		checkRequests(check, item.requests, `${path}.requests`);
 	} else {
 		const { page } = item;
+		const { loads = [] } = page ?? {};
 
 		check.keys(page, `${path}.page`, ['path', 'steps', 'loads', 'colorScheme']);
-		checkPage(check, { ...page, steps: page?.steps ?? [] }, `${path}.page`, { things: context.things });
-		check.list(page?.loads ?? [], `${path}.page.loads`, 0, LOADS.length).forEach((name, index) => {
+		checkPage(check, { steps: [], ...page }, `${path}.page`, { things: context.things });
+		check.list(loads, `${path}.page.loads`, 0, LOADS.length).forEach((name, index) => {
 			if (!LOADS.includes(name)) {
 				check.add(`${path}.page.loads[${index}]`, `must be one of ${LOADS.join(', ')}`);
 			}
@@ -193,7 +202,7 @@ export function checkSituation(check, item, path, context, { services, fields = 
 
 	checkAnswers(
 		check,
-		item.answers ?? [],
+		answers,
 		`${path}.answers`,
 		listOf(services).map((service) => service?.name),
 	);
@@ -253,7 +262,7 @@ export const checkFiles = (check, files, path) => checkAddedFiles(check, files, 
  */
 export async function checkExplained(check, place, side, path, context, most) {
 	check.keys(place, path, ['text', 'file', 'lines']);
-	check.text(place?.text, `${path}.text`, most);
+	check.statement(place?.text, `${path}.text`, most, { beside: [{ file: place?.file, side, lines: place?.lines }] });
 	await checkPlace(
 		check,
 		{ ...place, side },

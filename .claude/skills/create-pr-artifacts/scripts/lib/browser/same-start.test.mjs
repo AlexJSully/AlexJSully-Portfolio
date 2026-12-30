@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openTestBrowser, serve } from '../../test-support/browser.mjs';
+import { countPages, openTestBrowser, serve } from '../../test-support/browser.mjs';
 import { DRAG, DRAG_BY_SHARE, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { openingOf } from './capture.mjs';
 import { isAimed, requireSameScene, shiftOfView } from './same-start.mjs';
@@ -88,6 +88,17 @@ describe('requireSameScene', () => {
 
 	it('keeps the view of the scene when a step stores a value', () =>
 		check('moved', [{ action: 'store', value: 'seen=1' }, DRAG_BY_SHARE], { ...scene, set: 'game.look(20)' }));
+
+	it('leaves no page open when one of them cannot open', async () => {
+		const pages = countPages(browser, { failing: 3 });
+
+		try {
+			await assert.rejects(check('same', [DRAG_BY_SHARE]), /no room/);
+			assert.equal(pages.open(), 0);
+		} finally {
+			pages.stop();
+		}
+	});
 
 	it('opens nothing for steps that name only elements', async () => {
 		opened = 0;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openTestBrowser, serve } from '../../test-support/browser.mjs';
+import { countPages, openTestBrowser, serve } from '../../test-support/browser.mjs';
 import { compareLooks, compareText } from './compare-scenes.mjs';
 
 const NEVER = () => assert.fail('base must not be shown again');
@@ -106,6 +106,17 @@ describe('compareLooks', () => {
 		...more,
 	});
 	const click = { action: 'click', selector: 'button' };
+
+	it('leaves no page open when one of them cannot open', async () => {
+		const pages = countPages(browser, { failing: 3 });
+
+		try {
+			await assert.rejects(compareLooks(browser, [scene('same')]), /no room/);
+			assert.equal(pages.open(), 0);
+		} finally {
+			pages.stop();
+		}
+	});
 
 	it('finds nothing on a page that only changes by itself', async () => {
 		assert.deepEqual(await compareLooks(browser, [scene('same', [{ action: 'hover', selector: 'h1' }])]), [null]);

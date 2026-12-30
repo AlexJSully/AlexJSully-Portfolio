@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CONTEXT } from '../../../test-support/forms.mjs';
 import { Checker, checkAddedFiles, checkCommand, checkPage, checkPlace, isInside, listOf } from './checker.mjs';
+import { numbersInCode } from './claims.mjs';
 
 /** Returns the problems that some checks find. */
 async function problemsFrom(work) {
@@ -22,6 +23,23 @@ describe('Checker', () => {
 		});
 
 		assert.deepEqual(problems, ['b: needs text', 'c: is 5 characters, and the limit is 4']);
+	});
+
+	it('takes a figure in the words of a page only when the changed code sets it', async () => {
+		const check = new Checker(numbersInCode([{ path: 'a.ts', patch: '+wait(150);' }]));
+
+		assert.deepEqual(
+			['Waits 150 ms.', 'Waits 90 ms.', 'Is 3 times faster.', ''].map((text) => check.prose(text, 'a', 40)),
+			[true, false, false, false],
+		);
+		assert.deepEqual(
+			check.problems.map((problem) => problem.replace(/;.*/, '')),
+			[
+				'a: says "90 ms", which the changed code does not hold',
+				'a: says "3 times faster", and only a script may compare figures',
+				'a: needs text',
+			],
+		);
 	});
 
 	it('returns something to go on with for what is no list, or holds nothing', async () => {

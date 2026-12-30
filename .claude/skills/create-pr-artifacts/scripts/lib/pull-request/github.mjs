@@ -1,9 +1,9 @@
 // Reads a pull request through the signed-in `gh` command line. Nothing here changes GitHub.
 import { statSync } from 'node:fs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { redact } from '../core/guard.mjs';
-import { run } from '../core/processes.mjs';
-import { shortSha } from '../core/short-sha.mjs';
+import { run } from '../core/processes/processes.mjs';
+import { redact } from '../core/text/guard.mjs';
+import { shortSha } from '../core/text/short-sha.mjs';
 
 /** The oldest major version of Node.js that the skill runs on. */
 const MIN_NODE_MAJOR = 22;
@@ -20,7 +20,7 @@ const EXTENSION = 'github/gh-pr-artifact';
  * @callback Gh
  * @param {string[]} args Arguments.
  * @param {{ stdoutFile?: string, cwd?: string }} [options] Where to write binary output, and the folder to run in.
- * @returns {Promise<import('../core/processes.mjs').RunResult>} The result.
+ * @returns {Promise<import('../core/processes/processes.mjs').RunResult>} The result.
  */
 
 /** @type {Gh} */
@@ -124,6 +124,7 @@ export function firstLine(stderr) {
  *
  * @typedef {object} ChangedFile
  * @property {string} path Path in the head commit, or in the base commit for a removed file.
+ * @property {string} [previousPath] Path in the base commit, for a renamed file.
  * @property {string} status `added`, `modified`, `removed`, or `renamed`.
  * @property {number} additions Lines added.
  * @property {number} deletions Lines removed.
@@ -172,9 +173,10 @@ export async function fetchPullRequest(repo, number, gh = runGh) {
 			'the changed files',
 		),
 		gh(['api', 'user', '--jq', '.login']),
-		read(gh, ['repo', 'view', repo, '--json', 'viewerPermission'], `repository ${repo}`),
+		read(gh, ['repo', 'view', repo, '--json', 'homepageUrl,viewerPermission'], `repository ${repo}`),
 	]);
 	const view = JSON.parse(viewText);
+	const about = JSON.parse(repository);
 	const [mergeBase, ...issues] = await Promise.all([
 		read(
 			gh,
@@ -199,7 +201,8 @@ export async function fetchPullRequest(repo, number, gh = runGh) {
 		author: view.author.login,
 		// A workflow's token has no user, so nothing is known about who is asking.
 		viewer: viewer.status === 0 ? viewer.stdout.trim() : null,
-		permission: JSON.parse(repository).viewerPermission,
+		permission: about.viewerPermission,
+		homepage: about.homepageUrl || null,
 		fromFork: view.isCrossRepository,
 		// GitHub names no owner once the fork is deleted.
 		headOwner: view.headRepositoryOwner?.login ?? null,
@@ -208,8 +211,9 @@ export async function fetchPullRequest(repo, number, gh = runGh) {
 		headSha: view.headRefOid,
 		files: JSON.parse(filesText)
 			.flat()
-			.map(({ filename, status, additions, deletions, patch = '' }) => ({
+			.map(({ filename, previous_filename: previousPath, status, additions, deletions, patch = '' }) => ({
 				path: filename,
+				...(status === 'renamed' && { previousPath }),
 				status,
 				additions,
 				deletions,

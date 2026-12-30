@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { USE, startExample, writes } from '../../test-support/example-site.mjs';
-import { buildDemo, frameTimes } from './demo.mjs';
+import { makePage } from '../../test-support/recorded.mjs';
+import { frameTimes, measureDemo } from './demo.mjs';
 
 let live;
 
@@ -16,7 +17,11 @@ before(async () => {
 after(() => stop());
 
 /** Builds a demo of some scenes. */
-const demoOf = (scenes, more = {}) => buildDemo(live, { title: 'Menu', summary: 'It opens.', scenes, ...more });
+function demoOf(scenes, more = {}) {
+	const form = { title: 'Menu', summary: 'It opens.', scenes, ...more };
+
+	return makePage('demo', live.run, form, measureDemo(live, form));
+}
 
 describe('frameTimes', () => {
 	it('shows the start, the middle and the end of every scene, and more of a single one', () => {
@@ -31,7 +36,7 @@ describe('frameTimes', () => {
 	});
 });
 
-describe('buildDemo', () => {
+describe('measureDemo', () => {
 	it('shows how to start it, what it does and what comes out, in one video', async () => {
 		for (const side of ['base', 'head']) {
 			const file = join(live.run.dir, side, 'make.mjs');
@@ -47,7 +52,7 @@ process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
 			);
 		}
 
-		const { markdown, video, review } = await demoOf(
+		const { text, video, review } = await demoOf(
 			[
 				{ kind: 'text', title: 'Ask for it', text: '/menu 7' },
 				{ kind: 'cli', title: 'Make it', command: './make.mjs {url} demo/name.txt' },
@@ -66,17 +71,17 @@ process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
 			},
 		);
 
-		assert.match(markdown, /1\. Ask for it: the card shows `\/menu 7`\./);
+		assert.match(text, /1\. Ask for it: the card shows `\/menu 7`\./);
+		assert.match(text, /2\. Make it: `\.\/make\.mjs http:\/\/localhost:\d+ demo\/name\.txt` exits with code 0\./);
+		assert.match(text, /3\. Read it: Open `made\.html`\. Click `button`\. Click `button`\. Click `button`\./);
+		assert.match(text, /4\. Open it: Open the page `\/`\. Click `button`\. Click `button`\. Click `button`\./);
+		assert.match(text, /made-up saved data \(`seen`\)/);
+		assert.match(text, /not part of this pull request[\s\S]*<summary>demo\/name\.txt<\/summary>/);
+		assert.match(text, /\n\n\*\*Made-up data:\*\* The name is made up\.\n\n!/);
 		assert.match(
-			markdown,
-			/2\. Make it: `\.\/make\.mjs http:\/\/localhost:\d+ demo\/name\.txt` exits with code 0\./,
+			text,
+			/## How this was made, and how to repeat it[\s\S]*# Off camera, before the first scene\.\nnode --version\n/,
 		);
-		assert.match(markdown, /3\. Read it: Open `made\.html`\. Click `button`\. Click `button`\. Click `button`\./);
-		assert.match(markdown, /4\. Open it: Open the page `\/`\. Click `button`\. Click `button`\. Click `button`\./);
-		assert.match(markdown, /made-up saved data \(`seen`\)/);
-		assert.match(markdown, /not part of this pull request[\s\S]*<summary>demo\/name\.txt<\/summary>/);
-		assert.match(markdown, /- The name is made up\.\n/);
-		assert.match(markdown, /## To repeat this demo[\s\S]*- Run `node --version` before the first scene\./);
 		assert.ok(readFileSync(video).length > 1000);
 		assert.ok(readFileSync(review).length > 1000);
 		assert.deepEqual(readdirSync(join(live.run.dir, 'head')).toSorted(), ['index.html', 'make.mjs']);
@@ -89,20 +94,20 @@ process.exit(process.env.PLAYWRIGHT_BROWSERS_PATH ? 0 : 1);`,
 
 		mkdirSync(folder);
 
-		const { markdown } = await demoOf([
+		const { text } = await demoOf([
 			{ kind: 'cli', title: 'Count', command: `node -e "${pieces}"` },
 			{ kind: 'cli', title: 'Make', command: writes('out/a.txt', 'a') },
 		]);
 
-		assert.match(markdown, /took 1\d seconds, and the video shortens the wait/);
+		assert.match(text, /took 1\d seconds, and the video shortens the wait/);
 		assert.deepEqual(readdirSync(folder), []);
 		rmSync(folder, { recursive: true });
 	});
 
 	it('says on which side the code before the pull request plays', async () => {
-		const { markdown } = await demoOf([{ kind: 'ui', title: 'Open it', path: '/', steps: USE }], { compare: true });
+		const { text } = await demoOf([{ kind: 'ui', title: 'Open it', path: '/', steps: USE }], { compare: true });
 
-		assert.match(markdown, /Before \(`a{7}`\) is on the left/);
+		assert.match(text, /Before \(`a{7}`\) is on the left/);
 	});
 
 	it('refuses a page that nothing is done with, however short its scene is', async () => {

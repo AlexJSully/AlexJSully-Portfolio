@@ -106,11 +106,21 @@ describe('fetchPullRequest', () => {
 			{
 				stdout: JSON.stringify([
 					[{ filename: 'a.ts', status: 'added', additions: 1, deletions: 0, patch: '+a' }],
-					[{ filename: 'logo.png', status: 'modified', additions: 0, deletions: 0 }],
+					[
+						{ filename: 'logo.png', status: 'modified', additions: 0, deletions: 0 },
+						{
+							filename: 'b.ts',
+							previous_filename: 'old/b.ts',
+							status: 'renamed',
+							additions: 0,
+							deletions: 0,
+						},
+						{ filename: 'c.ts', previous_filename: 'a.ts', status: 'copied', additions: 0, deletions: 0 },
+					],
 				]),
 			},
 		],
-		['repo view', { stdout: '{"viewerPermission":"WRITE"}' }],
+		['repo view', { stdout: '{"viewerPermission":"WRITE","homepageUrl":""}' }],
 		['compare/tip...head', { stdout: 'fork-point\n' }],
 	];
 
@@ -125,8 +135,26 @@ describe('fetchPullRequest', () => {
 			[
 				['a.ts', '+a'],
 				['logo.png', ''],
+				['b.ts', ''],
+				['c.ts', ''],
 			],
 		);
+		// A copied file leaves the one that it is from where it was.
+		assert.deepEqual(
+			pr.files.map(({ previousPath }) => previousPath),
+			[undefined, undefined, 'old/b.ts', undefined],
+		);
+	});
+
+	it('knows the site that the repository names, if it names one', async () => {
+		const homepageOf = async (homepageUrl) => {
+			const about = ['repo view', { stdout: JSON.stringify({ viewerPermission: 'READ', homepageUrl }) }];
+
+			return (await fetchPullRequest('octo/app', 12, fakeGh([['api user', {}], about, ...rules]))).homepage;
+		};
+
+		assert.equal(await homepageOf('https://app.example.com'), 'https://app.example.com');
+		assert.equal(await homepageOf(''), null);
 	});
 
 	it('hides private values in the title and the description', async () => {

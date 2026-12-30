@@ -8,27 +8,42 @@ import { readCalls } from './read-calls.mjs';
 const run = (calls, rest = {}) => ({ calls: readCalls(calls), text: 'ok', exit: 0, ...rest });
 
 describe('comparing the runs of both commits', () => {
-	it('names every figure that differs, and draws the run with the middle time', () => {
-		const slow = [madeCall('/a', 0, { status: 503 }), madeCall('/a', 200)];
+	it('names every figure that differs, and draws a run that is like the most others', () => {
+		const failed = madeCall('/a', 0, { status: 503 });
+		const again = [failed, madeCall('/a', 200)];
 		const { base, head, differences } = compareRuns({
-			base: [run([madeCall('/a', 0, { status: 503 })], { text: 'no', exit: 1 })],
-			head: [run([slow[0], madeCall('/a', 300)]), run(slow), run([slow[0], madeCall('/a', 100)])],
+			base: [run([failed], { text: 'no', exit: 1 })],
+			head: [run([...again, madeCall('/a', 300)]), run(again), run([failed, madeCall('/a', 100)])],
 		});
 
-		assert.deepEqual(differences, ['calls', 'retries', 'bytesReceived', 'waitedMs', 'spanMs', 'order', 'outcome']);
-		assert.deepEqual([head.calls[1].start, head.figures.spanMs, head.runs, base.runs], [200, 210, 3, 1]);
+		assert.deepEqual(differences, ['calls', 'retries', 'waitedMs', 'order', 'outcome']);
+		assert.deepEqual([head.calls.length, head.figures.waitedMs, head.runs, base.runs], [2, 190, 3, 1]);
 		assert.deepEqual(
 			head.marks.map(({ change }) => change),
 			['same', 'only'],
 		);
 	});
 
-	it('takes a time that overlaps or barely differs for the same', () => {
+	it('takes a pause that overlaps or barely differs for the same', () => {
+		const pausing = (...times) =>
+			times.map((ms) => run([madeCall('/a', 0, { status: 503 }), madeCall('/a', 10 + ms)]));
+
+		assert.deepEqual(compareRuns({ base: pausing(10, 60), head: pausing(50, 90) }).differences, []);
+		assert.deepEqual(compareRuns({ base: pausing(10, 11), head: pausing(20, 21) }).differences, []);
+		assert.deepEqual(compareRuns({ base: pausing(10, 11), head: pausing(40, 41) }).differences, ['waitedMs']);
+	});
+
+	it('takes how long a made-up answer takes for no difference', () => {
 		const lasting = (...times) => times.map((ms) => run([madeCall('/a', 0, { end: ms })]));
 
-		assert.deepEqual(compareRuns({ base: lasting(10, 60), head: lasting(50, 90) }).differences, []);
-		assert.deepEqual(compareRuns({ base: lasting(10, 11), head: lasting(20, 21) }).differences, []);
-		assert.deepEqual(compareRuns({ base: lasting(10, 11), head: lasting(40, 41) }).differences, ['spanMs']);
+		assert.deepEqual(compareRuns({ base: lasting(10, 11), head: lasting(900, 901) }).differences, []);
+	});
+
+	it('counts calls that are open together only when every run of one commit has more of them', () => {
+		const starting = (...times) => times.map((ms) => run([madeCall('/a', 0), madeCall('/b', ms)]));
+
+		assert.deepEqual(compareRuns({ base: starting(20, 20), head: starting(0, 0) }).differences, ['atOnce']);
+		assert.deepEqual(compareRuns({ base: starting(20, 0), head: starting(0, 0) }).differences, []);
 	});
 
 	it('says when a call sends something else, and when the runs of a commit differ among themselves', () => {

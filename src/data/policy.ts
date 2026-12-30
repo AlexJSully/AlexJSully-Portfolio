@@ -84,7 +84,7 @@ const policy: {
 	sections: PolicySection[];
 } = {
 	title: POLICY_TITLE,
-	lastUpdated: '2026-12-25',
+	lastUpdated: '2026-12-29',
 	sections: [
 		{
 			heading: 'Summary',
@@ -325,7 +325,7 @@ const policy: {
 					items: [
 						'Your agent and its model provider process what a plugin has the agent read, such as your code, pull requests, and tickets, under their own privacy policies.',
 						'The audit-pr plugin looks up packages in the OSV database, the GitHub Advisory Database, and the National Vulnerability Database, sending only public package names, versions, and vulnerability identifiers. It also reads published documentation and package registries.',
-						"The create-pr-artifacts plugin downloads the pull request from GitHub, and its own packages and browser from npm and Playwright. It installs and runs the pull request's code on your computer, and that code can use the network. For a demo of a Visual Studio Code extension, the extension's own test tool downloads Visual Studio Code. It publishes to GitHub only after you agree.",
+						"The create-pr-artifacts plugin downloads the pull request from GitHub, and its own packages and browser from npm and Playwright. It installs and runs the pull request's code on your computer, and that code can use the network. For a demo of a Visual Studio Code extension, the extension's own test tool downloads Visual Studio Code. The plugin opens the pages of documentation that the artifacts quote, sending only the address of each page. It publishes to GitHub only after you agree.",
 						`Anything you post to the plugins' [issues page](${profile.sourceRepository}/issues) is public and is handled by GitHub.`,
 					],
 				},

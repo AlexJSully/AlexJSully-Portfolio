@@ -1,15 +1,18 @@
 // Finds the names of code in a text, so that a page can check them against the lines it shows and set them as code.
-import { escapePattern } from '../core/guard.mjs';
+import { escapePattern } from '../core/text/guard.mjs';
 
 /** A name in backticks on its own. A path, a command or a value in backticks is none. */
 const QUOTED = /`([A-Za-z_$][\w$]*)(?:\(\))?`/g;
 
-/** A word with a capital or an underscore inside, and a word that opens a sentence with a small letter, outside backticks. */
+/**
+ * A word with a capital or an underscore inside, and a word that opens a sentence with a small letter, outside backticks. The
+ * dot of an abbreviation ends no sentence.
+ */
 const JOINED = /(?<![\w`$./-])(?:[a-z][a-z\d]*[A-Z]\w*|[A-Za-z]+_\w+)(?![\w`/-])/g;
-const OPENING = /(?:^|[.!?]\s+)([a-z][\w$]*)(?=[\s,;:.])/g;
+const OPENING = /(?:^|(?<!\b(?:e\.g|i\.e|etc|vs|cf|approx|incl))[.!?]\s+)([a-z][\w$]*)(?=[\s,;:.])/g;
 
 /** Words in backticks that every language has. */
-const VALUES = new Set(['true', 'false', 'null', 'nil', 'None', 'True', 'False', 'undefined']);
+export const VALUES = new Set(['true', 'false', 'null', 'nil', 'None', 'True', 'False', 'undefined']);
 
 /**
  * Returns whether a name stands in a text on its own, and not as a part of a longer one.
@@ -57,6 +60,27 @@ export function namesNotShown(text, lines, file) {
 	const plain = plainNames(text).filter((name) => holdsName(file, name));
 
 	return [...new Set([...quoted, ...plain])].filter((name) => !holdsName(lines, name));
+}
+
+/**
+ * Says which names of code in a text the lines beside it do not hold, and where in the file each one is.
+ *
+ * @param {string} text The text.
+ * @param {{ file: string, lines: [number, number], content: string }} place The lines, and the whole file.
+ * @returns {string | null} The problem, or `null` when the lines hold every name.
+ */
+export function describeMissing(text, { file, lines: [first, last], content }) {
+	const rows = content.split('\n');
+	const missing = namesNotShown(text, rows.slice(first - 1, last).join('\n'), content);
+	const named = missing.map((name) => {
+		const line = rows.findIndex((row) => holdsName(row, name)) + 1;
+
+		return line > 0 ? `${name} (first in line ${line})` : name;
+	});
+
+	return missing.length > 0
+		? `names ${named.join(', ')}, which lines ${first} to ${last} of ${file} do not hold; point to the lines that do, or say it in words`
+		: null;
 }
 
 /**

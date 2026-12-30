@@ -13,17 +13,6 @@ export const madeCall = (path, start, rest = {}) => ({
 	status: 200,
 	ended: 'answered',
 	bytesSent: 0,
-	bytesReceived: 5,
 	isUnknown: false,
 	...rest,
 });
-
-/** A pull request for a page. */
-export const PULL = {
-	repo: 'o/r',
-	number: 7,
-	title: 'x',
-	baseRef: 'main',
-	baseSha: 'a'.repeat(40),
-	headSha: 'b'.repeat(40),
-};

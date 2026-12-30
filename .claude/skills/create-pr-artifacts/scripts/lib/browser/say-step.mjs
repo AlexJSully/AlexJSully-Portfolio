@@ -1,5 +1,5 @@
 // Says in words what a step does, for the text of an artifact, which a reader follows without knowing selectors.
-import { code } from '../core/code-span.mjs';
+import { code } from '../core/text/code-span.mjs';
 
 /** What the roles of a page are called. Any other role is its own name. */
 const ROLES = { textbox: 'field', searchbox: 'search field', combobox: 'list', switch: 'switch', img: 'picture' };

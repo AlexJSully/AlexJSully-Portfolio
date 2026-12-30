@@ -49,6 +49,17 @@ describe('changedFiles, when a build renames files', () => {
 });
 
 describe('renderSizes', () => {
+	it('writes two different sizes so that they read as different, and says what its switch is for', () => {
+		const size = (gzip) => ({ JavaScript: { raw: 9_000_000, gzip } });
+		const html = renderSizes('By kind', size(1_204_000), size(1_196_000));
+
+		assert.equal(html.match(/1\.204 MB/g).length, 2);
+		assert.equal(html.match(/1\.196 MB/g).length, 2);
+		assert.equal(html.match(/9\.00 MB/g).length, 4);
+		assert.match(html, /id="unit-gzip" aria-label="Size of the files: Compressed"/);
+		assert.match(html, /id="unit-raw" aria-label="Size of the files: Uncompressed"/);
+	});
+
 	it('draws both commits on one scale, and colours each kind by how it changed', () => {
 		const html = renderSizes(
 			'By kind',
@@ -56,8 +67,8 @@ describe('renderSizes', () => {
 			{ JavaScript: { raw: 9, gzip: 1500 }, CSS: { raw: 9, gzip: 90 } },
 		);
 
-		assert.match(html, /tone--bad"><div class="line" title="JavaScript, before: 1,000 bytes">/);
-		assert.match(html, /tone--better"><div class="line" title="CSS, before: 100 bytes">/);
+		assert.match(html, /tone--worse"><div class="line" data-tip="JavaScript, before: 1,000 bytes">/);
+		assert.match(html, /tone--better"><div class="line" data-tip="CSS, before: 100 bytes">/);
 		assert.match(html, /JavaScript, before: 1,000 bytes"><div class="bar bar--base" style="--w:66\.67%"/);
 		assert.match(html, /JavaScript, after: 1,500 bytes"><div class="bar bar--head" style="--w:100\.00%"/);
 	});
@@ -69,7 +80,7 @@ describe('renderFiles', () => {
 	it('names new and removed files, and colours each change', () => {
 		const html = renderFiles([file('new.js', 0, 40), file('gone.js', 30, 0), file('grew.js', 100, 105)]);
 
-		assert.match(html, /change--bad">\+40 B, new</);
+		assert.match(html, /change--worse">\+40 B, new</);
 		assert.match(html, /change--better">−30 B, removed</);
 		assert.match(html, /change--worse">\+5 B \(\+5\.0%\)</);
 	});

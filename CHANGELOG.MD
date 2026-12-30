@@ -6,19 +6,6 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 To see tags and releases, please go to [Releases](https://github.com/AlexJSully/AlexJSully-Portfolio/releases) on [GitHub](https://github.com/AlexJSully/AlexJSully-Portfolio).
 
-## [Unreleased]
-
-AI tooling:
-
-- `create-pr-artifacts` now decides what each artifact shows from what the pull request changes, and offers an architecture diagram for a small change that alters a rule or the data
-- `create-pr-artifacts` can now list what callers have to change when a pull request alters a function, endpoint, option or file format
-- `create-pr-artifacts` now shows pages on a desktop unless the change is made for phones or the project is a mobile app
-- `create-pr-artifacts` pages now take the colours, font and icon of the project they show, and keep their controls in view while you scroll
-- `create-pr-artifacts` now starts both sides of a demo, visual diff or page measurement from the same view and touches the same thing on both, and refuses a comparison that does not line up
-- `create-pr-artifacts` contract pages now open with a map from what callers have to what goes there instead, then show each edit as code before and after
-- `create-pr-artifacts` can now draw the network calls of both commits and show a bug beside its fix, and architecture pages can follow records through the code that reads, checks, alters or stores them
-- `create-pr-artifacts` architecture and performance pages now open with what is different, and performance pages draw every run beside its figure and frames and memory over time
-
 ## [2.0.16] - 2026-12-25
 
 Feature:

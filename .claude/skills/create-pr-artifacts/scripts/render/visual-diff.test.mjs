@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { pageProblems } from '../lib/core/guard.mjs';
+import { pageProblems } from '../lib/core/text/guard.mjs';
 import { openTestBrowser } from '../test-support/browser.mjs';
+import { assertClear } from '../test-support/contrast.mjs';
+import { PULL } from '../test-support/pull-request.mjs';
 import { renderVisualDiff } from './visual-diff.mjs';
 
 const PR = {
-	repo: 'octo/app',
-	number: 7,
-	title: 'Restyle the form',
-	baseRef: 'main',
-	baseSha: 'a'.repeat(40),
-	headSha: 'b'.repeat(40),
+	...PULL,
 	files: [
 		{ path: 'src/a.css', additions: 2, deletions: 1 },
 		{ path: 'src/a.ts', additions: 2, deletions: 1 },
@@ -51,10 +48,31 @@ describe('renderVisualDiff', () => {
 		const html = renderVisualDiff(PR, [state([view('desktop'), view('mobile')])]);
 
 		assert.deepEqual(pageProblems(html), []);
-		assert.match(html, /style="left:20%;top:10%" title="button &quot;Send&quot;"/);
-		assert.match(html, /<p class="lede">The button turns green\.<\/p>/);
-		assert.match(html, /<details><summary>Size of each change<\/summary>.*1 changed pixel in 200×100/);
+		assert.match(html, /style="left:20%;top:10%" data-tip="button &quot;Send&quot;"/);
+		assert.match(html, /<p>The button turns green\.<\/p>/);
+		assert.match(html, /<details class="fold"><summary>Size of each change<\/summary>.*1 changed pixel in 200×100/);
 		assert.ok(html.includes('src/a.css') && !html.includes('src/a.ts'));
+	});
+
+	it('names the state in its heading, and says how many there are when there are more', () => {
+		const one = renderVisualDiff(PR, [state([view('desktop')])]);
+		const two = renderVisualDiff(PR, [state([view('desktop')]), state([view('desktop')], { title: 'Menu' })]);
+
+		assert.match(one, /<h1>Contact form<\/h1>/);
+		assert.doesNotMatch(one, /<h2[^>]*>Contact form/);
+		assert.match(two, /<h1>2 states of the interface, before and after<\/h1>/);
+	});
+
+	it('counts the changes of a state as its sizes do', () => {
+		const none = { regions: [], names: [] };
+		const countOf = (...views) =>
+			/<\/label>.*Menu<span class="muted">([^<]*)</.exec(
+				renderVisualDiff(PR, [state(views), state(views, { title: 'Menu' })]),
+			)[1];
+
+		assert.equal(countOf(view('desktop'), view('mobile')), '1 change');
+		assert.equal(countOf(view('desktop', {}, none), view('mobile')), '1 change on Phone');
+		assert.equal(countOf(view('desktop', {}, none), view('mobile', {}, none)), 'no change');
 	});
 
 	it('puts several states on one page with a choice between them, and embeds each picture once', () => {
@@ -79,8 +97,8 @@ describe('renderVisualDiff', () => {
 		const html = renderVisualDiff(PR, [state([view('desktop', {}, { regions, names: ['page'] })])]);
 		const named = renderVisualDiff(PR, [state([view('desktop', {}, { regions, names: ['div "Results"'] })])]);
 
-		assert.match(html, /style="left:4%;top:4%" title="Most of the screen"/);
-		assert.match(named, /style="left:4%;top:4%" title="div &quot;Results&quot;"/);
+		assert.match(html, /style="left:4%;top:4%" data-tip="Most of the screen"/);
+		assert.match(named, /style="left:4%;top:4%" data-tip="div &quot;Results&quot;"/);
 		assert.ok(!html.includes('class="region"') && !named.includes('class="region"'));
 	});
 
@@ -99,8 +117,8 @@ describe('renderVisualDiff', () => {
 		const names = ['Beside the depot', 'Beside the depot'];
 		const html = renderVisualDiff(PR, [state([view('desktop', {}, { regions, names })])]);
 
-		assert.match(html, /title="Beside the depot, top left"/);
-		assert.match(html, /title="Beside the depot, bottom right"/);
+		assert.match(html, /data-tip="Beside the depot, top left"/);
+		assert.match(html, /data-tip="Beside the depot, bottom right"/);
 	});
 
 	it('says what both commits start from, and opens side by side when the change moves the view', () => {
@@ -144,18 +162,25 @@ describe('renderVisualDiff', () => {
 		);
 	});
 
-	it('colours a console error that is new or gone, but not one that both commits have', () => {
+	it('names a console error that is new or gone at the top, and one that both commits have under the pictures', () => {
 		const log = { console: [{ level: 'error', text: 'boom', location: '' }], requests: [], blocked: [] };
 		const same = view('desktop', { log });
 
 		same.sides.base = same.sides.head;
-		assert.match(renderVisualDiff(PR, [state([view('desktop', { log })])]), /chip--red">1 console error, 0 before/);
-		assert.match(renderVisualDiff(PR, [state([same])]), /class="chip">1 console error</);
+		assert.match(
+			renderVisualDiff(PR, [state([view('desktop', { log })])]),
+			/chip--worse"><span class="sign" aria-hidden="true">✗<\/span>1 console error, 0 before/,
+		);
+		assert.doesNotMatch(renderVisualDiff(PR, [state([same])]), /class="chip[^>]*>1 console error/);
+		assert.match(renderVisualDiff(PR, [state([same])]), /<\/div><\/div>.*Console and network: 1 console error/s);
 
 		const fixed = view('desktop');
 
 		fixed.sides.base = { ...fixed.sides.base, log };
-		assert.match(renderVisualDiff(PR, [state([fixed])]), /chip--green">0 console errors, 1 before/);
+		assert.match(
+			renderVisualDiff(PR, [state([fixed])]),
+			/chip--better"><span class="sign" aria-hidden="true">✓<\/span>0 console errors, 1 before/,
+		);
 	});
 
 	it('lists failed requests first, and says when the list is cut', () => {
@@ -224,8 +249,28 @@ describe('the pins of a page', () => {
 
 		await size('desktop').click();
 		assert.equal(await toggle().isVisible(), false);
-		await page.getByRole('button', { name: 'Show Phone, where 1 region changed' }).click();
+		await page.getByRole('button', { name: 'Show Phone, with 1 change' }).click();
 		assert.equal(await pins(), 1);
+	});
+
+	it('says which pin is picked, on the picture and in the list alike', async () => {
+		await page.setContent(renderVisualDiff(PR, [state([view('desktop')])]));
+
+		const pressed = () =>
+			page
+				.locator('[data-pin]')
+				.evaluateAll((parts) => parts.map((part) => [part.tagName, part.getAttribute('aria-pressed')]));
+		const both = (value) => [
+			['SPAN', null],
+			['BUTTON', value],
+			['BUTTON', value],
+		];
+
+		assert.deepEqual(await pressed(), both('false'));
+		await page.locator('.pin').click();
+		assert.deepEqual(await pressed(), both('true'));
+		await page.locator('.pin-list button').click();
+		assert.deepEqual(await pressed(), both('false'));
 	});
 
 	it('opens at the preferred size when something changed there, else at the other', async () => {
@@ -239,6 +284,17 @@ describe('the pins of a page', () => {
 		assert.equal(await shownAt(both, 'mobile'), 'mobile');
 		assert.equal(await shownAt(both, 'desktop'), 'desktop');
 		assert.equal(await shownAt([view('desktop'), view('mobile', {}, unchanged)], 'mobile'), 'desktop');
+	});
+
+	it('fits all of its controls on the screen of a phone', async () => {
+		const narrow = await browser.newPage({ viewport: { width: 390, height: 844 } });
+
+		await narrow.setContent(renderVisualDiff(PR, [state([view('desktop'), view('mobile')])]));
+
+		const spare = await narrow.locator('.tools').evaluate((bar) => bar.clientWidth - bar.scrollWidth);
+
+		await narrow.close();
+		assert.equal(spare, 0);
 	});
 
 	it('shows a phone alone, without a choice of sizes', async () => {
@@ -276,4 +332,21 @@ describe('the pins of a page', () => {
 		assert.match(await size('desktop').innerText(), /no change$/);
 		assert.equal(await toggle().isVisible(), false);
 	});
+});
+
+describe('what stands on the page', () => {
+	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
+		assertClear(
+			renderVisualDiff(PR, [
+				state([
+					view(
+						'desktop',
+						{},
+						{ regions: [{ x: 10, y: 10, width: 20, height: 10, pixels: 9 }], names: ['div "Results"'] },
+					),
+					view('mobile'),
+				]),
+				state([view('desktop'), view('mobile')], { title: 'Menu' }),
+			]),
+		));
 });

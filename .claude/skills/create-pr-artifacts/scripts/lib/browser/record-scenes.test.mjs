@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { openTestBrowser, serve } from '../../test-support/browser.mjs';
+import { countPages, openTestBrowser, serve } from '../../test-support/browser.mjs';
 import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { serveFolder } from '../project/workspace.mjs';
 import { openPage } from './browser.mjs';
@@ -31,6 +31,33 @@ describe('filmScenes', () => {
 	after(async () => {
 		await Promise.all([browser?.close(), site?.stop()]);
 		rmSync(dir, { recursive: true, force: true });
+	});
+
+	it('keeps the terminal short when a later scene shows what the command made', async () => {
+		const pieces = Array.from({ length: 6 }, (_, index) => ({ at: 1000 * (index + 1), text: `line ${index}\n` }));
+		const scene = {
+			kind: 'cli',
+			title: 'x',
+			recording: { command: 'make', status: 0, ms: 6000, redacted: [], pieces },
+		};
+		const { clips } = await filmScenes(browser, [{ ...scene, made: ['a.html'] }, scene]);
+		const [brief, whole] = clips.map(({ length }) => length);
+
+		assert.ok(brief < 5200, `${brief} ms`);
+		assert.ok(whole > brief + 2500, `${whole} ms after ${brief} ms`);
+	});
+
+	it('films a page that a command made in a smaller window, so that its text is larger in the video', async () => {
+		const page = { kind: 'page', title: 'x', url: site.url, steps: [{ action: 'click', selector: 'button' }] };
+		const { clips } = await filmScenes(browser, [{ ...page, isResult: true }, page]);
+
+		assert.deepEqual(
+			clips.map(({ size }) => [size.width, size.height]),
+			[
+				[960, 600],
+				[1600, 1000],
+			],
+		);
 	});
 
 	it('films every kind of scene, and types and prints little by little', async () => {
@@ -148,6 +175,18 @@ describe('filmScenes', () => {
 			assert.ok(emails >= 2, `${emails} addresses`);
 		} finally {
 			await answering.stop();
+		}
+	});
+
+	it('leaves no page open when the one at phone size cannot open', async () => {
+		const page = { kind: 'page', title: 'x', url: site.url };
+		const pages = countPages(browser, { failing: 2 });
+
+		try {
+			await assert.rejects(filmScenes(browser, [page, { ...page, size: 'phone' }]), /no room/);
+			assert.equal(pages.open(), 0);
+		} finally {
+			pages.stop();
 		}
 	});
 

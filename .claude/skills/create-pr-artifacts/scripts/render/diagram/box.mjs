@@ -1,14 +1,14 @@
 // Draws a box of a diagram: its shape, its text, and the data in it.
-import { escapeHtml } from '../page.mjs';
+import { escapeHtml } from '../text/html.mjs';
 import { markSamples, signLine } from './sample.mjs';
 import { LINE, drawShape, round, sizeOfShape, textAreaOf } from './shapes.mjs';
 
-/** Width of the text in a box, and in one that holds a sample, whose lines are longer, in pixels. */
+/** Width of the text in a box, and the most that the lines of a sample give it, in pixels. */
 const TEXT_WIDTH = 156;
-const SAMPLE_WIDTH = 250;
+const SAMPLE_WIDTH = 280;
 
 /** About how wide a character of each style is, in pixels. */
-const CHAR_WIDTH = { end: 7, name: 7.4, what: 6, mark: 6, data: 6.4 };
+const CHAR_WIDTH = { end: 8.2, name: 7.4, what: 6.8, mark: 7.5, data: 7.9 };
 
 /** What each kind is called in the legend. `context` boxes carry no mark. */
 export const KIND_NAMES = {
@@ -28,22 +28,22 @@ export const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
 export const BOX_STYLE = `
 .box text{fill:var(--fg)}
 .box .name{font-weight:650}
-.box .end{fill:var(--accent);font-size:11px;font-weight:700}
-.box .what{fill:var(--muted);font-size:11.5px}
-.box .mark{font-size:10.5px;font-weight:700}
-.box .data{font:10.5px ui-monospace,SFMono-Regular,Consolas,monospace}
-.box .data--added{fill:var(--green);font-weight:700}
-.box .data--removed{fill:var(--red);font-weight:700}
+.box .end{fill:var(--accent);font-size:13px;font-weight:700}
+.box .what{fill:var(--muted);font-size:13px}
+.box .mark{font-size:13px;font-weight:700}
+.box .data{font:13px ui-monospace,SFMono-Regular,Consolas,monospace}
+.box .data--added{fill:var(--new);font-weight:700}
+.box .data--removed{fill:var(--removed);font-weight:700}
 .box .paper{fill:var(--inset);stroke:none}
-.box--new :is(.outline,.stroke){stroke:var(--green)}
-.box--new .outline{fill:var(--green-bg);stroke-width:1.5}
-.box--new .mark{fill:var(--green)}
-.box--changed :is(.outline,.stroke){stroke:var(--accent)}
-.box--changed .outline{fill:var(--accent-bg);stroke-width:1.5}
-.box--changed .mark{fill:var(--accent)}
-.box--removed :is(.outline,.stroke){stroke:var(--red)}
-.box--removed .outline{fill:var(--red-bg);stroke-width:1.5;stroke-dasharray:5 3}
-.box--removed .mark{fill:var(--red)}
+.box--new :is(.outline,.stroke){stroke:var(--new)}
+.box--new .outline{fill:var(--new-bg);stroke-width:1.5}
+.box--new .mark{fill:var(--new)}
+.box--changed :is(.outline,.stroke){stroke:var(--changed)}
+.box--changed .outline{fill:var(--changed-bg);stroke-width:1.5}
+.box--changed .mark{fill:var(--changed)}
+.box--removed :is(.outline,.stroke){stroke:var(--removed)}
+.box--removed .outline{fill:var(--removed-bg);stroke-width:1.5;stroke-dasharray:5 3}
+.box--removed .mark{fill:var(--removed)}
 .box--new .what,.box--changed .what,.box--removed .what{fill:var(--fg)}
 `;
 
@@ -82,8 +82,13 @@ export function wrap(text, width) {
 	return lines;
 }
 
-/** Returns the width of the text of a box. Every version of the box has the same one. */
-const textWidthOf = (faces) => (faces.some((face) => face?.sample) ? SAMPLE_WIDTH : TEXT_WIDTH);
+/** Returns the width of the text of a box, in which its longest line of a sample fits. Every version has the same one. */
+function textWidthOf(faces) {
+	const lines = faces.flatMap((face) => face?.sample ?? []);
+	const widest = Math.max(0, ...lines.map((text) => Math.ceil(signLine({ text }).length * CHAR_WIDTH.data)));
+
+	return Math.max(TEXT_WIDTH, Math.min(SAMPLE_WIDTH, widest));
+}
 
 /**
  * Returns the lines of text in one version of a box, each with its style, and with its change in a sample. A sample
@@ -112,7 +117,7 @@ function rowsOf(faces, version) {
 /**
  * Returns the size of a box, which has room for every version of it.
  *
- * @param {{ faces: (import('../diagram.mjs').DiagramNode | null)[] }} node The box.
+ * @param {{ faces: (import('./diagram.mjs').DiagramNode | null)[] }} node The box.
  * @returns {{ width: number, height: number }} The size in pixels.
  */
 export function sizeOfBox({ faces }) {
@@ -145,7 +150,7 @@ function drawPaper(rows, { x, y }, width) {
 /**
  * Draws one version of a box.
  *
- * @param {{ faces: (import('../diagram.mjs').DiagramNode | null)[] }} node The box.
+ * @param {{ faces: (import('./diagram.mjs').DiagramNode | null)[] }} node The box.
  * @param {number} version Position of the version.
  * @param {{ x: number, y: number, width: number, height: number }} cell Its middle and its size.
  * @param {{ index: number, attributes: string }} options Its position among the boxes, and attributes for its group.

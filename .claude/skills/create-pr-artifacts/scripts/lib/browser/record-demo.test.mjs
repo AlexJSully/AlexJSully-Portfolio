@@ -5,7 +5,7 @@ import { basename, delimiter, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { openTestBrowser } from '../../test-support/browser.mjs';
 import { FAKE_SECRET, fakePrivateKey } from '../../test-support/fake-secret.mjs';
-import { run } from '../core/processes.mjs';
+import { run } from '../core/processes/processes.mjs';
 import { MAX_VIDEO_BYTES, drawFrames, recordCommand, replayTimes, toPublishedVideo } from './record-demo.mjs';
 
 const NEVER = () => assert.fail('a small video is not made again');

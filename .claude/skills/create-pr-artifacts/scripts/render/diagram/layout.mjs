@@ -6,7 +6,7 @@ const NODE_WIDTH = 178;
 
 /** Space between two boxes of one layer, and between two layers with and without words on their arrows. */
 const SIBLING_GAP = 22;
-const LAYER_GAP = { right: { plain: 54, labelled: 118 }, down: { plain: 46, labelled: 74 } };
+const LAYER_GAP = { right: { plain: 54, labelled: 126 }, down: { plain: 46, labelled: 78 } };
 
 /** Width a virtual node takes, which is where a long arrow passes between boxes. */
 const LANE = 26;
@@ -15,7 +15,7 @@ const LANE = 26;
 const SWEEPS = 6;
 
 /** Space that the name of a boundary adds between two rows, in pixels. */
-const BOUNDARY_GAP = 20;
+const BOUNDARY_GAP = 22;
 
 /** Returns the edges with each one that closes a cycle turned around, so that layers can be assigned. */
 function withoutCycles(nodes, edges) {

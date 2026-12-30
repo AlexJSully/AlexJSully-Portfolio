@@ -1,5 +1,7 @@
 // The form of the performance comparison, and its checks.
+import { code } from '../../core/text/code-span.mjs';
 import { PAGE_FIGURES, USE_FIGURES, USUAL_FIGURES } from '../../measure/measure-page.mjs';
+import { findFixedWait, findTypedFigure } from './benchmark.mjs';
 import { MAX_CONTROL, checkScope } from './change.mjs';
 import {
 	COMMAND_RULE,
@@ -12,54 +14,87 @@ import {
 	isInside,
 	listOf,
 } from './checker.mjs';
+import { findClaim } from './claims.mjs';
+import { MAX_INPUT_FILES, checkInput } from './made-up.mjs';
 
-/** Limits of the form: the most measurements, input, output, and added files, and the most characters that describe a method. */
+/** Limits of the form: the most measurements, output files, and added files, and the most characters that describe a method. */
 const MAX_TIMINGS = 4;
 const MAX_METHOD = 300;
-const MAX_INPUT_FILES = 5;
 const MAX_OUTPUT_FILES = 3;
 const MAX_FILES = 2;
 
-/** A measured value, such as `12%`, `30 kB`, `1.5 seconds` or `3 times faster`. A version or a count is not one. */
-const MEASURED_VALUE =
-	/\d\s*(?:%|percent\b|x\b|times\s+(?:as|faster|slower|smaller|larger|bigger|lighter|heavier|less|more|fewer)\b|[kmg]i?b\b|bytes?\b|ms\b|(?:milli)?seconds?\b|s\b|minutes?\b)/i;
+/** Checks that a benchmark or a command measures its figures, and does not type them or wait for them. */
+function checkHonest(check, text, path) {
+	if (typeof text !== 'string') {
+		return;
+	}
+
+	const typed = findTypedFigure(text);
+	const wait = findFixedWait(text);
+
+	if (typed) {
+		check.add(
+			path,
+			`line ${typed.number}, ${code(typed.line)}, prints a number that is typed and not measured; print what the project's code did`,
+		);
+	}
+
+	if (wait) {
+		check.add(
+			path,
+			`line ${wait.number}, ${code(wait.line)}, waits for a fixed time, which would be measured as if the project took it; wait for what the project's code does, and count calls to a service in place of timing them`,
+		);
+	}
+}
 
 /** Checks what a measurement says about how it was made. */
-async function checkMethod(check, item, path, fields, getFile) {
+async function checkMethod(check, item, path, fields, { getFile, added, before = [] }) {
+	const { command, request, steps, name, path: address, inputFiles, madeUp } = item ?? {};
+	const beside = [{ form: { command, request, path: address, steps, inputFiles, files: added } }, ...before];
+
 	for (const field of fields) {
-		if (check.text(item?.[field], `${path}.${field}`, MAX_METHOD) && MEASURED_VALUE.test(item[field])) {
+		if (typeof item?.[field] === 'string' && findClaim(item[field])) {
 			check.add(
 				`${path}.${field}`,
 				'must not state a measured size or time; list the file in inputFiles, or let the command print it, and the page shows it',
 			);
+		} else {
+			check.statement(item?.[field], `${path}.${field}`, MAX_METHOD, { beside, about: name });
 		}
 	}
 
-	const inputs = check.list(item?.inputFiles ?? [], `${path}.inputFiles`, 0, MAX_INPUT_FILES);
-
-	await Promise.all(
-		inputs.map(async (file, index) => {
-			const at = `${path}.inputFiles[${index}]`;
-
-			if (!isInside(file)) {
-				check.add(at, "must be a path from the repository's root");
-			} else if ((await getFile('head', file)) === null) {
-				check.add(at, `${file} is not in the head commit`);
-			}
-		}),
+	await checkInput(
+		check,
+		{ madeUp, files: inputFiles },
+		{ madeUp: `${path}.madeUp`, files: `${path}.inputFiles` },
+		getFile,
 	);
 }
 
 /** Checks one command or request to measure. */
 async function checkTiming(check, timing, path, context) {
-	const { getFile } = context;
 	const isRequest = timing.request !== undefined;
 	const said = isRequest ? ['calls', 'input', 'leavesOut'] : ['calls', 'input', 'perRun', 'leavesOut'];
 
 	checkScope(check, timing, path, context, 'a measurement');
-	check.keys(timing, path, ['covers', 'control', 'name', 'command', 'request', 'inputFiles', 'outputFiles', ...said]);
-	await checkMethod(check, timing, path, said, getFile);
-	check.text(timing.name, `${path}.name`, 60);
+	check.keys(timing, path, [
+		'covers',
+		'control',
+		'name',
+		'command',
+		'request',
+		'madeUp',
+		'inputFiles',
+		'outputFiles',
+		...said,
+	]);
+	await checkMethod(check, timing, path, said, context);
+
+	if (typeof timing.name === 'string' && findClaim(timing.name)) {
+		check.add(`${path}.name`, 'must not state a measured value; the page shows every figure beside it');
+	} else {
+		check.prose(timing.name, `${path}.name`, 60);
+	}
 
 	if (timing.command !== undefined && isRequest) {
 		check.add(path, 'has both a command and a request; give one of them');
@@ -67,13 +102,16 @@ async function checkTiming(check, timing, path, context) {
 		checkAddress(check, timing.request, `${path}.request`);
 	} else {
 		checkCommand(check, timing.command, `${path}.command`);
+		checkHonest(check, timing.command, `${path}.command`);
 	}
 
 	if (isRequest && timing.outputFiles !== undefined) {
 		check.add(`${path}.outputFiles`, 'is only for a command');
 	}
 
-	check.list(timing.outputFiles ?? [], `${path}.outputFiles`, 0, MAX_OUTPUT_FILES).forEach((file, index) => {
+	const { outputFiles = [] } = timing;
+
+	check.list(outputFiles, `${path}.outputFiles`, 0, MAX_OUTPUT_FILES).forEach((file, index) => {
 		if (!isInside(file)) {
 			check.add(`${path}.outputFiles[${index}]`, 'must be a path inside `app.dir`');
 		}
@@ -96,7 +134,7 @@ export const performance = {
 	form: {
 		note: '',
 		files: [{ path: 'bench/main.go', text: '' }],
-		page: { covers: [''], path: '/', steps: [], input: '', leavesOut: '' },
+		page: { covers: [''], path: '/', steps: [], input: '', madeUp: true, inputFiles: [], leavesOut: '' },
 		timing: [
 			{
 				covers: [''],
@@ -104,12 +142,13 @@ export const performance = {
 				command: '',
 				calls: '',
 				input: '',
+				madeUp: true,
 				inputFiles: [],
 				outputFiles: [],
 				perRun: '',
 				leavesOut: '',
 			},
-			{ covers: [''], name: '', request: '/api/', calls: '', input: '', leavesOut: '' },
+			{ covers: [''], name: '', request: '/api/', calls: '', input: '', madeUp: true, leavesOut: '' },
 		],
 	},
 	rules: [
@@ -117,26 +156,32 @@ export const performance = {
 		COMMAND_RULE,
 		`Performance: \`timing\` holds up to ${MAX_TIMINGS} measurements. A \`command\` gets its time, processor time, peak memory, the size of what it prints when that differs, and the size of up to ${MAX_OUTPUT_FILES} \`outputFiles\` that it writes, by their path inside \`app.dir\`. A file that was there before and that the command leaves alone is refused. A \`request\` path gets the time and size of the answer to GET. \`page\` gets ${USUAL_FIGURES.join(', ')}, or only what its \`figures\` lists, which can also be ${PAGE_FIGURES.filter((name) => !USUAL_FIGURES.includes(name)).join(', ')}. Leave \`page\` out unless the change alters what the browser loads, runs or asks for: without it, the first page is measured only when \`timing\` is empty.`,
 		`The input of a measurement puts the changed code in the \`situation\` that it covers. Input that the change leaves alone shows nothing about it: where a reader needs to see that this costs the same as before, give \`control\`, with the reason in up to ${MAX_CONTROL} characters, in place of \`covers\`. At least one measurement has to cover a behaviour.`,
-		'A command reports figures of its own, which the page shows first, by printing one line for each on both commits: `measure Queries: 14 count`, `measure One call: 1.84 ms` or `measure Sent to the API: 52000 bytes`. Less is better, unless the line ends with `, more is better`, such as for cache hits, or with `, neutral`, such as for rows written. Let the changed code do the counting, through a local stand-in or a wrapper around the real client, and never write a figure yourself.',
-		`\`calls\`, \`input\`, \`perRun\` and \`leavesOut\`, of up to ${MAX_METHOD} characters each, say which functions or commands run, on what data, what one run does, and what of the change is not measured. None may hold a size or a time: let the command print it. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files that it reads, by their path from the repository's root. The page also shows the first lines a command prints.`,
+		'A command reports figures of its own, which the page shows first, by printing one line for each on both commits: `measure Queries: 14 count`, `measure One call: 1.84 ms` or `measure Sent to the API: 52000 bytes`. Less is better, unless the line ends with `, more is better`, such as for cache hits, or with `, neutral`, such as for rows written. Let the changed code do the counting, through a local stand-in or a wrapper around the real client.',
+		'Every figure has to be real, because a reader takes it for a fact. `build` refuses a benchmark that prints a typed number, that waits for a fixed time, such as with `sleep` or a timer, or that prints a time in `ms` longer than it ran. So a stand-in for a service answers at once: count its calls, and never time them. Time that passes only inside a game or a simulation ends with `simulated ms`, and the page marks it.',
+		`\`calls\`, \`input\`, \`perRun\` and \`leavesOut\`, of up to ${MAX_METHOD} characters each, say which functions or commands run, on what data, what one run does, and what of the change is not measured. None may hold a size or a time: let the command print it. \`madeUp\` says what the input is: true when it is invented, which the page then says beside the figures, false when it is real, or null when nothing is read. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files that it reads, by their path from the repository's root, and real input has to name one. The page also shows the first lines a command prints.`,
 		`\`files\` holds up to ${MAX_FILES} benchmark sources of ${MAX_FILE_TEXT} characters, for a \`command\` that is too long for one line. They are added to both commits before the build, inside \`app.dir\`, and the page shows them.`,
 	],
 	/** Returns the behaviours it shows. */
-	covers: ({ timing = [], page }) => [...timing, page ?? {}].flatMap(({ covers }) => covers ?? []),
+	covers: ({ timing, page }) => [...listOf(timing), page ?? {}].flatMap(({ covers }) => covers ?? []),
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
-		const { getFile } = context;
+		const own = { ...context, added: data.files };
 
 		check.keys(data, path, ['note', 'files', 'page', 'timing']);
 
-		if (check.text(data.note, `${path}.note`, 400) && MEASURED_VALUE.test(data.note)) {
+		if (typeof data.note === 'string' && findClaim(data.note)) {
 			check.add(`${path}.note`, 'must not state a measured value; the script measures and adds every number');
+		} else {
+			check.statement(data.note, `${path}.note`, 400);
 		}
 
 		checkAddedFiles(check, data.files, `${path}.files`, MAX_FILES);
+		listOf(data.files).forEach((file, index) => checkHonest(check, file?.text, `${path}.files[${index}].text`));
 
-		for (const [index, timing] of check.list(data.timing ?? [], `${path}.timing`, 0, MAX_TIMINGS).entries()) {
-			await checkTiming(check, timing, `${path}.timing[${index}]`, context);
+		for (const [index, timing] of check
+			.list(data.timing === undefined ? [] : data.timing, `${path}.timing`, 0, MAX_TIMINGS)
+			.entries()) {
+			await checkTiming(check, timing, `${path}.timing[${index}]`, own);
 		}
 
 		if (data.page !== undefined) {
@@ -147,6 +192,7 @@ export const performance = {
 				'path',
 				'steps',
 				'input',
+				'madeUp',
 				'inputFiles',
 				'leavesOut',
 				'figures',
@@ -156,8 +202,11 @@ export const performance = {
 				checkFigures(check, data.page, `${path}.page.figures`);
 			}
 
-			await checkMethod(check, data.page, `${path}.page`, ['input', 'leavesOut'], getFile);
-			checkPage(check, { ...data.page, steps: data.page?.steps ?? [] }, `${path}.page`, {
+			await checkMethod(check, data.page, `${path}.page`, ['input', 'leavesOut'], {
+				...own,
+				before: context.setup,
+			});
+			checkPage(check, { steps: [], ...data.page }, `${path}.page`, {
 				things: context.things,
 			});
 		}

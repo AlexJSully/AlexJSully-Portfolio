@@ -1,28 +1,22 @@
 // Says what each measurement ran, on what data, how often, and how to repeat it.
-import { posix } from 'node:path';
-import { escapeHtml, fileUrl, inlineCode, plural } from '../page.mjs';
-import { formatBytes } from './figures.mjs';
+import { PORT, quote, renderTerms, serveCommands, setUp } from '../page/methods.mjs';
+import { renderFold } from '../parts/section.mjs';
+import { holdCode } from '../text/code.mjs';
+import { escapeHtml, fileUrl, inlineCode, plural, renderMadeUp, scrollable } from '../text/html.mjs';
+import { renderLink } from '../text/link.mjs';
+import { formatBytes, sayPair } from './figures.mjs';
 
 /** What only a shell understands, so that a command holding it has to go through one: a variable set first, or a character. */
 const SHELL_SYNTAX = /^\s*\w+=|[;&|<>$`'"*?()]/;
 
-/** Port in the commands that repeat a measurement. */
-const PORT = 8080;
-
-/** Styles of the methods and of the commands that repeat them. */
+/** Style of what each measurement ran. */
 export const METHOD_STYLE = `
-.how{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0}
-.how dt{color:var(--muted)}.how dd{margin:0}
 .method{margin-bottom:16px}
 .path{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin:0;padding:0;list-style:none}
 .path li{position:relative;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inset)}
-.path strong{display:block;font-size:12px;color:var(--muted)}
+.path strong{display:block;font-size:13px;color:var(--muted)}
 .path li+li::before{position:absolute;right:100%;top:50%;width:26px;color:var(--muted);font-size:18px;line-height:0;text-align:center;content:'→'}
-#how h3{margin-bottom:6px}
-.method details,.source{margin-top:8px}
-.how ul{margin:0;padding-left:18px}
-.block{margin:6px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inset);white-space:pre;overflow-x:auto}
-@media (max-width:600px){.how,.path{grid-template-columns:minmax(0,1fr)}.path li+li::before{right:auto;left:14px;top:-13px;content:'↓'}}
+@media (max-width:600px){.path{grid-template-columns:minmax(0,1fr)}.path li+li::before{right:auto;left:14px;top:-13px;content:'↓'}}
 `;
 
 /**
@@ -34,6 +28,7 @@ export const METHOD_STYLE = `
  * @property {string} target The page's path, the command line, or the request's path.
  * @property {string} calls The code it runs.
  * @property {string} input The data that code works on.
+ * @property {boolean} [madeUp] Whether that data is made up.
  * @property {string} perRun What one run does.
  * @property {string} leavesOut What of the change it does not measure.
  * @property {string} [control] Why it measures input that the change leaves alone.
@@ -43,34 +38,38 @@ export const METHOD_STYLE = `
  * @property {{ base: number, head: number }} runs Counted runs of each commit.
  */
 
-/** Renders terms with their descriptions, which are HTML. */
-function renderTerms(terms) {
-	return `<dl class="how">${terms.map(([term, text]) => `<dt>${term}</dt><dd>${text}</dd>`).join('')}</dl>`;
-}
-
 /** Lists the files a measurement reads, with their measured sizes. */
 function renderInputFiles(pr, files) {
 	const describe = (bytes) => (bytes === null ? 'absent' : formatBytes(bytes));
-	const sizeOf = ({ base, head }) =>
-		base === head ? describe(head) : `${describe(base)} before, ${describe(head)} after`;
+	const sizeOf = ({ base, head }) => {
+		if (base === head) {
+			return describe(head);
+		}
+
+		const sizes = [base, head];
+		const [before, after] = sizes.includes(null) ? sizes.map(describe) : sayPair(sizes, formatBytes);
+
+		return `${before} before, ${after} after`;
+	};
 	const items = files.map((file) => {
 		const url = fileUrl(pr.repo, file.head === null ? pr.baseSha : pr.headSha, file.path);
 
-		return `<li><a href="${url}"><code translate="no">${escapeHtml(file.path)}</code></a>, ${sizeOf(file)}</li>`;
+		return `<li>${renderLink(pr, url, `<code translate="no">${escapeHtml(file.path)}</code>`)}, ${sizeOf(file)}</li>`;
 	});
 
 	return `<ul>${items.join('')}</ul>`;
 }
 
 /** Renders what a command printed, once when both commits printed the same. */
-function renderOutput({ base, head }) {
-	const block = (text) => `<pre class="block" translate="no">${escapeHtml(text || 'nothing')}</pre>`;
+function renderOutput({ base, head }, name) {
+	const block = (text, side) =>
+		`<pre class="block" translate="no"${scrollable(`${name}: printed ${side}`)}>${escapeHtml(text || 'nothing')}</pre>`;
 	const parts =
 		base === head
-			? `<p>Both commits:</p>${block(head)}`
-			: `<p>Before:</p>${block(base)}<p>After:</p>${block(head)}`;
+			? `<p>Both commits:</p>${block(head, 'on both commits')}`
+			: `<p>Before:</p>${block(base, 'before')}<p>After:</p>${block(head, 'after')}`;
 
-	return `<details><summary>What the first counted run printed</summary>${parts}</details>`;
+	return renderFold('What the first counted run printed', parts);
 }
 
 /** Returns the terms of one method, each with its description as HTML. */
@@ -116,7 +115,7 @@ function describeFigures(runs) {
  * Renders how everything was measured: the way of each measurement from its data to its figures, then, folded, its details,
  * what holds for all of them, and the source that was written for it.
  *
- * @param {import('../page.mjs').PullRequest} pr The pull request.
+ * @param {import('../page/page.mjs').PullRequest} pr The pull request.
  * @param {Method[]} methods The measurements.
  * @param {{ path: string, text: string }[]} added Files added to both commits to measure them.
  * @param {import('../../lib/measure/series.mjs').Series[]} runs The figures that were measured repeatedly.
@@ -130,40 +129,27 @@ export function renderMethods(pr, methods, added, runs, conditions) {
 	const own = methods.map((method, index) => {
 		const { name, output } = method;
 		const terms = all[index].filter((term) => !isShared(term));
-		const printed = output && (output.base || output.head) ? renderOutput(output) : '';
+		const printed = output && (output.base || output.head) ? renderOutput(output, name) : '';
 		const more =
 			terms.length > 0
-				? `<details><summary>Input, runs, and what is not covered</summary>${renderTerms(terms)}</details>`
+				? renderFold('Input, runs, and what is not covered', renderTerms(terms), { isOpen: true })
 				: '';
 
-		return `<div class="method"><h3>${inlineCode(name)}</h3>${renderPath(method, runs)}${more}${printed}</div>`;
+		const mark = method.madeUp
+			? renderMadeUp('The input of this measurement. The code that ran on it is real.')
+			: '';
+
+		return `<div class="method"><h3>${inlineCode(name)}</h3>${mark}${renderPath(method, runs)}${more}${printed}</div>`;
 	});
-	const sources = added.map(
-		({ path, text }) =>
-			`<details class="source"><summary>Source of <code translate="no">${escapeHtml(path)}</code>, written for this measurement and not part of the pull request</summary><pre class="block" translate="no">${escapeHtml(text)}</pre></details>`,
+	const sources = added.map(({ path, text }) =>
+		renderFold(
+			`Source of <code translate="no">${escapeHtml(path)}</code>, written for this measurement and not part of the pull request`,
+			`<pre class="block" translate="no"${scrollable(`Source of ${path}`)}>${holdCode({ path }, escapeHtml(text))}</pre>`,
+		),
 	);
 	const everywhere = [...(all[0] ?? []).filter(isShared), ...describeFigures(runs), ...conditions];
 
-	return `<section class="card" id="how"><h2>How it was measured</h2>${own.join('')}<details><summary>What each figure means, and the conditions of every measurement</summary>${renderTerms(everywhere)}</details>${sources.join('')}</section>`;
-}
-
-/** Quotes a value for a POSIX shell. */
-function quote(value) {
-	return `'${value.replaceAll("'", String.raw`'\''`)}'`;
-}
-
-/** Keeps a command that changes folder from moving the commands after it. */
-function inPlace(command) {
-	return /\bcd\s/.test(command) ? `(${command})` : command;
-}
-
-/** Returns the lines that set environment variables, with a placeholder for each value because the page is published. */
-function exportsOf(env) {
-	const names = Object.keys(env);
-
-	return names.length > 0
-		? ["# Put your own value in place of each '...'.", ...names.map((name) => `export ${name}='...'`)]
-		: [];
+	return `${own.join('')}${renderFold('What each figure means, and the conditions of every measurement', renderTerms(everywhere), { isOpen: true })}${sources.join('')}`;
 }
 
 /** Returns the commands that repeat one method. */
@@ -190,51 +176,34 @@ function commandsOf({ kind, target, runs }) {
 }
 
 /**
- * Renders the commands with which a reader repeats the measurement.
+ * Returns the commands with which a reader repeats the measurement.
  *
- * @param {import('../page.mjs').PullRequest} pr The pull request.
+ * @param {import('../page/page.mjs').PullRequest} pr The pull request.
  * @param {import('../../lib/project/detect-app.mjs').App} app How both commits were built and served.
  * @param {Method[]} methods The measurements.
  * @param {{ path: string }[]} added Files added to both commits to measure them.
  * @param {{ built: string | null, served: string | null }} folders Folders inside the application's: the built files
  *     whose size was measured, and the one that was served as plain files.
- * @returns {string} HTML.
+ * @returns {string[]} Lines for a shell.
  */
-export function renderRepeat(pr, app, methods, added, { built, served }) {
-	const name = pr.repo.split('/')[1];
-	const folder = (side) => posix.join('..', `${name}-${side}`, app.installDir);
-	const toApp = posix.relative(app.installDir, app.dir);
+export function repeatMeasurement(pr, app, methods, added, { built, served }) {
 	const isServed = methods.some(({ kind }) => kind !== 'command');
-	const serve = app.start
-		? app.start.replaceAll('{port}', String(PORT))
-		: `python3 -m http.server ${PORT} --directory ${quote(served ?? '.')}`;
-	const lines = [
-		`git clone https://github.com/${pr.repo}.git`,
-		`cd ${name}`,
-		`git fetch origin pull/${pr.number}/head`,
-		`git worktree add ../${name}-before ${pr.baseSha}`,
-		`git worktree add ../${name}-after ${pr.headSha}`,
-		'',
-		`# Do the rest twice: in ${folder('before')} and in ${folder('after')}.`,
-		`cd ${folder('before')}`,
-		...exportsOf(app.env ?? {}),
-		...(app.install ? [inPlace(app.install)] : []),
-		...(toApp ? [`cd ${toApp}`] : []),
-		...added.map(({ path }) => `# Save the source of ${path}, shown above, at that path.`),
-		...(app.build ? [inPlace(app.build)] : []),
+
+	return [
+		...setUp(
+			pr,
+			app,
+			added.map(({ path }) => path),
+		),
 		...(built === null
 			? []
 			: [
 					'# The compressed size of each built file.',
 					`find ${quote(built || '.')} -type f ! -name '*.map' -exec sh -c 'gzip -9 -c "$1" | wc -c' _ {} \\;`,
 				]),
-		...(isServed
-			? ['# Leave this running. If it prints another port, use that one below.', `export PORT=${PORT}`, serve]
-			: []),
+		...(isServed ? serveCommands(app, served) : []),
 		'',
 		// A comment that several methods share is given once.
 		...new Set(methods.flatMap(commandsOf)),
 	];
-
-	return `<section class="card"><h2>Repeat it yourself</h2><p>Your times differ with your computer, so compare before with after, not with the figures here.</p><details><summary>Show the commands</summary><pre class="block" translate="no" tabindex="0" role="region" aria-label="Commands to repeat the measurement">${escapeHtml(lines.join('\n'))}</pre></details></section>`;
 }

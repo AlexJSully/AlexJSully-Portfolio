@@ -5,7 +5,7 @@ import { CliError } from '../core/cli-error.mjs';
 const OWN_FIGURE = /^measure (\S.{0,59}?): (\d+(?:\.\d+)?)[ \t]*(.*?)[ \t\r]*$/gm;
 
 /** What may follow the number. */
-const UNIT = /^(ms|bytes|count|fps)(?:, (more is better|neutral))?$/;
+const UNIT = /^((?:simulated )?ms|bytes|count|fps)(?:, (more is better|neutral))?$/;
 
 const DIRECTIONS = { 'more is better': 'more', neutral: 'neither' };
 
@@ -16,21 +16,36 @@ const SAID = {
 	neither: ' Neither more nor less is better.',
 };
 
+/** What each kind of figure is. */
+const ABOUT = {
+	'simulated ms':
+		'Time that passed inside the simulation, which nobody waits for. The command worked it out and printed it.',
+	other: 'Measured inside the command, which printed it.',
+};
+
 /**
  * Returns the figures that a command printed, by name.
  *
  * @param {string} stdout What it printed.
  * @param {string} shown The command, for a message.
- * @returns {Record<string, { value: number, unit: 'ms' | 'bytes' | 'count' | 'fps', better: 'less' | 'more' | 'neither' }>} The figures.
- * @throws {CliError} When a figure has a unit or an ending that is not known.
+ * @param {number} [ranMs] How long the whole command ran, in milliseconds of clock time.
+ * @returns {Record<string, { value: number, unit: 'ms' | 'simulated ms' | 'bytes' | 'count' | 'fps', better: 'less' | 'more' | 'neither' }>}
+ *     The figures.
+ * @throws {CliError} When a figure has a unit or an ending that is not known, or a time that the command did not run for.
  */
-export function readOwnFigures(stdout, shown) {
+export function readOwnFigures(stdout, shown, ranMs = Infinity) {
 	const figures = [...stdout.matchAll(OWN_FIGURE)].map(([, name, value, ending]) => {
 		const [, unit, direction] = UNIT.exec(ending) ?? [];
 
 		if (!unit) {
 			throw new CliError(
-				`${shown} printed \`measure ${name}\` in a form that cannot be read; end the line with \`ms\`, \`bytes\`, \`count\` or \`fps\`, and then with nothing, \`, more is better\` or \`, neutral\``,
+				`${shown} printed \`measure ${name}\` in a form that cannot be read; end the line with \`ms\`, \`simulated ms\`, \`bytes\`, \`count\` or \`fps\`, and then with nothing, \`, more is better\` or \`, neutral\``,
+			);
+		}
+
+		if (unit === 'ms' && Number(value) > ranMs) {
+			throw new CliError(
+				`${shown} printed ${value} ms for \`measure ${name}\`, but ran for only ${Math.round(ranMs)} ms, so no clock measured that; print time inside a game or a simulation as \`simulated ms\`, and leave out a time that was worked out`,
 			);
 		}
 
@@ -71,9 +86,10 @@ export function ownSeries(samples, group, shown) {
 		return {
 			group,
 			name: `${name[0].toUpperCase()}${name.slice(1)}`,
-			about: `Measured inside the command, which printed it.${SAID[better]}`,
+			about: `${ABOUT[unit] ?? ABOUT.other}${SAID[better]}`,
 			unit,
 			better,
+			isOwn: true,
 			base: samples.base.map(({ own }) => own[name].value),
 			head: samples.head.map(({ own }) => own[name].value),
 		};

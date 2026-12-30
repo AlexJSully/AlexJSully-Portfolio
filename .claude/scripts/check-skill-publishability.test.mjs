@@ -748,6 +748,14 @@ describe('skill authoring guide checks', () => {
 		assert.equal(status, 0, output);
 	});
 
+	it('reports a bundled lockfile whose packages were not scanned', () => {
+		fixture.write('.claude/skills/beta/scripts/runtime/package-lock.json', {
+			packages: { 'node_modules/named': { version: '1.0.0', integrity: 'sha512-a' } },
+		});
+
+		fixture.assertFailsOnce('has packages or files of others, and no scripts/runtime/third-party.json');
+	});
+
 	it('reports a bundled package.json that does not parse', () => {
 		fixture.write('.claude/skills/beta/scripts/package.json', '{');
 

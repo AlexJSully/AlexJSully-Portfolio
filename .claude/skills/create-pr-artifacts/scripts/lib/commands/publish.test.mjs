@@ -1,24 +1,41 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { POLICY } from '../core/text/guard.mjs';
+import { sumOf } from '../records/record.mjs';
 import { publish } from './publish.mjs';
 
 const HEAD = 'b'.repeat(40);
 
 let run;
 
+/** Notes what the files hold, as the audit does when it finishes them. */
+function seal() {
+	for (const result of Object.values(run.results).filter(({ status }) => status === 'ready')) {
+		result.sums = {
+			file: sumOf(readFileSync(result.file)),
+			...(result.video && { video: sumOf(readFileSync(result.video)) }),
+		};
+	}
+}
+
 beforeEach(() => {
 	const dir = mkdtempSync(join(tmpdir(), 'publish-'));
 	const out = join(dir, 'out');
 
 	mkdirSync(out);
-	writeFileSync(join(out, 'code-tour.html'), '<p>Tour</p>');
+	writeFileSync(
+		join(out, 'code-tour.html'),
+		`<meta http-equiv="Content-Security-Policy" content="${POLICY}"><p>Tour</p>`,
+	);
 	writeFileSync(join(out, 'demo.md'), '# Demo\n');
 	writeFileSync(join(out, 'demo.mp4'), 'video');
+	writeFileSync(join(dir, 'data.json'), '{}');
 	run = {
 		dir,
+		builtFrom: sumOf('{}'),
 		repo: 'o/r',
 		number: 7,
 		headSha: HEAD,
@@ -26,8 +43,10 @@ beforeEach(() => {
 			'code-tour': { status: 'ready', file: join(out, 'code-tour.html') },
 			demo: { status: 'ready', file: join(out, 'demo.md'), video: join(out, 'demo.mp4') },
 			performance: { status: 'skipped', reason: 'x' },
+			contract: { status: 'draft', file: join(dir, 'draft', 'contract.html') },
 		},
 	};
+	seal();
 });
 
 afterEach(() => rmSync(run.dir, { recursive: true, force: true }));
@@ -68,6 +87,17 @@ describe('publish', () => {
 		assert.deepEqual(published, []);
 	});
 
+	it('publishes nothing that was built from other data than there is now', async () => {
+		const { gh, published } = fakeGh();
+
+		writeFileSync(join(run.dir, 'data.json'), '{"change":{}}');
+		await assert.rejects(publish(run, { yes: true }, gh), {
+			exitCode: 2,
+			message: /data\.json changed after the last build that finished/,
+		});
+		assert.deepEqual(published, []);
+	});
+
 	it('publishes each artifact on its own, tied to the head commit, and reads it back', async () => {
 		const { gh, published } = fakeGh();
 		const outcomes = await publish(run, { yes: true }, gh);
@@ -99,6 +129,30 @@ describe('publish', () => {
 		);
 	});
 
+	it('publishes no draft, and nothing when a file is not what the audit finished', async () => {
+		const { gh, published } = fakeGh();
+
+		await assert.rejects(publish(run, { yes: true, only: ['contract'] }, gh), /Not ready to publish: contract/);
+
+		for (const name of ['demo.md', 'demo.mp4']) {
+			const file = join(run.dir, 'out', name);
+			const own = readFileSync(file);
+
+			writeFileSync(file, 'edited');
+			await assert.rejects(
+				publish(run, { yes: true }, gh),
+				new RegExp(
+					`Nothing was published, because ${name.replace('.', String.raw`\.`)} changed after the audit`,
+				),
+			);
+			writeFileSync(file, own);
+		}
+
+		delete run.results.demo.sums;
+		await assert.rejects(publish(run, { yes: true }, gh), /demo\.md and demo\.mp4 changed after the audit/);
+		assert.deepEqual(published, []);
+	});
+
 	it('stops when the pull request has a new commit', async () => {
 		const { gh, published } = fakeGh({ head: 'c'.repeat(40) });
 
@@ -110,6 +164,7 @@ describe('publish', () => {
 		const { gh, published } = fakeGh();
 
 		writeFileSync(run.results.demo.file, 'Ask jo@company.io');
+		seal();
 		await assert.rejects(
 			publish(run, { yes: true }, gh),
 			/Nothing was published, because demo contains an email address/,

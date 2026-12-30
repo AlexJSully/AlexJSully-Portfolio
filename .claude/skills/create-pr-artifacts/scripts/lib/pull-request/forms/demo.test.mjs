@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { INPUT, SHOWS, STATE, USED, demoOf, problemsOf } from '../../../test-support/forms.mjs';
+import { GOOD, INPUT, PLACES, SHOWS, STATE, USED, demoOf, problemsOf } from '../../../test-support/forms.mjs';
+import { checkData } from '../validate-data.mjs';
 
 const MAKE = { kind: 'cli', command: 'make', shows: SHOWS };
 const PAGE = { kind: 'file', file: 'a.html', steps: USED, shows: { ...SHOWS, files: ['new.ts'] } };
@@ -17,6 +18,13 @@ async function assertProblem(scenes, expected) {
 }
 
 describe('the demo form', () => {
+	it('refuses null in place of the steps on a file, and takes a file without steps', async () => {
+		const { steps: _steps, ...unused } = PAGE;
+
+		await assertProblem([{ ...PAGE, steps: null }], /scenes\[0\]\.steps: must be a list/);
+		assert.doesNotMatch((await problemsOf(demoOf(unused))).join('\n'), /steps: must be a list/);
+	});
+
 	it('refuses a command, a page or a file that names no part of the change', async () => {
 		assert.deepEqual(await problemsOf(demoOf(MAKE, PAGE)), []);
 		await assertProblem(
@@ -92,6 +100,22 @@ describe('the demo form', () => {
 		await assertProblem([{ ...LOOK, shows: { ...SHOWS, change: 'x'.repeat(111) } }], /the limit is 110/);
 	});
 
+	it('compares what it says is made up with the stored data and the scene', async () => {
+		const stored = { ...LOOK, steps: [{ action: 'store', value: 'cart=7' }, ...STATE.steps] };
+		const { proofs, problems } = await checkData(
+			{
+				...GOOD,
+				scene: { about: 'One menu.', madeUp: true, set: 'window.menu.open()', ready: 'window.menu' },
+				demo: { ...GOOD.demo, ...demoOf(stored).demo },
+			},
+			PLACES,
+		);
+		const { evidence } = proofs.entries.find(({ path }) => path === 'demo.madeUp') ?? {};
+
+		assert.deepEqual(problems, []);
+		assert.match(evidence.map(({ text }) => text).join('\n'), /cart=7[\s\S]*window\.menu\.open\(\)/);
+	});
+
 	it('takes up to three commands that run off camera, and a server only for a page', async () => {
 		const problemsWith = (more, scene = LOOK) => problemsOf({ demo: { ...demoOf(scene).demo, ...more } });
 		const prepare = ['npm run build', 'node demo/seed.mjs', 'npm run seed'];
@@ -115,6 +139,10 @@ describe('the demo form', () => {
 
 		assert.deepEqual(await problemsOf(demoOf(MAKE, { ...PAGE, steps: once, shows: SHOWS })), []);
 		await assertProblem([MAKE, { ...PAGE, steps: [], shows: SHOWS }], /Use that with at least 1 different step,/);
+		await assertProblem(
+			[MAKE, { ...PAGE, shows: SHOWS }, { ...PAGE, file: 'b.html', steps: [], shows: SHOWS }],
+			/^demo\.scenes\[2\]\.steps: point at no part of the page/,
+		);
 		await assertProblem([MAKE, { ...PAGE, steps: once }], /Use that with at least 3 different steps/);
 		await assertProblem(
 			[MAKE, { ...PAGE, steps: [USED[0], USED[0], USED[0], { action: 'wait', value: 500 }] }],

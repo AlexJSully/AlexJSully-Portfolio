@@ -1,19 +1,44 @@
 // A data file that is complete and correct, for the tests that break one part of it at a time.
-import { ARTIFACTS, validateData } from '../lib/pull-request/validate-data.mjs';
+import { ARTIFACTS, checkData } from '../lib/pull-request/validate-data.mjs';
+import { commitsOf } from './commits.mjs';
+
+/** The two commits of the pull request. */
+export const COMMITS = commitsOf({
+	'head:a.ts': 'function main() {\n	return two(menu);\n',
+	'head:api.py': 'def load():\n',
+	'head:data/orders.json': '[]\n',
+	'base:a.ts': 'function main() {\n',
+	'base:gone.ts': 'x\n',
+});
 
 /** The pull request that the data file describes. */
-export const CONTEXT = {
-	applies: [],
+export const REQUEST = {
+	repo: 'octo/app',
+	number: 7,
+	title: 'Open the menu',
+	body: 'A visitor pressed Menu, and nothing opened. It closes #12.',
+	commits: [{ title: 'Return the menu', body: 'It was not returned.' }],
+	issues: [{ name: 'octo/app#12', title: 'The menu is broken', body: 'Nothing opens when I press Menu.' }],
+	baseSha: 'a'.repeat(40),
+	headSha: 'b'.repeat(40),
 	files: [
 		{ path: 'a.ts', status: 'modified' },
 		{ path: 'new.ts', status: 'added' },
 		{ path: 'gone.ts', status: 'removed' },
 		{ path: 'a.test.ts', status: 'modified' },
 	],
-	getFile: async (side, path) =>
-		({ 'head:a.ts': 'one\ntwo\n', 'head:api.py': 'def load():\n', 'base:a.ts': 'one\n', 'base:gone.ts': 'x\n' })[
-			`${side}:${path}`
-		] ?? null,
+};
+
+/** What the checks of one form know about it. */
+export const CONTEXT = { files: REQUEST.files, getFile: COMMITS.getFile };
+
+/** What the checks of the whole data know about it. */
+export const PLACES = { applies: ARTIFACTS, ruledOut: [], pull: REQUEST, commits: COMMITS };
+
+/** The sources that the texts of the data name. */
+export const PROVED_BY = {
+	menu: { file: 'a.ts', quote: 'return two(menu);' },
+	report: { says: 'Nothing opens when I press Menu.', from: 'issue' },
 };
 
 /** What the pull request changes. */
@@ -44,7 +69,7 @@ const COVERS = ['menu'];
 export const STATE = {
 	covers: COVERS,
 	title: 'Menu',
-	summary: 'Opens.',
+	summary: 'Opens.[^menu]',
 	path: '/',
 	steps: [{ action: 'click', selector: '#menu' }],
 };
@@ -66,9 +91,13 @@ export const METHOD = {
 	covers: COVERS,
 	calls: 'The `main` function.',
 	input: 'No data.',
+	madeUp: null,
 	perRun: 'Starts once.',
 	leavesOut: 'Nothing.',
 };
+
+/** What a benchmark is for. */
+export const NOTE = 'It opens the menu.[^menu]';
 
 /** Which part of the change a scene shows. */
 export const SHOWS = { covers: COVERS, change: 'The menu opens.', files: ['a.ts'] };
@@ -88,7 +117,7 @@ export const INPUT = {
 	open: [{ file: 'a.json', look: '"draft"' }],
 };
 
-const STEP = { title: 'Send', from: 'a', to: 'b', before: 'Sends a name.', after: 'Sends an address.' };
+const STEP = { title: 'Send', from: 'a', to: 'b', before: 'Sends a name.[^menu]', after: 'Sends an address.[^menu]' };
 const EXPLAINED = [
 	{ ...GRAPH.nodes[0], why: 'Parses input.', files: [{ path: 'a.ts', lines: [1, 2] }] },
 	GRAPH.nodes[1],
@@ -113,18 +142,18 @@ export const RECORDED = {
 
 /** The architecture form, with its data. */
 export const ARCHITECTURE = {
+	chosen: 'asked',
 	covers: COVERS,
 	title: 'Move',
-	summary: 'Moves.',
+	summary: 'Moves.[^menu]',
 	before: { ...GRAPH, points: [] },
-	after: { ...GRAPH, nodes: EXPLAINED, points: ['Less.'] },
+	after: { ...GRAPH, nodes: EXPLAINED, points: ['Less.[^menu]'] },
 	walk: [
 		{ ...STEP, dataStep: 2 },
 		{ ...STEP, title: 'Answer', from: 'b', to: 'a', dataStep: null },
 	],
-	terms: [{ term: 'Parser', meaning: 'Turns text into data.' }],
 	data: {
-		summary: 'The name becomes an address.',
+		summary: 'The name becomes an address.[^menu]',
 		before: FLOW,
 		after: FLOW,
 		records: [
@@ -151,20 +180,41 @@ export const SERVICE = {
 	],
 };
 
+/** Returns forms of which each says that the user asked for the artifact, unless it gives another reason. */
+const askedFor = (forms) =>
+	Object.fromEntries(
+		Object.entries(forms).map(([name, form]) => [
+			name,
+			ARTIFACTS.includes(name) && Object(form) === form && !Array.isArray(form) && !form.skip
+				? { chosen: 'asked', ...form }
+				: form,
+		]),
+	);
+
 /** Every form, filled in. */
-export const GOOD = {
+export const GOOD = askedFor({
 	madeWith: { model: 'Model 5.6 (mini)', tool: 'Codex', effort: 'high' },
 	change: CHANGE,
+	sources: PROVED_BY,
+	terms: [
+		{
+			term: 'parser',
+			simple: 'Something that reads text and sorts out what each part means.',
+			technical: 'A program that turns text into data.[^menu]',
+			example: 'It turns `a=1` into a name and a number.',
+			madeUp: true,
+		},
+	],
 	'visual-diff': { states: [STATE] },
 	'code-tour': {
-		summary: 'Adds.',
+		summary: 'Adds.[^menu]',
 		verify: [{ covers: COVERS, title: 'Empty', detail: 'None.', stops: [1] }],
 		flow: { title: 'Flow', ...GRAPH },
 		stops: [STOP],
 	},
 	architecture: ARCHITECTURE,
 	contract: {
-		summary: 'One value is gone.',
+		summary: 'One value is gone.[^menu]',
 		entries: [
 			{
 				covers: COVERS,
@@ -180,15 +230,18 @@ export const GOOD = {
 			},
 		],
 	},
-	performance: { note: 'Moves to React 19.', timing: [{ name: 'Start', command: 'node cli.js --help', ...METHOD }] },
+	performance: {
+		note: 'Moves to React 19.[^menu]',
+		timing: [{ name: 'Start', command: 'node cli.js --help', ...METHOD }],
+	},
 	network: {
-		summary: 'It asks again.',
+		summary: 'It asks again.[^run]',
 		services: [SERVICE],
 		cases: [{ covers: COVERS, title: 'The service fails once', command: 'node cli.js rate' }],
 	},
 	'bug-fix': {
 		title: 'The menu did not open',
-		reported: 'A visitor pressed Menu.',
+		reported: 'A visitor pressed Menu.[^report]',
 		cause: { text: 'It read one line.', file: 'a.ts', lines: [1, 1] },
 		fix: { text: 'It reads two.', file: 'a.ts', lines: [1, 2] },
 		guard: null,
@@ -196,37 +249,48 @@ export const GOOD = {
 	},
 	demo: {
 		title: 'Menu',
-		summary: 'It opens.',
+		summary: 'It opens.[^menu]',
 		madeUp: 'The menu data is made up.',
 		files: [{ path: 'demo/in.json', text: '{}' }],
 		scenes: [
 			{ kind: 'text', title: 'Start', text: '/menu', note: 'In your agent.' },
+			{ kind: 'input', title: 'The menu', path: 'demo', open: [{ file: 'in.json', look: '{}' }] },
 			{ kind: 'cli', title: 'Run', command: 'node cli.js demo/in.json', shows: SHOWS },
 			{ kind: 'file', title: 'Result', file: 'out/menu.html', steps: USED, shows: SHOWS },
 			{ kind: 'ui', title: 'Open it', path: '/', steps: STATE.steps, shows: SHOWS },
 		],
 	},
-};
+});
 
 /**
- * Returns the problems of the complete data file with some of its forms replaced.
+ * Checks a data file without keeping its proofs.
+ *
+ * @param {any} data The parsed file.
+ * @param {Parameters<typeof checkData>[1]} pullRequest The pull request.
+ * @returns {Promise<string[]>} Every problem.
+ */
+export const validateData = async (data, pullRequest) => (await checkData(data, pullRequest)).problems;
+
+/**
+ * Returns the problems of the complete data file with some of its forms replaced. A form that says nothing of why it was made
+ * counts as asked for.
  *
  * @param {Record<string, unknown>} changes The replacements.
  * @returns {Promise<string[]>} The problems.
  */
 export function problemsOf(changes) {
-	return validateData({ ...GOOD, ...changes }, { ...CONTEXT, applies: ARTIFACTS, ruledOut: [] });
+	return validateData({ ...GOOD, ...askedFor(changes) }, PLACES);
 }
 
 /**
- * Returns the complete demo with other scenes, and a reason to show no input when nothing but a terminal is in them.
+ * Returns the complete demo with other scenes, and a reason to show no input when a command comes before any.
  *
  * @param {...object} scenes The scenes, of which a title may be left out.
  * @returns {{ demo: object }} The form.
  */
 export function demoOf(...scenes) {
-	const isTerminal = scenes.every(({ kind }) => ['cli', 'text'].includes(kind));
-	const noInput = isTerminal ? { noInput: 'It reads no data.' } : {};
+	const [first] = scenes.filter(({ kind }) => kind !== 'text');
+	const noInput = first?.kind === 'cli' ? { noInput: 'It reads no data.' } : {};
 
 	return { demo: { ...GOOD.demo, ...noInput, scenes: scenes.map((scene) => ({ title: 'x', ...scene })) } };
 }

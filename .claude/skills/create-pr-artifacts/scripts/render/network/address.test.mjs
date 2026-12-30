@@ -39,6 +39,12 @@ describe('nameAddresses', () => {
 			['/s?q=…open', '/s?q=…open AND 1:500', '/s?q=…open AND 501:999'],
 		));
 
+	it('writes a value whole when no other call has the field', () =>
+		assert.deepEqual(name('/s?db=a', '/s?db=a&q=apple%20or%20pear%20or%20plum'), [
+			'/s?db=a',
+			'/s?…&q=apple or pear or plum',
+		]));
+
 	it('names a value by its last word when the others only add to it', () =>
 		assert.deepEqual(name('/s?q=(red%20or%20green)', '/s?q=(red%20or%20green)%20and%20big'), [
 			'/s?q=…green)',

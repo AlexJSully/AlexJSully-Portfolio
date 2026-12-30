@@ -5,8 +5,8 @@ import { captureState, failedStep, locate } from '../browser/capture.mjs';
 import { nameThings } from '../browser/scene-setup.mjs';
 import { inScene, pagesOf, startedWith } from '../builders/live.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { cleanOutput, withoutPort } from '../core/guard.mjs';
-import { run as runProgram } from '../core/processes.mjs';
+import { run as runProgram } from '../core/processes/processes.mjs';
+import { cleanOutput, withoutPort } from '../core/text/guard.mjs';
 import { alternate } from '../measure/series.mjs';
 import { SIDES, appDir, isolatedEnv, requireLocal, servesPage, withFiles } from '../project/workspace.mjs';
 import { sizeOf } from '../pull-request/screen.mjs';
@@ -59,6 +59,19 @@ const MAX_TEXT = 100_000;
  * @property {Record<string, boolean>} [visible] Whether each selector that was asked for finds something that is shown.
  * @property {string[]} [blocked] Hosts that the page tried to reach and that nothing plays.
  */
+
+/**
+ * Leaves the screenshots out of what both commits did, because a record holds no picture that no page shows.
+ *
+ * @template {{ base: { outcome: Outcome }, head: { outcome: Outcome } }} Sides
+ * @param {Sides} sides What both commits did.
+ * @returns {Sides} The same without the screenshots.
+ */
+export function withoutPictures({ base, head, ...rest }) {
+	const strip = ({ outcome: { png: _png, ...outcome }, ...side }) => ({ ...side, outcome });
+
+	return { ...rest, base: strip(base), head: strip(head) };
+}
 
 /** Runs a command, and undoes what it did to the files. */
 async function playCommand({ run, tidy }, { command }, side) {

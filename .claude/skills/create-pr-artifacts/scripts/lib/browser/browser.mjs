@@ -2,13 +2,12 @@
 // reaches localhost and nothing else.
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { redact } from '../core/guard.mjs';
-import { run } from '../core/processes.mjs';
+import { run } from '../core/processes/processes.mjs';
 import { cacheDir } from '../core/run-state.mjs';
-
-const RUNTIME_SOURCE = resolve(import.meta.dirname, '..', '..', 'runtime');
+import { RUNTIME_SOURCE, runtimeDir } from '../core/runtime.mjs';
+import { redact } from '../core/text/guard.mjs';
 
 /** Resolves every name but localhost to nothing, which also stops requests that a route handler does not see. */
 const LAUNCH_ARGS = [
@@ -17,15 +16,6 @@ const LAUNCH_ARGS = [
 
 /** The names of this computer. An editor can serve each of its panels from a name of its own under `localhost`. */
 const LOCAL_HOST = /^(?:(?:[\w-]+\.)*localhost|127\.0\.0\.1|\[::1\])$/;
-
-/** Returns the folder the browser library is installed in, named for its version. */
-function runtimeDir() {
-	const { version } = createRequire(import.meta.url)('../../runtime/package-lock.json').packages[
-		'node_modules/playwright-core'
-	];
-
-	return join(cacheDir(), `playwright-core-${version}`);
-}
 
 /**
  * Tells Playwright to keep its browser in the folder that `CREATE_PR_ARTIFACTS_CACHE` names. Without it, the browser
@@ -94,7 +84,7 @@ export async function openBrowser() {
 }
 
 /**
- * Installs the browser library from the bundled lockfile, then its headless shell and video encoder.
+ * Installs the packages of the bundled lockfile, then the headless shell and the video encoder of the browser library.
  * An existing copy of either is reused, and no other tool's browser is removed.
  *
  * @param {(line: string) => void} report Receives progress for a person to read.
@@ -109,7 +99,7 @@ export async function installBrowser(report) {
 	}
 
 	for (const [label, command] of [
-		['the browser library', 'npm ci --ignore-scripts --no-audit --no-fund'],
+		['the browser library and the code highlighter', 'npm ci --ignore-scripts --no-audit --no-fund'],
 		['the headless browser', 'npm exec --offline -- playwright-core install chromium --only-shell --no-remove'],
 	]) {
 		report(`Installing ${label}...`);
@@ -224,7 +214,24 @@ export async function openPage(
 		phones.add(context);
 	}
 
-	await context.addInitScript(seedRandom);
+	try {
+		await context.addInitScript(seedRandom);
+		await blockOutside(context, log);
+
+		const page = await context.newPage();
+
+		watch(page, log);
+
+		return { page, log, close: () => context.close() };
+	} catch (error) {
+		await context.close();
+
+		throw error;
+	}
+}
+
+/** Keeps the pages of a context from reaching anything outside this computer, and records in `log` what they tried. */
+async function blockOutside(context, log) {
 	await context.route(
 		(url) => !isLocal(url.href),
 		(route) => {
@@ -241,12 +248,6 @@ export async function openPage(
 			return socket.close();
 		},
 	);
-
-	const page = await context.newPage();
-
-	watch(page, log);
-
-	return { page, log, close: () => context.close() };
 }
 
 /** Records a page's console problems and finished requests in `log`, without private values. */

@@ -1,5 +1,6 @@
 // Starts what the artifacts that run the application share: the browser, and a site for each commit.
 import { CliError } from '../core/cli-error.mjs';
+import { UNWATCHED } from '../core/processes/memory.mjs';
 import { clock } from '../core/run-state.mjs';
 import { SIDES, servesPage } from '../project/workspace.mjs';
 
@@ -13,9 +14,11 @@ import { SIDES, servesPage } from '../project/workspace.mjs';
  * @property {(side: string) => string | null} failureOf Why a commit did not build, or `null` when it did.
  * @property {(side: string) => boolean} lacksProject Whether that is because the commit does not have the application.
  * @property {() => boolean} mayContinue Whether there is time for optional work.
+ * @property {() => boolean} isStopped Whether everything that runs was stopped because memory ran low.
  * @property {boolean} [usesServiceWorkers] Whether its pages may use service workers.
  * @property {(run: Record<string, any>, side: string) => Promise<import('../project/workspace.mjs').Site>} serve Starts
  *     a site of a commit with the settings of a run.
+ * @property {() => Promise<void>} stopShared Stops the sites that the artifacts share, whose next use starts them again.
  * @property {(side: string) => Promise<string>} [sceneUrlOf] Address of a commit's site as the data's `scene` serves
  *     it, when the scene has a `start` of its own.
  */
@@ -78,7 +81,7 @@ export function pagesOf(live) {
 
 /**
  * Returns the running application with the settings of a demo, and with sites of its own when the demo changes what a
- * site starts from.
+ * site starts from. Those start once the shared ones have stopped, so that both never fill the memory together.
  *
  * @param {Live} live The running application.
  * @param {Pick<import('./film-demo.mjs').DemoData, 'env' | 'start' | 'files' | 'prepare'>} data The demo.
@@ -94,19 +97,28 @@ export function withOwn(live, { env = {}, start, files = [], prepare = [] }, sit
 	const own = { ...live.run, app: { ...app, env: { ...app.env, ...env } } };
 	const command = start ?? scene?.start;
 	const run = command ? startedWith(own, command) : own;
+	let stopped;
+	const serveAlone = async (settings, side) => {
+		stopped ??= live.stopShared();
+		await stopped;
 
-	return { ...live, run, urlOf: serveOnce(live.serve, run, sites), usesServiceWorkers: Boolean(start) };
+		return live.serve(settings, side);
+	};
+
+	return { ...live, run, urlOf: serveOnce(serveAlone, run, sites), usesServiceWorkers: Boolean(start) };
 }
 
 /**
  * Starts what the live artifacts share when the first of them asks for it, and stops it at the end.
  *
  * @param {Record<string, any>} run The run, with the application's final settings.
- * @param {Record<string, any>} services The browser, and how both commits are prepared and served.
+ * @param {Record<string, any>} services The browser, how both commits are prepared and served, and the watch on `memory`.
  * @returns {{ get: (needed?: string[]) => Promise<Live>, stop: () => Promise<void> }} `get` throws a `CliError` when the
- *     code may not run, the browser is missing, or one of the `needed` commits, by default both, did not build.
+ *     code may not run, there is too little memory, the browser is missing, or one of the `needed` commits, by default
+ *     both, did not build.
  */
 export function createLive(run, services) {
+	const { memory = UNWATCHED } = services;
 	const sites = [];
 	let shared;
 
@@ -121,20 +133,24 @@ export function createLive(run, services) {
 			throw new CliError('the headless browser is not installed (`setup --yes`)');
 		}
 
+		memory.onLow(() => browser.close());
+
 		return browser;
 	};
 
-	const urlOf = serveOnce(services.serveSide, run, sites);
-	const sceneUrlOf = run.scene?.start
-		? serveOnce(services.serveSide, startedWith(run, run.scene.start), sites)
-		: undefined;
+	const share = () => ({
+		app: serveOnce(services.serveSide, run, sites),
+		scene: run.scene?.start && serveOnce(services.serveSide, startedWith(run, run.scene.start), sites),
+	});
+	let served = share();
 
 	return {
 		async get(needed = SIDES) {
+			memory.require();
 			shared ??= start();
 
 			const browser = await shared;
-			const sides = await services.ensurePrepared(run);
+			const sides = await services.ensurePrepared(run, undefined, memory);
 			const failureOf = (side) => (sides[side].state === 'failed' ? sides[side].reason : null);
 			const failure = needed.map(failureOf).find(Boolean);
 
@@ -148,9 +164,14 @@ export function createLive(run, services) {
 				failureOf,
 				lacksProject: (side) => Boolean(sides[side].isMissing),
 				mayContinue: () => clock(run).optionalWork,
-				urlOf,
-				sceneUrlOf,
+				isStopped: () => memory.reason() !== null,
+				urlOf: (side) => served.app(side),
+				sceneUrlOf: served.scene && ((side) => served.scene(side)),
 				serve: services.serveSide,
+				async stopShared() {
+					served = share();
+					await stopSites(sites.splice(0));
+				},
 			};
 		},
 		async stop() {

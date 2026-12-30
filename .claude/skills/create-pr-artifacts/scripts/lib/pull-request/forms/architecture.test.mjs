@@ -24,10 +24,17 @@ const withSample = (graph, index, sample) => ({
 });
 
 describe('the architecture form', () => {
-	it('needs no terms, and takes a reason in place of the data', async () => {
+	it('refuses null in place of the files of a part', async () => {
+		assert.match(
+			(await problemsWith(withPart({ files: null }))).join('\n'),
+			/after\.nodes\[0\]\.files: must be a list/,
+		);
+	});
+
+	it('takes a reason in place of the data', async () => {
 		const walk = ARCHITECTURE.walk.map(({ dataStep: _dataStep, ...step }) => step);
 
-		assert.deepEqual(await problemsWith({ terms: undefined, walk, data: { skip: 'It only renames.' } }), []);
+		assert.deepEqual(await problemsWith({ walk, data: { skip: 'It only renames.' } }), []);
 	});
 
 	it('takes data that is read differently, though no field, box or arrow changes', async () => {
@@ -44,12 +51,6 @@ describe('the architecture form', () => {
 		const after = { ...withSample(DATA.after, 1, ['a', 'b']), edges };
 
 		assert.deepEqual(await problemsWithData({ before, after, records: undefined }), []);
-	});
-
-	it('takes a line of a sample that just fits, with wide characters or without', async () => {
-		for (const line of ['x'.repeat(36), '\u6f22'.repeat(18), '\u{20000}'.repeat(18)]) {
-			assert.deepEqual(await problemsWithData({ after: withSample(DATA.after, 1, [line]) }), []);
-		}
 	});
 
 	it('takes the boxes where the data starts and ends, and only two that exist', async () => {
@@ -71,32 +72,9 @@ describe('the architecture form', () => {
 
 	for (const [what, problems, expected] of [
 		[
-			'null in place of the terms, which may only be left out',
-			() => problemsWith({ terms: null }),
-			/architecture\.terms: must be a list/,
-		],
-		[
 			'null in place of the records, which may only be left out',
 			() => problemsWithData({ records: null }),
 			/architecture\.data\.records: must be a list/,
-		],
-		[
-			'two lines of a sample in one item',
-			() => problemsWithData({ after: withSample(DATA.after, 1, ['first\nsecond']) }),
-			/data\.after\.nodes\[1\]\.sample\[0\]: holds a line break: make each line an item of its own/,
-		],
-		[
-			'a line of a sample with a tab, which the picture shows as one space',
-			() => problemsWithData({ after: withSample(DATA.after, 1, ['first', '\tsecond']) }),
-			/data\.after\.nodes\[1\]\.sample\[1\]: holds a tab: indent with spaces/,
-		],
-		[
-			'a line of wide characters that does not fit in its box',
-			() =>
-				problemsWithData({
-					after: withSample(DATA.after, 1, ['\u6f22'.repeat(18), 'id: ' + '\u6f22'.repeat(17)]),
-				}),
-			/data\.after\.nodes\[1\]\.sample\[1\]: takes the room of 38 characters, and the limit is 36, because a Chinese, Japanese or Korean character counts as two/,
 		],
 		[
 			'a part that differs without a reason on either side',
@@ -128,11 +106,6 @@ describe('the architecture form', () => {
 			'a step that does not say what happened before',
 			() => problemsWith({ walk: [STEP, { ...STEP, before: '' }] }),
 			/walk\[1\]\.before: needs text/,
-		],
-		[
-			'a term without a meaning',
-			() => problemsWith({ terms: [{ term: 'Queue' }] }),
-			/terms\[0\]\.meaning: needs text/,
 		],
 		[
 			'an arrow that carries no known record',
@@ -176,17 +149,6 @@ describe('the architecture form', () => {
 			'a line of data that is too long',
 			() => problemsWithData({ after: withSample(DATA.after, 0, ['ok', 'x'.repeat(37)]) }),
 			/data\.after\.nodes\[0\]\.sample\[1\]: is 37 characters, and the limit is 36/,
-		],
-		[
-			'data in a decision, which has no room for it',
-			() =>
-				problemsWithData({
-					after: {
-						...DATA.after,
-						nodes: [{ ...DATA.after.nodes[0], shape: 'decision' }, DATA.after.nodes[1]],
-					},
-				}),
-			/data\.after\.nodes\[0\]\.sample: does not fit in a decision/,
 		],
 		[
 			'a part that moves to another boundary under the same id',

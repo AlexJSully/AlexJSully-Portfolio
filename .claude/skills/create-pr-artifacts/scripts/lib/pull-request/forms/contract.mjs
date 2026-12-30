@@ -1,6 +1,6 @@
 // The form of the contract, which says what the people who use this project have to change, and its checks.
 import { holdsName, lettersOf } from '../code-names.mjs';
-import { changedLines } from '../excerpts.mjs';
+import { changedFileAt, changedLines } from '../excerpts.mjs';
 import { checkCovers } from './change.mjs';
 import { checkPlace, isInside, listOf } from './checker.mjs';
 
@@ -110,11 +110,13 @@ async function checkSide(check, place, side, path, context) {
 	}
 }
 
-/** Checks that a name which an entry calls removed or renamed is gone from its place. */
+/** Checks that a name which an entry calls removed or renamed is gone from its place, or from where its file moved to. */
 async function checkGone(check, { before, stillThere }, path, { files, getFile }) {
 	const { name, file, lines } = before;
 	const base = (await getFile('base', file))?.split('\n');
-	const patch = files.find((changed) => changed.path === file)?.patch;
+	const changed = changedFileAt(files, 'base', file);
+	const place = changed?.path ?? file;
+	const patch = changed?.patch;
 
 	if (!base || !Array.isArray(lines)) {
 		return;
@@ -134,10 +136,10 @@ async function checkGone(check, { before, stillThere }, path, { files, getFile }
 			`${path}.before`,
 			`"${name}" is not on a line there that the pull request removes, so it is not gone`,
 		);
-	} else if (!stillThere && holdsName((await getFile('head', file)) ?? '', name)) {
+	} else if (!stillThere && holdsName((await getFile('head', place)) ?? '', name)) {
 		check.add(
 			`${path}.stillThere`,
-			`is missing: "${name}" is still in ${file} on the head commit. Say what has that name there, or correct the entry`,
+			`is missing: "${name}" is still in ${place} on the head commit. Say what has that name there, or correct the entry`,
 		);
 	}
 }
@@ -183,13 +185,45 @@ async function checkUse(check, { use, before, after }, path, { files, getFile })
 	}
 }
 
+/** Checks that the code of a caller is in the file that it is said to be from, on each commit. */
+async function checkRealCalls(check, calls, path, { getFile }) {
+	const { file } = calls ?? {};
+
+	if (file === undefined || !check.text(file, `${path}.file`, 400)) {
+		return;
+	}
+
+	if (!isInside(file)) {
+		check.add(`${path}.file`, 'must be a path inside the repository');
+
+		return;
+	}
+
+	for (const [when, side] of Object.entries(SIDES)) {
+		const known = new Set((await getFile(side, file))?.split('\n').map((line) => line.trim()));
+		const missing = String(calls[when] ?? '')
+			.split('\n')
+			.map((line) => line.trim())
+			.find((line) => line && !known.has(line));
+
+		if (missing) {
+			check.add(
+				`${path}.${when}`,
+				`${JSON.stringify(missing)} is not a line of ${file} in the ${side} commit; copy whole lines, or leave out \`file\`, and the page says that the code is made up`,
+			);
+		}
+	}
+}
+
 /** Checks that the code of a caller shows the edit from `find` to `use`, or the two results of the same call. */
 async function checkCalls(check, entry, path, context) {
 	const { notice, find, use, calls } = entry;
 	const { before, after } = calls ?? {};
 	const at = `${path}.calls`;
 
-	check.keys(calls, at, Object.keys(SIDES));
+	check.keys(calls, at, [...Object.keys(SIDES), 'file']);
+
+	await checkRealCalls(check, calls, at, context);
 
 	const isFound = check.text(find, `${path}.find`, MAX_NAME);
 	const isResult = notice === 'result';
@@ -240,23 +274,29 @@ async function checkCalls(check, entry, path, context) {
 }
 
 /** Checks the texts of an entry. */
-function checkTexts(check, { notice, where, what, action, ifNothing, stillThere }, path) {
-	check.text(where, `${path}.where`, MAX_WHERE);
-	check.text(what, `${path}.what`, MAX_TEXT);
+function checkTexts(check, { notice, where, what, action, ifNothing, stillThere, ...entry }, path) {
+	const beside = Object.entries(SIDES).flatMap(([when, side]) =>
+		entry[when] || !(entry.before || entry.after)
+			? [{ file: entry[when]?.file, side, lines: entry[when]?.lines }]
+			: [],
+	);
+
+	check.prose(where, `${path}.where`, MAX_WHERE);
+	check.statement(what, `${path}.what`, MAX_TEXT, { beside, about: where });
 
 	if (notice !== 'safe') {
-		if (check.text(action, `${path}.action`, MAX_ACTION) && NO_INSTRUCTION.test(action)) {
+		if (check.prose(action, `${path}.action`, MAX_ACTION) && NO_INSTRUCTION.test(action)) {
 			check.add(
 				`${path}.action`,
 				'has to start with what to do, because it is the heading, such as "Test `line` instead of `hasPosition`"',
 			);
 		}
 
-		check.text(ifNothing, `${path}.ifNothing`, MAX_TEXT);
+		check.statement(ifNothing, `${path}.ifNothing`, MAX_TEXT, { beside, about: action });
 	}
 
 	if (stillThere) {
-		check.text(stillThere, `${path}.stillThere`, MAX_TEXT);
+		check.statement(stillThere, `${path}.stillThere`, MAX_TEXT, { beside, about: action ?? where });
 	}
 }
 
@@ -272,6 +312,11 @@ async function checkEntry(check, entry, path, context) {
 		check.add(`${path}.notice`, `must be one of ${NOTICES.join(', ')}`);
 	} else if (notice !== 'safe') {
 		await checkCalls(check, entry, path, context);
+	} else if (entry.calls) {
+		check.add(
+			`${path}.calls`,
+			'is for code that has to change or gives another result; leave it out of a safe entry',
+		);
 	}
 
 	if (!before && !after) {
@@ -321,7 +366,7 @@ export const contract = {
 	},
 	rules: [
 		`Contract: someone who uses this project from their own code, and has never seen its code, has to be able to make each edit from the page alone. 1 to ${MAX_ENTRIES} entries, with at least one for each name in \`publicChanges\`, and one for each separate edit.`,
-		`\`find\` is what a caller has in their code today, spelled as they type it and not as the definition does, and \`use\` is what goes there instead, or empty to leave it out. \`calls\` is that place in their code before and after, in up to ${MAX_CALL} characters: a call, the tag of a component, a request, a command line, or the lines of a settings file. Take it from where the pull request changes such a use, and keep only the lines that a reader needs to find the place. Put what a caller has to know about the new code in a comment of its language there, such as what a value means, or that a check which was never true now is. Leave \`calls.after\` empty only when all of \`before\` goes.`,
+		`\`find\` is what a caller has in their code today, spelled as they type it and not as the definition does, and \`use\` is what goes there instead, or empty to leave it out. \`calls\` is that place in their code before and after, in up to ${MAX_CALL} characters: a call, the tag of a component, a request, a command line, or the lines of a settings file. Take it from where the pull request changes such a use, and keep only the lines that a reader needs to find the place. When every line of it is one of the project's own, add that \`file\` to \`calls\`. Without a \`file\`, the page says that the code is made up. Put what a caller has to know about the new code in a comment of its language there, such as what a value means, or that a check which was never true now is. Leave \`calls.after\` empty only when all of \`before\` goes.`,
 		`\`notice\` says how a caller who changes nothing finds out, and where callers differ, the one who finds out last: \`silent\` when nothing tells them, \`run\` when it stops with an error, \`build\` when a compiler or type check refuses it, \`result\` when the same call stays right and gives something else, and \`safe\` when there is nothing to do. Read in the head commit what happens to an old name before you choose: code that refuses an unknown field or option is \`run\`, not \`silent\`. For \`result\`, leave out \`use\`, and let \`calls\` show the same call with what came out and what comes out.`,
 		`\`action\` is the heading of the edit and starts with a verb, such as "Test \`line\` instead of \`hasPosition\`", in up to ${MAX_ACTION} characters. \`ifNothing\` says what then happens, in one or two short sentences that do not repeat it or \`notice\`, and name the callers that something else tells, such as typed code. \`where\` is the thing it belongs to, which entries share, such as "Options of \`validate\`". \`what\` says for a reviewer what the thing was or is for. Each has up to ${MAX_TEXT} characters. A \`safe\` entry has only \`where\`, \`what\`, and its places.`,
 		'`before` is on the base commit and `after` on the head commit: leave out `after` for something removed, and `before` for something new. `name` and `signature` are spelled as in `lines`, which define it. For a gone name that the file still holds for something else, say what in `stillThere`. When the old name still works, `stillWorks` is the `file` and `lines` that take it.',
@@ -331,7 +376,7 @@ export const contract = {
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
 		check.keys(data, path, Object.keys(contract.form));
-		check.text(data.summary, `${path}.summary`, 400);
+		check.statement(data.summary, `${path}.summary`, 400);
 
 		const entries = check.list(data.entries, `${path}.entries`, 1, MAX_ENTRIES);
 		const places = Object.entries(SIDES).flatMap(([when, side]) =>

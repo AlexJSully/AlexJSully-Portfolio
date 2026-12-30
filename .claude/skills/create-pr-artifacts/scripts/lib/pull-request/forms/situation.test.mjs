@@ -4,7 +4,7 @@ import { GOOD, SERVICE, problemsOf } from '../../../test-support/forms.mjs';
 
 const CASE = GOOD.network.cases[0];
 const problemsWith = async (item, services = [SERVICE]) =>
-	(await problemsOf({ network: { summary: 'x', services, cases: [item] } })).join('\n');
+	(await problemsOf({ network: { summary: 'It asks again.[^run]', services, cases: [item] } })).join('\n');
 
 describe('a recorded situation', () => {
 	it('is played by a command, by requests, or on a page', async () => {
@@ -26,10 +26,21 @@ describe('a recorded situation', () => {
 		);
 	});
 
+	it('takes no null in place of a list that may only be left out', async () => {
+		const { command: _command, ...asked } = CASE;
+		const problems = await problemsWith({ ...asked, answers: null, page: { path: '/', steps: null, loads: null } });
+
+		assert.match(problems, /\.page\.steps: must be a list/);
+		assert.match(problems, /\.page\.loads: must be a list/);
+		assert.match(problems, /\.answers: must be a list/);
+	});
+
 	it('shows a behaviour, or says why it shows none', async () => {
 		const { covers, ...asked } = CASE;
 		const control = { ...asked, control: 'The service answers at once.' };
-		const both = await problemsOf({ network: { summary: 'x', services: [SERVICE], cases: [CASE, control] } });
+		const both = await problemsOf({
+			network: { summary: 'It asks again.[^run]', services: [SERVICE], cases: [CASE, control] },
+		});
 
 		assert.deepEqual(both, []);
 		assert.match(await problemsWith(control), /cases: show no behaviour of `change`/);
@@ -38,7 +49,7 @@ describe('a recorded situation', () => {
 	});
 
 	it('takes answers of its own for a service that is there', async () => {
-		const answers = [{ service: 'Rates', call: '* /rates', drops: true, afterMs: 20 }];
+		const answers = [{ service: 'Rates', call: '* /rates', drops: true }];
 
 		assert.equal(await problemsWith({ ...CASE, answers }), '');
 		assert.match(
@@ -67,7 +78,7 @@ describe('the services that stand-ins play', () => {
 		for (const [answer, reason] of [
 			[{ call: 'rates' }, /call: must be a method and an address/],
 			[{ call: 'GET /a', status: 99 }, /status: must be 200 to 599/],
-			[{ call: 'GET /a', afterMs: 9000 }, /afterMs: must be 0 to 5000/],
+			[{ call: 'GET /a', afterMs: 90 }, /afterMs: must be 1000 to 5000 milliseconds, for a caller that gives up/],
 			[{ call: 'GET /a', times: 0 }, /times: must be 1 or more/],
 			[{ call: 'GET /a', headers: { a: 1 } }, /headers: must hold only text/],
 			[{ call: 'GET /a', headers: { a: 'b\nc' } }, /headers: "a" cannot be sent: Invalid character/],

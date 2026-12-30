@@ -1,7 +1,8 @@
 // Films the scenes of a demo, each as a clip of its own: prompts and commands that are typed, output that arrives, and
 // pages that are used. The stage makes one video of the clips.
-import { escapeHtml } from '../../render/page.mjs';
+import { escapeHtml } from '../../render/text/html.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { closeAll, openAll } from '../core/open-all.mjs';
 import { BROWSER_STYLE, browseInput, drawInput } from './browse-input.mjs';
 import { openPage } from './browser.mjs';
 import { VIEWPORTS, followSteps, requireSteps, visit } from './capture.mjs';
@@ -14,6 +15,12 @@ export const FILMED = { width: 1600, height: 1000 };
 
 /** Size of a filmed page when two stand side by side. */
 export const PANE = { width: 960, height: 640 };
+
+/**
+ * Size of a filmed web page that a command made. It is smaller than the page's place in the video, so that text which
+ * was written for a screen can be read in a player.
+ */
+export const RESULT = { width: 960, height: 600 };
 
 /** Quality of a clip's pictures, out of 100. */
 const QUALITY = 90;
@@ -38,8 +45,9 @@ const TYPING_LIMIT_MS = 2600;
 /** The shortest time between two lines of output. */
 const LINE_MS = 110;
 
-/** The longest replay of one command. */
-export const REPLAY_MS = 9000;
+/** The longest replay of one command, and of one whose result a later scene shows. */
+const REPLAY_MS = 9000;
+const BRIEF_REPLAY_MS = 2000;
 
 const STYLE = `
 	body{margin:0;height:100vh;box-sizing:border-box;display:flex;background:#fff;color:#1f2328;font:30px/1.5 system-ui,sans-serif}
@@ -55,8 +63,8 @@ const STYLE = `
  *
  * @typedef {{ title: string, change?: string } & (
  *     | { kind: 'text', text: string, note?: string }
- *     | { kind: 'cli', recording: import('./record-demo.mjs').TerminalRecording }
- *     | { kind: 'page', url: string, steps: import('./capture.mjs').Step[], colorScheme?: 'light' | 'dark', size?: 'desktop' | 'phone', usesServiceWorkers?: boolean, setup?: import('./scene-setup.mjs').Setup }
+ *     | { kind: 'cli', recording: import('./record-demo.mjs').TerminalRecording, made?: string[] }
+ *     | { kind: 'page', url: string, steps: import('./capture.mjs').Step[], colorScheme?: 'light' | 'dark', size?: 'desktop' | 'phone', isResult?: boolean, usesServiceWorkers?: boolean, setup?: import('./scene-setup.mjs').Setup }
  *     | ({ kind: 'input' } & Parameters<typeof drawInput>[0])
  *     | { kind: 'picture', data: string }
  *     | { kind: 'lines', text: string }
@@ -88,6 +96,20 @@ function textSize(page, text) {
 	const fitting = Math.min((width - 110) / (longest * TEXT.letter), (height - 100) / (lines.length * TEXT.line));
 
 	return Math.round(Math.min(TEXT.most, Math.max(TEXT.least * Math.max(scale, 0.7), fitting)));
+}
+
+/**
+ * Returns when each piece of a command's output appears in the video.
+ *
+ * @param {{ recording: import('./record-demo.mjs').TerminalRecording, made?: string[] }} scene The command, with the files
+ *     of later scenes that it made. A viewer sees those next, so its own output is then brief.
+ * @returns {{ timeline: { at: number, text: string }[], shortened: boolean, mostMs: number }} The output, whether any pause
+ *     was shortened, and the longest that it may take.
+ */
+export function replayOf({ recording, made = [] }) {
+	const mostMs = made.length > 0 ? BRIEF_REPLAY_MS : REPLAY_MS;
+
+	return { ...replayTimes(recording.pieces, mostMs), mostMs };
 }
 
 /** Shows a page that this file draws. */
@@ -172,14 +194,16 @@ const SCENES = {
 				page,
 				`<pre class="terminal" style="font-size:${textSize(page, `$ ${recording.command}\n\n${recording.pieces.map(({ text }) => text).join('')}`)}px">$ <b class="typed"></b></pre>`,
 			),
-		async act(page, { recording }) {
-			await type(page, recording.command);
+		async act(page, scene) {
+			const { timeline, mostMs } = replayOf(scene);
+
+			await type(page, scene.recording.command);
 			await page.waitForTimeout(250);
 			await page.evaluate(() => {
 				document.querySelector('.typed').className = '';
 				document.querySelector('pre').append('\n\n');
 			});
-			await play(page, spread(replayTimes(recording.pieces, REPLAY_MS).timeline, REPLAY_MS));
+			await play(page, spread(timeline, mostMs));
 		},
 	},
 	page: {
@@ -273,9 +297,12 @@ export async function film(page, { title, change, follow }, act) {
 	};
 }
 
+/** Returns the kind of window that a scene plays in. */
+const windowOf = ({ size, isResult }) => (isResult ? 'result' : size === 'phone' ? 'phone' : 'usual');
+
 /**
- * Opens the pages that scenes play on: one for all scenes at the usual size, and one that acts as a phone for those at
- * phone size. Each keeps what its own scenes store, as two devices do.
+ * Opens the pages that scenes play on: one for all scenes at the usual size, one that acts as a phone for those at phone
+ * size, and a smaller one for web pages that a command made. Each keeps what its own scenes store, as devices do.
  *
  * @param {import('playwright-core').Browser} browser The browser.
  * @param {Scene[]} scenes The scenes.
@@ -285,22 +312,21 @@ export async function film(page, { title, change, follow }, act) {
  *     The pages, which of them a scene plays on, and how to close them.
  */
 export async function openPages(browser, scenes, size, options = {}) {
-	const isPhone = (scene) => scene.size === 'phone';
 	const serviceWorkers = scenes.some(({ usesServiceWorkers }) => usesServiceWorkers);
-	const opened = new Map();
+	const sizes = { usual: size, phone: VIEWPORTS.mobile, result: RESULT };
+	const windows = [...new Set(scenes.map(windowOf))];
+	const opened = await openAll(
+		windows.map((window) => () => {
+			const mobile = window === 'phone';
 
-	for (const phone of new Set(scenes.map(isPhone))) {
-		const viewport = phone ? VIEWPORTS.mobile : size;
-
-		opened.set(phone, await openPage(browser, { ...options, viewport, mobile: phone, serviceWorkers }));
-	}
+			return openPage(browser, { ...options, viewport: sizes[window], mobile, serviceWorkers });
+		}),
+	);
 
 	return {
-		pages: [...opened.values()].map(({ page }) => page),
-		pageOf: (scene) => opened.get(isPhone(scene)).page,
-		close: async () => {
-			await Promise.all([...opened.values()].map(({ close }) => close()));
-		},
+		pages: opened.map(({ page }) => page),
+		pageOf: (scene) => opened[windows.indexOf(windowOf(scene))].page,
+		close: () => closeAll(opened),
 	};
 }
 

@@ -1,0 +1,89 @@
+[
+	{
+		"name": "highlight.js",
+		"version": "11.12.0",
+		"licence": "BSD-3-Clause",
+		"url": "https://github.com/highlightjs/highlight.js/tree/11.12.0",
+		"does": "Finds the words to colour in code, while a page is built",
+		"arrives": "npm, on `setup`",
+		"reaches": "The code to colour. It runs without the environment, other programs, or the right to write, and on Node.js 25 or later without the network",
+		"integrity": "sha512-nbfWpyRMcMrPMmDwJB+dhX/eiaPKtc2RB+0QZskqJ3WjRA/FDS0e9hZrx8EC/lbEv8gXy98FcDbNa/dspAaJMg==",
+		"scan": {
+			"date": "2026-12-29",
+			"result": "No known vulnerability, no install script, no network call, and a verified signature and build record"
+		}
+	},
+	{
+		"name": "playwright-core",
+		"version": "1.66.0",
+		"licence": "Apache-2.0",
+		"url": "https://github.com/microsoft/playwright/tree/v1.66.0",
+		"does": "Drives the headless browser",
+		"arrives": "npm, on `setup`",
+		"reaches": "Playwright's servers, to download the browser on `setup`, and the browser on this computer after that",
+		"integrity": "sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==",
+		"scan": {
+			"date": "2026-12-29",
+			"result": "No known vulnerability, no install script, no usage tracking, and a verified signature and build record"
+		}
+	},
+	{
+		"name": "Chromium headless shell",
+		"version": "160.0.8195.19",
+		"licence": "BSD-3-Clause and others",
+		"url": "https://www.chromium.org/Home/",
+		"does": "Shows, measures and records pages",
+		"arrives": "Playwright, on `setup`",
+		"reaches": "Only addresses of this computer",
+		"pinnedBy": "playwright-core@1.66.0",
+		"scan": {
+			"date": "2026-12-29",
+			"result": "A stable build of 9 December 2026. Its code was not read, and later builds have fixes that it lacks"
+		}
+	},
+	{
+		"name": "FFmpeg",
+		"version": "7.0.1, Playwright build 1013",
+		"licence": "LGPL-2.1-or-later",
+		"url": "https://ffmpeg.org/",
+		"does": "Records the video of a demo",
+		"arrives": "Playwright, on `setup`",
+		"reaches": "Files and pipes. This build has no network access",
+		"pinnedBy": "playwright-core@1.66.0",
+		"scan": {
+			"date": "2026-12-29",
+			"result": "Built with only the formats that recording needs. Its code was not read, and later versions have fixes that it lacks"
+		}
+	},
+	{
+		"name": "Octicons",
+		"version": "19.43.0",
+		"licence": "MIT",
+		"url": "https://github.com/primer/octicons/tree/35b70b19ae02abf88ae6d91af1e523ac44b9d9eb",
+		"does": "Is GitHub's mark beside links to GitHub",
+		"arrives": "Bundled, one icon",
+		"reaches": "Nothing. It is a drawing",
+		"vendor": "octicons",
+		"files": {
+			"mark-github-16.svg": "7421820090b50ac79d7c2bf7c951a433d7098a8a9c474809207bdd45f62d9d46"
+		},
+		"scan": {
+			"date": "2026-12-29",
+			"result": "No known vulnerability, and the same file as in its source"
+		}
+	},
+	{
+		"name": "Visual diff report",
+		"version": "32946a7",
+		"licence": "MIT",
+		"url": "https://github.com/github/pr-artifacts-getting-started/tree/32946a71ef72d44ec2f64b27ee2196c714b97137/recipes/visual-diff-report",
+		"does": "Is what the curtain, split and onion skin views are adapted from",
+		"arrives": "Bundled, adapted",
+		"reaches": "Nothing outside the page",
+		"vendor": "visual-diff-report",
+		"scan": {
+			"date": "2026-12-29",
+			"result": "Adapted by hand and read in full. It contacts nothing"
+		}
+	}
+]

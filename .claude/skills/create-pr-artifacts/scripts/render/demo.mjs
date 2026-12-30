@@ -1,15 +1,19 @@
 // Writes the Markdown of the demo. GitHub plays an attached video only in a Markdown artifact.
-import { code } from '../lib/core/code-span.mjs';
-import { redact } from '../lib/core/guard.mjs';
-import { shortSha } from '../lib/core/short-sha.mjs';
-import { describeOrigin } from './origin.mjs';
-import { escapeHtml } from './page.mjs';
+import { redact } from '../lib/core/text/guard.mjs';
+import { shortSha } from '../lib/core/text/short-sha.mjs';
+import { allTerms, patternOf, termLine } from './glossary/glossary.mjs';
+import { SKILL_SOURCES } from './glossary/skill-terms.mjs';
+import { describeCheck, quote, serveCommands, setUp } from './page/methods.mjs';
+import { describeOrigin, explainKind } from './page/origin.mjs';
+import { describeThirdParty, nameThirdParty, splitThirdParty } from './page/third-party.mjs';
+import { plural } from './text/html.mjs';
+import { createCitations, escapeMarkdown, fence, fold } from './text/markdown.mjs';
 
 /**
  * Renders the demo's text. The video stands in a paragraph of its own, which is the form that
  * `gh pr-artifact` turns into a player.
  *
- * @param {import('./page.mjs').PullRequest} pr The pull request.
+ * @param {import('./page/page.mjs').PullRequest & { app: import('../lib/project/detect-app.mjs').App }} pr The pull request.
  * @param {object} demo
  * @param {string} demo.title What the video shows.
  * @param {string} demo.summary What to notice in it.
@@ -20,78 +24,99 @@ import { escapeHtml } from './page.mjs';
  * @param {string[]} [demo.prepare] Commands that ran before the video.
  * @param {Record<string, string>} [demo.env] Variables that were set for the demo.
  * @param {string} [demo.start] What served the demo's pages, when that is not what serves the application.
+ * @param {boolean} [demo.hasPages] Whether it shows pages of the application.
  * @param {string[]} demo.notes How it was made and what it leaves out.
  * @param {string} demo.video File name of the video, beside the Markdown.
  * @returns {string} Markdown.
  */
 export function renderDemo(pr, { title, summary, compared, steps, notes, madeUp, video, ...made }) {
-	const list = (items, mark) => items.map((item, index) => `${mark(index)} ${escapeMarkdown(item)}`).join('\n');
-
-	const origin = describeOrigin(pr, 'Demo', { link: (text, url) => `[${text}](${url})`, text: escapeMarkdown });
-
-	return [
+	const { cite, list: listSources } = createCitations(pr, { ...SKILL_SOURCES, ...pr.sources });
+	const list = (items, mark) => items.map((item, index) => `${mark(index)} ${item}`).join('\n');
+	const count = (index) => `${index + 1}.`;
+	const body = [
 		`# ${escapeMarkdown(title)}`,
-		escapeMarkdown(summary),
+		...(pr.audit ? [] : ['**Draft, not checked yet.**']),
+		cite(summary),
 		compared
 			? `Before (\`${shortSha(pr.baseSha)}\`) is on the left, and after (\`${shortSha(pr.headSha)}\`) is on the right.`
 			: `Recorded with this pull request applied, at commit \`${shortSha(pr.headSha)}\`.`,
+		...(madeUp ? [`**Made-up data:** ${cite(/[.\]]$/.test(madeUp) ? madeUp : `${madeUp}.`)}`] : []),
 		`![](./${video})`,
-		...(steps.length > 0 ? ['## What happens', list(steps, (index) => `${index + 1}.`)] : []),
-		'## How it was recorded',
-		list([...(madeUp ? [`${madeUp.replace(/\.$/, '')}.`] : []), ...notes], () => '-'),
-		...renderRepeat(made, list),
-		'---',
-		...origin.map((text) => `<sub>${text}</sub>`),
+		...(steps.length > 0 ? ['## What happens', list(steps.map(escapeMarkdown), count)] : []),
+	];
+	const terms = renderTerms(pr, [title, summary, ...steps, ...notes], cite);
+	const origin = describeOrigin(pr, 'Demo', { link: (text, url) => `[${text}](${url})`, text: escapeMarkdown });
+	const { reads, why } = explainKind('Demo', pr.chosen);
+	const notesList = list(notes.map(cite), () => '-');
+	const { used, others } = splitThirdParty(pr, '', 'Demo');
+	const software = [...used, ...others].map(
+		(each) =>
+			`[${escapeMarkdown(nameThirdParty(each))}](${each.url}), ${used.includes(each) ? 'used' : 'not used'} for this demo. ${escapeMarkdown(describeThirdParty(each))}`,
+	);
+	const sources = listSources();
+
+	return [
+		...body,
+		...terms,
+		'## How this was made, and how to repeat it',
+		`${reads}${why ? ` **Why this one:** ${cite(why)}` : ''}`,
+		origin,
+		notesList,
+		...(pr.versions ? [`With ${escapeMarkdown(pr.versions)}.`] : []),
+		escapeMarkdown(describeCheck(pr)),
+		fold(
+			`Third-party software: ${[...used, ...others].map(nameThirdParty).join('; ')}`,
+			list(software, () => '-'),
+		),
+		'### Repeat it yourself',
+		...renderRepeat(pr, made),
+		...(sources.length > 0 ? [`### ${plural(sources.length, 'source')}`, list(sources, count)] : []),
 		'',
 	].join('\n\n');
 }
 
-/** Says what the demo needed off camera, so that a reader can do the same. Returns nothing when it needed nothing. */
-function renderRepeat({ files = [], prepare = [], env = {}, start }, list) {
-	const show = (text) => code(redact(text).text);
-	const needs = [
-		...Object.entries(env).map(([name, value]) => `Set ${show(`${name}=${value}`)}.`),
-		...prepare.map((command) => `Run ${show(command)} before the first scene.`),
-		...(start ? [`Serve the pages with ${show(start)}.`] : []),
-	];
+/** Explains the terms that the text uses, folded, each with its parts, and with the steps of its drawing. */
+function renderTerms({ terms }, texts, cite) {
+	const text = texts.join('\n').replace(/`[^`]*`/g, '');
+	const used = allTerms(terms).filter((term) => patternOf(term).test(text));
+	const entries = used.map(({ simple, technical, example, madeUp, diagram, ...term }) =>
+		[
+			`${termLine(term)}${cite(simple)}`,
+			...(diagram
+				? [
+						`- How it works, as an idea and not in this project:\n${diagram.steps.map(({ text }, index) => `    ${index + 1}. ${cite(text)}`).join('\n')}`,
+					]
+				: []),
+			`- Technical definition: ${cite(technical)}`,
+			`- Example: ${cite(example)}${madeUp ? ' (Made-up data)' : ''}`,
+		].join('\n'),
+	);
 
-	if (needs.length + files.length === 0) {
-		return [];
-	}
+	return used.length > 0 ? [fold(`Glossary: ${plural(used.length, 'term')} explained`, entries.join('\n\n'))] : [];
+}
+
+/** Shows the files that the demo needed off camera, and the commands with which a reader gets as far as its first scene. */
+function renderRepeat(pr, { files = [], prepare = [], env = {}, start, hasPages }) {
+	const show = (text) => redact(text).text;
+	const commands = [
+		...setUp(
+			pr,
+			pr.app,
+			files.map(({ path }) => path),
+		),
+		...Object.entries(env).map(([name, value]) => `export ${name}=${quote(show(value))}`),
+		...(prepare.length > 0 ? ['# Off camera, before the first scene.', ...prepare.map(show)] : []),
+		...(hasPages ? serveCommands(start ? { ...pr.app, start: show(start) } : pr.app, pr.served ?? null) : []),
+		'# Then do what the list above says.',
+	];
 
 	return [
-		'## To repeat this demo',
-		'What follows got the demo ready off camera, or stood in for real input. It is not part of this pull request.',
-		...(needs.length > 0 ? [list(needs, () => '-')] : []),
-		...files.map(renderFile),
+		...(files.length > 0
+			? [
+					'These files got the demo ready, or stood in for real input. They are not part of this pull request.',
+					...files.map(({ path, text }) => fold(path, fence(text))),
+				]
+			: []),
+		fold('Show the commands', fence(commands.join('\n'), 'sh')),
 	];
-}
-
-/** Shows a file under its name, closed. The fence is longer than any run of backticks in the file, so nothing ends it early. */
-function renderFile({ path, text }) {
-	const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-	const fence = '`'.repeat(longest + 1);
-
-	return `<details><summary>${escapeHtml(path)}</summary>\n\n${fence}\n${text.trimEnd()}\n${fence}\n\n</details>`;
-}
-
-/** Text between two single backticks, a web address, or a name that GitHub would notify. */
-const SHOWN_AS_CODE = /((?<!`)`[^`]+`(?!`)|(?:https?:\/\/|www\.)[^\s`]+|(?<![\w`])@[\w/-]+)/i;
-
-/**
- * Puts text on one line and escapes the characters that Markdown or HTML would read as markup. Code stays code, and
- * an address or an `@name` becomes code, so that GitHub neither links to it nor notifies anyone.
- */
-function escapeMarkdown(text) {
-	return text
-		.replace(/\s+/g, ' ')
-		.split(SHOWN_AS_CODE)
-		.map((part, index) => {
-			if (index % 2 === 0) {
-				return part.replace(/[\\`*_~[\]<>#|]/g, '\\$&');
-			}
-
-			return part.startsWith('`') ? part : `\`${part}\``;
-		})
-		.join('');
 }

@@ -32,6 +32,25 @@ describe('findUses', () => {
 		]);
 	});
 
+	it('finds skills that an agent runs, and the script that each one starts with', () => {
+		assert.deepEqual(
+			findUses(
+				[
+					'skills/make-pages/SKILL.md',
+					'skills/make-pages/scripts/make-pages.mjs',
+					'skills/make-pages/scripts/make-pages.test.mjs',
+					'skills/make-pages/scripts/lib/read.mjs',
+					'skills/say-hello/SKILL.md',
+				],
+				['skills/make-pages/scripts/lib/read.mjs'],
+			),
+			[
+				'Commands: skills/make-pages/scripts/make-pages.mjs',
+				'Skills: skills/make-pages/SKILL.md, skills/say-hello/SKILL.md',
+			],
+		);
+	});
+
 	it('leaves out tests, built files and installed packages', () => {
 		assert.deepEqual(
 			findUses(

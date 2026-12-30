@@ -121,7 +121,7 @@ const OTHER_KINDS = [
 async function problemsOf(entries, more = {}) {
 	const check = new Checker();
 
-	await contract.check(check, { summary: 'x', entries }, 'contract', {
+	await contract.check(check, { summary: 'It is renamed.[^code]', entries }, 'contract', {
 		files: [{ path: 'api.ts', status: 'modified', patch: PATCH }],
 		getFile: async (side, path) => FILES[`${side}:${path}`] ?? null,
 		behaviours: ['read'],
@@ -176,6 +176,33 @@ describe('contract', () => {
 
 		await assertProblem(other, /stillThere: is missing: "path" is still in api\.ts on the head/);
 		assert.deepEqual(await problemsOf([{ ...other, stillThere: 'The other parameter.' }]), []);
+	});
+
+	it('looks for the old name in the file that a moved one became', async () => {
+		const moved = (contents, patch) => ({
+			files: [{ path: 'lib/new.ts', previousPath: 'api.ts', status: 'renamed', patch }],
+			getFile: async (side, path) => (side === 'base' ? FILES[`base:${path}`] : contents[path]) ?? null,
+		});
+		const gone = { ...RENAMED, after: undefined, use: undefined, calls: { before: "load('a')", after: '' } };
+
+		await assertProblem(
+			gone,
+			/stillThere: is missing: "load" is still in lib\/new\.ts on the head/,
+			moved({ 'lib/new.ts': FILES['base:api.ts'] }, ''),
+		);
+		await assertProblem(
+			{ ...gone, before: at('save', 'save()', 3), find: 'save', calls: { before: 'save()', after: '' } },
+			/before: "save" is not on a line there that the pull request removes/,
+			moved({ 'lib/new.ts': FILES['head:api.ts'] }, PATCH),
+		);
+		assert.deepEqual(await problemsOf([gone], moved({ 'lib/new.ts': FILES['head:api.ts'] }, PATCH)), []);
+	});
+
+	it('refuses the calls of an entry that is safe, because nobody has to edit one', async () => {
+		await assertProblem(
+			{ ...SAFE, after: at('loadGuide', 'loadGuide(path: string)', 2), calls: OPTION.calls },
+			/calls: is for code that has to change or gives another result; leave it out of a safe entry/,
+		);
 	});
 
 	it('takes something removed or renamed for safe only with the line that still takes the old name', async () => {

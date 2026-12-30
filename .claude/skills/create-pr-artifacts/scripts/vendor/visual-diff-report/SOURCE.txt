@@ -3,9 +3,9 @@ Commit:  32946a71ef72d44ec2f64b27ee2196c714b97137
 Path:    recipes/visual-diff-report/
 Licence: MIT, in LICENSE.txt beside this file
 
-scripts/render/compare.mjs and scripts/render/visual-diff.mjs adapt these parts
-of the recipe: the curtain, split and onion-skin modes, the inline handlers that
-move them, and the numbered pins with their list.
+scripts/render/parts/compare.mjs and scripts/render/visual-diff.mjs adapt these
+parts of the recipe: the curtain, split and onion-skin modes, the inline
+handlers that move them, and the numbered pins with their list.
 
 Changes to those parts:
 
