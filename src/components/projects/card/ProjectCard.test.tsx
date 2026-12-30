@@ -79,6 +79,12 @@ describe('ProjectCard', () => {
 		expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Sample');
 	});
 
+	it('centres the lines of a name that wraps', () => {
+		render(<ProjectCard project={project} thumbnailRatio={1} />);
+
+		expect(screen.getByRole('heading', { level: 3 })).toHaveStyle({ textAlign: 'center' });
+	});
+
 	it('names no employer when the project has none', () => {
 		render(<ProjectCard project={project} thumbnailRatio={1} />);
 

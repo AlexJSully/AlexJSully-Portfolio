@@ -83,6 +83,28 @@ describe('Landing Page', () => {
 		});
 	});
 
+	it('centres every line of a project name that wraps', () => {
+		// At this width, the card is narrower than the longest project names.
+		cy.viewport(1536, 864);
+		cy.visit('http://localhost:3000');
+		waitForHydratedIdle();
+		cy.contains('button', 'Essential only').click();
+		cy.contains('button', 'View more projects').click();
+
+		cy.get('[data-testid="project-publication-figure-retrieval-grid"]').should(([card]) => {
+			const title = card.getElementsByTagName('h3')[0];
+			const range = title.ownerDocument.createRange();
+			range.selectNodeContents(title);
+			const lines = Array.from(range.getClientRects());
+			const { left, right } = card.getBoundingClientRect();
+
+			expect(lines.length, 'lines of the name').to.be.greaterThan(1);
+			lines.forEach((line) => {
+				expect((line.left + line.right) / 2, 'centre of a line').to.be.closeTo((left + right) / 2, 1);
+			});
+		});
+	});
+
 	it('asks for consent before storing or sending anything optional', () => {
 		cy.intercept(TRACKERS, { statusCode: 204 }).as('tracker');
 		cy.visit('http://localhost:3000');
