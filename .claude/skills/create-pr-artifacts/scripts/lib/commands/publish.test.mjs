@@ -93,7 +93,8 @@ describe('publish', () => {
 		run.publish = true;
 		await assert.rejects(publish(run, {}, gh), {
 			exitCode: 2,
-			message: /^The user already asked to publish, so add --yes, and do not ask again:\n- code-tour: /,
+			message:
+				/^The user already asked to publish, so add --yes, and do not ask again\. Where their own agent instructions forbid it or want a yes first, follow those\.\n- code-tour: /,
 		});
 		assert.deepEqual(published, []);
 	});

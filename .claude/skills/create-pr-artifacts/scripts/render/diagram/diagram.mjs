@@ -20,7 +20,8 @@ import { ZOOMABLE, ZOOM_BUTTONS, ZOOM_STYLE } from './zoom.mjs';
  * @property {string} id Unique name that edges refer to.
  * @property {string} label A few words.
  * @property {string} [detail] What it does, in a few more words.
- * @property {'new' | 'changed' | 'context' | 'removed'} kind How the pull request affects it.
+ * @property {'new' | 'changed' | 'affected' | 'context' | 'removed'} kind How the pull request affects it. The code of an
+ *     affected one stays, and its result differs.
  * @property {string} shape What it is, as a key of {@link SHAPES}.
  * @property {string} [group] The boundary it is in, which is the same in every version.
  * @property {import('./sample.mjs').SampleLine[]} [marks] Lines of the data that a run recorded there, with their marks.
@@ -65,6 +66,12 @@ const OTHER_PLACES = [0.5, 0.32, 0.68, 0.15, 0.85];
 /** How far words move at a time to get clear, in pixels, and how often in each direction. */
 const SHIFT = 4;
 const SHIFTS = 18;
+
+/** How many points of the way through a gap words keep clear of on another arrow. */
+const ARROW_POINTS = 48;
+
+/** Width in pixels of the content of a page. A diagram that is wider scrolls. */
+const PAGE_WIDTH = 1038;
 
 /** Room around a diagram for the width of its lines, and for the tabs of a module at its left edge, in pixels. */
 const LINE_ROOM = 6;
@@ -267,6 +274,16 @@ function pointsFor(arrow, layout, at) {
 		.flatMap(({ gap }) => [at, ...OTHER_PLACES].map((place) => pointIn(gap, layout, place)));
 }
 
+/** Returns the points along an arrow that the words of another keep clear of. */
+const pointsAlong = (arrow, layout) =>
+	gapsOf(arrow, layout).flatMap((gap) =>
+		Array.from({ length: ARROW_POINTS + 1 }, (_, index) => {
+			const [x, y] = pointIn(gap, layout, index / ARROW_POINTS);
+
+			return { x, y, width: 4, height: 4 };
+		}),
+	);
+
 /** Returns the size of an arrow's words. */
 function sizeOfWords(label) {
 	const lines = wrap(label, EDGE_LABEL_CHARS);
@@ -276,14 +293,14 @@ function sizeOfWords(label) {
 
 /**
  * Finds a place near one of the points of an arrow for the longest of its words, clear of the words already placed, and of
- * boxes and the names of boundaries where there is room.
+ * boxes, the names of boundaries and other arrows where there is room.
  */
-function placeWords(labels, points, placed, { boxes, names }) {
+function placeWords(labels, points, placed, { boxes, names, others }) {
 	const sizes = labels.map(sizeOfWords);
 	const width = Math.max(...sizes.map((size) => size.width));
 	const height = Math.max(...sizes.map((size) => size.height));
-	const isClearOf = (others, [x, y]) =>
-		others.every(
+	const isClearOf = (items, [x, y]) =>
+		items.every(
 			(other) =>
 				Math.abs(other.x - x) >= (other.width + width) / 2 ||
 				Math.abs(other.y - y) >= (other.height + height) / 2,
@@ -297,7 +314,8 @@ function placeWords(labels, points, placed, { boxes, names }) {
 	);
 	const free = spots.filter((spot) => isClearOf(placed, spot));
 	const clear = free.filter((spot) => isClearOf(boxes, spot));
-	const [x, y] = clear.find((spot) => isClearOf(names, spot)) ?? clear[0] ?? free[0] ?? points[0];
+	const unnamed = clear.filter((spot) => isClearOf(names, spot));
+	const [x, y] = unnamed.find((spot) => isClearOf(others, spot)) ?? unnamed[0] ?? clear[0] ?? free[0] ?? points[0];
 	const place = { x, y, width, height };
 
 	placed.push(place);
@@ -353,11 +371,18 @@ function draw(versions, direction, { attributesOf = () => '', asText = 'The same
 		groups.map(({ id, label }) => nameAreaOf(frames.get(id), withoutBackticks(label))),
 	);
 	const placed = [];
+	const ways = routes.map((route) => pointsAlong(route, layout));
 	const places = edges.map((edge, index) => {
 		const labels = labelsOf(edge);
 		const points = pointsFor(routes[index], layout, wordsAt(edge, edges, layout.direction));
 
-		return labels.length > 0 ? placeWords(labels, points, placed, { boxes, names }) : null;
+		return labels.length > 0
+			? placeWords(labels, points, placed, {
+					boxes,
+					names,
+					others: ways.filter((_, other) => other !== index).flat(),
+				})
+			: null;
 	});
 
 	// Words on an arrow beside the outermost box, and the frame around it, can reach past it.
@@ -409,8 +434,9 @@ function draw(versions, direction, { attributesOf = () => '', asText = 'The same
  * @returns {string} HTML.
  */
 export function renderDiagram(graph, { id, title, isNarrow = false }) {
-	const directions = isNarrow ? ['right', 'down'] : [undefined];
-	const drawings = directions.map((direction) => draw([{ graph, id, title }], direction));
+	const drawn = (direction) => draw([{ graph, id, title }], direction);
+	const usual = isNarrow ? drawn('right') : drawn();
+	const drawings = isNarrow || usual.width > PAGE_WIDTH ? [usual, drawn('down')] : [usual];
 	const [{ pictures }] = drawings.toSorted((one, other) => one.width - other.width);
 
 	const picture = `<div class="diagram" tabindex="0" role="group" aria-label="${escapeHtml(title)}">${pictures[0]}</div>`;

@@ -127,7 +127,7 @@ describe('collect', () => {
 		assert.equal(loadRun(asked.dir).publish, true);
 		assert.match(
 			asked.text,
-			/\nPublishing: the user asked for it, so finish every artifact and publish what passes/,
+			/\nPublishing: the user asked for it, so finish every artifact and publish what passes, without asking again\. Where their own agent instructions/,
 		);
 		assert.equal(loadRun(silent.dir).publish, false);
 		assert.match(silent.text, /\nPublishing: not asked for\. If the user's own request/);

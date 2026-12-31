@@ -10,8 +10,15 @@ import { renderLink } from '../text/link.mjs';
 /** Says what an arrow's change means, with a sign so that the colour is never alone. */
 const CHANGES = { added: ['+', 'added'], removed: ['−', 'removed'] };
 
+/** The group and the sign of the tag of each kind whose name is not the group. */
+const TAGS = { context: ['fact'], affected: ['changed', '≈'] };
+
 /** Renders how the pull request affects a box as a tag. */
-const renderMark = (face) => renderChip(face.kind === 'context' ? 'fact' : face.kind, inlineCode(markOf(face)));
+function renderMark(face) {
+	const [group, sign] = TAGS[face.kind] ?? [face.kind];
+
+	return renderChip(group, inlineCode(markOf(face)), sign);
+}
 
 /** Style of the list of a part's arrows. */
 export const EXPLORE_STYLE = `
@@ -28,6 +35,34 @@ function nameOf(node) {
 	const [before, after] = node.faces;
 
 	return before && after && before.label !== after.label ? `${before.label} → ${after.label}` : shownFace(node).label;
+}
+
+/** Says what an arrow of a part is on one side. */
+function sayArrow({ id }, { from, to, faces }, nodes, version) {
+	const where = from === id ? `to ${labelOf(nodes, to)}` : `from ${labelOf(nodes, from)}`;
+	const face = faces[version];
+
+	return face ? `Arrow ${where}${face.label ? `: ${face.label}` : ''}` : `No arrow ${where}`;
+}
+
+/**
+ * Says what a part is before and after the change. Where the same is said of it on both sides, that is the first of its
+ * name, its shape and its arrows that differs.
+ */
+function sayVersions(node, { nodes, edges }) {
+	const joined = edges.filter(
+		({ from, to, faces: [older, newer] }) =>
+			(from === node.id || to === node.id) && !(older && newer && older.label === newer.label),
+	);
+	const ways = [
+		(face) => (face ? face.detail || face.label : 'Not there.'),
+		(face) => face?.label,
+		(face) => SHAPES[face?.shape]?.name,
+		(_face, version) => joined.map((edge) => sayArrow(node, edge, nodes, version)).join('. '),
+	];
+	const said = ways.map((say) => node.faces.map(say));
+
+	return said.find(([before, after]) => before !== after) ?? said[0];
 }
 
 /**
@@ -96,7 +131,9 @@ function renderCode(pr, [before, after]) {
  * @param {(id: string) => string} [renderData] Renders the data at a box.
  * @returns {import('../diagram/focus.mjs').Pick[]} One for each box, in order.
  */
-export function explainParts(pr, { nodes, edges }, renderData = () => '') {
+export function explainParts(pr, merged, renderData = () => '') {
+	const { nodes, edges } = merged;
+
 	return nodes.map((node, index) => {
 		const [before, after] = node.faces;
 		const name = nameOf(node);
@@ -108,13 +145,12 @@ export function explainParts(pr, { nodes, edges }, renderData = () => '') {
 			nodes.findIndex(({ id }) => id === (edge.from === node.id ? edge.to : edge.from)),
 		);
 		const why = after?.why || before?.why;
-		const says = (face) => (face ? face.detail || face.label : 'Not there.');
 		const lit = joined.map(({ position }) => ({ index: position }));
 		const parts = [
 			`<h3>${inlineCode(name)} ${renderMark(shown)}</h3><p class="muted">${escapeHtml(SHAPES[shown.shape].name)}</p>`,
 			why ? `<p>${inlineCode(why)}</p>` : '',
 			renderData(node.id),
-			renderVersions(says(before), says(after)),
+			renderVersions(...sayVersions(node, merged)),
 			renderConnections(node, nodes, edges),
 			renderCode(pr, node.faces),
 		];

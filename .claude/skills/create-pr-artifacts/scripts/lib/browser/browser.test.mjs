@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { openTestBrowser, serve } from '../../test-support/browser.mjs';
+import { listFiles } from '../project/list-files.mjs';
 import { browserEnv, browserFolder, openPage, untilQuiet } from './browser.mjs';
 import { visit } from './capture.mjs';
 
 const VIEWPORT = { width: 400, height: 300 };
+
+/** Matches a visible or unrecognized browser launch, and an attach to a running browser. */
+const SHOWS_OR_ATTACHES =
+	/\.launch(?!\(\{ headless: true, args: LAUNCH_ARGS \}\))|\.connect(?:OverCDP)?\b|\{[^}]*\b(?:launch|connect)\w*\b[^}]*\}\s*=|\[['"`](?:launch|connect)|headless(?:: |=)false|remote-debugging|chrome:\/\/|--headed\b/;
 
 describe('browserFolder', () => {
 	it('follows the cache folder that the user names, unless they name one for Playwright', () => {
@@ -23,6 +28,53 @@ describe('browserEnv', () => {
 		const names = readdirSync(browserEnv().PLAYWRIGHT_BROWSERS_PATH);
 
 		assert.ok(names.some((name) => name.startsWith('chromium_headless_shell-')));
+	});
+});
+
+describe('every script of the skill', () => {
+	const SCRIPTS = resolve(import.meta.dirname, '../..');
+
+	it('launches no browser with a window, and attaches to none that runs', () => {
+		const scripts = listFiles(SCRIPTS).filter(
+			(path) => /\.m?js$/.test(path) && path !== relative(SCRIPTS, import.meta.filename).replaceAll('\\', '/'),
+		);
+
+		assert.ok(scripts.includes('lib/browser/browser.mjs'));
+		assert.deepEqual(
+			scripts.filter((path) => SHOWS_OR_ATTACHES.test(readFileSync(join(SCRIPTS, path), 'utf8'))),
+			[],
+		);
+	});
+
+	for (const code of [
+		'chromium.launch()',
+		'chromium.launch({ args: [] })',
+		'chromium.launch({ headless: false })',
+		'chromium.launch ({ headless: false })',
+		'chromium.launch?.({ headless: false })',
+		'chromium.launch({ headless: true && false })',
+		'chromium.launch({ headless: true, ...{ headless: false } })',
+		'chromium.launch({ headless: true, args: LAUNCH_ARGS, ...options })',
+		'const start = chromium.launch;',
+		"chromium.launchPersistentContext('/profile', { headless: true })",
+		'chromium.launchServer({ headless: true })',
+		"chromium.connect('ws://localhost:1')",
+		"chromium.connect ('ws://localhost:1')",
+		"chromium.connectOverCDP('http://localhost:9222')",
+		"args: ['--remote-debugging-port=9222']",
+		"page.goto('chrome://inspect')",
+		"run('playwright test --headed')",
+		'const { launch } = chromium;',
+		'const { connectOverCDP: attach } = chromium;',
+		"chromium['launch']()",
+		"args: ['--headless=false']",
+		'const options = { headless: false };',
+	]) {
+		it(`would find ${code}`, () => assert.match(code, SHOWS_OR_ATTACHES));
+	}
+
+	it('allows the launch of `openBrowser`', () => {
+		assert.doesNotMatch('chromium.launch({ headless: true, args: LAUNCH_ARGS })', SHOWS_OR_ATTACHES);
 	});
 });
 

@@ -90,6 +90,40 @@ describe('explainParts', () => {
 	});
 });
 
+describe('a part that differs', () => {
+	const face = { id: 'api', label: 'API', shape: 'server', kind: 'context' };
+	const tellOf = (before, after, edges = []) =>
+		explainParts(PULL, { nodes: [{ id: 'api', faces: [before, after] }], edges })[0].html;
+
+	it('is never said to be the same, whatever it is that differs', () => {
+		const changed = { ...face, kind: 'changed', detail: 'Reads.' };
+
+		for (const [after, edges, expected] of [
+			[{ ...changed, label: 'Reader' }, [], /Before<\/h4><p>API[\s\S]*After<\/h4><p>Reader/],
+			[{ ...changed, shape: 'queue' }, [], /Before<\/h4><p>Server[\s\S]*After<\/h4><p>Queue/],
+			[
+				changed,
+				[{ from: 'api', to: 'api', faces: [null, { label: 'asks' }] }],
+				/Before<\/h4><p>No arrow to API[\s\S]*After<\/h4><p>Arrow to API: asks/,
+			],
+		]) {
+			const html = tellOf(changed, after, edges);
+
+			assert.match(html, expected);
+			assert.ok(!html.includes('Same before and after'));
+		}
+	});
+
+	it('says that its code stays where only its result differs', () => {
+		const affected = { ...face, kind: 'affected' };
+
+		assert.match(
+			tellOf({ ...affected, detail: 'Reports an error.' }, { ...affected, detail: 'Warns.' }),
+			/chip--changed"><span class="sign" aria-hidden="true">≈<\/span>Same code, other result/,
+		);
+	});
+});
+
 describe('renderChanges', () => {
 	it('lists each part that changes with its reason, and leads to it', () => {
 		const html = renderChanges('parts', MERGED, 4);

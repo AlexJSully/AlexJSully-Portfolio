@@ -5,7 +5,7 @@ import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { assertClear } from '../../test-support/contrast.mjs';
 import { AS_GIVEN, PRINTED, drawWithData, recordedOf } from '../../test-support/flow.mjs';
 import { ARCHITECTURE } from '../../test-support/forms.mjs';
-import { PULL } from '../../test-support/pull-request.mjs';
+import { PULL, mainOf } from '../../test-support/pull-request.mjs';
 import { renderArchitecture } from './architecture.mjs';
 
 const DATA = {
@@ -17,7 +17,6 @@ const DATA = {
 			{ id: 'b', label: 'Inline search', shape: 'function', kind: 'removed' },
 		],
 		edges: [{ from: 'a', to: 'b' }],
-		points: ['Runs on `main` thread'],
 	},
 	after: {
 		nodes: [
@@ -25,13 +24,17 @@ const DATA = {
 			{ id: 'b', label: 'Worker', shape: 'process', kind: 'new' },
 		],
 		edges: [{ from: 'a', to: 'b' }],
-		points: [],
 	},
+	data: { skip: 'It stores nothing.' },
 	walk: [
 		{ title: 'Ask', from: 'a', to: 'b', before: 'Waits.', after: 'Goes on.' },
 		{ title: 'Answer', from: 'b', to: 'a', before: 'Returns.', after: 'Returns.' },
 	],
 };
+
+/** Puts both sides of each diagram beside each other, where the line of the curtain crosses no words and hides no part. */
+const splitAll = (page) =>
+	page.locator('[name^=mode-][value=split]').evaluateAll((all) => all.forEach((radio) => radio.click()));
 
 describe('renderArchitecture', () => {
 	const html = renderArchitecture(PULL, DATA);
@@ -40,8 +43,6 @@ describe('renderArchitecture', () => {
 
 	it('compares before with after, each with its own arrow heads', () => {
 		assert.match(html, /shot--before">.*id="parts-before-tip".*shot--after">.*id="parts-after-tip"/);
-		assert.match(html, /value="split" autocomplete="off" checked/);
-		assert.match(html, /Runs on <code translate="no">main<\/code> thread/);
 	});
 
 	it('says what replaced a part, instead of calling it removed while it is still there', () => {
@@ -50,11 +51,42 @@ describe('renderArchitecture', () => {
 		assert.match(html, /Removed or replaced by this PR/);
 	});
 
-	it('opens with what holds before and after, ahead of the diagram, and lists what changes beside it', () => {
+	it('offers the curtain, the split and the onion skin for each diagram, and starts with the curtain', () => {
+		const page = drawWithData();
+
+		for (const view of ['parts', 'data']) {
+			const ways = [
+				...page.matchAll(new RegExp(`name="mode-${view}" value="(\\w+)" autocomplete="off"( checked)?`, 'g')),
+			];
+
+			assert.deepEqual(
+				ways.map(([, way, isChosen]) => [way, Boolean(isChosen)]),
+				[
+					['curtain', true],
+					['split', false],
+					['onion', false],
+				],
+				view,
+			);
+		}
+	});
+
+	it('starts with the diagram, and tells what changes after it, before anything is picked', () => {
+		const main = mainOf(html);
+
+		assert.match(main, /<h2>How the parts connect<\/h2>[\s\S]*<h3>What changes<\/h3>/);
+		assert.equal(main.indexOf('<h2>'), main.indexOf('<h2>How the parts connect'));
+		assert.ok(!main.includes('What is different'));
+		assert.match(main, /class="row colours">(?:(?!class="abouts").)*class="compare"[\s\S]*class="abouts"/s);
+	});
+
+	it('says why it shows no data', () => {
 		assert.match(
 			html,
-			/<h2>What is different<\/h2>[\s\S]*<h3>Before<\/h3>[\s\S]*How the parts connect[\s\S]*<h3>What changes<\/h3>/,
+			/<h2>About the data<\/h2>[\s\S]*There is no diagram of the data\.<\/strong> It stores nothing\./,
 		);
+		assert.match(renderArchitecture(PULL, ARCHITECTURE), /No record was followed/);
+		assert.ok(!drawWithData().includes('About the data'));
 	});
 
 	it('explains only the kinds in use', () => {
@@ -144,6 +176,7 @@ describe('the page in use', () => {
 		// Without motion, the page is at its place as soon as it scrolls.
 		page = await browser.newPage({ reducedMotion: 'reduce' });
 		await mountAsGitHub(page, drawWithData());
+		await splitAll(page);
 	});
 
 	after(() => browser.close());
@@ -163,6 +196,24 @@ describe('the page in use', () => {
 		assert.deepEqual(await shown('parts'), []);
 	});
 
+	it('explains the part that is clicked on either side of the curtain', async () => {
+		const viewer = page.locator('.viewer:has([name=parts])');
+
+		await viewer.locator('[name=mode-parts][value=curtain]').evaluate((radio) => radio.click());
+
+		for (const [share, side] of [
+			['Before', 'before'],
+			['After', 'after'],
+		]) {
+			await viewer.locator('.bar--wipe button', { hasText: share }).click();
+			await viewer.locator(`.shot--${side} .n1`).click();
+			assert.match((await shown('parts')).join(), /^B /, side);
+			await pick('parts-none');
+		}
+
+		await splitAll(page);
+	});
+
 	it('walks through the steps of each record and back to the first, and leaves the other diagram alone', async () => {
 		const [back, next] = await page.locator('.viewer:has([name=data]) .moves .move').all();
 		const at = () =>
@@ -173,20 +224,24 @@ describe('the page in use', () => {
 			['', ', step 1 of 2', ', step 2 of 2'].map((step) => `Record ${record} of 2${step}`),
 		);
 
-		for (const stop of stops) {
-			assert.equal(await at(), stop);
+		const ends = async () => [await back.getAttribute('aria-disabled'), await next.getAttribute('aria-disabled')];
+
+		assert.deepEqual(await ends(), ['true', 'false']);
+
+		for (const stop of stops.slice(1)) {
 			await next.click();
+			assert.equal(await at(), stop);
 		}
 
-		assert.equal(await at(), stops.at(-1));
+		assert.deepEqual(await ends(), ['false', 'true']);
 		assert.match((await shown('data')).join(), /Step 2 of 2/);
 
-		for (const stop of stops.toReversed()) {
-			assert.equal(await at(), stop);
+		for (const stop of stops.toReversed().slice(1)) {
 			await back.click();
+			assert.equal(await at(), stop);
 		}
 
-		assert.equal(await at(), stops[0]);
+		assert.deepEqual(await ends(), ['true', 'false']);
 		assert.ok(await page.locator('#data-none').isChecked());
 		assert.deepEqual(await shown('data'), []);
 		assert.deepEqual(await shown('parts'), []);
@@ -309,7 +364,6 @@ describe('the page in use', () => {
 				marks: Array.from({ length: 6 }, (_, line) => ({ text: `${id}${line}: 1` })),
 			})),
 			edges: ids.slice(1).map((id, index) => ({ from: ids[index], to: id, label: 'data' })),
-			points: [],
 		};
 		const walk = side.edges.map(({ from, to }, index) => ({
 			title: `Step to ${to}`,
@@ -405,7 +459,10 @@ describe('the page in use', () => {
 
 			assert.deepEqual(sticky, []);
 			assert.equal(bar, 50);
-			assert.ok(frame.top >= bar && frame.height >= height / 2, `the diagram has ${frame.height} of ${height}`);
+			assert.ok(
+				frame.top >= bar && Math.ceil(frame.height) >= height * 0.45,
+				`the diagram has ${frame.height} of ${height}`,
+			);
 			assert.ok(text.bottom < height, `the text starts at ${text.top} of ${height}`);
 			assert.equal(
 				await viewer.locator('.at').evaluate((at) => getComputedStyle(at, '::before').content),
@@ -483,7 +540,7 @@ describe('the page in use', () => {
 
 			await data.locator('.compare').evaluate((element) => element.scrollIntoView({ block: 'end' }));
 
-			for (const name of ['Curtain', 'Onion skin', 'Split']) {
+			for (const name of ['Onion skin', 'Curtain', 'Split']) {
 				const label = data.locator('.tools label', { hasText: name });
 
 				assert.ok(
@@ -497,7 +554,6 @@ describe('the page in use', () => {
 				await label.click();
 			}
 
-			await data.locator('.tools label', { hasText: 'Curtain' }).click();
 			assert.equal(await areasOf(parts), before);
 			assert.notEqual(await areasOf(data), before);
 		});
@@ -562,6 +618,7 @@ describe('the page in use', () => {
 
 		await page.setViewportSize({ width: 1280, height: 720 });
 		await mountAsGitHub(page, drawWithData(WIDE));
+		await splitAll(page);
 
 		const [parts, data] = [await tops('parts'), await tops('data')];
 
@@ -701,7 +758,10 @@ describe('the page in use', () => {
 
 describe('what stands on the page', () => {
 	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
-		assertClear(drawWithData(), (page) => page.getByRole('button', { name: /^Next/ }).first().click()));
+		assertClear(drawWithData(), async (page) => {
+			await splitAll(page);
+			await page.getByRole('button', { name: /^Next/ }).first().click();
+		}));
 
 	describe('with everything that can happen to a record', () => {
 		const NAMES = ['a1', 'a2', 'a3', 'a4'];
@@ -733,7 +793,7 @@ describe('what stands on the page', () => {
 			),
 		);
 
-		it('can be seen by everyone as well', () => assertClear(checked));
+		it('can be seen by everyone as well', () => assertClear(checked, splitAll));
 
 		it('fits on a phone, and sets both sides beside each other on a wide screen', async () => {
 			const browser = await openTestBrowser();

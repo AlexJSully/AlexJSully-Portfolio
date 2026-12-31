@@ -2,7 +2,7 @@
 // words that differ where most of them stay.
 import { markSamples } from '../diagram/sample.mjs';
 import { dedent, holdCode } from './code.mjs';
-import { escapeHtml, scrollable } from './html.mjs';
+import { escapeHtml, plural, scrollable } from './html.mjs';
 
 /** Style of an edit. The signs are not selected with the lines, so that a reader copies code alone. */
 export const LINES_STYLE = `
@@ -14,7 +14,13 @@ export const LINES_STYLE = `
 .lines .was::before{color:var(--removed)}.lines .now::before{color:var(--new)}
 .lines mark{padding:1px 0;border-radius:3px;color:inherit}
 .lines .was mark{background:var(--removed-mark)}.lines .now mark{background:var(--new-mark)}
+.lines .look{background:var(--changed-bg)}.lines .look::before{color:var(--changed)}.lines .look mark{background:var(--card)}
+@media (forced-colors:active){.lines .look mark{outline:1px solid}}
 `;
+
+/** The most lines of a text that a page shows around the line that it points at, and how many of them stand above. */
+const MOST_AROUND = 24;
+const MOST_ABOVE = 8;
 
 /** The least share of the words of both versions that stays, for a reader to follow the marks on the others. */
 const LEAST_KEPT = 0.5;
@@ -24,6 +30,7 @@ const SIDES = {
 	removed: { name: 'was', sign: '−', said: 'Before: ' },
 	added: { name: 'now', sign: '+', said: 'After: ' },
 	kept: { name: 'same', sign: ' ', said: '' },
+	look: { name: 'look', sign: '›', said: 'The line that matters: ' },
 };
 
 /** Splits a text into words, signs, and the space between them. */
@@ -215,6 +222,38 @@ export function renderEdit(before, after, { name = 'Code before and after', ...p
 	});
 
 	return wrapLines(rows.join(''), name);
+}
+
+/**
+ * Renders the lines of a text around some words in it, with a mark on those and on each line that holds them.
+ *
+ * @param {string} text The text.
+ * @param {string} words The words, which stand in one line or more.
+ * @param {{ name: string, place?: import('./code.mjs').CodePlace }} about What a screen reader calls the block, and the
+ *     place whose ending tells the language.
+ * @returns {string} HTML.
+ */
+export function renderAround(text, words, { name, place }) {
+	const lines = linesOf(text.replace(/\n+$/, ''));
+	const first = lines.findIndex((line) => line.includes(words));
+	const from = lines.length > MOST_AROUND ? Math.max(0, Math.min(first - MOST_ABOVE, lines.length - MOST_AROUND)) : 0;
+	const shown = lines.slice(from, from + MOST_AROUND);
+	const below = lines.length - from - shown.length;
+	const colour = placeLines(lines, place && { ...place, line: from + 1 });
+	const rows = shown.map((line) => {
+		const isLook = line.includes(words);
+		const html = isLook
+			? line
+					.split(words)
+					.map(escapeHtml)
+					.join(`<mark>${escapeHtml(words)}</mark>`)
+			: escapeHtml(line);
+
+		return writeLines(isLook ? 'look' : 'kept', colour([html]));
+	});
+	const more = (count, where) => (count > 0 ? writeLines('kept', [`… ${plural(count, 'line')} ${where}`]) : '');
+
+	return wrapLines(`${more(from, 'above')}${rows.join('')}${more(below, 'below')}`, name);
 }
 
 /**

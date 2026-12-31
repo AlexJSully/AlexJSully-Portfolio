@@ -50,14 +50,15 @@ main{max-width:1480px}
 @media not print{.as-written{display:none}${AS_TEXT} .as-written{display:block}${AS_TEXT} :is(.colours,.focus,.shapes,.zooms,.moves,.choices:has([name^=mode-])){display:none}}
 @media print{.as-written{margin-top:16px}}
 @media (max-width:600px){${AS_TEXT} .tools{display:flex;top:0;height:${BAR_HEIGHT}px}.tools:has([name^=show-]):has(.moves) .zooms{grid-area:1/2/auto/-1;justify-self:end}}
-.points{padding-left:20px;display:grid;gap:4px}
 .key{display:inline-block;width:14px;height:14px;border:1.5px solid var(--muted);border-radius:4px;background:var(--card)}
 .key--new{border-color:var(--new);background:var(--new-bg)}
 .key--changed{border-color:var(--changed);background:var(--changed-bg)}
+.key--affected{border:2.5px solid var(--changed)}
 .key--removed{border-color:var(--removed);background:var(--removed-bg);border-style:dashed}
 .key--arrow{height:0;border-width:2px 0 0;border-radius:0}
 .key--added{border-color:var(--new)}
 .key--dropped{border-color:var(--removed);border-top-style:dashed}
+@media (forced-colors:active){.key{forced-color-adjust:none}}
 `;
 
 /**
@@ -67,7 +68,6 @@ main{max-width:1480px}
  * @property {(import('../diagram/diagram.mjs').DiagramNode & { why?: string, files?: { path: string, lines?: [number, number] }[] })[]} nodes
  *     The parts, with why each changes and where its code is.
  * @property {import('../diagram/diagram.mjs').DiagramEdge[]} edges How they connect.
- * @property {string[]} points What follows from this shape.
  */
 
 /**
@@ -81,17 +81,6 @@ main{max-width:1480px}
  * @property {import('../../lib/pull-request/record-changes.mjs').DataRecord[]} [records] The records whose fields the page compares.
  * @property {import('./walk.mjs').Step[]} walk The steps to follow.
  */
-
-/** Renders what holds on each side, which is the shortest answer to what the change does. */
-function renderPoints({ before, after }) {
-	const side = (name, points) =>
-		points.length > 0
-			? `<div><h3>${name}</h3><ul class="points">${points.map((point) => `<li>${inlineCode(point)}</li>`).join('')}</ul></div>`
-			: '';
-	const sides = side('Before', before.points) + side('After', after.points);
-
-	return sides && renderSection('What is different', `<div class="sides">${sides}</div>`);
-}
 
 /** Lists the boxes and arrows of both sides of a comparison. */
 function renderSidesAsText({ before, after }) {
@@ -167,7 +156,7 @@ function compareGraphs(pr, { view, label, ways, follower, asText }) {
 	const splitWidth = width * 2 + SPLIT_SPACE;
 	const tools = [
 		renderChoices(`show-${view}`, 'How to show it', SHOWN),
-		renderModes(view, 'split'),
+		renderModes(view),
 		ZOOM_BUTTONS,
 		renderMoves(),
 	];
@@ -304,6 +293,15 @@ function renderFlow({ summary, records = [] }, flow, { comes, added }) {
 	return told + renderDataChanges(records) + added;
 }
 
+/** Says why the page shows no data. */
+function renderWithoutData({ skip, summary }) {
+	const reason = skip
+		? `<p><strong>There is no diagram of the data.</strong> ${inlineCode(skip)}</p>`
+		: `<p>${inlineCode(summary)}</p><p class="muted">No record was followed, because the code of both commits did not run for this page.</p>`;
+
+	return renderSection('About the data', reason);
+}
+
 /** Says how the page was made: from the code of both commits, and where records were followed, from runs of it. */
 function describeMaking(pr, recorded) {
 	const drawn =
@@ -324,8 +322,8 @@ function describeMaking(pr, recorded) {
  * Renders the architecture comparison.
  *
  * @param {import('../page/page.mjs').PullRequest} pr The pull request.
- * @param {{ title: string, summary: string, before: ArchitectureSide, after: ArchitectureSide, walk: import('./walk.mjs').Step[], data?: DataFlow }} content
- *     Both sides, the walk through them, and how data flows.
+ * @param {{ title: string, summary: string, before: ArchitectureSide, after: ArchitectureSide, walk: import('./walk.mjs').Step[], data: DataFlow | { skip: string } }} content
+ *     Both sides, the walk through them, and how data flows or why the page does not show it.
  * @param {ReturnType<typeof import('./pipeline.mjs').renderPipeline>} [recorded] What the run of both commits
  *     recorded, without which the page shows no data.
  * @returns {string} HTML.
@@ -350,7 +348,7 @@ export function renderArchitecture(pr, { title, summary, before, after, walk, da
 			...shown.map(({ style }) => style),
 			recorded?.style ?? '',
 		].join(''),
-		body: `${renderPoints({ before, after })}${renderSection('How the parts connect', `<p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}`)}${flow ? renderFlow(data, flow, recorded) : ''}`,
+		body: `${renderSection('How the parts connect', `<p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}`)}${flow ? renderFlow(data, flow, recorded) : renderWithoutData(data)}`,
 		notes: recorded?.notes,
 		making: describeMaking(pr, recorded?.making),
 	});

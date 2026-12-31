@@ -52,9 +52,9 @@ describe('questionsOf', () => {
 		const all = await questionsOf(run, COMMITS);
 
 		assert.deepEqual(await questionsOf(run, COMMITS), all);
-		assert.equal(all.length, 9);
+		assert.equal(all.length, 10);
 		approve('code-tour');
-		assert.equal((await questionsOf(run, COMMITS)).length, 6);
+		assert.equal((await questionsOf(run, COMMITS)).length, 7);
 	});
 });
 
@@ -84,7 +84,7 @@ describe('finishPages', () => {
 
 		const text = readFileSync(run.results.architecture.file, 'utf8');
 
-		assert.match(text, /The AI model Model 3, Model 2 compared 6 statements .*in the session that wrote the page/);
+		assert.match(text, /The AI model Model 3, Model 2 compared 7 statements .*in the session that wrote the page/);
 	});
 
 	it('refuses a draft, a record or a video that is not what build wrote', () => {
@@ -127,7 +127,7 @@ describe('describeWaiting', () => {
 		const text = describeWaiting(run).join('\n');
 
 		assert.match(text, /^Drafts \(2\)/);
-		assert.match(text, /6 statements wait for an answer/);
+		assert.match(text, /7 statements wait for an answer/);
 		assert.ok(text.includes(files.questions) && text.includes(files.answers));
 		await auditWith(run);
 		assert.deepEqual(describeWaiting(run), []);

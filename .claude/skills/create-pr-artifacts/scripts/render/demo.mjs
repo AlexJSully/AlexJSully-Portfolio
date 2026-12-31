@@ -5,6 +5,7 @@ import { allTerms, patternOf, termLine } from './glossary/glossary.mjs';
 import { SKILL_SOURCES } from './glossary/skill-terms.mjs';
 import { describeCheck, quote, serveCommands, setUp } from './page/methods.mjs';
 import { describeOrigin, explainKind } from './page/origin.mjs';
+import { countSources } from './page/sources.mjs';
 import { describeThirdParty, nameThirdParty, splitThirdParty } from './page/third-party.mjs';
 import { escapeHtml, plural } from './text/html.mjs';
 import { createCitations, escapeMarkdown, fence, fold } from './text/markdown.mjs';
@@ -47,7 +48,7 @@ function writeStep(step, index) {
  * @returns {string} Markdown.
  */
 export function renderDemo(pr, { title, summary, compared, steps, notes, synthetic, video, ...made }) {
-	const { cite, list: listSources } = createCitations(pr, { ...SKILL_SOURCES, ...pr.sources });
+	const { cite, cited, list: listSources } = createCitations(pr, { ...SKILL_SOURCES, ...pr.sources });
 	const list = (items, mark) => items.map((item, index) => `${mark(index)} ${item}`).join('\n');
 	const count = (index) => `${index + 1}.`;
 	const body = [
@@ -87,7 +88,7 @@ export function renderDemo(pr, { title, summary, compared, steps, notes, synthet
 		),
 		'### Repeat it yourself',
 		...renderRepeat(pr, made),
-		...(sources.length > 0 ? [`### ${plural(sources.length, 'source')}`, list(sources, count)] : []),
+		...(sources.length > 0 ? [`### ${countSources(cited(), pr.sources)}`, list(sources, count)] : []),
 		'',
 	].join('\n\n');
 }

@@ -6,6 +6,9 @@ import { CliError, EXIT } from './cli-error.mjs';
 
 const STATE_FILE = 'run.json';
 
+/** The limit on a request to publish, which every message that says to publish without asking ends with. */
+export const OWN_RULES = 'Where their own agent instructions forbid it or want a yes first, follow those.';
+
 /** After this much work, a run starts nothing optional, which keeps a usual run within 3 to 5 minutes. */
 const OPTIONAL_WORK_MS = 5 * 60_000;
 

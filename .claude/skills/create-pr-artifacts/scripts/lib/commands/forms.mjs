@@ -117,8 +117,9 @@ export async function forms(run) {
 	const verdicts = settle(run.verdicts, data.change);
 	const applies = Object.keys(verdicts).filter((name) => verdicts[name].applies);
 	const changesData = applies.includes('architecture') && data.change.data?.length > 0;
-	const runsCode = changesData || applies.some((name) => NEEDS_CODE.includes(name));
-	const hasPages = runsCode && Boolean(run.app?.start || verdicts['visual-diff']?.applies);
+	const opensPages = changesData || applies.some((name) => NEEDS_CODE.includes(name));
+	const runsCode = opensPages || applies.includes('contract');
+	const hasPages = opensPages && Boolean(run.app?.start || verdicts['visual-diff']?.applies);
 	const asked = applies.filter((name) => run.verdicts[name].asked);
 
 	return [

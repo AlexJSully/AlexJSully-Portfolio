@@ -10,6 +10,9 @@ const REACH = 22;
 /** Height of the row with the names of both sides in pixels. */
 export const NAMES_HEIGHT = 30;
 
+/** Where the curtain and the fade stand at first, in percent. */
+const MIDDLE = 50;
+
 const MODES = { curtain: 'Curtain', split: 'Split', onion: 'Onion' };
 
 /** What the page of a phone has no room for in the name of a way to compare. */
@@ -32,7 +35,7 @@ const CHOICES_STYLE = `
 `;
 
 const STYLE = `
-.compare{display:flex;flex-direction:column;container-type:inline-size;--split:50%;--fade:50%;border:1px solid var(--line);border-radius:10px;overflow:hidden;isolation:isolate;background:var(--inset)}
+.compare{display:flex;flex-direction:column;container-type:inline-size;--split:${MIDDLE}%;--fade:${MIDDLE}%;border:1px solid var(--line);border-radius:10px;overflow:hidden;isolation:isolate;background:var(--inset)}
 .compare-view{flex:1 0 auto;overflow-x:auto}
 .panes{display:grid;min-height:100%;grid-template:"before-name after-name" ${NAMES_HEIGHT}px "picture picture" auto/minmax(min-content,1fr) minmax(min-content,1fr)}
 .side-name{position:sticky;top:0;z-index:2;align-self:start;box-sizing:border-box;margin:0;height:${NAMES_HEIGHT}px;padding:5px 12px;overflow:clip;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--inset);font-size:13px;font-weight:600}
@@ -59,8 +62,10 @@ const STYLE = `
 .bar input{flex:1 1 110px;min-width:0;margin:0;cursor:ew-resize}
 .bar button{font:inherit;font-weight:600;color:var(--fg);background:var(--card);border:1px solid var(--edge);border-radius:6px;padding:3px 9px;cursor:pointer}
 .bar button:hover{border-color:var(--accent);background:var(--accent-bg)}
-.bar button:active{background:var(--accent-bg)}
+.bar button:is(:active,[aria-pressed=true]){background:var(--accent-bg)}
+.bar button[aria-pressed=true]{border-color:var(--accent)}
 .bar--fade{display:none}
+@media (forced-colors:active){.line{background:Highlight}}
 ${shownAs('split')} :is(.handle,.bar){display:none}
 ${shownAs('split')} .panes{grid-template-areas:"before-name after-name" "before after";column-gap:12px}
 ${shownAs('split')} .side-name--before{grid-row-end:before-end}
@@ -92,10 +97,15 @@ export function stackStyle(stackBelow, scope = '') {
  */
 export const compareStyle = () => VIEWER_STYLE + CHOICES_STYLE + STYLE + stackStyle(560);
 
-/** Returns an inline handler that moves a comparison to `value`, a script expression from 0 to 100. */
+/**
+ * Returns an inline handler that moves a comparison to `value`, a script expression from 0 to 100, says in words how much of
+ * each side is shown, and marks the button that stands for it.
+ */
 function moveTo(property, control, value) {
+	const shares = control === 'wipe' ? 'r,100-r' : '100-r,r';
+
 	return escapeHtml(
-		`var c=this.closest('.compare'),v=${value};c.style.setProperty('${property}',v+'%');c.querySelectorAll('.${control}').forEach(function(i){if(i!==this)i.value=v},this)`,
+		`var c=this.closest('.compare'),v=${value},r=Math.round(v),s=[${shares}];c.style.setProperty('${property}',v+'%');c.querySelectorAll('.${control}').forEach(function(i){if(i!==this)i.value=v;i.setAttribute('aria-valuetext',s[0]+'% before, '+s[1]+'% after')},this);c.querySelectorAll('.bar--${control} button').forEach(function(b){b.setAttribute('aria-pressed',String(b.value==v))})`,
 	);
 }
 
@@ -103,10 +113,10 @@ function moveTo(property, control, value) {
 function renderBar(control, property, label, stops) {
 	const buttons = stops.map(
 		([name, value]) =>
-			`<button type="button" onclick="${moveTo(property, control, value)}">${escapeHtml(name)}</button>`,
+			`<button type="button" value="${value}" aria-pressed="${value === MIDDLE}" onclick="${moveTo(property, control, value)}">${escapeHtml(name)}</button>`,
 	);
 
-	return `<div class="bar bar--${control}"><input class="${control}" type="range" value="50" autocomplete="off" aria-label="${escapeHtml(label)}" oninput="${moveTo(property, control, 'this.value')}">${buttons.join('')}</div>`;
+	return `<div class="bar bar--${control}"><input class="${control}" type="range" value="${MIDDLE}" autocomplete="off" aria-label="${escapeHtml(label)}" aria-valuetext="${MIDDLE}% before, ${MIDDLE}% after" oninput="${moveTo(property, control, 'this.value')}">${buttons.join('')}</div>`;
 }
 
 /**
@@ -153,15 +163,15 @@ export function renderModes(view, chosen, split = MODES.split) {
  */
 export function renderComparison({ label, sides: { before, after }, pins = '', scrolls = false }) {
 	const name = escapeHtml(label);
-	const grab = `<input class="wipe grab" type="range" step="0.1" value="50" autocomplete="off" tabindex="-1" aria-hidden="true" oninput="${moveTo('--split', 'wipe', 'this.value')}">`;
+	const grab = `<input class="wipe grab" type="range" step="0.1" value="${MIDDLE}" autocomplete="off" tabindex="-1" aria-hidden="true" oninput="${moveTo('--split', 'wipe', 'this.value')}">`;
 	const wipe = renderBar('wipe', '--split', 'How much of before is shown', [
 		['Before', 100],
-		['Half', 50],
+		['Half', MIDDLE],
 		['After', 0],
 	]);
 	const fade = renderBar('fade', '--fade', 'How strongly after is shown', [
 		['Before', 0],
-		['Half', 50],
+		['Half', MIDDLE],
 		['After', 100],
 	]);
 

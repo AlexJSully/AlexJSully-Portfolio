@@ -210,7 +210,7 @@ export class Checker {
 	 * @param {number} max The most items.
 	 * @returns {any[]} Its items, or an empty list.
 	 */
-	list(value, path, min, max) {
+	list(value, path, min, max = Infinity) {
 		if (!Array.isArray(value)) {
 			this.add(path, 'must be a list');
 
@@ -218,7 +218,10 @@ export class Checker {
 		}
 
 		if (value.length < min || value.length > max) {
-			this.add(path, `has ${value.length} items, and ${min} to ${max} are allowed`);
+			this.add(
+				path,
+				`has ${value.length} items, and ${max === Infinity ? `at least ${min} is needed` : `${min} to ${max} are allowed`}`,
+			);
 		}
 
 		return value.map((item) => item ?? {});

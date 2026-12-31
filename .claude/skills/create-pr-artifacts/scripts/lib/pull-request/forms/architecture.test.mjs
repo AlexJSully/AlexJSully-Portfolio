@@ -21,6 +21,20 @@ const withPart = (changes) => ({
 const withFields = (side, changes) => ({ records: [{ ...USER, [side]: { ...USER[side], ...changes } }] });
 
 describe('the architecture form', () => {
+	it('refuses what comes out in the end, which no page shows, and says to delete it', async () => {
+		assert.deepEqual(
+			await problemsWith({ result: { before: 'Nothing opens.[^menu]', after: 'It opens.[^menu]' } }),
+			['architecture.result: is not shown on any page: delete it'],
+		);
+	});
+
+	it('knows no field that the page would leave out in silence', async () => {
+		assert.match(
+			(await problemsWith({ after: { ...ARCHITECTURE.after, points: ['Less.[^menu]'] } })).join('\n'),
+			/architecture\.after\.points: is not a known field/,
+		);
+	});
+
 	it('refuses null in place of the files of a part', async () => {
 		assert.match(
 			(await problemsWith(withPart({ files: null }))).join('\n'),
@@ -31,7 +45,11 @@ describe('the architecture form', () => {
 	it('takes a reason in place of the data', async () => {
 		const walk = ARCHITECTURE.walk.map(({ dataStep: _dataStep, ...step }) => step);
 
-		assert.deepEqual(await problemsWith({ walk, data: { skip: 'It only renames.' } }), []);
+		assert.deepEqual(await problemsWith({ walk, data: { skip: 'It only renames.[^menu]' } }), []);
+		assert.match(
+			(await problemsWith({ walk, data: { skip: 'It only renames.' } })).join('\n'),
+			/architecture\.data\.skip: ends without a source/,
+		);
 	});
 
 	it('leaves what a box holds to the run, and takes no data that is typed', async () => {
@@ -101,7 +119,7 @@ describe('the architecture form', () => {
 		[
 			'a part that differs without a reason on either side',
 			() => problemsWith(withPart({ why: '' })),
-			/after\.nodes\[0\]\.why: says nothing, though the part is new/,
+			/after\.nodes\[0\]\.why: says nothing, though the part is changed/,
 		],
 		[
 			'code that is not in the head commit',
@@ -179,7 +197,7 @@ describe('the architecture form', () => {
 		],
 		[
 			'a step of the data when the data is left out',
-			() => problemsWith({ data: { skip: 'It only renames.' } }),
+			() => problemsWith({ data: { skip: 'It only renames.[^menu]' } }),
 			/walk\[0\]\.dataStep: names a step of the data, but there is no data diagram/,
 		],
 	]) {
@@ -197,7 +215,13 @@ describe('the architecture form', () => {
 		const [part, other] = ARCHITECTURE.before.nodes;
 		const removed = { ...part, kind: 'removed', why: 'Not needed.', files: [{ path: 'gone.ts', lines: [1, 1] }] };
 
-		assert.deepEqual(await problemsWith({ before: { ...ARCHITECTURE.before, nodes: [removed, other] } }), []);
+		assert.deepEqual(
+			await problemsWith({
+				before: { ...ARCHITECTURE.before, nodes: [removed, other] },
+				...withPart({ kind: 'new' }),
+			}),
+			[],
+		);
 	});
 
 	it('takes a file without its lines', async () => {

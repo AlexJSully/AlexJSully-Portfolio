@@ -39,7 +39,7 @@ export const SKILL_SOURCES = {
 	),
 	'skill-median': page(
 		'NIST',
-		'1.3.5.1. Measures of Location',
+		'Measures of Location',
 		'https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm',
 		'the median is the value of the point which has half the data smaller than that point and half the data larger than that point.',
 	),

@@ -10,7 +10,16 @@ const size = (gzip) => ({ groups: { JavaScript: { raw: gzip * 3, gzip } } });
 
 describe('describeVerdict', () => {
 	for (const [what, changes, expected] of [
-		['one figure', { timings: [TIME] }, '1 figure: 1 better.'],
+		[
+			'the runs behind the only figure',
+			{ timings: [TIME] },
+			'The runs gave 100 ms to 120 ms before, and 50 ms to 60 ms after.',
+		],
+		[
+			'the runs behind the only figure that is better or worse, and the others',
+			{ timings: [TIME, MEMORY] },
+			'The runs gave 100 ms to 120 ms before, and 50 ms to 60 ms after. 2 figures: 1 better, 1 with no clear difference.',
+		],
 		[
 			'several figures of several measurements',
 			{ timings: [TIME, { ...TIME, better: 'more' }, MEMORY], pageRuns: [QUERIES] },
@@ -29,9 +38,13 @@ describe('describeVerdict', () => {
 		[
 			'a figure by the two runs that are farthest apart, as its card does',
 			{ timings: [{ ...TIME, head: [120.05, 125, 130] }] },
-			'1 figure: 1 worse.',
+			'The runs gave 100 ms to 120 ms before, and 120 ms to 130 ms after.',
 		],
-		['a figure that was 0', { timings: [{ ...QUERIES, base: [0, 0], head: [2, 2] }] }, '1 figure: 1 worse.'],
+		[
+			'a figure that was 0',
+			{ timings: [{ ...QUERIES, base: [0, 0], head: [2, 2] }] },
+			'The runs gave 0 before, and 2 after.',
+		],
 		[
 			'sizes, and leaves out the time around the measured part',
 			{
@@ -39,10 +52,10 @@ describe('describeVerdict', () => {
 				built: { base: size(1000), head: size(1006) },
 				pageLoad: { base: size(1000), head: size(1000) },
 			},
-			'2 figures: 1 worse, 1 the same.',
+			'The files take 1.00 kB before, and 1.01 kB after. 2 figures: 1 worse, 1 the same.',
 		],
 	]) {
-		it(`counts ${what}`, () => assert.equal(describeVerdict({ ...NOTHING, ...changes }), expected));
+		it(`says ${what}`, () => assert.equal(describeVerdict({ ...NOTHING, ...changes }), expected));
 	}
 });
 

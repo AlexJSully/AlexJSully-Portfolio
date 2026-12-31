@@ -89,7 +89,8 @@ describe('the box beside something', () => {
 		await open({ hasTouch: true, isMobile: true });
 		await kind().tap();
 		assert.equal(await box().isVisible(), true);
-		await page.getByText('It reads.').tap();
+		// The box covers the start of the sentence, and its end stays free.
+		await page.getByText('It reads.').tap({ position: { x: 600, y: 10 } });
 		assert.equal(await box().isVisible(), false);
 		await page.locator('.dot').tap();
 		assert.match(await box().textContent(), /50 ms/);

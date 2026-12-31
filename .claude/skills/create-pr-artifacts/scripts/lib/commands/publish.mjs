@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { problemsOf } from '../audit/audit.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { DATA } from '../core/run-state.mjs';
+import { DATA, OWN_RULES } from '../core/run-state.mjs';
 import { shortSha } from '../core/text/short-sha.mjs';
 import { currentHead, firstLine, runGh } from '../pull-request/github.mjs';
 import { sumOf } from '../records/record.mjs';
@@ -128,7 +128,7 @@ export async function publish(run, { yes = false, only }, gh = runGh) {
 
 		throw run.publish
 			? new CliError(
-					`The user already asked to publish, so add --yes, and do not ask again:\n${files}`,
+					`The user already asked to publish, so add --yes, and do not ask again. ${OWN_RULES}\n${files}`,
 					EXIT.usage,
 				)
 			: new CliError(

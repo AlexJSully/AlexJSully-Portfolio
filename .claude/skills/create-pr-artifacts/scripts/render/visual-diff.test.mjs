@@ -105,6 +105,31 @@ describe('renderVisualDiff', () => {
 		assert.doesNotMatch(renderVisualDiff(PR, states.slice(0, 1)), /<h1>[^<]*`/);
 	});
 
+	it('says where a picture is left out, how much changed there, and opens at one that is shown', () => {
+		const leftOut = { base: null, head: null };
+		const html = renderVisualDiff(PR, [
+			state([view('desktop'), view('mobile', {}, leftOut)]),
+			state([view('desktop', {}, { ...leftOut, regions: [], names: [] }), view('mobile')], { title: 'Menu' }),
+		]);
+
+		assert.deepEqual(pageProblems(html), []);
+		assert.equal(html.match(/<img draggable="false" /g).length, 4);
+		assert.match(
+			html,
+			/size--mobile"><div class="row unchanged"><p class="muted">1 change on Phone\. Its pictures are left out, because GitHub takes no larger page\.<\/p><button[^>]*>Show Desktop, with 1 change<\/button>/,
+		);
+		assert.match(html, /<p class="muted">Nothing changed on Desktop\.<\/p><button[^>]*>Show Phone, with 1 change</);
+		assert.match(html, /name="size" value="desktop"[^>]* checked/);
+		assert.match(
+			html,
+			/<li>In &quot;Contact form&quot;: The pictures on Phone are left out, because GitHub takes no larger page\.<\/li>/,
+		);
+		assert.match(
+			html,
+			/:has\(#state-1:checked\):has\(\[name=size\]\[value=mobile\]:checked\) \.pins-toggle\{display:none\}/,
+		);
+	});
+
 	it('offers no choice when there is one state', () => {
 		assert.ok(!renderVisualDiff(PR, [state([view('desktop')])]).includes('id="state-1"'));
 	});
@@ -117,6 +142,18 @@ describe('renderVisualDiff', () => {
 		assert.match(html, /style="left:4%;top:4%" data-tip="Most of the screen"/);
 		assert.match(named, /style="left:4%;top:4%" data-tip="div &quot;Results&quot;"/);
 		assert.ok(!html.includes('class="region"') && !named.includes('class="region"'));
+	});
+
+	it('outlines no region that its pin covers', () => {
+		const outlines = (width) => {
+			const regions = [{ x: 300, y: 200, width, height: 10, pixels: 9 }];
+
+			return renderVisualDiff(PR, [state([view('desktop', {}, { regions, names: ['a'] })])]).includes(
+				'class="region"',
+			);
+		};
+
+		assert.deepEqual([20, 200].map(outlines), [false, true]);
 	});
 
 	it('says which state started from synthetic data', () => {
@@ -138,16 +175,23 @@ describe('renderVisualDiff', () => {
 		assert.match(html, /data-tip="Beside the depot, bottom right"/);
 	});
 
-	it('says what both commits start from, and opens side by side when the change moves the view', () => {
-		const setup = { about: 'the same city of two houses' };
-		const chosen = (html) => /name="mode-states" value="(\w+)"[^>]* checked/.exec(html)[1];
-		const still = renderVisualDiff(PR, [state([view('desktop')], { setup })]);
-		const moved = renderVisualDiff(PR, [
-			state([view('desktop')], { setup: { ...setup, moved: 'The camera starts nearer.' } }),
+	it('says what both commits start from', () => {
+		const html = renderVisualDiff(PR, [
+			state([view('desktop')], { setup: { about: 'the same city of two houses' } }),
 		]);
 
-		assert.match(still, /the same city of two houses/);
-		assert.deepEqual([still, moved].map(chosen), ['curtain', 'split']);
+		assert.match(html, /the same city of two houses/);
+	});
+
+	it('says what differs in the words for the picture after, and in the name of the list of pins', () => {
+		const none = { regions: [], names: [] };
+		const summary = 'The `Send` button turns green [^green].';
+		const html = renderVisualDiff(PR, [state([view('desktop'), view('mobile', {}, none)], { summary })]);
+
+		assert.match(html, /alt="Contact form on desktop, before"/);
+		assert.match(html, /alt="Contact form on desktop, after\. What differs: The Send button turns green\."/);
+		assert.match(html, /alt="Contact form on mobile, after"/);
+		assert.match(html, /<ol class="pin-list" aria-label="Pins: The Send button turns green\.">/);
 	});
 
 	it('lists a change by the words on screen, and names its element after them', () => {
@@ -165,17 +209,16 @@ describe('renderVisualDiff', () => {
 		assert.equal(rowOf('canvas#noise'), 'canvas#noise');
 	});
 
-	it('opens side by side, and says so, when the steps leave the view at different places', () => {
+	it('says to compare in Split when the steps leave the view at different places', () => {
 		const apart = [
 			{ name: 'the depot', away: 40 },
 			{ name: 'the home', away: 160 },
 		];
 		const html = renderVisualDiff(PR, [state([{ ...view('desktop'), apart, isBeyondShift: true }])]);
 
-		assert.match(html, /value="split"[^>]* checked/);
 		assert.match(
 			html,
-			/the home is 160 pixels away from where it is on the other.*The pins mark what else is different/,
+			/the home is 160 pixels away from where it is on the other\. Compare them in Split\..*The pins mark what else is different/,
 		);
 	});
 
@@ -271,6 +314,26 @@ describe('renderVisualDiff', () => {
 		assert.match(html, /Email addresses are covered/);
 		assert.match(html, /change by themselves/);
 		assert.match(html, /<li>The base commit could not do <code translate="no">click #new<\/code>/);
+	});
+});
+
+describe('the ways to compare the states', () => {
+	it('start with the curtain, also where the commits show the view at different places', () => {
+		const apart = [{ name: 'the home', away: 160 }];
+
+		for (const captured of [view('desktop'), { ...view('desktop'), apart }]) {
+			const html = renderVisualDiff(PR, [state([captured])]);
+			const ways = [...html.matchAll(/name="mode-states" value="(\w+)" autocomplete="off"( checked)?/g)];
+
+			assert.deepEqual(
+				ways.map(([, way, isChosen]) => [way, Boolean(isChosen)]),
+				[
+					['curtain', true],
+					['split', false],
+					['onion', false],
+				],
+			);
+		}
 	});
 });
 
@@ -399,7 +462,13 @@ describe('what stands on the page', () => {
 					view(
 						'desktop',
 						{},
-						{ regions: [{ x: 10, y: 10, width: 20, height: 10, pixels: 9 }], names: ['div "Results"'] },
+						{
+							regions: [
+								{ x: 300, y: 200, width: 200, height: 100, pixels: 90 },
+								{ x: 10, y: 10, width: 20, height: 10, pixels: 9 },
+							],
+							names: ['div "Results"', 'button "Send"'],
+						},
 					),
 					view('mobile'),
 				]),

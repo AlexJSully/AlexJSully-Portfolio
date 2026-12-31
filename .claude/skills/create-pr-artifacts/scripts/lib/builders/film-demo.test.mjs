@@ -72,7 +72,7 @@ process.exit(isRefused ? 1 : 0);`,
 		);
 		assert.deepEqual(steps, [
 			'A draft: opens `a.json` in `demo/guide`.',
-			'`node check.cjs demo/guide` exits with code 0 before and 1 after.',
+			'`node check.cjs demo/guide` exits with code 0 before and 1 after. Of what it prints, line 1 is "a.json is a draft", and was "a.json is fine".',
 		]);
 		assert.match(notes[0], /file browser is drawn for this video/);
 		assert.match(proof.summary, /^scene 2 \("Check it"\) first differs: /);
@@ -224,6 +224,26 @@ process.exit(isRefused ? 1 : 0);`,
 		assert.match(steps[0], /exits with code 1 before and 0 after/);
 	});
 
+	it('says what a command prints on each commit where that is what differs', async () => {
+		const shows = { change: 'The report has a fourth row.', files: ['index.html'] };
+		const compare = async (program) => {
+			const { steps } = await film([{ kind: 'cli', title: 'Report', command: `node -e "${program}"`, shows }], {
+				compare: true,
+			});
+
+			return steps[0];
+		};
+
+		assert.match(
+			await compare(`console.log('rows ' + (process.cwd().endsWith('base') ? 3 : 4))`),
+			/exits with code 0 both before and after\. Of what it prints, line 1 is "rows 4", and was "rows 3"\.$/,
+		);
+		assert.match(
+			await compare(`process.exit(process.cwd().endsWith('base') ? 1 : 0)`),
+			/exits with code 1 before and 0 after\.$/,
+		);
+	});
+
 	it('prepares each commit off camera and serves the demo with its own command and values', async () => {
 		const server = `const { createServer } = require('http');
 const { readFileSync } = require('fs');
@@ -298,7 +318,7 @@ require('http').createServer((request, response) => {
 		}
 
 		assert.equal(pages.steps[0], 'Click `button`');
-		assert.match(commands.steps[0], /exits with code 0 before and 0 after/);
+		assert.match(commands.steps[0], /exits with code 0 both before and after\.$/);
 		assert.match(commands.notes[0], /replays the output it printed/);
 	});
 });

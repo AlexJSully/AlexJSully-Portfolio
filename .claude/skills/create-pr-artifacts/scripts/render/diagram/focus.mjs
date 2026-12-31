@@ -101,7 +101,7 @@ export const FOCUS_STYLE = `
 .about h4{margin:0 0 2px;font-size:13px;color:var(--muted)}
 @keyframes flow{to{stroke-dashoffset:-24}}
 @media (prefers-reduced-motion:no-preference){html,.focus .compare-view{scroll-behavior:smooth}}
-@media (max-width:600px){.focus{--frame:max(240px,50vh)}.moves{gap:2px;padding-left:4px}.move .word{display:none}.at{min-width:6ch}.tools:has(.moves):has(.zooms){display:grid;grid-template:${BAR_HEIGHT}px 1fr/auto 1fr;row-gap:0;top:-${BAR_HEIGHT}px;height:${2 * BAR_HEIGHT}px}.tools:has(.moves) .zooms{grid-area:1/1/auto/-1;justify-self:start}}
+@media (max-width:600px){.focus{--frame:max(240px,45vh)}.moves{gap:2px;padding-left:4px}.move .word{display:none}.at{min-width:6ch}.tools:has(.moves):has(.zooms){display:grid;grid-template:${BAR_HEIGHT}px 1fr/auto 1fr;row-gap:0;top:-${BAR_HEIGHT}px;height:${2 * BAR_HEIGHT}px}.tools:has(.moves) .zooms{grid-area:1/1/auto/-1;justify-self:start}}
 @media (pointer:coarse){.picks label{display:inline-flex;align-items:center;min-height:${LEAST_TOUCH}px}.move{min-width:${LEAST_TOUCH}px}}
 @media print{.focus{grid-template-columns:minmax(0,1fr)!important}.abouts{contain:none!important}.focus .compare-view{max-height:none}.focus :is(.lists,.scenes,.about--start){display:none}.about{display:grid;margin-bottom:12px;break-inside:avoid}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){${LIT.replaceAll('inherit', 'inherit!important')}}}
 `;
@@ -236,7 +236,8 @@ export function besideStyle(view, diagramWidth, oneWidth) {
 
 /**
  * Runs in the page when something is picked: shows the place of the pick by scrolling the frame of its diagram alone, and
- * never the page. A comparison that follows this one shows its own pick, which a screen reader does not announce.
+ * never the page, and tells a screen reader which button of the bar leads nowhere from there. A comparison that follows this
+ * one shows its own pick, which a screen reader does not announce.
  */
 function onPick(event) {
 	const radio = event.target;
@@ -247,12 +248,18 @@ function onPick(event) {
 
 	const show = (picked, live) => {
 		const focus = picked.closest('.focus');
+		const stop = Number(picked.dataset.stop);
+		const hasStop = (wanted) => focus.querySelector(`[data-stop="${wanted}"]:not(.pick--part)`) !== null;
+		const mark = (name, isUseful) =>
+			focus.closest('.viewer').querySelector(`.move--${name}`)?.setAttribute('aria-disabled', !isUseful);
 		const { place, to } = picked.dataset;
 		const text = focus.querySelector('.abouts');
 
 		text.setAttribute('aria-live', live);
 		text.scrollTop = 0;
 		picked.checked = true;
+		mark('back', picked.matches('.pick--part') || hasStop(stop - 1));
+		mark('next', hasStop(stop + 1));
 
 		if (!place) {
 			return;
@@ -330,7 +337,7 @@ function moveButton(name, label, by, content) {
 	const from = by < 0 ? `(c.matches('.pick--part')?0:${by})` : by;
 	const handler = `var f=this.closest('.viewer').querySelector('.focus'),c=f.querySelector('[data-stop]:checked'),r=f.querySelector('[data-stop="'+(+c.dataset.stop+${from})+'"]:not(.pick--part)')||c;${PICK}`;
 
-	return `<button type="button" class="move move--${name}" aria-label="${label}" onclick="${escapeHtml(handler)}">${content}</button>`;
+	return `<button type="button" class="move move--${name}" aria-label="${label}"${by < 0 ? ' aria-disabled="true"' : ''} onclick="${escapeHtml(handler)}">${content}</button>`;
 }
 
 /**

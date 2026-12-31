@@ -6,7 +6,7 @@ import { openBrowser } from '../browser/browser.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { preparing, workFolder } from '../core/processes/heavy-work.mjs';
 import { stopEarlier } from '../core/processes/leftovers.mjs';
-import { DATA, createRun } from '../core/run-state.mjs';
+import { DATA, OWN_RULES, createRun } from '../core/run-state.mjs';
 import { redact } from '../core/text/guard.mjs';
 import { shortSha } from '../core/text/short-sha.mjs';
 import { detectApp, findProject } from '../project/detect-app.mjs';
@@ -237,7 +237,7 @@ function report(run) {
 		`Commits: base ${shortSha(run.baseSha)} (${run.baseRef}), head ${run.headSha}`,
 		`Run folder: ${run.dir}`,
 		run.publish
-			? 'Publishing: the user asked for it, so finish every artifact and publish what passes, without asking again.'
+			? `Publishing: the user asked for it, so finish every artifact and publish what passes, without asking again. ${OWN_RULES}`
 			: "Publishing: not asked for. If the user's own request says to publish, push, or add the artifacts to the pull request, run collect again with --publish.",
 		'',
 		'Artifacts:',

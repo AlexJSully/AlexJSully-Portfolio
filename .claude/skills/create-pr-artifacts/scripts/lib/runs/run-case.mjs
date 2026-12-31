@@ -282,11 +282,12 @@ function refuseUnknown(calls) {
  * @param {import('./stand-in.mjs').Service[]} [services] The services that stand-ins play.
  * @param {string[]} [selectors] What to look for on the page at the end.
  * @param {Set<import('./stand-in.mjs').Answer>} [taken] Where to note each answer that a call got.
+ * @param {string[]} [sides] The commits to play it on.
  * @returns {Promise<{ base: Outcome[], head: Outcome[] }>} What came out of each counted run.
  * @throws {CliError} When it cannot be played, when what comes out can be about a real person, or when a service gets a call
  *     that nothing says how to answer.
  */
-export async function runCase(live, item, services = [], selectors = [], taken = new Set()) {
+export async function runCase(live, item, services = [], selectors = [], taken = new Set(), sides = SIDES) {
 	const standIns = new StandIns(services, taken);
 	const isServed = item.page ? pagesOf(live) : servesPage(live.run);
 
@@ -302,43 +303,48 @@ export async function runCase(live, item, services = [], selectors = [], taken =
 	const [play] = [item.command && playCommand, item.requests && playRequests, playPage].filter(Boolean);
 
 	try {
-		return await withFiles(live.run, SIDES, [], (removeLater, reset) =>
-			alternate(RUNS, live.mayContinue, async (side) => {
-				const tidy = async (act) => {
-					const result = await removeLater(act, side);
+		return await withFiles(live.run, sides, [], (removeLater, reset) =>
+			alternate(
+				RUNS,
+				live.mayContinue,
+				async (side) => {
+					const tidy = async (act) => {
+						const result = await removeLater(act, side);
 
-					reset(side);
+						reset(side);
 
-					return result;
-				};
+						return result;
+					};
 
-				context.begin();
+					context.begin();
 
-				const {
-					text,
-					folders = {},
-					env,
-					personal = [],
-					...outcome
-				} = await play({ ...context, tidy }, item, side, selectors);
-				const calls = readCalls(standIns.calls);
-				const shown = withoutPort(standIns.nameAddresses(text));
-				const clean = cleanOutput(shown, { ...folders, [dir]: '~' }, env)
-					.text.trim()
-					.slice(0, MAX_TEXT);
+					const {
+						text,
+						folders = {},
+						env,
+						personal = [],
+						...outcome
+					} = await play({ ...context, tidy }, item, side, selectors);
+					const calls = readCalls(standIns.calls);
+					const shown = withoutPort(standIns.nameAddresses(text));
+					const clean = cleanOutput(shown, { ...folders, [dir]: '~' }, env)
+						.text.trim()
+						.slice(0, MAX_TEXT);
 
-				// The messages of the checks after this one repeat what was printed and called.
-				await requireSynthetic(
-					live.commits,
-					[...personal, ...personalIn([clean, calls, outcome.failed])],
-					item.page ? `the page at \`${item.page.path}\`` : `what came out of "${item.title}"`,
-				);
+					// The messages of the checks after this one repeat what was printed and called.
+					await requireSynthetic(
+						live.commits,
+						[...personal, ...personalIn([clean, calls, outcome.failed])],
+						item.page ? `the page at \`${item.page.path}\`` : `what came out of "${item.title}"`,
+					);
 
-				standIns.requireNoFailure();
-				refuseUnknown(calls);
+					standIns.requireNoFailure();
+					refuseUnknown(calls);
 
-				return { ...outcome, calls, text: clean };
-			}),
+					return { ...outcome, calls, text: clean };
+				},
+				sides,
+			),
 		);
 	} finally {
 		await standIns.stop();

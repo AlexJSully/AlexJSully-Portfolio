@@ -15,6 +15,7 @@ const TEXT_WIDTH = 156;
 export const KIND_NAMES = {
 	new: 'Added by this PR',
 	changed: 'Changed by this PR',
+	affected: 'Same code, other result',
 	removed: 'Removed by this PR',
 	context: 'Not changed',
 };
@@ -46,10 +47,13 @@ export const BOX_STYLE = `
 .box--changed :is(.outline,.stroke){stroke:var(--changed)}
 .box--changed .outline{fill:var(--changed-bg);stroke-width:1.5}
 .box--changed .mark{fill:var(--changed)}
+.box--affected :is(.outline,.stroke){stroke:var(--changed)}
+.box--affected .outline{stroke-width:2.5}
+.box--affected .mark{fill:var(--changed)}
 .box--removed :is(.outline,.stroke){stroke:var(--removed)}
 .box--removed .outline{fill:var(--removed-bg);stroke-width:1.5;stroke-dasharray:5 3}
 .box--removed .mark{fill:var(--removed)}
-.box--new .what,.box--changed .what,.box--removed .what{fill:var(--fg)}
+.box--new .what,.box--changed .what,.box--affected .what,.box--removed .what{fill:var(--fg)}
 `;
 
 /** Splits a word longer than `width`, after a separator or before a capital where it has one. */

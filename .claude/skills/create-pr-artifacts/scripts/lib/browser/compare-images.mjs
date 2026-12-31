@@ -102,8 +102,13 @@ export async function countDifferences(page, first, second, shift) {
 	);
 }
 
-/** Returns a PNG as an address a page can load. */
-function toDataUri(png) {
+/**
+ * Returns a PNG as an address that a page can load.
+ *
+ * @param {Buffer} png The picture.
+ * @returns {string} A data URI.
+ */
+export function toDataUri(png) {
 	return `data:image/png;base64,${png.toString('base64')}`;
 }
 

@@ -2,7 +2,9 @@
 import { holdsName, lettersOf } from '../code-names.mjs';
 import { changedFileAt, changedLines, linesAt } from '../excerpts.mjs';
 import { checkCovers } from './change.mjs';
-import { COMMIT_OF, checkPlace, isInside, listOf } from './checker.mjs';
+import { COMMAND_RULE, COMMIT_OF, checkAddedFiles, checkPlace, isInside, listOf } from './checker.mjs';
+import { BLANK_OUTCOME, checkOutcome } from './outcome.mjs';
+import { BLANK_FILE, BLANK_SERVICE, SERVICE_RULES, checkServices } from './situation.mjs';
 
 /** The most of each thing that the form holds. */
 const MAX_ENTRIES = 20;
@@ -12,9 +14,13 @@ const MAX_CALL = 400;
 const MAX_TEXT = 160;
 const MAX_WHERE = 80;
 const MAX_LINES = 40;
+const MAX_PROGRAMS = 12;
 
 /** How a caller who changes nothing notices it, the one that is easiest to miss first. */
 const NOTICES = ['silent', 'run', 'build', 'result', 'safe'];
+
+/** What a change means for a caller. Code that has to change is always the first. */
+const IMPACTS = ['breaking', 'behaviour', 'improvement'];
 
 const FIELDS = [
 	'covers',
@@ -23,13 +29,20 @@ const FIELDS = [
 	'find',
 	'use',
 	'calls',
+	'impact',
+	'affects',
+	'action',
 	'ifNothing',
+	'outcome',
 	'what',
 	'before',
 	'after',
 	'stillThere',
 	'stillWorks',
 ];
+
+/** The fields that a safe entry has no use for. */
+const FOR_ASKING = ['calls', 'impact', 'affects', 'action', 'outcome'];
 
 /** A name of more than one word, which a language has no keyword like. */
 const JOINED_NAME = /[a-z\d][A-Z]|\w[_-]\w/;
@@ -228,7 +241,7 @@ async function checkCalls(check, entry, path, context) {
 		if (after !== undefined && after !== before) {
 			check.add(
 				`${at}.after`,
-				'is for code that has to change. The same call stays, and what it gives is never typed: leave this out, and say what differs in `what` and `ifNothing`',
+				'is for code that has to change. The same call stays, and what it gives is never typed: leave this out, and record it by `outcome`',
 			);
 		}
 	} else if (!after) {
@@ -291,10 +304,26 @@ function checkTexts(check, entry, path) {
 
 	if (notice !== 'safe') {
 		check.statement(ifNothing, `${path}.ifNothing`, MAX_TEXT, { beside, about });
+
+		// The lines that define a thing say nothing of who uses it.
+		for (const field of ['affects', 'action']) {
+			check.statement(entry[field], `${path}.${field}`, MAX_TEXT, { beside, about, needsSource: true });
+		}
 	}
 
 	if (stillThere) {
 		check.statement(stillThere, `${path}.stillThere`, MAX_TEXT, { beside, about });
+	}
+}
+
+/** Checks what a change means for a caller, which only a result that differs leaves open. */
+function checkImpact(check, { notice, impact }, path) {
+	if (notice === 'result') {
+		if (!IMPACTS.includes(impact)) {
+			check.add(`${path}.impact`, `must be one of ${IMPACTS.join(', ')}`);
+		}
+	} else if (impact !== undefined && impact !== 'breaking') {
+		check.add(`${path}.impact`, 'is `breaking` when code has to change; leave it out');
 	}
 }
 
@@ -310,11 +339,15 @@ async function checkEntry(check, entry, path, context) {
 		check.add(`${path}.notice`, `must be one of ${NOTICES.join(', ')}`);
 	} else if (notice !== 'safe') {
 		await checkCalls(check, entry, path, context);
-	} else if (entry.calls) {
-		check.add(
-			`${path}.calls`,
-			'is for code that has to change or gives another result; leave it out of a safe entry',
-		);
+		checkImpact(check, entry, path);
+		checkOutcome(check, entry, `${path}.outcome`, context.form);
+	} else {
+		for (const field of FOR_ASKING.filter((name) => entry[name])) {
+			check.add(
+				`${path}.${field}`,
+				'is for code that has to change or gives another result; leave it out of a safe entry',
+			);
+		}
 	}
 
 	if (!before && !after) {
@@ -360,6 +393,8 @@ async function checkEntry(check, entry, path, context) {
 export const contract = {
 	form: {
 		summary: '',
+		services: [BLANK_SERVICE],
+		files: [BLANK_FILE],
 		entries: [
 			{
 				covers: [''],
@@ -368,7 +403,10 @@ export const contract = {
 				find: '',
 				use: '',
 				calls: { before: '', after: '' },
+				affects: '',
+				action: '',
 				ifNothing: '',
+				outcome: BLANK_OUTCOME,
 				what: '',
 				before: { name: '', signature: '', file: '', lines: [1, 1] },
 				after: { name: '', signature: '', file: '', lines: [1, 1] },
@@ -378,8 +416,12 @@ export const contract = {
 	rules: [
 		`Contract: someone who uses this project from their own code, and has never seen its code, has to be able to make each edit from the page alone. 1 to ${MAX_ENTRIES} entries, with at least one for each name in \`publicChanges\`, and one for each separate edit.`,
 		`\`find\` is what a caller has in their code today, spelled as they type it and not as the definition does, and \`use\` is what goes there instead, or empty to leave it out. \`calls\` is that place in their code before and after, in up to ${MAX_CALL} characters: a call, the tag of a component, a request, a command line, or the lines of a settings file. Take it from where the pull request changes such a use, and keep only the lines that a reader needs to find the place. When every line of it is one of the project's own, add that \`file\` to \`calls\`. Without a \`file\` it is an example, which the page says: use only names that the definitions hold, and synthetic values. Put what a caller has to know about the new code in a comment of its language there, such as what a value means, or that a check which was never true now is. Leave \`calls.after\` empty only when all of \`before\` goes.`,
-		`\`notice\` says how a caller who changes nothing finds out, and where callers differ, the one who finds out last: \`silent\` when nothing tells them, \`run\` when it stops with an error, \`build\` when a compiler or type check refuses it, \`result\` when the same call stays right and gives something else, and \`safe\` when there is nothing to do. At least one entry is not \`safe\`: a contract that asks nothing of anyone is refused. Read in the head commit what happens to an old name before you choose: code that refuses an unknown field or option is \`run\`, not \`silent\`. For \`result\`, leave out \`use\` and \`calls.after\`: the page shows the call alone, and \`what\` and \`ifNothing\` say what differs, with their sources. Never write down what comes out.`,
-		`The page shows \`find\`, \`use\` and \`notice\` as one row, which opens to \`calls\` and \`ifNothing\`. \`ifNothing\` says what happens to code that stays as it is, in one short sentence with only what the row does not say, such as the error that a caller gets. Where typed code is told and other code is not, it says so. \`where\` is the thing it belongs to, which entries share, such as "Options of \`validate\`". \`what\` says for a reviewer what the thing was or is for. Each has up to ${MAX_TEXT} characters. A \`safe\` entry has only \`where\`, \`what\`, and its places.`,
+		`\`notice\` says how a caller who changes nothing finds out, and where callers differ, the one who finds out last: \`silent\` when nothing tells them, \`run\` when it stops with an error, \`build\` when a compiler or type check refuses it, \`result\` when the same call stays right and gives something else, and \`safe\` when there is nothing to do. At least one entry is not \`safe\`: a contract that asks nothing of anyone is refused. Read in the head commit what happens to an old name before you choose: code that refuses an unknown field or option is \`run\`, not \`silent\`. For \`result\`, leave out \`use\` and \`calls.after\`, because the same call stays, and add \`impact\`: \`breaking\` when code that works today goes wrong unless someone acts, \`behaviour\` when nothing stops and a result that someone can rely on differs, and \`improvement\` when nobody has to act. For the others the page says breaking by itself.`,
+		`The page answers four questions of someone who uses this project elsewhere, and shows each without a click. Am I affected: \`affects\` names who is and who is not, by the setting, the option, the version or the kind of data in their own project. What do I do: \`action\` is the edit in their own project, or for \`result\` what to do when they relied on the old one, such as "Nothing, unless you count these errors. Then ...". What happens otherwise: \`ifNothing\`. What comes out: \`outcome\`. \`affects\` and \`action\` each have up to ${MAX_TEXT} characters and a source of their own.`,
+		`\`outcome\` is recorded, never typed. \`unchanged\` is the code that a caller has today, which \`build\` runs on both commits, and \`edited\` is the same code after the edit, which it runs on the head commit. Leave out \`edited\` for \`result\`. Each is a \`command\`, or \`requests\` to the project's own server such as \`[{"call":"GET /v1/items"}]\`, and does what \`calls\` shows, with the same values. When a value decides what comes out, such as a code in a record, \`calls\` holds that value and not only the name of a variable, because a reader sees the program only behind a click. Write a small program for each into \`files\`, up to ${MAX_PROGRAMS} in all, that calls the project as a caller does with synthetic data and prints what it returns, without words of its own. For \`build\`, the command is the compiler or the type check on that program. \`build\` refuses an outcome that is the same on both commits, one in which \`run\` or \`build\` ends without an error or \`silent\` or \`result\` with one, and an edit that does not work. When nothing here can run it, write {"notRun":"the reason"} in its place, and the page says so.`,
+		COMMAND_RULE,
+		...SERVICE_RULES,
+		`\`ifNothing\` says what happens to code that stays as it is, in one short sentence with only what \`notice\` does not say, such as the error that a caller gets. Where typed code is told and other code is not, it says so. \`where\` is the thing it belongs to, which entries share, such as "Options of \`validate\`". \`what\` says for a reviewer what the thing was or is for. Each has up to ${MAX_TEXT} characters. A \`safe\` entry has only \`where\`, \`what\`, and its places.`,
 		'`before` is on the base commit and `after` on the head commit: leave out `after` for something removed, and `before` for something new that callers now have to give. `name` and `signature` are spelled as in `lines`, which define it. For a gone name that the file still holds for something else, say what in `stillThere`. When the old name still works, `stillWorks` is the `file` and `lines` that take it.',
 	],
 	/** Returns the behaviours it shows. */
@@ -388,6 +430,9 @@ export const contract = {
 	async check(check, data, path, context) {
 		check.keys(data, path, Object.keys(contract.form));
 		check.statement(data.summary, `${path}.summary`, 400);
+
+		checkAddedFiles(check, data.files, `${path}.files`, MAX_PROGRAMS);
+		checkServices(check, data.services, `${path}.services`);
 
 		const entries = check.list(data.entries, `${path}.entries`, 1, MAX_ENTRIES);
 		const places = Object.entries(COMMIT_OF).flatMap(([when, side]) =>
@@ -398,7 +443,7 @@ export const contract = {
 		await Promise.all(places.map(([side, file]) => context.getFile(side, file)));
 
 		for (const [index, entry] of entries.entries()) {
-			await checkEntry(check, entry, `${path}.entries[${index}]`, context);
+			await checkEntry(check, entry, `${path}.entries[${index}]`, { ...context, form: data });
 		}
 
 		if (entries.length > 0 && entries.every(({ notice }) => notice === 'safe')) {

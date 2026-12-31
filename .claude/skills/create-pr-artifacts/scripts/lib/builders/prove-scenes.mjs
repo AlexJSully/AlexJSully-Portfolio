@@ -29,6 +29,7 @@ const MOST_NAMED = 5;
  * @typedef {object} Proof
  * @property {string} summary Where each scene first differs, for the person who reviews the demo.
  * @property {string[]} notes What the demo's text says about it.
+ * @property {Map<number, string>} [places] Where each compared scene first differs, by its index.
  */
 
 const firstLine = (text) => text.split('\n')[0];
@@ -311,6 +312,7 @@ export async function proveScenes(live, scenes, { head, base, wasFilmed = false 
 	requireUse(scenes, results);
 
 	return {
+		places: new Map([...results].map(([index, { where }]) => [index, where])),
 		summary: [...results]
 			.map(
 				([index, { where, isAtStart }]) =>

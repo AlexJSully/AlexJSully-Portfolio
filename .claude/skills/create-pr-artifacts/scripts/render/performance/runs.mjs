@@ -19,7 +19,9 @@ export const RUNS_STYLE = `
 .track i::after{content:"";position:absolute;inset:-6px -4px}
 .track i:hover{outline:2px solid var(--fg);outline-offset:1px}
 .track b{position:absolute;top:0;width:2px;height:20px;margin-left:-1px;left:var(--x);background:var(--fg)}
+.scale{grid-column:2;display:flex;justify-content:space-between;color:var(--muted)}
 .fold .figures{margin-top:12px}
+@media (max-width:480px){.runs{grid-template-columns:max-content minmax(0,1fr);grid-auto-flow:dense}.runs>:is(span:nth-child(3n),strong){text-align:right}.runs>div{grid-column:1/-1}}
 @media (forced-colors:active){.track,.track i,.track b{forced-color-adjust:none}}
 ${TIMELINE_STYLE}`;
 
@@ -38,9 +40,11 @@ function renderFigure(series) {
 
 		return `<span>${label}</span><div class="track${colour === '--older' ? ' track--before' : ''}" style="--side:var(${colour})">${dots.join('')}<b style="${at(median(values))}"></b></div>`;
 	};
+	// A scale that began near the runs would make their noise look large, so it says where it begins and ends.
+	const scale = `<div class="scale"><span>${keepTogether(format(0))}</span><span>${keepTogether(format(largest))}</span></div>`;
 	const label = `${group}, ${sayName(series)}: before ${before}, after ${after}`;
 
-	return `<div class="figure tone--${toneOfRuns(series)}${trace ? ' figure--long' : ''}"><div class="row"><h3>${renderName(series)}</h3>${renderRunsBadge(series)}</div><div class="runs" role="img" aria-label="${escapeHtml(label)}">${row('Before', '--older', base)}<span>${keepTogether(before)}</span>${row('After', '--tone', head)}<strong>${keepTogether(after)}</strong></div>${renderTimeline(series)}</div>`;
+	return `<div class="figure tone--${toneOfRuns(series)}${trace ? ' figure--long' : ''}"><div class="row"><h3>${renderName(series)}</h3>${renderRunsBadge(series)}</div><div class="runs" role="img" aria-label="${escapeHtml(label)}">${row('Before', '--older', base)}<span>${keepTogether(before)}</span>${row('After', '--tone', head)}<strong>${keepTogether(after)}</strong>${scale}</div>${renderTimeline(series)}</div>`;
 }
 
 /**

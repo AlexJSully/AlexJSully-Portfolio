@@ -4,15 +4,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { FAKE_CREDENTIALS, FAKE_SECRET, PRINTED_SECRETS, fakePrivateKey } from '../../../test-support/fake-secret.mjs';
-import {
-	MAX_HTML_BYTES,
-	POLICY,
-	cleanOutput,
-	pageProblems,
-	privateValueProblems,
-	redact,
-	withoutPort,
-} from './guard.mjs';
+import { POLICY, cleanOutput, pageProblems, privateValueProblems, redact, withoutPort } from './guard.mjs';
 
 describe('redact', () => {
 	for (const [kind, value] of Object.entries(FAKE_CREDENTIALS)) {
@@ -343,7 +335,7 @@ describe('pageProblems', () => {
 		['a handler on the document', '<HTML ONKEYDOWN="a.open=true">', /a handler on <html>, which GitHub drops/],
 		['a private value', '<p>jo@company.io</p>', /contains an email address/],
 		['a secret in escaped quotes', `<p>apiKey = &quot;${FAKE_SECRET}&quot;</p>`, /contains a secret value/],
-		['too many bytes', 'x'.repeat(MAX_HTML_BYTES + 1), /over the limit/],
+		['one byte more than GitHub takes', 'x'.repeat(1_048_577), /over the limit of 1048576/],
 	]) {
 		it(`reports ${label}`, () => {
 			const problems = problemsOf(html);

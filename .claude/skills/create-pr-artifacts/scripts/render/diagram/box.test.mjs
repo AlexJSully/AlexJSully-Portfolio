@@ -48,6 +48,14 @@ describe('sizeOfBox', () => {
 });
 
 describe('drawBox', () => {
+	it('gives a box whose code stays, but not its result, a colour and a mark of its own', () => {
+		const affected = { faces: [face({ kind: 'affected' }), face({ kind: 'affected' })] };
+		const drawn = drawBox(affected, 1, { x: 0, y: 0, ...sizeOfBox(affected) }, { index: 0, attributes: '' });
+
+		assert.match(drawn, /class="box box--affected n0"/);
+		assert.match(drawn, />Same code, other</);
+	});
+
 	const node = {
 		faces: [
 			face({ marks: [{ text: '  a: <1>', change: 'removed' }] }),

@@ -13,6 +13,7 @@ import { renderPage } from './page/page.mjs';
 import { RECORDED } from './page/sources.mjs';
 import { compareStyle, renderChoices, renderComparison, renderModes } from './parts/compare.mjs';
 import { renderFold, renderSection } from './parts/section.mjs';
+import { TABS_STYLE, renderTabs } from './parts/tabs.mjs';
 import { ON_FOCUS } from './parts/tip.mjs';
 import { renderViewer } from './parts/viewer.mjs';
 import { escapeHtml, inlineCode, plural, renderSynthetic, scrollable } from './text/html.mjs';
@@ -27,14 +28,13 @@ const MOST_OF_THE_SCREEN = 0.5;
 /** The nearest a pin's centre comes to an edge, in percent, so that its number is not cut off. */
 const PIN_MARGIN = 4;
 
+/** Width and height of a pin in pixels. */
+const PIN_SIZE = 24;
+
+/** Width in pixels of each picture when both stand side by side on a wide screen. */
+const SPLIT_WIDTH = 512;
+
 const STYLE = `
-.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin:0 0 12px;padding:0;border:0}
-.states label{position:relative;display:grid;gap:2px;align-content:start;padding:9px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--inset);font-weight:600;cursor:pointer}
-.states label:hover{border-color:var(--accent)}
-.states label:active{background:var(--accent-bg)}
-.states label:has(:checked){border-color:var(--accent);background:var(--accent-bg)}
-.states label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.states span{font-size:13px;font-weight:400}
 .pins-toggle{display:inline-flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
 .only-size{font-size:13px;font-weight:600;white-space:nowrap}
 @media (max-width:600px){.choices .about-size,.pins-toggle .wide{display:none}.pins-toggle{gap:4px;font-size:13px}.pins-toggle input{margin:0}.pins-toggle>span{display:inline-block}.pins-toggle>span::first-letter{text-transform:uppercase}}
@@ -46,7 +46,7 @@ main:has([name^=mode][value=split]:checked) .size--mobile .compare{max-width:780
 main:has(#pins:not(:checked)) .pins{display:none}
 .region{position:absolute;border:2px dashed var(--accent);border-radius:6px}
 .region[data-active=true]{border-style:solid;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
-.pin,.pin-list i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--on-accent);font:700 13px/1 system-ui,sans-serif}
+.pin,.pin-list i{display:grid;place-items:center;width:${PIN_SIZE}px;height:${PIN_SIZE}px;border-radius:50%;background:var(--accent);color:var(--on-accent);font:700 13px/1 system-ui,sans-serif}
 .pin{position:absolute;transform:translate(-50%,-50%);padding:0;border:2px solid #fff;cursor:pointer;pointer-events:auto;box-shadow:0 2px 6px rgb(0 0 0/.35)}
 .pin:hover,.pin[data-active=true]{transform:translate(-50%,-50%) scale(1.2);z-index:1}
 .pin:active{transform:translate(-50%,-50%)}
@@ -79,8 +79,8 @@ const SELECT_PIN = escapeHtml(
  * @property {'desktop' | 'mobile'} size Which size.
  * @property {number} width Width in pixels.
  * @property {number} height Height in pixels.
- * @property {string} base Base screenshot as a data URI.
- * @property {string} head Head screenshot as a data URI.
+ * @property {string | null} base Base screenshot as a data URI, or `null` where the page has no room for the pictures of this size.
+ * @property {string | null} head Head screenshot as a data URI, or `null` with `base`.
  * @property {import('../lib/browser/compare-images.mjs').Region[]} regions What changed, largest first.
  * @property {string[]} names Name of the element in each pinned region.
  * @property {{ name: string, away: number }[]} [apart] The things of the scene that the steps leave at different places, and
@@ -102,6 +102,9 @@ function partOf({ x, y, width, height }, view) {
 	return [down, across].filter(Boolean).join(' ') || 'middle';
 }
 
+/** Returns a text without the marks of its code and its sources, for a place that shows only plain text. */
+const sayPlain = (text) => withoutBackticks(text.replace(/\s*\[\^[^\]]+\]/g, ''));
+
 /** Finds an element with its words in the name of a region, as in `button#menu "Open"`. */
 const ELEMENT_WITH_WORDS = /([a-z][^\s"]*) (".*?")(?= → |, |$)/g;
 
@@ -114,8 +117,8 @@ function renderName(title) {
 		: escapeHtml(title);
 }
 
-/** Renders the numbered pins of one size, and the list that explains them. */
-function renderPins({ width, height, regions, names }) {
+/** Renders the numbered pins of one size, and the list that explains them, whose name says what differs. */
+function renderPins({ width, height, regions, names }, summary) {
 	const percent = (value, whole, margin = 0) =>
 		Math.min(100 - margin, Math.max(margin, Math.round((value / whole) * 10_000) / 100));
 	const pins = [];
@@ -137,7 +140,10 @@ function renderPins({ width, height, regions, names }) {
 		const y = percent(region.y, height, PIN_MARGIN);
 		const control = `type="button" data-pin="${number}" data-active="false" aria-pressed="false" onclick="${SELECT_PIN}"`;
 
-		if (!isMost) {
+		// A pin hides the outline of a region that is no larger than the pin itself.
+		const isUnderPin = Math.max(region.width, region.height) * Math.min(1, SPLIT_WIDTH / width) <= PIN_SIZE;
+
+		if (!isMost && !isUnderPin) {
 			pins.push(
 				`<span class="region" data-pin="${number}" style="left:${percent(region.x, width)}%;top:${percent(region.y, height)}%;width:${percent(region.width, width)}%;height:${percent(region.height, height)}%"></span>`,
 			);
@@ -154,7 +160,7 @@ function renderPins({ width, height, regions, names }) {
 		pins: pins.join(''),
 		list:
 			rows.length > 0
-				? `<ol class="pin-list">${rows.join('')}</ol>${unpinned > 0 ? `<p class="muted">Pins mark the ${pinned.length} largest of ${regions.length} changes.</p>` : ''}${renderFold('Size of each change', `<ol class="steps">${sizes.join('')}</ol>`)}`
+				? `<ol class="pin-list" aria-label="${escapeHtml(`Pins: ${sayPlain(summary)}`)}">${rows.join('')}</ol>${unpinned > 0 ? `<p class="muted">Pins mark the ${pinned.length} largest of ${regions.length} changes.</p>` : ''}${renderFold('Size of each change', `<ol class="steps">${sizes.join('')}</ol>`)}`
 				: '',
 	};
 }
@@ -173,14 +179,22 @@ function countChanges(views) {
 		.join(', ');
 }
 
-/** Says that a size shows no change, with a button for the size that does. */
-function renderUnchanged(size, views) {
-	const other = views.find(({ regions }) => regions.length > 0);
+/** Why a page can be without some of its pictures. */
+const NO_ROOM = 'because GitHub takes no larger page';
+
+/** Returns whether a size has pictures with a change on them. */
+const showsChange = ({ base, regions }) => base !== null && regions.length > 0;
+
+/** Says that a size shows no change, or that its pictures are left out, with a button for a size that shows one. */
+function renderUnchanged({ size, base, regions }, views) {
+	const other = views.find(showsChange);
+	const found = regions.length > 0 ? `${plural(regions.length, 'change')} on` : 'Nothing changed on';
+	const reason = base === null && regions.length > 0 ? ` Its pictures are left out, ${NO_ROOM}.` : '';
 	const button = other
 		? `<button type="button" class="press" onclick="${escapeHtml(`document.querySelector('[name=size][value=${other.size}]').checked=true`)}">Show ${SIZE_NAMES[other.size]}, with ${plural(other.regions.length, 'change')}</button>`
 		: '';
 
-	return `<div class="row unchanged"><p class="muted">Nothing changed on ${SIZE_NAMES[size]}.</p>${button}</div>`;
+	return `<div class="row unchanged"><p class="muted">${found} ${SIZE_NAMES[size]}.${reason}</p>${button}</div>`;
 }
 
 /** Says that the steps leave the view itself at different places, which no two pictures laid on each other can show. */
@@ -194,26 +208,28 @@ function renderApart({ apart = [], isBeyondShift }) {
 	return `<p class="muted">After these steps the two commits show the view at different places: ${escapeHtml(name)} is ${plural(away, 'pixel')} away from where it is on the other. Compare them in Split.${isBeyondShift ? ' The pins mark what else is different.' : ''}</p>`;
 }
 
-/** Returns whether the pictures of a state show the same things at different places. */
-const isApart = ({ setup, views }) => Boolean(setup?.moved) || views.some(({ apart = [] }) => apart.length > 0);
-
 /** Renders one size of a state. */
-function renderView(pr, title, view, views) {
-	const { pins, list } = renderPins(view);
+function renderView(pr, { title, summary, views }, view) {
+	if (view.base === null) {
+		return `<div class="size size--${view.size}">${renderUnchanged(view, views)}</div>`;
+	}
+
+	const { pins, list } = renderPins(view, summary);
 	const label = `${withoutBackticks(title)} on ${view.size}`;
 	// A quick pull on the curtain would otherwise start dragging the image, which lets go of the curtain.
 	const picture = (source, when) =>
 		`<img draggable="false" src="${source}" width="${view.width}" height="${view.height}" alt="${escapeHtml(`${label}, ${when}`)}">`;
+	const difference = view.regions.length > 0 ? `. What differs: ${sayPlain(summary)}` : '';
 	const comparison = renderComparison({
 		label,
 		sides: {
 			before: { name: `Before · ${shortSha(pr.baseSha)}`, picture: picture(view.base, 'before') },
-			after: { name: `After · ${shortSha(pr.headSha)}`, picture: picture(view.head, 'after') },
+			after: { name: `After · ${shortSha(pr.headSha)}`, picture: picture(view.head, `after${difference}`) },
 		},
 		pins,
 	});
 
-	return `<div class="size size--${view.size}">${renderApart(view)}${comparison}${list || renderUnchanged(view.size, views)}</div>`;
+	return `<div class="size size--${view.size}">${renderApart(view)}${comparison}${list || renderUnchanged(view, views)}</div>`;
 }
 
 /** Gathers what the pages printed and requested on both commits. */
@@ -250,7 +266,8 @@ function renderLogTable(caption, headings, rows) {
 }
 
 /** Renders one state with its evidence. The heading of the page already names the only one. */
-function renderState(pr, { title, summary, steps: followed, setup, views }, number, isOnly) {
+function renderState(pr, state, number, isOnly) {
+	const { title, summary, steps: followed, setup, views } = state;
 	const { messages, requests, errors, failed } = collectLogs(views);
 	const steps = ['Open the page', ...followed.map((step) => sayStep(step, step.on === 'mobile'))];
 	const isReal = setup?.synthetic === false;
@@ -268,7 +285,7 @@ function renderState(pr, { title, summary, steps: followed, setup, views }, numb
 		requests.map(({ side, size, method, path, status }) => [side, size, method, path, status || 'no answer']),
 	)}`;
 
-	return `<div class="state state--${number}">${isOnly ? '' : `<h3 class="sr">${inlineCode(title)}</h3><p>${inlineCode(summary)}</p>`}${isReal ? `<p class="muted">${inlineCode(describeSetup(setup))}</p>` : ''}${start && renderSynthetic(start)}${views.map((view) => renderView(pr, title, view, views)).join('')}${renderFold(`Steps to this state (${steps.length})`, `<ol class="steps">${steps.map((step) => `<li>${inlineCode(step)}</li>`).join('')}</ol>`, { isOpen: true })}${renderFold(`Console and network: ${plural(errors.head, 'console error')} and ${plural(failed.head, 'failed request')} after, ${errors.base} and ${failed.base} before`, logs)}</div>`;
+	return `<div class="state state--${number}">${isOnly ? '' : `<h3 class="sr">${inlineCode(title)}</h3><p>${inlineCode(summary)}</p>`}${isReal ? `<p class="muted">${inlineCode(describeSetup(setup))}</p>` : ''}${start && renderSynthetic(start)}${views.map((view) => renderView(pr, state, view)).join('')}${renderFold(`Steps to this state (${steps.length})`, `<ol class="steps">${steps.map((step) => `<li>${inlineCode(step)}</li>`).join('')}</ol>`, { isOpen: true })}${renderFold(`Console and network: ${plural(errors.head, 'console error')} and ${plural(failed.head, 'failed request')} after, ${errors.base} and ${failed.base} before`, logs)}</div>`;
 }
 
 /** Says what the pictures of one state leave out. */
@@ -314,6 +331,10 @@ function limitsOf({ views }) {
 		limits.push({ text: `The page answered with status ${status} on ${where} that.`, isOfState: true });
 	}
 
+	for (const { size } of views.filter(({ base, regions }) => base === null && regions.length > 0)) {
+		limits.push({ text: `The pictures on ${SIZE_NAMES[size]} are left out, ${NO_ROOM}.`, isOfState: true });
+	}
+
 	for (const { size, unstable } of views) {
 		if (unstable > 0) {
 			limits.push({
@@ -342,18 +363,17 @@ function renderStateChoice(states) {
 		return { choice: '', style: '' };
 	}
 
-	const labels = states.map(
-		({ title, views }, index) =>
-			`<label><input class="sr" type="radio" name="state" id="state-${index + 1}" autocomplete="off"${index === 0 ? ' checked' : ''}>${inlineCode(title)}<span class="muted">${countChanges(views)}</span></label>`,
-	);
+	const { html, style } = renderTabs({
+		name: 'state',
+		noun: 'state',
+		label: 'State to compare',
+		tabs: states.map(({ title, views }) => `${inlineCode(title)}<span class="muted">${countChanges(views)}</span>`),
+	});
 	const rules = states.map(
 		(_, index) => `main:has(#state-${index + 1}:checked) .state:not(.state--${index + 1}){display:none}`,
 	);
 
-	return {
-		choice: `<fieldset class="states"><legend class="sr">State to compare</legend>${labels.join('')}</fieldset>`,
-		style: rules.join('\n'),
-	};
+	return { choice: html, style: [style, ...rules].join('\n') };
 }
 
 /** Renders the name of the only size there is. */
@@ -382,7 +402,7 @@ function renderSizeChoice(states, preferred) {
 	const rules = states.flatMap((state, index) => [
 		...(states.length > 1 ? [`main${chosen(index)} .count:not(.count--${index + 1}){display:none}`] : []),
 		...state.views
-			.filter(({ regions }) => regions.length === 0)
+			.filter((view) => !showsChange(view))
 			.map(
 				({ size }) =>
 					`main${chosen(index)}${views.length > 1 ? `:has([name=size][value=${size}]:checked)` : ''} .pins-toggle{display:none}`,
@@ -390,7 +410,7 @@ function renderSizeChoice(states, preferred) {
 	]);
 
 	const changed = states
-		.map((state) => state.views.filter(({ regions }) => regions.length > 0).map(({ size }) => size))
+		.map((state) => state.views.filter(showsChange).map(({ size }) => size))
 		.find((sizes) => sizes.length > 0) ?? [preferred];
 
 	return {
@@ -472,7 +492,7 @@ export function renderVisualDiff(pr, states, preferred = 'desktop') {
 				)
 			: '';
 
-	const tools = `${renderModes('states', states.some(isApart) ? 'split' : undefined)}${sizes}<label class="pins-toggle end"><input type="checkbox" id="pins" autocomplete="off" checked><span><span class="wide">Show </span>pins</span></label>`;
+	const tools = `${renderModes('states')}${sizes}<label class="pins-toggle end"><input type="checkbox" id="pins" autocomplete="off" checked><span><span class="wide">Show </span>pins</span></label>`;
 	const pictures = states.map((state, index) => renderState(pr, state, index + 1, states.length === 1)).join('');
 
 	return renderPage(pr, {
@@ -483,7 +503,7 @@ export function renderVisualDiff(pr, states, preferred = 'desktop') {
 				? states[0].summary
 				: 'Choose a state, and look at its numbered pins, which mark what differs.',
 		chips: [chip('console error', errors), chip('failed request', failed)],
-		style: [compareStyle(), STYLE, style, sizeStyle].join('\n'),
+		style: [compareStyle(), TABS_STYLE, STYLE, style, sizeStyle].join('\n'),
 		body: `${renderSection('The pictures', `${choice}${renderViewer(tools, pictures)}`, { id: RECORDED })}${fileList}`,
 		notes: listLimits(states),
 		making: describeMaking(pr, states),

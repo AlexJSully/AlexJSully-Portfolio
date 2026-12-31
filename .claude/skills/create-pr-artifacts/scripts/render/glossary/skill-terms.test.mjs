@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MARKER, partsOf, withoutMarkers } from '../../lib/core/text/markers.mjs';
+import { findPersonal } from '../../lib/core/text/private-data.mjs';
 import { median } from '../../lib/measure/series.mjs';
 import { ownerOf } from '../../lib/project/docs-hosts.mjs';
 import { patternOf } from './glossary.mjs';
@@ -23,6 +24,17 @@ describe('SKILL_TERMS', () => {
 			}
 		});
 	}
+});
+
+describe('what the skill puts on a page by itself', () => {
+	it('holds nothing that the check for private data takes for the data of a person', () => {
+		const texts = [...SKILL_TERMS, ...Object.values(SKILL_SOURCES)].flatMap((entry) =>
+			Object.values(entry).filter((value) => typeof value === 'string'),
+		);
+
+		assert.ok(texts.length > SKILL_TERMS.length);
+		assert.deepEqual(texts.flatMap(findPersonal), []);
+	});
 });
 
 describe('the examples of SKILL_TERMS', () => {

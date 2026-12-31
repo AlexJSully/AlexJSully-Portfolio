@@ -53,8 +53,14 @@ const KINDS = [
 /** Artifacts that cannot be made without running the pull request's code. */
 export const NEEDS_CODE = ['visual-diff', 'performance', 'network', 'bug-fix', 'demo'];
 
-/** Artifacts that can run it. The architecture does so only to follow records through it. */
-export const CAN_RUN_CODE = [...NEEDS_CODE, 'architecture'];
+/** Artifacts that run it only where their form says how: to follow records, and to record what the code of a caller gives. */
+const RUNS_WHEN = {
+	architecture: ({ data }) => Boolean(data?.recorded),
+	contract: ({ entries }) => Array.isArray(entries) && entries.some((entry) => entry?.outcome?.unchanged),
+};
+
+/** Artifacts that can run it. */
+export const CAN_RUN_CODE = [...NEEDS_CODE, ...Object.keys(RUNS_WHEN)];
 
 /**
  * Returns whether an artifact runs the pull request's code as its form is filled in.
@@ -64,9 +70,7 @@ export const CAN_RUN_CODE = [...NEEDS_CODE, 'architecture'];
  * @returns {boolean} Whether it does.
  */
 export function runsCode(name, form) {
-	const { recorded } = (name === 'architecture' && form?.data) || {};
-
-	return Boolean(form) && !form.skip && (NEEDS_CODE.includes(name) || Boolean(recorded));
+	return Boolean(form) && !form.skip && (NEEDS_CODE.includes(name) || (RUNS_WHEN[name]?.(form) ?? false));
 }
 
 /**

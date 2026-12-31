@@ -6,7 +6,7 @@ import { inlineCode } from '../text/html.mjs';
 import { renderPage } from './page.mjs';
 import { RECORDED, numberSources } from './sources.mjs';
 
-const number = (text) => numberSources(PULL, `<p>${inlineCode(text)}</p>`, SOURCES);
+const number = (text) => numberSources({ ...PULL, sources: SOURCES }, `<p>${inlineCode(text)}</p>`, SOURCES);
 
 describe('numberSources', () => {
 	it('numbers in the order of the page, and a source that is used again keeps its number', () => {
@@ -19,8 +19,26 @@ describe('numberSources', () => {
 		assert.equal(list.match(/<li\b/g).length, 2);
 		assert.match(
 			list,
-			/^<details class="fold" id="sources"><summary>2 sources<\/summary>.*id="source-1".*id="source-2"/,
+			/^<details class="fold" id="sources"><summary>2 sources for this change<\/summary>.*id="source-1".*id="source-2"/,
 		);
+	});
+
+	it('counts the sources of this change apart from those of the general terms', () => {
+		const text = inlineCode('a[^why] b[^retry] c[^docs]');
+		const { docs, ...own } = SOURCES;
+		const title = (sources) =>
+			/<summary>([^<]*)</.exec(numberSources({ ...PULL, sources }, text, { docs, ...own }).list)[1];
+
+		assert.equal(title(own), '3 sources: 2 for this change, 1 for general terms');
+		assert.equal(title(SOURCES), '3 sources for this change');
+	});
+
+	it('ties a number to the words of its source, where it has any', () => {
+		const { html } = number('a[^retry] b[^run]');
+		const [code, run] = html.match(/<a [^>]*>/g);
+
+		assert.match(code, / aria-describedby="source-1"/);
+		assert.doesNotMatch(run, /aria-describedby/);
 	});
 
 	it('leads a number to the lines, to what was recorded, or to the list, and marks one that is external', () => {
@@ -114,6 +132,28 @@ describe('a source in a browser', () => {
 			assert.equal(await box().isVisible(), true);
 			await page.mouse.move(5, 590);
 			await box().waitFor({ state: 'hidden' });
+		});
+
+		it('keeps numbers that stand together far enough apart to hit one of them', async () => {
+			await page.evaluate(() => {
+				const cited = document.querySelector('header .cite');
+
+				cited.append(' ', cited.querySelector('a').cloneNode(true));
+			});
+
+			const [first, second] = await page
+				.locator('header .cite')
+				.first()
+				.locator('a')
+				.evaluateAll((links) =>
+					links.map((link) => {
+						const { left, width } = link.getBoundingClientRect();
+
+						return left + width / 2;
+					}),
+				);
+
+			assert.ok(second - first >= 24, `${second - first} pixels apart`);
 		});
 
 		it('closes on Escape while the pointer stays', async () => {

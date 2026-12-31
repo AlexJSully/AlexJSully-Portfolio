@@ -154,7 +154,7 @@ function renderSigns({ base, head }) {
 	const isMarked = [...base.marks, ...head.marks].some(({ change }) => change !== 'same');
 	const hasPause = [...base.calls, ...head.calls].some(({ waitedMs }) => waitedMs > 0);
 	const signs = [
-		'Lengths show order, not time. Calls on the same step were open together.',
+		'Bars show the order of the calls, not how long they took. Calls on the same step were open together.',
 		...(isMarked ? ['− only before, + only after, ↕ at another place.'] : []),
 		...(hasPause ? ['A dotted line is a pause before a retry.'] : []),
 		...explainBehaviours([...base.calls, ...head.calls]),

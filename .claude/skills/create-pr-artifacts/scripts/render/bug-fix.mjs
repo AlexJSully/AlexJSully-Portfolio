@@ -1,5 +1,6 @@
 // Renders a bug fix: what went wrong beside what happens now, why it happened, and what keeps it from coming back.
 import { withoutBackticks } from '../lib/core/text/code-span.mjs';
+import { findData } from '../lib/pull-request/forms/fault-data.mjs';
 import { sayOpposite } from '../lib/runs/judge-run.mjs';
 import { renderChip } from './colours/chip.mjs';
 import { describeCalls } from './network/say-calls.mjs';
@@ -16,20 +17,24 @@ import {
 	renderServices,
 	renderWay,
 } from './parts/situation.mjs';
-import { escapeHtml, fileUrl, inlineCode, plural } from './text/html.mjs';
+import { SYNTHETIC, escapeHtml, fileUrl, inlineCode, plural } from './text/html.mjs';
 import { renderLink } from './text/link.mjs';
-import { LINES_STYLE, placeOfText, renderBeside, renderEdit } from './text/marked-lines.mjs';
+import { LINES_STYLE, placeOfText, renderAround, renderBeside, renderEdit } from './text/marked-lines.mjs';
 
 const STYLE = `
 .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px;align-items:start}
-.sides+p{margin-top:12px}
+.sides+p,p+.sides{margin-top:12px}
 .side{min-width:0;border:1px solid var(--line);border-top:4px solid var(--side);border-radius:8px;padding:12px}
 .side--wrong{--side:var(--worse)}.side--right{--side:var(--better)}
 .side>h3{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin-bottom:8px;font-size:15px}
 .side>h3 strong{color:var(--side)}
 .side>h3 small{color:var(--muted);font-weight:400;font-size:13px}
 .side img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:4px}
-.side .lines{max-height:460px;overflow:auto}
+.side .lines{grid-template-columns:minmax(0,1fr);max-height:460px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.goes-in{margin:12px 0}
+.goes-in h3{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-bottom:4px;font-size:15px}
+.goes-in h3 small{color:var(--muted);font-weight:400;font-size:13px}
+.goes-in .lines{grid-template-columns:minmax(0,1fr);margin-top:8px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .checks{display:grid;gap:3px;margin:0 0 10px;padding:0;list-style:none}
 .checks li{display:grid;grid-template-columns:18px minmax(0,1fr)}
 .checks b{color:var(--worse)}.checks .met b{color:var(--better)}
@@ -82,6 +87,27 @@ function renderSide(side, { title, pictures, ...item }, output) {
 	return `<div class="side side--${isBase ? 'wrong' : 'right'}"><h3>${isBase ? 'Before' : 'After'} <strong>${isBase ? 'wrong' : 'right'}</strong><small>${sayRuns(item[side])}</small></h3>${renderChecks(item[side].checks)}${stuck}${shown}</div>`;
 }
 
+/** Shows the data that goes into a situation, and what in it matters, or why no data decides it. */
+function renderData(given, item) {
+	const { data, title } = item;
+
+	if (!data) {
+		return '';
+	}
+
+	if (data.skip) {
+		return `<p><strong>No data decides it:</strong> ${inlineCode(data.skip)}</p>`;
+	}
+
+	const { name, path, text } = findData(given, item);
+	const lines = renderAround(text, data.look, {
+		name: `What goes in: ${withoutBackticks(title)}`,
+		place: path ? { path } : placeOfText(text),
+	});
+
+	return `<div class="goes-in"><h3>What goes in <code translate="no">${escapeHtml(name)}</code> ${SYNTHETIC}<small>the same on both commits</small></h3><p>${inlineCode(data.text)}</p>${lines}</div>`;
+}
+
 /** Renders one situation in which the fault showed. */
 function renderCase(run, item, given, isFirst) {
 	const { before, after } = cutOutputs(item.base.outcome.text, item.head.outcome.text);
@@ -94,9 +120,12 @@ function renderCase(run, item, given, isFirst) {
 		? `<p class="muted">${inlineCode(`Calls to other services: ${describeCalls(item.compared)}.`)}</p>`
 		: '';
 
+	// The data carries the same tag itself.
+	const marked = item.data?.from ? '' : markSynthetic(given, item);
+
 	return renderSection(
 		inlineCode(item.title),
-		`${renderWay(item, run)}<p><strong>What is right:</strong> ${inlineCode(item.expect.why)}</p>${markSynthetic(given, item)}<div class="sides">${renderSide('base', item, output.before)}${renderSide('head', item, output.after)}</div>${calls}`,
+		`${renderWay(item, run)}${marked}${renderData(given, item)}<p><strong>Expected:</strong> ${inlineCode(item.expect.why)}</p><div class="sides">${renderSide('base', item, output.before)}${renderSide('head', item, output.after)}</div>${calls}`,
 		{ id: isFirst ? RECORDED : undefined },
 	);
 }
@@ -139,10 +168,10 @@ function renderGuard(run, guard) {
 }
 
 /** Lists what was right before and still is. */
-function renderKept(run, controls) {
+function renderKept(run, controls, given) {
 	const rows = controls.map(
 		(item) =>
-			`<li>${renderFold(inlineCode(item.title), `<p>${inlineCode(item.control)} ${inlineCode(item.expect.why)}</p>${renderWay(item, run)}${renderChecks(item.head.checks)}`, { isOpen: true })}</li>`,
+			`<li>${renderFold(inlineCode(item.title), `<p>${inlineCode(item.control)} ${inlineCode(item.expect.why)}</p>${renderWay(item, run)}${renderData(given, item)}${renderChecks(item.head.checks)}`, { isOpen: true })}</li>`,
 	);
 
 	return rows.length > 0
@@ -167,7 +196,7 @@ export function renderBugFix(run, { title, reported, cause, fix, isOneStretch, g
 		kind: 'Bug fix',
 		heading: title,
 		summary: reported,
-		detail: `Played on both commits: ${plural(shown.length, 'situation')} that went wrong before and ${shown.length === 1 ? 'goes' : 'go'} right now.`,
+		detail: `Run on both commits: ${plural(shown.length, 'situation')} that went wrong before and ${shown.length === 1 ? 'comes' : 'come'} out as expected after.`,
 		style: STYLE,
 		body: [
 			renderServices(services, cases),
@@ -177,6 +206,7 @@ export function renderBugFix(run, { title, reported, cause, fix, isOneStretch, g
 			renderKept(
 				run,
 				cases.filter(({ control }) => control),
+				given,
 			),
 			renderAdded(files),
 		].join('\n'),

@@ -65,7 +65,7 @@ describe('renderNetwork', () => {
 
 		assert.equal(draw(10), draw(90));
 		assert.doesNotMatch(mainOf(draw(90)), />[^<]*\d\s?(?:ms|s|seconds)\b/);
-		assert.match(draw(90), /Lengths show order, not time\./);
+		assert.match(draw(90), /Bars show the order of the calls, not how long they took\./);
 	});
 
 	it('says that a slower service can have more calls open at once, where a stand-in answered', () => {

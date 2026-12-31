@@ -53,10 +53,35 @@ describe('renderBugFix', () => {
 		assert.match(html, /total <mark>10<\/mark>.*total <mark>15<\/mark>/s);
 	});
 
+	it('shows the data that goes in before what comes out, with the line that matters marked and why it does', () => {
+		const files = [{ path: 'demo/order.json', text: '{\n  "id": "a1",\n  "giftCard": 5\n}' }];
+		const data = { from: 'demo/order.json', look: '"giftCard": 5', text: 'The order has a gift card.[^why]' };
+		const html = mainOf(page({ files, cases: [{ ...CASE, data }] }));
+
+		assert.match(html, /What goes in.*demo\/order\.json.*The order has a gift card\./s);
+		assert.match(html, /class="look"[^>]*><span class="sr">The line that matters: <\/span>.*<mark>/);
+		assert.equal(html.match(/class="look"/g).length, 1);
+		assert.ok(html.indexOf('What goes in') < html.indexOf('Before <strong>wrong'));
+	});
+
+	it('shows the data of what stays right too, so that a reader can compare both', () => {
+		const files = [{ path: 'demo/plain.json', text: '{ "id": "a2" }' }];
+		const data = { from: 'demo/plain.json', look: '"id"', text: 'It has no gift card.[^why]' };
+		const kept = { ...CASE, title: 'No card', control: 'It has to stay.', data };
+
+		assert.match(page({ files, cases: [CASE, kept] }), /Still right on both.*What goes in.*It has no gift card/s);
+	});
+
+	it('says why no data decides it, when none does', () => {
+		const data = { skip: 'It fails for every order.[^why]' };
+
+		assert.match(page({ cases: [{ ...CASE, data }] }), /No data decides it:<\/strong> It fails for every order\./);
+	});
+
 	it('says what proves that this is right, also for what stays right', () => {
 		const html = page({ cases: [CASE, { ...CASE, title: 'No card', control: 'It has to stay.' }] });
 
-		assert.match(html, /What is right:<\/strong> The issue asks for it\./);
+		assert.match(html, /Expected:<\/strong> The issue asks for it\./);
 		assert.equal(html.match(/The issue asks for it\./g).length, 2);
 	});
 
@@ -143,7 +168,37 @@ describe('renderBugFix', () => {
 
 describe('what stands on the page', () => {
 	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
-		assertClear(page()));
+		assertClear(
+			page({
+				files: [{ path: 'demo/order.json', text: '{\n  "id": "a1",\n  "giftCard": 5\n}' }],
+				cases: [
+					{
+						...CASE,
+						data: { from: 'demo/order.json', look: '"giftCard"', text: 'It has a gift card.[^why]' },
+					},
+				],
+			}),
+		));
+
+	it('shows the words that differ on a phone without a sideways scroll', async (test) => {
+		const browser = await openTestBrowser();
+
+		test.after(() => browser.close());
+
+		const tab = await browser.newPage({ viewport: { width: 390, height: 800 } });
+		const long = 'input still held after the call of the validator: ';
+
+		await mountAsGitHub(
+			tab,
+			page({ cases: [{ ...CASE, base: side(`${long}true`, false, 3), head: side(`${long}false`, true, 0) }] }),
+		);
+
+		const hidden = await tab
+			.locator('.side .lines')
+			.evaluateAll((blocks) => blocks.map((block) => block.scrollWidth - block.clientWidth));
+
+		assert.deepEqual(hidden, [0, 0]);
+	});
 
 	it('makes a link that stands alone tall enough to select', async (test) => {
 		const browser = await openTestBrowser();

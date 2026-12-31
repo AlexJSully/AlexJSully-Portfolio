@@ -197,6 +197,23 @@ describe('the glossary in a browser', () => {
 		assert.match(await dialog().getByRole('status').first().textContent(), /^1 of \d+ terms$/);
 	});
 
+	it('leaves some of the page in view on every side, on a small screen and on a large one', async () => {
+		for (const viewport of [
+			{ width: 930, height: 815 },
+			{ width: 1440, height: 900 },
+			{ width: 2560, height: 1300 },
+		]) {
+			await open({ viewport });
+			await page.getByRole('button', { name: 'Glossary' }).click();
+
+			const box = await dialog().boundingBox();
+			const content = await page.locator('main').boundingBox();
+
+			assert.ok(box.width <= content.width * 0.9, `${box.width} of ${content.width} at ${viewport.width}`);
+			assert.ok(box.height <= viewport.height * 0.85, `${box.height} of ${viewport.height}`);
+		}
+	});
+
 	it('says when no term holds the words, and gives a way back to all', async () => {
 		await page.getByRole('button', { name: 'Glossary' }).click();
 

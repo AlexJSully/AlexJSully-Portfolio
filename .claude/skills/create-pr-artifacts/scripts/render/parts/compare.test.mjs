@@ -85,6 +85,23 @@ describe('renderComparison', () => {
 		assert.equal(await page.locator('.bar--wipe input').inputValue(), '0');
 	});
 
+	it('says in words where the slider stands, and marks the button that holds', async () => {
+		const slider = page.locator('.bar--wipe input');
+		const pressed = () => page.locator('.bar--wipe [aria-pressed=true]').allTextContents();
+
+		assert.equal(await slider.getAttribute('aria-valuetext'), '50% before, 50% after');
+		assert.deepEqual(await pressed(), ['Half']);
+
+		await page.locator('.bar--wipe button', { hasText: 'Before' }).click();
+		assert.equal(await slider.getAttribute('aria-valuetext'), '100% before, 0% after');
+		assert.deepEqual(await pressed(), ['Before']);
+
+		await slider.focus();
+		await page.keyboard.press('ArrowLeft');
+		assert.equal(await slider.getAttribute('aria-valuetext'), '99% before, 1% after');
+		assert.deepEqual(await pressed(), []);
+	});
+
 	it('puts the pictures side by side, or over each other with a fade', async () => {
 		const left = async (selector) => (await page.locator(selector).boundingBox()).x;
 
@@ -224,6 +241,7 @@ describe('renderChoices', () => {
 		const chosen = (html) => /value="(\w+)" autocomplete="off" checked/.exec(html)[1];
 
 		assert.equal(chosen(renderChoices('size', 'Size', { small: 'Small', large: 'Large' })), 'small');
+		assert.equal(chosen(renderModes('menu')), 'curtain');
 		assert.equal(chosen(renderModes('menu', 'split')), 'split');
 	});
 });

@@ -47,6 +47,15 @@ describe('what others made', () => {
 		}
 	});
 
+	it('names what had no part in the page only in the folded list', () => {
+		const html = renderThirdParty({ ...PULL, versions: undefined }, '', 'Demo');
+		const [open, folded] = html.split('<details');
+
+		assert.match(open, /Used for this page: <a href="#made-by-others-ffmpeg">/);
+		assert.doesNotMatch(open, /Octicons/);
+		assert.match(folded, /not used for this page: .*Octicons/);
+	});
+
 	it('leaves out the sentence about a part that is empty', () => {
 		assert.doesNotMatch(renderThirdParty({ ...PULL, versions: undefined }, '', 'Code tour'), /Used for this page/);
 	});

@@ -96,8 +96,8 @@ describe('renderMoves', () => {
 	it('names what its buttons do, also where only their signs are shown', () => {
 		const html = renderMoves();
 
-		assert.match(html, /aria-label="Back one step"[^>]*>‹<span class="word"> Back<\/span>/);
-		assert.match(html, /aria-label="Next step"[^>]*><span class="word">Next <\/span>›/);
+		assert.match(html, /aria-label="Back one step" aria-disabled="true"[^>]*>‹<span class="word"> Back<\/span>/);
+		assert.match(html, /aria-label="Next step" onclick[^>]*><span class="word">Next <\/span>›/);
 	});
 });
 
@@ -157,16 +157,20 @@ describe('renderFocus with more than one scene', () => {
 
 			await mountAsGitHub(page, html);
 
-			for (const stop of path) {
-				assert.deepEqual(await seen(), stop);
+			assert.deepEqual(await seen(), path[0]);
+
+			for (const stop of path.slice(1)) {
 				await page.getByRole('button', { name: 'Next step' }).click();
+				assert.deepEqual(await seen(), stop);
 			}
 
+			// A button that leads nowhere can still be reached and pressed.
+			await page.getByRole('button', { name: 'Next step', disabled: true }).press('Enter');
 			assert.deepEqual(await seen(), path.at(-1));
 
-			for (const stop of path.toReversed()) {
-				assert.deepEqual(await seen(), stop);
+			for (const stop of path.toReversed().slice(1)) {
 				await page.getByRole('button', { name: 'Back one step' }).click();
+				assert.deepEqual(await seen(), stop);
 			}
 
 			await page.locator('label:has(#data-3)').evaluate((label) => label.click());

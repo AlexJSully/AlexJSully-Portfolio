@@ -30,7 +30,8 @@ const LIST = 'sources';
 export const SOURCE_STYLE = `
 .cite{margin-left:1px;font-size:max(12px,.74em);line-height:0;vertical-align:super;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cite a{position:relative;padding:0 2px;font-weight:600;text-decoration:none}
-.cite a::after{content:"";position:absolute;inset:-9px -5px}
+.cite a::after{content:"";position:absolute;inset:-9px -6px}
+.cite a+a{margin-left:12px}
 .cite a:hover{text-decoration:underline}
 .sources{margin:0;padding-left:26px;display:grid;gap:12px}
 .source{display:grid;gap:4px;min-width:0}
@@ -38,6 +39,27 @@ export const SOURCE_STYLE = `
 .source blockquote{margin:0;padding:4px 10px;border-left:3px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
 .source blockquote.code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
 `;
+
+/**
+ * Counts the sources that a page names: those of the pull request, and those of the terms that the glossary explains for any
+ * project.
+ *
+ * @param {string[]} ids The names of the sources.
+ * @param {Record<string, Source>} [own] The sources of the pull request.
+ * @returns {string} For example `7 sources: 4 for this change, 3 for general terms`.
+ */
+export function countSources(ids, own = {}) {
+	const ours = ids.filter((id) => Object.hasOwn(own, id)).length;
+	const all = plural(ids.length, 'source');
+
+	if (ours === ids.length) {
+		return `${all} for this change`;
+	}
+
+	return ours === 0
+		? `${all} for general terms`
+		: `${all}: ${ours} for this change, ${ids.length - ours} for general terms`;
+}
 
 /** Returns where the number of a source leads: to its address, or to a place on the page. */
 function addressOf({ kind, url }, number) {
@@ -63,7 +85,8 @@ function renderSource(pr, source) {
  * Gives every place that names a source its number, in the order of the page. A source that is used again keeps its number.
  * What a program printed can hold the same mark, such as `[^a-z]` in a pattern, so a mark without a source stays as it is.
  *
- * @param {Parameters<typeof renderLink>[0]} pr The repository of the pull request.
+ * @param {Parameters<typeof renderLink>[0] & { sources?: Record<string, Source> }} pr The repository of the pull request, and
+ *     its own sources.
  * @param {string} html The page, with places that `inlineCode` left.
  * @param {Record<string, Source>} sources The sources by name.
  * @returns {{ html: string, list: string }} The page with numbers, and the list of the sources that it uses.
@@ -78,8 +101,9 @@ export function numberSources(pr, html, sources) {
 		}
 
 		const number = numbers.get(id);
+		const words = source.quote || source.about ? ` aria-describedby="source-${number}"` : '';
 
-		return `<a${leadTo(pr, addressOf(source, number))} data-source="${number}" aria-label="Source ${number}: ${escapeHtml(source.name)}"${ON_FOCUS}>${number}</a>`;
+		return `<a${leadTo(pr, addressOf(source, number))} data-source="${number}"${words} aria-label="Source ${number}: ${escapeHtml(source.name)}"${ON_FOCUS}>${number}</a>`;
 	};
 	const numbered = html.replace(/(?:<sup data-cite="[^"]+"><\/sup>\s*)+/g, (places) => {
 		const ids = [...places.matchAll(/data-cite="([^"]+)"/g)].map(([, id]) => id);
@@ -95,7 +119,11 @@ export function numberSources(pr, html, sources) {
 		html: numbered,
 		list:
 			items.length > 0
-				? renderFold(plural(items.length, 'source'), `<ol class="sources">${items.join('')}</ol>`, { id: LIST })
+				? renderFold(
+						countSources([...numbers.keys()], pr.sources),
+						`<ol class="sources">${items.join('')}</ol>`,
+						{ id: LIST },
+					)
 				: '',
 	};
 }

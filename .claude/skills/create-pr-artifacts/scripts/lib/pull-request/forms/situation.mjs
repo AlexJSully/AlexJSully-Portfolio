@@ -20,7 +20,7 @@ export const MAX_CASES = 3;
 const MAX_SERVICES = 4;
 const MAX_ANSWERS = 12;
 const MAX_REQUESTS = 5;
-const MAX_FILES = 3;
+const MAX_FILES = MAX_CASES + 1;
 const MAX_NAME = 60;
 const MAX_WHY = 200;
 
@@ -173,24 +173,20 @@ function checkRequests(check, requests, path) {
 }
 
 /**
- * Checks how a situation is played, and which behaviours it shows, or why it shows none.
+ * Checks how something is played, and what the services answer meanwhile.
  *
  * @param {import('./checker.mjs').Checker} check Collects the problems.
- * @param {any} item The situation.
+ * @param {any} item What is played.
  * @param {string} path Its path in the data.
- * @param {{ behaviours: unknown[], things: string[] }} context The pull request.
- * @param {{ services?: unknown, fields?: string[] }} [form] The services, and the fields that only this form has.
+ * @param {{ services?: unknown, things?: string[], ways?: string[] }} [form] The services, the names of the things of the
+ *     scene, and the ways that the form has.
  */
-function checkSituation(check, item, path, context, { services, fields = [] } = {}) {
-	const ways = WAYS.filter((way) => item[way] !== undefined);
+export function checkPlay(check, item, path, { services, things = [], ways: known = WAYS } = {}) {
+	const ways = known.filter((way) => item[way] !== undefined);
 	const { answers = [] } = item;
 
-	check.keys(item, path, ['covers', 'control', 'title', ...WAYS, 'answers', ...fields]);
-	check.prose(item.title, `${path}.title`, 90);
-	checkScope(check, item, path, context, 'a situation');
-
 	if (ways.length !== 1) {
-		check.add(path, `needs one of ${WAYS.map((way) => `\`${way}\``).join(', ')}, and has ${ways.length}`);
+		check.add(path, `needs one of ${known.map((way) => `\`${way}\``).join(', ')}, and has ${ways.length}`);
 	} else if (item.command !== undefined) {
 		checkCommand(check, item.command, `${path}.command`);
 	} else if (item.requests !== undefined) {
@@ -200,7 +196,7 @@ function checkSituation(check, item, path, context, { services, fields = [] } = 
 		const { loads = [] } = page ?? {};
 
 		check.keys(page, `${path}.page`, ['path', 'steps', 'loads', 'colorScheme']);
-		checkPage(check, { steps: [], ...page }, `${path}.page`, { things: context.things });
+		checkPage(check, { steps: [], ...page }, `${path}.page`, { things });
 		check.list(loads, `${path}.page.loads`, 0, LOADS.length).forEach((name, index) => {
 			if (!LOADS.includes(name)) {
 				check.add(`${path}.page.loads[${index}]`, `must be one of ${LOADS.join(', ')}`);
@@ -214,6 +210,22 @@ function checkSituation(check, item, path, context, { services, fields = [] } = 
 		`${path}.answers`,
 		listOf(services).map((service) => service?.name),
 	);
+}
+
+/**
+ * Checks how a situation is played, and which behaviours it shows, or why it shows none.
+ *
+ * @param {import('./checker.mjs').Checker} check Collects the problems.
+ * @param {any} item The situation.
+ * @param {string} path Its path in the data.
+ * @param {{ behaviours: unknown[], things: string[] }} context The pull request.
+ * @param {{ services?: unknown, fields?: string[] }} [form] The services, and the fields that only this form has.
+ */
+function checkSituation(check, item, path, context, { services, fields = [] } = {}) {
+	check.keys(item, path, ['covers', 'control', 'title', ...WAYS, 'answers', ...fields]);
+	check.prose(item.title, `${path}.title`, 90);
+	checkScope(check, item, path, context, 'a situation');
+	checkPlay(check, item, path, { services, things: context.things });
 }
 
 /**

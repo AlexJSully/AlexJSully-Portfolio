@@ -8,6 +8,7 @@ export const VIEWER_STYLE = `
 .tools{position:sticky;top:0;z-index:3;display:flex;gap:10px;align-items:center;height:${BAR_HEIGHT}px;margin:0 -20px 10px;padding:0 20px;overflow-x:auto;scrollbar-width:thin;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--card)}
 .tools>*{flex:none}
 .tools>.end{margin-left:auto}
+.tools~* :is(a,button,input,label,summary,[tabindex]){scroll-margin-top:${BAR_HEIGHT + 10}px}
 @media (max-width:600px){.tools{gap:6px;margin-inline:-14px;padding-inline:14px}}
 @media print{.tools{display:none}}
 `;

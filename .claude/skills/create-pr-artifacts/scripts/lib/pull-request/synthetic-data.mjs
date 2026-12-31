@@ -133,11 +133,14 @@ export function syntheticIn(data) {
 		...listOf(data['visual-diff']?.states).flatMap((state, index) =>
 			pageOf(state, `visual-diff.states[${index}]`, `What is typed for "${state?.title}"`),
 		),
-		...listOf(contract?.entries).flatMap((entry, index) =>
-			entry?.calls?.file
+		...filesIn(contract?.files, 'contract.files'),
+		...answersOf(contract?.services, 'contract.services'),
+		...listOf(contract?.entries).flatMap((entry, index) => [
+			...(entry?.calls?.file
 				? []
-				: piece(`contract.entries[${index}].calls`, 'The example of a caller', entry?.calls),
-		),
+				: piece(`contract.entries[${index}].calls`, 'The example of a caller', entry?.calls)),
+			...piece(`contract.entries[${index}].outcome`, 'What the code of a caller runs', entry?.outcome),
+		]),
 		...filmedIn(data),
 	];
 }

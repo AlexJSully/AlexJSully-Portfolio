@@ -115,8 +115,8 @@ export function appDir({ dir, app }, side) {
 }
 
 /**
- * Builds the environment that a pull request's code runs in: a home folder of its own, and none of the
- * user's tokens or settings.
+ * Builds the environment that a pull request's code runs in: a home folder of its own, none of the user's
+ * tokens or settings, and no browser to open.
  *
  * @param {string} runDir The run's folder.
  * @param {Record<string, string>} [extra] Variables the application needs, holding fake values.
@@ -147,6 +147,8 @@ export function isolatedEnv(runDir, extra = {}, source = process.env) {
 		npm_config_cache: join(cacheDir(source), 'npm'),
 		npm_config_update_notifier: 'false',
 		...extra,
+		// Development tools read this before they open a page in the user's browser.
+		BROWSER: 'none',
 	};
 }
 
@@ -702,7 +704,7 @@ export async function serveSide(state, side) {
 
 	requireLocal(command, runDir, side, app.dir);
 
-	const env = { ...isolatedEnv(runDir, app.env), PORT: String(port), HOST: '127.0.0.1', BROWSER: 'none' };
+	const env = { ...isolatedEnv(runDir, app.env), PORT: String(port), HOST: '127.0.0.1' };
 	const { server, url } = await startOwnServer(
 		() => start(command, { cwd: root, env }),
 		port,

@@ -4,7 +4,7 @@ import { renderArchitecture } from '../../render/architecture/architecture.mjs';
 import { describeFlow, renderPipeline } from '../../render/architecture/pipeline.mjs';
 import { countRuns } from '../../render/parts/situation.mjs';
 import { CliError } from '../core/cli-error.mjs';
-import { RUN } from '../core/text/markers.mjs';
+import { withoutMarkers } from '../core/text/markers.mjs';
 import { SIDES } from '../project/workspace.mjs';
 import { commandOn, listOf } from '../pull-request/forms/checker.mjs';
 import { JUDGES, readsOf, stagesOf } from '../pull-request/forms/recorded.mjs';
@@ -12,6 +12,7 @@ import { followRecords, readStages, stageIds } from '../runs/read-stages.mjs';
 import { runCase } from '../runs/run-case.mjs';
 import { requireTaken } from '../runs/stand-in.mjs';
 import { findTypedResult } from '../runs/typed-results.mjs';
+import { runIfPossible } from './optional-run.mjs';
 
 /** Reads the stages of one commit, which have to be the same in every run. */
 function readSide(outcomes, { key, stages, command }, side) {
@@ -138,10 +139,6 @@ async function record(live, data) {
 	return { records, runs: countRuns(SIDES.map((side) => ({ runs: outcomes[side].length }))) };
 }
 
-/** Returns whether a sentence of the page outside `recorded` rests on the records. */
-const citesRecords = (form) =>
-	JSON.stringify({ ...form, data: { ...form.data, recorded: undefined } }).includes(`[^${RUN}]`);
-
 /**
  * Records what the code of both commits does with the synthetic records. Where that code may not run, the page has no data in
  * it, because nothing else says what the data becomes.
@@ -161,26 +158,16 @@ export async function measureArchitecture(form, getLive) {
 	});
 
 	if (data.skip) {
-		return without(data.skip);
+		return without(withoutMarkers(data.skip));
 	}
 
-	let live;
+	const { live, reason } = await runIfPossible(getLive, {
+		rest: { ...form, data: { ...data, recorded: undefined } },
+		missing: 'the records could not be followed',
+	});
 
-	try {
-		live = await getLive();
-	} catch (error) {
-		if (!(error instanceof CliError)) {
-			throw error;
-		}
-
-		if (citesRecords(form)) {
-			throw new CliError(
-				`a sentence names [^${RUN}], and the records could not be followed: ${error.message}`,
-				error.exitCode,
-			);
-		}
-
-		return without(error.message, true);
+	if (!live) {
+		return without(reason, true);
 	}
 
 	const recorded = await record(live, data);

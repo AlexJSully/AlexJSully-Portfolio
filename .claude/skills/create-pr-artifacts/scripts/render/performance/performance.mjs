@@ -45,14 +45,18 @@ ${TONE_STYLE}${METHOD_STYLE}${RUNS_STYLE}${SIZES_STYLE}`;
 const MOST_IN_COLUMN = 3;
 
 /** What each colour means. */
-const LEGEND = [
+const COLOURS = [
 	['', 'Before'],
 	['tone--better', 'After, better'],
 	['tone--worse', 'After, worse'],
 	['tone--same', 'After, with no clear difference, or neither better nor worse'],
-]
-	.map(([tone, text]) => `<span><i class="key ${tone}"></i>${text}</span>`)
-	.join('');
+];
+
+/** Explains the colours that some charts use. */
+const renderColours = (charts) =>
+	COLOURS.filter(([tone]) => charts.includes(tone))
+		.map(([tone, text]) => `<span><i class="key ${tone}"></i>${text}</span>`)
+		.join('');
 
 /** Renders one figure of a card: its value after the change, its value before, and how they compare. */
 function renderStat(label, after, before, badge) {
@@ -341,11 +345,13 @@ export function renderPerformance(pr, note, measurement) {
 	const runs = [...timings, ...pageRuns];
 	const groups = Object.entries(Object.groupBy(runs, ({ group }) => group));
 	const sample = runs.length > 0 ? `<p>${describeSample(runs)}</p>` : '';
+	const figures = groups.map(([group, list]) => renderFigures(group, list)).join('');
+	const sizes = renderSizeCharts(measurement);
 	const body = [
-		`<div class="summary" id="${RECORDED}">${groups.map(([group, figures]) => renderSummary(group, figures, measurement)).join('')}${renderSizeCard(measurement)}</div>`,
-		...groups.map(([group, figures]) => renderFigures(group, figures)),
-		`<div class="legend muted"><div class="row">${LEGEND}</div>${sample}${renderTable(runs)}</div>`,
-		renderSizeCharts(measurement),
+		`<div class="summary" id="${RECORDED}">${groups.map(([group, list]) => renderSummary(group, list, measurement)).join('')}${renderSizeCard(measurement)}</div>`,
+		figures,
+		`<div class="legend muted"><div class="row">${renderColours(figures + sizes)}</div>${sample}${renderTable(runs)}</div>`,
+		sizes,
 	];
 
 	return renderPage(pr, {

@@ -65,7 +65,10 @@ describe('describeResults', () => {
 			find: 'one',
 			use: 'two',
 			calls: { before: 'one', after: 'two' },
+			affects: 'Code that imports it.[^parser]',
+			action: 'Rename it.[^parser]',
 			ifNothing: 'The build fails.[^parser]',
+			outcome: { notRun: 'It needs a licence.' },
 			what: 'Names the second line.[^parser]',
 			after: { name: 'two', signature: 'two', file: 'a.ts', lines: [2, 2] },
 		};
@@ -78,7 +81,7 @@ describe('describeResults', () => {
 
 		assert.deepEqual(
 			[made.status, made.reason, made.covers],
-			['draft', '1 edit to look for in your code', ['close']],
+			['draft', 'Breaking: 1 edit in your code', ['close']],
 		);
 		await buildWith(run, { ...DATA, change: naming([]) });
 		assert.match(describeResults(run), /Not offered:\n- contract: nothing that others call, set or read changes\n/);
@@ -112,7 +115,7 @@ describe('describeResults', () => {
 		const before = describeResults(run);
 
 		assert.match(before, /^Drafts \(2\), which nobody may see before their audit:\n- code-tour: 3 statements\n/);
-		assert.match(before, /9 statements wait for an answer\. Read .*audit\.md, write .*audit\.json as it says/);
+		assert.match(before, /10 statements wait for an answer\. Read .*audit\.md, write .*audit\.json as it says/);
 		assert.match(before, /\nReady \(0\):\n- nothing\n/);
 		assert.ok(!before.includes('code-tour.html'));
 
@@ -185,7 +188,10 @@ describe('describeResults', () => {
 
 		const asked = describeResults(run);
 
-		assert.match(asked, /\nPublish now, without asking: the user already asked for it\./);
+		assert.match(
+			asked,
+			/\nPublish now, without asking: the user already asked for it\. Where their own agent instructions/,
+		);
 		assert.ok(asked.includes(`publish --run "${run.dir}" --yes`), asked);
 		assert.doesNotMatch(asked, /ask once|Ask the user/);
 

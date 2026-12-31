@@ -17,7 +17,10 @@ describe('renderWay', () => {
 	it('says how a command, requests or a page were played', () => {
 		const steps = [{ action: 'click', selector: 'nav' }];
 
-		assert.match(renderWay({ command: 'node a.js' }, {}), /Run <code translate="no">node a\.js<\/code>\./);
+		assert.match(
+			renderWay({ command: 'node a.js' }, {}),
+			/How the scripts played it: Run <code translate="no">node a\.js<\/code>\./,
+		);
 		assert.match(
 			renderWay({ requests: [{ call: 'GET /a' }, { call: 'GET /b' }] }, {}),
 			/GET \/a<\/code>, then <code/,

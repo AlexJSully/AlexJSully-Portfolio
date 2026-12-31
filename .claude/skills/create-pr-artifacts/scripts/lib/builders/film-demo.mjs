@@ -282,6 +282,17 @@ async function comparePages(shared, data) {
 	};
 }
 
+/** Says with which code a command ended on each commit, and which line it prints that differs, where one does. */
+function describeOutputs(base, head, place) {
+	const exits =
+		base.status === head.status
+			? `${head.status} both before and after`
+			: `${base.status} before and ${head.status} after`;
+	const line = place?.startsWith('line ') && !place.includes('"exit code ') ? ` Of what it prints, ${place}.` : '';
+
+	return `${code(head.command)} exits with code ${exits}.${line}`;
+}
+
 /** Runs a command on both commits and films what each printed. */
 function compareCommands(shared, data) {
 	const { scenes } = data;
@@ -301,10 +312,7 @@ function compareCommands(shared, data) {
 		return {
 			clips: [...input.clips, filmed.flatMap(({ clips }) => clips)],
 			compared: true,
-			steps: [
-				...input.steps,
-				`${code(head.command)} exits with code ${base.status} before and ${head.status} after.`,
-			],
+			steps: [...input.steps, describeOutputs(base, head, proof.places?.get(scenes.length - 1))],
 			notes: [...input.notes, ...describeCommands(sides.map((ready) => ready.at(-1)))],
 			proof,
 		};

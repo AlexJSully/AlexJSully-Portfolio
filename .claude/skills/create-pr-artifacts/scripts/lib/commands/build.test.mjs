@@ -66,7 +66,7 @@ describe('build', () => {
 			['performance', 'skipped'],
 		]);
 		assert.match(results.performance.reason, /has not approved running code by sam/);
-		assert.equal(results.architecture.reason, 'without a data diagram: It reads the same lines.');
+		assert.equal(results.architecture.reason, 'without a data diagram: It stores no data.');
 		assert.match(readFileSync(results['code-tour'].file, 'utf8'), /class="changed" data-line="2">const parsed/);
 		assert.deepEqual(loadRun(run.dir).results, JSON.parse(JSON.stringify(results)));
 	});
@@ -176,6 +176,7 @@ describe('build', () => {
 							covers: ['menu'],
 							title: 'It fails',
 							command,
+							data: { skip: 'It fails for any data.[^parser]' },
 							expect: { has: 'rate found', exit: 0, why: 'It asks for one.[^parser]' },
 						},
 					],
@@ -262,6 +263,7 @@ describe('build', () => {
 						{
 							...situation,
 							command: 'node a.cjs /other',
+							data: { skip: 'It fails for any data.[^parser]' },
 							expect: { exit: 0, why: 'It asks for one.[^parser]' },
 						},
 					],
@@ -483,8 +485,11 @@ describe('build', () => {
 		assert.deepEqual(Object.keys(first), ['code-tour', 'architecture', 'performance']);
 		assert.ok(!(await buildWith(run, withData({ ...flow, recorded }))).architecture.reused);
 
-		await buildWith(run, withData({ skip: 'No command reaches it.' }));
-		assert.equal((await buildWith(run, withData({ skip: 'No command reaches it.' }))).architecture.reused, true);
+		await buildWith(run, withData({ skip: 'No command reaches it.[^parser]' }));
+		assert.equal(
+			(await buildWith(run, withData({ skip: 'No command reaches it.[^parser]' }))).architecture.reused,
+			true,
+		);
 	});
 
 	it('keeps what is done when it is stopped halfway', async () => {
