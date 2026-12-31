@@ -185,7 +185,10 @@ describe('describeResults', () => {
 
 		const asked = describeResults(run);
 
-		assert.match(asked, /\nPublish now, without asking: the user already asked for it\./);
+		assert.match(
+			asked,
+			/\nPublish now, without asking: the user already asked for it\. Where their own agent instructions/,
+		);
 		assert.ok(asked.includes(`publish --run "${run.dir}" --yes`), asked);
 		assert.doesNotMatch(asked, /ask once|Ask the user/);
 

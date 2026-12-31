@@ -95,7 +95,7 @@ describe('isolatedEnv', () => {
 		assert.ok(!Object.values(env).includes(FAKE_SECRET));
 	});
 
-	it("keeps the project's tools from opening a window in the user's browser, whatever the data file sets", () => {
+	it("tells the project's tools to open no browser, whatever the data file sets", () => {
 		assert.equal(isolatedEnv(join(root, 'env'), { BROWSER: 'firefox' }).BROWSER, 'none');
 	});
 

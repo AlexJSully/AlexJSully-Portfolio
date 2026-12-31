@@ -3,7 +3,7 @@ import { statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { describeWaiting } from '../audit/audit.mjs';
 import { describeMemory } from '../core/processes/heavy-work.mjs';
-import { clock } from '../core/run-state.mjs';
+import { OWN_RULES, clock } from '../core/run-state.mjs';
 import { settle } from '../pull-request/applicability.mjs';
 import { describeScreen } from '../pull-request/screen.mjs';
 
@@ -39,7 +39,7 @@ function describePublishing({ dir, publish }) {
 	const command = `publish --run "${dir}" --yes`;
 
 	return publish
-		? `Publish now, without asking: the user already asked for it. Once every picture is right, and nothing above has to be corrected, run: ${command}\nThen give the user the links, and go on with the rest of what they asked for.`
+		? `Publish now, without asking: the user already asked for it. ${OWN_RULES} Once every picture is right, and nothing above has to be corrected, run: ${command}\nThen give the user the links, and go on with the rest of what they asked for.`
 		: `Show the user the result, and ask once whether to publish it. After a yes: ${command}`;
 }
 

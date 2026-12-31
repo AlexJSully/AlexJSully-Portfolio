@@ -9,9 +9,9 @@ import { visit } from './capture.mjs';
 
 const VIEWPORT = { width: 400, height: 300 };
 
-/** Every way to start a browser but the one launch that is known to be headless, and every way to attach to a running one. */
+/** Matches a visible or unrecognized browser launch, and an attach to a running browser. */
 const SHOWS_OR_ATTACHES =
-	/\.launch(?!\(\{ headless: true, args: LAUNCH_ARGS \}\))|\.connect(?:OverCDP)?\b|remote-debugging|chrome:\/\/|--headed\b/;
+	/\.launch(?!\(\{ headless: true, args: LAUNCH_ARGS \}\))|\.connect(?:OverCDP)?\b|\{[^}]*\b(?:launch|connect)\w*\b[^}]*\}\s*=|\[['"`](?:launch|connect)|headless(?:: |=)false|remote-debugging|chrome:\/\/|--headed\b/;
 
 describe('browserFolder', () => {
 	it('follows the cache folder that the user names, unless they name one for Playwright', () => {
@@ -64,6 +64,11 @@ describe('every script of the skill', () => {
 		"args: ['--remote-debugging-port=9222']",
 		"page.goto('chrome://inspect')",
 		"run('playwright test --headed')",
+		'const { launch } = chromium;',
+		'const { connectOverCDP: attach } = chromium;',
+		"chromium['launch']()",
+		"args: ['--headless=false']",
+		'const options = { headless: false };',
 	]) {
 		it(`would find ${code}`, () => assert.match(code, SHOWS_OR_ATTACHES));
 	}
