@@ -85,13 +85,14 @@ Invoke `create-pr-artifacts` the way your agent invokes a skill, with a pull req
 - `42`
 - `https://github.com/owner/name/pull/42`
 - `42 with a demo`, to ask for an artifact whatever changed
+- `42 with a demo, also in the description`, to have the video in both places
 - `42 without performance`, to leave one out
 - `42 only the code tour and the visual diff`, to leave out the rest
 - `42 and add them to the pull request`, to publish without being asked again
 
 Without such words, the changed files and the agent decide what to make, and the agent asks once before it publishes.
 
-Publishing adds the artifacts to the pull request's Artifacts tab, or a new version of those you published before under the same name. It creates no branch, commit, tag, release, or comment, and leaves the description as it is. When you ask for the demo video in the description, the agent shows you the `gh pr edit --attach` command, which needs GitHub CLI 2.99.0 or later, and runs it after your yes. Nothing else here writes to GitHub, and the agent follows your own agent instructions, such as a `CLAUDE.md` or `AGENTS.md`, where they are stricter.
+Publishing adds the artifacts to the pull request's Artifacts tab, or a new version of those you published before under the same name. It creates no branch, commit, tag, release, or comment, and leaves the description as it is. A demo goes to the Artifacts tab too, and into the description as well only when you ask for that. The agent then shows you the `gh pr edit --attach` command, which needs GitHub CLI 2.99.0 or later, and runs it after your yes. A video that this skill did not make can go into the description the same way, without an artifact. Nothing else here writes to GitHub, and the agent follows your own agent instructions, such as a `CLAUDE.md` or `AGENTS.md`, where they are stricter.
 
 Run it again after each push, because GitHub shows the artifacts of the current head commit.
 
