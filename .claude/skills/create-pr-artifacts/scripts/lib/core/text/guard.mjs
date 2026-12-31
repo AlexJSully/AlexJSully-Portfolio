@@ -5,8 +5,8 @@ import { homedir, hostname, networkInterfaces } from 'node:os';
 import { basename } from 'node:path';
 import { decodeEntities } from './entities.mjs';
 
-/** GitHub's own recipe refuses to embed more than 4 MiB, so a page stays under 4,000,000 bytes. */
-export const MAX_HTML_BYTES = 4_000_000;
+/** The most bytes of a page that GitHub takes, which is 1 MiB. It answers "body exceeds the size limit" to one more. */
+export const MAX_HTML_BYTES = 1_048_576;
 
 /** What replaces a private value in text. */
 export const REDACTED = '[REDACTED]';

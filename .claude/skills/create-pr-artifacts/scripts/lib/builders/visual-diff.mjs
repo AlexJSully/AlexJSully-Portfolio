@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { plural } from '../../render/text/html.mjs';
 import { renderVisualDiff } from '../../render/visual-diff.mjs';
 import { VIEWPORTS, captureState, openingOf, requireSteps } from '../browser/capture.mjs';
-import { choosePins, compareCaptures, drawContactSheet, toWebp } from '../browser/compare-images.mjs';
+import { choosePins, compareCaptures, drawContactSheet } from '../browser/compare-images.mjs';
+import { toPicture } from '../browser/picture.mjs';
 import { requireSameScene, shiftOfView, thingsApart } from '../browser/same-start.mjs';
 import { distance, nameThings, setupsOf } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
@@ -15,8 +16,13 @@ import { sizeOf, sizesOf } from '../pull-request/screen.mjs';
 import { requireSynthetic } from '../pull-request/synthetic-data.mjs';
 import { inScene } from './live.mjs';
 
-/** Image qualities tried in turn until a page fits its limit. */
-const QUALITIES = [0.9, 0.75, 0.6, 0.45];
+/** How the pictures are encoded, tried in turn until a page fits its limit. */
+const EFFORTS = [
+	{ quality: 0.9, colours: 256 },
+	{ quality: 0.75, colours: 128 },
+	{ quality: 0.6, colours: 64 },
+	{ quality: 0.45, colours: 32 },
+];
 
 /** What a page may still get after its pictures were chosen: its sources, its glossary, and who checked it, in bytes. */
 const ROOM_FOR_TEXT = 100_000;
@@ -25,7 +31,7 @@ const ROOM_FOR_TEXT = 100_000;
 const MAX_PICTURED_BYTES = MAX_HTML_BYTES - ROOM_FOR_TEXT;
 
 /** Returns a number of bytes in megabytes, for a person to read. */
-const inMegabytes = (bytes) => `${(bytes / 1_000_000).toFixed(1)} MB`;
+const inMegabytes = (bytes) => `${(bytes / 1_000_000).toFixed(2)} MB`;
 
 /** The farthest that a thing of a picture may be from a change that is named after it, in pixels. */
 const BESIDE_PX = 160;
@@ -178,50 +184,100 @@ async function captureViews(shared, state, number) {
 }
 
 /**
- * Encodes the pictures with the best quality that leaves the page within its limit.
+ * Leaves pictures out, one size of a state at a time, until the page is within its limit: first those without a change, then
+ * those of the size that the pull request is not shown at first. Each state keeps a size on which it changed. The page says
+ * where pictures are left out.
  *
- * @throws {CliError} When no quality does, with how large the page is at the lowest one.
+ * @returns {object[]} The states, of which some sizes can have no pictures.
+ */
+function leaveOutPictures(states, preferred, isWithin) {
+	const hasChange = ({ regions }) => regions.length > 0;
+	const all = states.toReversed().flatMap(({ views }) => {
+		const main = views.find((view) => view.size === preferred && hasChange(view)) ?? views.find(hasChange);
+
+		return views.filter((view) => view !== main);
+	});
+	const leftOut = new Set();
+	const kept = () =>
+		states.map((state) => ({
+			...state,
+			views: state.views.map((view) => (leftOut.has(view) ? { ...view, base: null, head: null } : view)),
+		}));
+
+	for (const view of [...all.filter((one) => !hasChange(one)), ...all.filter(hasChange)]) {
+		if (isWithin(kept())) {
+			break;
+		}
+
+		leftOut.add(view);
+	}
+
+	return kept();
+}
+
+/**
+ * Encodes the pictures with the best quality that leaves the page within its limit. Where none does, it leaves some out.
+ *
+ * @throws {CliError} When the page is too large even so, with how large it is.
  */
 async function encodeToFit({ run, browser }, form, states) {
 	const canvas = await browser.newPage();
-	const encodeState = async ({ views, ...state }, quality) => {
+	const encodeState = async ({ views, ...state }, effort) => {
 		const encoded = [];
 
 		for (const { png, ...view } of views) {
 			encoded.push({
 				...view,
-				base: await toWebp(canvas, png.base, quality),
-				head: await toWebp(canvas, png.head, quality),
+				base: await toPicture(canvas, png.base, effort),
+				head: await toPicture(canvas, png.head, effort),
 			});
 		}
 
 		return { ...state, views: encoded };
 	};
 
-	let bytes;
+	const bytesOf = (drawn) => Buffer.byteLength(drawVisualDiff(run, form, { states: drawn }));
+	const isWithin = (drawn) => bytesOf(drawn) <= MAX_PICTURED_BYTES;
+	let encoded;
 
 	try {
-		for (const quality of QUALITIES) {
-			const measured = { states: [] };
+		for (const effort of EFFORTS) {
+			encoded = [];
 
 			for (const state of states) {
-				measured.states.push(await encodeState(state, quality));
+				encoded.push(await encodeState(state, effort));
 			}
 
-			bytes = Buffer.byteLength(drawVisualDiff(run, form, measured));
-
-			if (bytes <= MAX_PICTURED_BYTES) {
-				return measured;
+			if (isWithin(encoded)) {
+				return { states: encoded };
 			}
 		}
 	} finally {
 		await canvas.close();
 	}
 
+	const kept = leaveOutPictures(encoded, sizeOf(run.screen), isWithin);
+
+	if (isWithin(kept)) {
+		return { states: kept };
+	}
+
 	const way = states.length === 1 ? 'show a state with less in it' : 'leave out the states that show the least';
 
 	throw new CliError(
-		`the page of ${plural(states.length, 'state')} has ${inMegabytes(bytes)} at the lowest quality, and ${inMegabytes(MAX_PICTURED_BYTES)} is the most: ${way}`,
+		`the page of ${plural(states.length, 'state')} has ${inMegabytes(bytesOf(kept))} at the lowest quality, and ${inMegabytes(MAX_PICTURED_BYTES)} is the most: ${way}`,
+	);
+}
+
+/** Says which pictures the page has no room for, by size. */
+function sayPicturesLeftOut(states) {
+	const without = states.flatMap(({ title, views }) =>
+		views.filter(({ base }) => !base).map(({ size }) => ({ title: `"${title}"`, size })),
+	);
+
+	return [...Map.groupBy(without, ({ size }) => size)].map(
+		([size, them]) =>
+			`left out the pictures on a ${size === 'mobile' ? 'phone' : 'desktop'} of ${them.map(({ title }) => title).join(', ')}, because the page would be larger than GitHub takes`,
 	);
 }
 
@@ -272,6 +328,7 @@ export async function measureVisualDiff(live, form) {
 	});
 	const summary = [
 		`shows ${shown.map(({ title }) => `"${title}"`).join(', ')}`,
+		...sayPicturesLeftOut(measured.states),
 		...leftOut.map((reason) => `left out ${reason}`),
 	].join('; ');
 

@@ -105,6 +105,31 @@ describe('renderVisualDiff', () => {
 		assert.doesNotMatch(renderVisualDiff(PR, states.slice(0, 1)), /<h1>[^<]*`/);
 	});
 
+	it('says where a picture is left out, how much changed there, and opens at one that is shown', () => {
+		const leftOut = { base: null, head: null };
+		const html = renderVisualDiff(PR, [
+			state([view('desktop'), view('mobile', {}, leftOut)]),
+			state([view('desktop', {}, { ...leftOut, regions: [], names: [] }), view('mobile')], { title: 'Menu' }),
+		]);
+
+		assert.deepEqual(pageProblems(html), []);
+		assert.equal(html.match(/<img draggable="false" /g).length, 4);
+		assert.match(
+			html,
+			/size--mobile"><div class="row unchanged"><p class="muted">1 change on Phone\. Its pictures are left out, because GitHub takes no larger page\.<\/p><button[^>]*>Show Desktop, with 1 change<\/button>/,
+		);
+		assert.match(html, /<p class="muted">Nothing changed on Desktop\.<\/p><button[^>]*>Show Phone, with 1 change</);
+		assert.match(html, /name="size" value="desktop"[^>]* checked/);
+		assert.match(
+			html,
+			/<li>In &quot;Contact form&quot;: The pictures on Phone are left out, because GitHub takes no larger page\.<\/li>/,
+		);
+		assert.match(
+			html,
+			/:has\(#state-1:checked\):has\(\[name=size\]\[value=mobile\]:checked\) \.pins-toggle\{display:none\}/,
+		);
+	});
+
 	it('offers no choice when there is one state', () => {
 		assert.ok(!renderVisualDiff(PR, [state([view('desktop')])]).includes('id="state-1"'));
 	});

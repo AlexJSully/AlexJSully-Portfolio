@@ -24,6 +24,22 @@ after(() => stop());
 /** Captures some states, and draws the page. */
 const make = (used, form) => makePage('visual-diff', used.run, form, measureVisualDiff(used, form));
 
+/** Serves a page with noise of some size, which no quality makes small, and which is the same in every picture of a commit. */
+const serveNoise = (width, height) =>
+	serve((request, response) => {
+		response.setHeader('content-type', 'text/html');
+		response.end(`<!doctype html><meta name="viewport" content="width=device-width"><title>x</title><style>body{margin:0}canvas{display:block}</style><canvas id="noise" width="${width}" height="${height}"></canvas><script>
+			const canvas = document.querySelector('canvas').getContext('2d');
+			const image = canvas.createImageData(${width}, ${height});
+			let seed = ${request.url.startsWith('/base') ? 1 : 2};
+			for (let index = 0; index < image.data.length; index += 1) {
+				seed = (seed * 48271) % 2147483647;
+				image.data[index] = index % 4 === 3 ? 255 : seed % 256;
+			}
+			canvas.putImageData(image, 0, 0);
+		</script>`);
+	});
+
 describe('measureVisualDiff', () => {
 	for (const [where, shownOn] of [
 		['both commits', ['base', 'head']],
@@ -171,20 +187,7 @@ describe('measureVisualDiff', () => {
 	});
 
 	it('says how large a page would be that has too many pictures, and which states to leave out', async () => {
-		// Noise that is the same in every picture of a commit, which no quality makes small.
-		const site = await serve((request, response) => {
-			response.setHeader('content-type', 'text/html');
-			response.end(`<!doctype html><title>x</title><style>body{margin:0}canvas{display:block}</style><canvas id="noise" width="1280" height="800"></canvas><script>
-				const canvas = document.querySelector('canvas').getContext('2d');
-				const image = canvas.createImageData(1280, 800);
-				let seed = ${request.url.startsWith('/base') ? 1 : 2};
-				for (let index = 0; index < image.data.length; index += 1) {
-					seed = (seed * 48271) % 2147483647;
-					image.data[index] = index % 4 === 3 ? 255 : seed % 256;
-				}
-				canvas.putImageData(image, 0, 0);
-			</script>`);
-		});
+		const site = await serveNoise(1280, 800);
 		const states = ['One', 'Two', 'Three'].map((title) => ({ ...STATE, title, steps: [] }));
 
 		try {
@@ -193,13 +196,40 @@ describe('measureVisualDiff', () => {
 				({ message, review }) => {
 					assert.match(
 						message,
-						/^the page of 3 states has \d+\.\d MB at the lowest quality, and 3\.9 MB is the most: leave out the states that show the least$/,
+						/^the page of 3 states has \d\.\d\d MB at the lowest quality, and 0\.95 MB is the most: leave out the states that show the least$/,
 					);
 					assert.equal(review.length, 3);
 
 					return true;
 				},
 			);
+		} finally {
+			await site.stop();
+		}
+	});
+
+	it('keeps every state on a page that gets too large, and leaves out pictures on a phone from the last one on', async () => {
+		const site = await serveNoise(390, 300);
+		const titles = ['One', 'Two', 'Three', 'Four'];
+		const states = titles.map((title) => ({ ...STATE, title, steps: [] }));
+
+		try {
+			const used = { ...live, urlOf: async (side) => `${site.url}/${side}` };
+			const { text, summary } = await make(used, { states });
+
+			assert.ok(Buffer.byteLength(text) <= 1_048_576);
+			assert.deepEqual(pageProblems(text), []);
+
+			for (const title of titles) {
+				assert.ok(text.includes(`>${title}<`), title);
+			}
+
+			assert.match(
+				summary,
+				/^shows "One", "Two", "Three", "Four"; left out the pictures on a phone of .*"Four", because the page/,
+			);
+			assert.doesNotMatch(summary, /phone of "One"/);
+			assert.match(text, /Its pictures are left out, because GitHub takes no larger page/);
 		} finally {
 			await site.stop();
 		}

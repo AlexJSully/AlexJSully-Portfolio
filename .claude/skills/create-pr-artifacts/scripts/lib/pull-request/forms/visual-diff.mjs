@@ -17,7 +17,7 @@ export const visualDiff = {
 	},
 	rules: [
 		...STEP_RULES,
-		`Visual diff: every state that shows something else of a behaviour that it covers, all in this one artifact, whose page has a tab for each. A state has up to 90 characters in its title and 400 in its summary. Each is captured on a desktop (1280 by 800) and a phone (390 by 844) with the same steps. Add "on":"mobile" or "on":"desktop" to a step that only one of them needs, such as opening a panel that a phone keeps closed.`,
+		`Visual diff: every state that shows something else of a behaviour that it covers, all in this one artifact, whose page has a tab for each. A state has up to 90 characters in its title and 400 in its summary. Each is captured on a desktop (1280 by 800) and a phone (390 by 844) with the same steps. Add "on":"mobile" or "on":"desktop" to a step that only one of them needs, such as opening a panel that a phone keeps closed. Put the states that show the most first: where the page would be larger than GitHub takes, it keeps every state, leaves out pictures of the second size from the last state on, and says so there.`,
 	],
 	/** Returns the behaviours it shows. */
 	covers: ({ states }) => states.flatMap(({ covers }) => covers),

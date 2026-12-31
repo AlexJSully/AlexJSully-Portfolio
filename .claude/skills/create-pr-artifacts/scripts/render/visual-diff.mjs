@@ -79,8 +79,8 @@ const SELECT_PIN = escapeHtml(
  * @property {'desktop' | 'mobile'} size Which size.
  * @property {number} width Width in pixels.
  * @property {number} height Height in pixels.
- * @property {string} base Base screenshot as a data URI.
- * @property {string} head Head screenshot as a data URI.
+ * @property {string | null} base Base screenshot as a data URI, or `null` where the page has no room for the pictures of this size.
+ * @property {string | null} head Head screenshot as a data URI, or `null` with `base`.
  * @property {import('../lib/browser/compare-images.mjs').Region[]} regions What changed, largest first.
  * @property {string[]} names Name of the element in each pinned region.
  * @property {{ name: string, away: number }[]} [apart] The things of the scene that the steps leave at different places, and
@@ -179,14 +179,22 @@ function countChanges(views) {
 		.join(', ');
 }
 
-/** Says that a size shows no change, with a button for the size that does. */
-function renderUnchanged(size, views) {
-	const other = views.find(({ regions }) => regions.length > 0);
+/** Why a page can be without some of its pictures. */
+const NO_ROOM = 'because GitHub takes no larger page';
+
+/** Returns whether a size has pictures with a change on them. */
+const showsChange = ({ base, regions }) => base !== null && regions.length > 0;
+
+/** Says that a size shows no change, or that its pictures are left out, with a button for a size that shows one. */
+function renderUnchanged({ size, base, regions }, views) {
+	const other = views.find(showsChange);
+	const found = regions.length > 0 ? `${plural(regions.length, 'change')} on` : 'Nothing changed on';
+	const reason = base === null && regions.length > 0 ? ` Its pictures are left out, ${NO_ROOM}.` : '';
 	const button = other
 		? `<button type="button" class="press" onclick="${escapeHtml(`document.querySelector('[name=size][value=${other.size}]').checked=true`)}">Show ${SIZE_NAMES[other.size]}, with ${plural(other.regions.length, 'change')}</button>`
 		: '';
 
-	return `<div class="row unchanged"><p class="muted">Nothing changed on ${SIZE_NAMES[size]}.</p>${button}</div>`;
+	return `<div class="row unchanged"><p class="muted">${found} ${SIZE_NAMES[size]}.${reason}</p>${button}</div>`;
 }
 
 /** Says that the steps leave the view itself at different places, which no two pictures laid on each other can show. */
@@ -202,6 +210,10 @@ function renderApart({ apart = [], isBeyondShift }) {
 
 /** Renders one size of a state. */
 function renderView(pr, { title, summary, views }, view) {
+	if (view.base === null) {
+		return `<div class="size size--${view.size}">${renderUnchanged(view, views)}</div>`;
+	}
+
 	const { pins, list } = renderPins(view, summary);
 	const label = `${withoutBackticks(title)} on ${view.size}`;
 	// A quick pull on the curtain would otherwise start dragging the image, which lets go of the curtain.
@@ -217,7 +229,7 @@ function renderView(pr, { title, summary, views }, view) {
 		pins,
 	});
 
-	return `<div class="size size--${view.size}">${renderApart(view)}${comparison}${list || renderUnchanged(view.size, views)}</div>`;
+	return `<div class="size size--${view.size}">${renderApart(view)}${comparison}${list || renderUnchanged(view, views)}</div>`;
 }
 
 /** Gathers what the pages printed and requested on both commits. */
@@ -319,6 +331,10 @@ function limitsOf({ views }) {
 		limits.push({ text: `The page answered with status ${status} on ${where} that.`, isOfState: true });
 	}
 
+	for (const { size } of views.filter(({ base, regions }) => base === null && regions.length > 0)) {
+		limits.push({ text: `The pictures on ${SIZE_NAMES[size]} are left out, ${NO_ROOM}.`, isOfState: true });
+	}
+
 	for (const { size, unstable } of views) {
 		if (unstable > 0) {
 			limits.push({
@@ -386,7 +402,7 @@ function renderSizeChoice(states, preferred) {
 	const rules = states.flatMap((state, index) => [
 		...(states.length > 1 ? [`main${chosen(index)} .count:not(.count--${index + 1}){display:none}`] : []),
 		...state.views
-			.filter(({ regions }) => regions.length === 0)
+			.filter((view) => !showsChange(view))
 			.map(
 				({ size }) =>
 					`main${chosen(index)}${views.length > 1 ? `:has([name=size][value=${size}]:checked)` : ''} .pins-toggle{display:none}`,
@@ -394,7 +410,7 @@ function renderSizeChoice(states, preferred) {
 	]);
 
 	const changed = states
-		.map((state) => state.views.filter(({ regions }) => regions.length > 0).map(({ size }) => size))
+		.map((state) => state.views.filter(showsChange).map(({ size }) => size))
 		.find((sizes) => sizes.length > 0) ?? [preferred];
 
 	return {
