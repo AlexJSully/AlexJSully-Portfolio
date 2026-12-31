@@ -26,7 +26,7 @@ a.where{display:inline-block;font-size:13px;line-height:24px;overflow-wrap:anywh
 .link--github{--icon:${drawing(GITHUB)};--tint:light-dark(#000,#fff)}
 .link--web{--icon:${drawing(GLOBE)};--tint:light-dark(hsl(var(--hue) 60% 34%),hsl(var(--hue) 55% 72%))}
 .link--here{--icon:${drawing(HERE)};--tint:currentColor}
-.outside{margin-left:.4em;padding:0 5px;border-radius:4px;background:var(--attention);color:var(--on-attention);font-size:13px;font-weight:600;white-space:nowrap}
+.outside{margin-left:.4em;padding:0 5px;border-radius:4px;border:1px solid var(--edge);color:var(--muted);font-size:13px;font-weight:400;white-space:nowrap}
 dialog{max-width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);overflow:auto}
 dialog::backdrop{background:rgb(0 0 0/.5)}
 dialog:modal{overscroll-behavior:contain}

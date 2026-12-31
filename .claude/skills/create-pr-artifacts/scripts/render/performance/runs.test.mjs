@@ -43,6 +43,12 @@ describe('renderFigures', () => {
 		);
 	});
 
+	it('writes the numbers at both ends of its scale, which starts at zero', () => {
+		const html = renderFigures(GROUP, [series([50, 60, 70], [80, 90, 100])]);
+
+		assert.match(html, /<div class="scale"><span>0\u00a0ms<\/span><span>100\u00a0ms<\/span><\/div>/);
+	});
+
 	it('sets the whole program apart when it also reports figures of its own', () => {
 		const html = renderFigures(GROUP, [series([5], [4]), series([50], [40], { around: true })]);
 

@@ -73,11 +73,11 @@ describe('renderCodeTour', () => {
 		assert.match(removed, /Code this PR removes/);
 	});
 
-	it('says how long the tour is, and has every stop and the diagram open', () => {
+	it('is named after the pull request, says how long the tour is, and has every stop and the diagram open', () => {
 		const long = renderCodeTour(PULL, { ...TOUR, stops: [STOP, STOP, STOP] }, FILES);
 
-		assert.match(html, /<h1>Read this change in 1 stop<\/h1>/);
-		assert.match(long, /<h1>Read this change in 3 stops<\/h1>/);
+		assert.match(html, /<h1>Add search<\/h1>[\s\S]*>1 stop</);
+		assert.match(long, /<h1>Add search<\/h1>[\s\S]*>3 stops</);
 		assert.equal(long.match(/<details class="stop" id="stop-\d" open>/g).length, 3);
 		assert.match(long, /<details class="part" open><summary><h2>Search<\/h2><\/summary>/);
 	});
@@ -107,6 +107,13 @@ describe('renderCodeTour', () => {
 		}
 	});
 
+	it('names the stop that each of its controls belongs to', () => {
+		const long = renderCodeTour(PULL, { ...TOUR, stops: [STOP, STOP] }, FILES);
+
+		assert.match(long, /id="done-2">Reviewed<span class="sr">, stop 2<\/span>/);
+		assert.match(long, /aria-label="Next stop, 2" data-go="stop-2">Next stop</);
+	});
+
 	it('keeps the coloured words of a line on that line', async () => {
 		const wanted = [];
 
@@ -126,6 +133,24 @@ describe('renderCodeTour', () => {
 
 			assert.match(coloured, /<span class="hl-ke">if<\/span>/);
 			assert.deepEqual(await heights(coloured), await heights(html));
+		} finally {
+			await browser.close();
+		}
+	});
+
+	it('marks a changed line where the system sets the colours', async () => {
+		const browser = await openTestBrowser();
+
+		try {
+			const page = await browser.newPage({ forcedColors: 'active' });
+
+			await mountAsGitHub(page, html);
+
+			const [changed, kept] = await page
+				.locator('[data-line]')
+				.evaluateAll((lines) => lines.map((line) => getComputedStyle(line).borderLeftColor));
+
+			assert.notEqual(changed, kept);
 		} finally {
 			await browser.close();
 		}

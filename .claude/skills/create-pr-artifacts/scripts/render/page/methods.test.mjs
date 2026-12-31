@@ -73,7 +73,7 @@ describe('describeCheck', () => {
 
 		assert.match(
 			text,
-			/^Scripts found the words of 2 sources in the commits, in the pull request or in documentation\. The AI model Model 1 compared 4 statements with/,
+			/^Scripts found the words of 2 sources for this change in the commits, in the pull request or in documentation\. The AI model Model 1 compared 4 statements with/,
 		);
 		assert.match(text, /in a session that, by its own account, had not seen how the page was written\./);
 		assert.match(text, /a statement can still be wrong/);

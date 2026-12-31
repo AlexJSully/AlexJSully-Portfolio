@@ -5,7 +5,7 @@ import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { assertClear } from '../../test-support/contrast.mjs';
 import { AS_GIVEN, PRINTED, drawWithData, recordedOf } from '../../test-support/flow.mjs';
 import { ARCHITECTURE } from '../../test-support/forms.mjs';
-import { PULL } from '../../test-support/pull-request.mjs';
+import { PULL, mainOf } from '../../test-support/pull-request.mjs';
 import { renderArchitecture } from './architecture.mjs';
 
 const DATA = {
@@ -17,7 +17,6 @@ const DATA = {
 			{ id: 'b', label: 'Inline search', shape: 'function', kind: 'removed' },
 		],
 		edges: [{ from: 'a', to: 'b' }],
-		points: ['Runs on `main` thread'],
 	},
 	after: {
 		nodes: [
@@ -25,8 +24,9 @@ const DATA = {
 			{ id: 'b', label: 'Worker', shape: 'process', kind: 'new' },
 		],
 		edges: [{ from: 'a', to: 'b' }],
-		points: [],
 	},
+	result: { before: 'Runs on `main` thread', after: 'The page goes on.' },
+	data: { skip: 'It stores nothing.' },
 	walk: [
 		{ title: 'Ask', from: 'a', to: 'b', before: 'Waits.', after: 'Goes on.' },
 		{ title: 'Answer', from: 'b', to: 'a', before: 'Returns.', after: 'Returns.' },
@@ -40,7 +40,8 @@ describe('renderArchitecture', () => {
 
 	it('compares before with after, each with its own arrow heads', () => {
 		assert.match(html, /shot--before">.*id="parts-before-tip".*shot--after">.*id="parts-after-tip"/);
-		assert.match(html, /value="split" autocomplete="off" checked/);
+		assert.match(html, /class="compare compare--apart"/);
+		assert.doesNotMatch(mainOf(html), /Curtain|Onion|type="range"/);
 		assert.match(html, /Runs on <code translate="no">main<\/code> thread/);
 	});
 
@@ -50,10 +51,31 @@ describe('renderArchitecture', () => {
 		assert.match(html, /Removed or replaced by this PR/);
 	});
 
-	it('opens with what holds before and after, ahead of the diagram, and lists what changes beside it', () => {
+	it('opens with what differs in each part and in the end, ahead of the diagram', () => {
 		assert.match(
 			html,
-			/<h2>What is different<\/h2>[\s\S]*<h3>Before<\/h3>[\s\S]*How the parts connect[\s\S]*<h3>What changes<\/h3>/,
+			/<h2>What is different<\/h2>[\s\S]*Inline search → Worker[\s\S]*What comes out in the end[\s\S]*<h2>How the parts connect<\/h2>/,
+		);
+	});
+
+	it('says why it shows no data', () => {
+		assert.match(
+			html,
+			/<h2>About the data<\/h2>[\s\S]*There is no diagram of the data\.<\/strong> It stores nothing\./,
+		);
+		assert.match(renderArchitecture(PULL, ARCHITECTURE), /No record was followed/);
+		assert.ok(!drawWithData().includes('About the data'));
+	});
+
+	it('draws a changed part plain before the change, and with its colour and its mark after it', () => {
+		const [, before, after] = renderArchitecture(PULL, ARCHITECTURE).split(/id="parts-(?:before|after)-tip"/);
+
+		assert.match(before, /class="box box--context n0"/);
+		assert.ok(!before.includes('Changed by this'));
+		assert.match(before, /class="differs"[^>]*>Sends a name\./);
+		assert.match(
+			after,
+			/class="box box--changed n0"[\s\S]*class="differs"[^>]*>Sends an address\.[\s\S]*Changed by this/,
 		);
 	});
 
@@ -173,20 +195,24 @@ describe('the page in use', () => {
 			['', ', step 1 of 2', ', step 2 of 2'].map((step) => `Record ${record} of 2${step}`),
 		);
 
-		for (const stop of stops) {
-			assert.equal(await at(), stop);
+		const ends = async () => [await back.getAttribute('aria-disabled'), await next.getAttribute('aria-disabled')];
+
+		assert.deepEqual(await ends(), ['true', 'false']);
+
+		for (const stop of stops.slice(1)) {
 			await next.click();
+			assert.equal(await at(), stop);
 		}
 
-		assert.equal(await at(), stops.at(-1));
+		assert.deepEqual(await ends(), ['false', 'true']);
 		assert.match((await shown('data')).join(), /Step 2 of 2/);
 
-		for (const stop of stops.toReversed()) {
-			assert.equal(await at(), stop);
+		for (const stop of stops.toReversed().slice(1)) {
 			await back.click();
+			assert.equal(await at(), stop);
 		}
 
-		assert.equal(await at(), stops[0]);
+		assert.deepEqual(await ends(), ['true', 'false']);
 		assert.ok(await page.locator('#data-none').isChecked());
 		assert.deepEqual(await shown('data'), []);
 		assert.deepEqual(await shown('parts'), []);
@@ -256,7 +282,7 @@ describe('the page in use', () => {
 
 		for (const letGo of [
 			() => page.locator('.focus:has([name=parts]) .shot--after .n0').click(),
-			() => pick('parts-2'),
+			() => page.locator('#parts-2').evaluate((radio) => radio.click()),
 			() => pick('parts-none'),
 		]) {
 			await pick('parts-none');
@@ -309,7 +335,6 @@ describe('the page in use', () => {
 				marks: Array.from({ length: 6 }, (_, line) => ({ text: `${id}${line}: 1` })),
 			})),
 			edges: ids.slice(1).map((id, index) => ({ from: ids[index], to: id, label: 'data' })),
-			points: [],
 		};
 		const walk = side.edges.map(({ from, to }, index) => ({
 			title: `Step to ${to}`,
@@ -378,7 +403,7 @@ describe('the page in use', () => {
 			}
 		});
 
-		it(`keeps only the bar in view, which covers nothing that is picked, and shows the start of its text, at ${width} by ${height}`, async () => {
+		it(`keeps only the bar in view, which covers nothing that is picked, and shows its text, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
 			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
@@ -406,104 +431,88 @@ describe('the page in use', () => {
 			assert.deepEqual(sticky, []);
 			assert.equal(bar, 50);
 			assert.ok(frame.top >= bar && frame.height >= height / 2, `the diagram has ${frame.height} of ${height}`);
-			assert.ok(text.bottom < height, `the text starts at ${text.top} of ${height}`);
+			assert.ok(text.top >= bar && text.bottom < height / 2, `the text starts at ${text.top} of ${height}`);
+			assert.ok(frame.bottom <= height, `the diagram ends at ${frame.bottom} of ${height}`);
 			assert.equal(
 				await viewer.locator('.at').evaluate((at) => getComputedStyle(at, '::before').content),
 				'"1 of 8"',
 			);
 		});
 
-		it(`keeps the buttons above the text and in one place, whatever is picked, at ${width} by ${height}`, async () => {
+		it(`keeps the diagram and its buttons in one place, whatever is picked, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
 			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
 			for (const view of ['parts', 'data']) {
-				const { places, texts, above } = await page.locator(`.focus:has([name=${view}])`).evaluate((focus) => {
+				const { places, texts } = await page.locator(`.focus:has([name=${view}])`).evaluate((focus) => {
 					const topOf = (element) => element.getBoundingClientRect().top + scrollY;
 					const shown = (selector) =>
 						[...focus.querySelectorAll(selector)].filter((item) => item.checkVisibility());
-					const labels = () => shown('.lists label');
-					const picks = labels().map((label) => label.querySelector('input'));
-					const seen = { places: new Set(), texts: new Set(), above: true };
+					const seen = { places: new Set(), texts: new Set() };
 
-					for (const pick of picks) {
-						pick.click();
+					focus.querySelector('.lists details').open = true;
 
-						const text = focus.querySelector('.abouts').getBoundingClientRect();
-
-						seen.places.add(labels().map(topOf).join());
+					for (const label of shown('.lists label')) {
+						label.querySelector('input').click();
+						seen.places.add(['.compare', '.lists label'].flatMap(shown).map(topOf).join());
 						seen.texts.add(shown('.about')[0].getBoundingClientRect().height);
-						seen.above &&= labels().every((label) => label.getBoundingClientRect().bottom <= text.top);
 					}
 
-					return { places: seen.places.size, texts: seen.texts.size, above: seen.above };
+					return { places: seen.places.size, texts: seen.texts.size };
 				});
 
 				assert.ok(texts > 1, `${view}: every text is as long as the others, so nothing could move`);
-				assert.equal(places, 1, `${view}: the buttons moved`);
-				assert.ok(above, `${view}: a button is not above the text`);
+				assert.equal(places, 1, `${view}: something moved`);
 			}
 		});
 
-		it(`gives a text only the room that it needs, unless it is beside the diagram, at ${width} by ${height}`, async () => {
+		it(`has the text right above the diagram, or beside it and as tall, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
 			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
-			const focus = page.locator('.focus').first();
-			const measure = () =>
-				focus.evaluate((element) => {
-					const [frame, text, about] = ['.compare', '.abouts', '.about--1'].map((selector) =>
-						element.querySelector(selector).getBoundingClientRect(),
-					);
+			const [frame, text] = await page
+				.locator('.focus')
+				.first()
+				.evaluate((focus) =>
+					['.compare', '.abouts'].map((selector) => {
+						const { left, right, top, bottom } = focus.querySelector(selector).getBoundingClientRect();
 
-					return {
-						isBeside: text.left > frame.right,
-						frame: frame.height,
-						text: text.height,
-						about: about.height,
-					};
-				});
+						return { left, right, top, bottom };
+					}),
+				);
 
-			await page.locator('#parts-1').evaluate((radio) => radio.click());
-
-			const { isBeside, frame, text, about } = await measure();
-
-			assert.equal(isBeside, width > 1400);
-			assert.equal(text, isBeside ? frame : about);
+			if (width > 1400) {
+				assert.ok(text.left > frame.right);
+				assert.deepEqual([text.top, text.bottom], [frame.top, frame.bottom]);
+			} else {
+				assert.equal(frame.top - text.bottom, 14);
+			}
 		});
 
-		it(`keeps the ways to compare in view at the end of each diagram, and changes that one alone, at ${width} by ${height}`, async () => {
+		it(`keeps the bar in view at the end of each diagram, and changes that one alone, at ${width} by ${height}`, async () => {
 			await page.setViewportSize({ width, height });
 			await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
 			const [parts, data] = await page.locator('.viewer').all();
-			const areasOf = (viewer) =>
-				viewer.locator('.panes').evaluate((panes) => getComputedStyle(panes).gridTemplateAreas);
-			const before = await areasOf(parts);
 
 			await data.locator('.compare').evaluate((element) => element.scrollIntoView({ block: 'end' }));
+			assert.ok(
+				await data.locator('.move--next').evaluate((element) => {
+					const { left, width: wide, top, height: high } = element.getBoundingClientRect();
 
-			for (const name of ['Curtain', 'Onion skin', 'Split']) {
-				const label = data.locator('.tools label', { hasText: name });
-
-				assert.ok(
-					await label.evaluate((element) => {
-						const { left, width: wide, top, height: high } = element.getBoundingClientRect();
-
-						return element.contains(document.elementFromPoint(left + wide / 2, top + high / 2));
-					}),
-					`${name} is covered or out of view`,
-				);
-				await label.click();
-			}
-
-			await data.locator('.tools label', { hasText: 'Curtain' }).click();
-			assert.equal(await areasOf(parts), before);
-			assert.notEqual(await areasOf(data), before);
+					return element.contains(document.elementFromPoint(left + wide / 2, top + high / 2));
+				}),
+				'Next is covered or out of view',
+			);
+			await data.locator('.tools label', { hasText: 'Text' }).click();
+			assert.deepEqual(
+				[await parts.locator('.focus').isVisible(), await data.locator('.focus').isVisible()],
+				[true, false],
+			);
 		});
 	}
 
-	it('leaves room under a diagram for the buttons wherever they are there, and no more where they are above it', async () => {
+	it('leaves room in the window for the text above a diagram, and more for the diagram where the text is beside it', async () => {
 		await page.setViewportSize({ width: 1000, height: 900 });
 		await mountAsGitHub(page, drawWithData(TALL, AS_GIVEN));
 
@@ -522,15 +531,15 @@ describe('the page in use', () => {
 
 					return {
 						isBeside: text.left > frame.right,
-						isAbove: lists.bottom <= frame.top,
+						isBelow: lists.top >= frame.bottom,
 						height: frame.height,
 					};
 				}),
 			);
 
-			for (const { isBeside, isAbove, height } of frames) {
-				assert.equal(isAbove, isBeside, `the buttons at ${width}`);
-				assert.equal(height, isBeside ? 680 : 550, `the diagram at ${width}`);
+			for (const { isBeside, isBelow, height } of frames) {
+				assert.ok(isBelow, `the buttons at ${width}`);
+				assert.equal(height, isBeside ? 750 : 624, `the diagram at ${width}`);
 				seen.add(isBeside);
 			}
 		}
@@ -538,9 +547,51 @@ describe('the page in use', () => {
 		assert.equal(seen.size, 2, 'the text is on one side only at every width');
 	});
 
+	it('opens a diagram where all of it is in view at 80% or more, and says that there is more where it is not', async () => {
+		const cut = ({ nodes, edges }) => ({ nodes: nodes.slice(0, 3), edges: edges.slice(0, 2) });
+		const shorter = {
+			...ARCHITECTURE,
+			before: cut(TALL.before),
+			after: cut(TALL.after),
+			walk: TALL.walk.slice(0, 2).map(({ dataStep: _dataStep, ...step }) => step),
+		};
+
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await mountAsGitHub(page, drawWithData(shorter));
+
+		const focus = page.locator('.focus:has([name=parts])');
+		const full = await focus
+			.locator('.drawing')
+			.first()
+			.evaluate((drawing) => drawing.viewBox.baseVal.height);
+		const seen = new Set();
+
+		for (let height = 320; height <= 900; height += 10) {
+			await page.setViewportSize({ width: 1440, height });
+
+			const { size, isAll, isTold } = await focus.evaluate((element) => {
+				const frame = element.querySelector('.compare-view');
+				const drawing = element.querySelector('.drawing');
+
+				return {
+					size: drawing.getBoundingClientRect().height,
+					isAll: frame.scrollHeight <= frame.clientHeight + 1,
+					isTold: element.querySelector('.more').checkVisibility(),
+				};
+			});
+			const share = Math.round((100 * size) / full);
+
+			assert.ok(share >= 80, `${share}% at ${height}`);
+			assert.equal(isTold, !isAll, `at ${height}, with ${share}%`);
+			seen.add(isAll ? share : 'more');
+		}
+
+		assert.ok(seen.has(100) && seen.has(80) && seen.has('more'), [...seen].join());
+	});
+
 	/** An architecture whose parts take much room beside each other. */
-	const WIDE = (() => {
-		const wide = ['c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ id, label: id, shape: 'module', kind: 'context' }));
+	const spreadOver = (ids) => {
+		const wide = ids.map((id) => ({ id, label: id, shape: 'module', kind: 'context' }));
 		const spread = (side) => ({
 			...side,
 			nodes: [...side.nodes, ...wide],
@@ -548,7 +599,39 @@ describe('the page in use', () => {
 		});
 
 		return { ...ARCHITECTURE, before: spread(ARCHITECTURE.before), after: spread(ARCHITECTURE.after) };
-	})();
+	};
+	const WIDE = spreadOver(['c', 'd', 'e', 'f', 'g', 'h']);
+
+	it('makes both sides smaller before it puts one above the other', async () => {
+		await page.setViewportSize({ width: 1000, height: 1200 });
+		await mountAsGitHub(page, drawWithData(spreadOver(['c', 'd'])));
+
+		const focus = page.locator('.focus:has([name=parts])');
+		const seen = new Set();
+
+		for (let width = 700; width <= 1900; width += 25) {
+			await page.setViewportSize({ width, height: 1200 });
+
+			const { isStacked, share, isWide } = await focus.evaluate((element) => {
+				const [before, after] = [...element.querySelectorAll('.drawing')].map((drawing) =>
+					drawing.getBoundingClientRect(),
+				);
+				const frame = element.querySelector('.compare-view');
+				const full = element.querySelector('.drawing').viewBox.baseVal.width;
+
+				return {
+					isStacked: after.top > before.top,
+					share: Math.round((100 * before.width) / full),
+					isWide: frame.scrollWidth > frame.clientWidth + 1,
+				};
+			});
+
+			assert.ok(isStacked ? share === 100 : share >= 75 && !isWide, `${share}% at ${width}`);
+			seen.add(isStacked ? 'stacked' : share);
+		}
+
+		assert.ok(seen.has('stacked') && seen.size > 2, [...seen].join());
+	});
 
 	it('puts before and after side by side wherever a diagram has the room, whatever the other one needs', async () => {
 		const tops = (view) =>
@@ -693,13 +776,37 @@ describe('the page in use', () => {
 	}
 
 	it('works from the keyboard', async () => {
+		await page.locator('.viewer:has([name=parts]) .tools').evaluate((bar) => bar.scrollIntoView());
 		await page.locator('#parts-none').focus();
 		await page.keyboard.press('ArrowRight');
-		assert.equal((await shown('parts')).length, 1);
+		assert.match((await shown('parts')).join(), /^Step 1 of /);
 	});
 });
 
 describe('what stands on the page', () => {
+	it('keeps the colours of its keys where the system sets the colours', async () => {
+		const browser = await openTestBrowser();
+
+		try {
+			const page = await browser.newPage({ forcedColors: 'active' });
+
+			await mountAsGitHub(page, renderArchitecture(PULL, DATA));
+
+			const [added, removed] = await Promise.all(
+				['.key--new', '.key--removed'].map((selector) =>
+					page
+						.locator(selector)
+						.first()
+						.evaluate((key) => getComputedStyle(key).borderLeftColor),
+				),
+			);
+
+			assert.notEqual(added, removed);
+		} finally {
+			await browser.close();
+		}
+	});
+
 	it('can be seen by everyone, in both themes, in any look, and in every state of its controls', () =>
 		assertClear(drawWithData(), (page) => page.getByRole('button', { name: /^Next/ }).first().click()));
 

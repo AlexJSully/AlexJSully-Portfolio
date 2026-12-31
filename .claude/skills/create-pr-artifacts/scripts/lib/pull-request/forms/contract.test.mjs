@@ -20,6 +20,9 @@ const PATCH = `@@ -1,3 +1,3 @@
 +export function loadGuide(path: string) {}
  export function save() {}`;
 
+/** A command that holds what a caller has in their code. */
+const runs = (code) => ({ command: `node use.mjs ${code}` });
+
 const at = (name, signature, line) => ({ name, signature, file: 'api.ts', lines: [line, line] });
 
 const OPTION = {
@@ -29,7 +32,10 @@ const OPTION = {
 	find: 'format',
 	use: '',
 	calls: { before: "detect(path, { format: 'a' })", after: 'detect(path)' },
+	affects: 'Callers that give a format.[^code]',
+	action: 'Leave the format out.[^code]',
 	ifNothing: 'It is not a parameter any more.',
+	outcome: { unchanged: runs('format'), edited: runs('') },
 	what: 'Named the format.',
 	before: at('format', 'format?: string', 1),
 };
@@ -38,6 +44,7 @@ const RENAMED = {
 	find: 'load',
 	use: 'loadGuide',
 	calls: { before: "load('a')", after: "loadGuide('a')" },
+	outcome: { unchanged: runs('load'), edited: runs('loadGuide') },
 	before: at('load', 'load(path: string)', 2),
 	after: at('loadGuide', 'loadGuide(path: string)', 2),
 };
@@ -45,13 +52,18 @@ const RENAMED = {
 const RESULT = {
 	...OPTION,
 	notice: 'result',
+	impact: 'behaviour',
 	find: 'save()',
 	use: undefined,
 	calls: { before: 'save()' },
+	outcome: { unchanged: runs('save()') },
 	before: at('save', 'save()', 3),
 	after: at('save', 'save()', 3),
 };
 const SAFE = { covers: ['read'], where: 'Files', notice: 'safe', what: 'Reads a guide.' };
+
+/** An entry whose code nobody can run here. */
+const NOT_RUN = { outcome: { notRun: 'It needs a server of its own.' } };
 
 /** Contracts that are no function: what each is, its file, its line on both commits, and what a caller writes. */
 const OTHER_KINDS = [
@@ -187,7 +199,13 @@ describe('contract', () => {
 			files: [{ path: 'lib/new.ts', previousPath: 'api.ts', status: 'renamed', patch }],
 			getFile: async (side, path) => (side === 'base' ? FILES[`base:${path}`] : contents[path]) ?? null,
 		});
-		const gone = { ...RENAMED, after: undefined, use: undefined, calls: { before: "load('a')", after: '' } };
+		const gone = {
+			...RENAMED,
+			after: undefined,
+			use: undefined,
+			calls: { before: "load('a')", after: '' },
+			outcome: { unchanged: runs('load'), edited: runs('') },
+		};
 
 		await assertProblem(
 			gone,
@@ -195,7 +213,13 @@ describe('contract', () => {
 			moved({ 'lib/new.ts': FILES['base:api.ts'] }, ''),
 		);
 		await assertProblem(
-			{ ...gone, before: at('save', 'save()', 3), find: 'save', calls: { before: 'save()', after: '' } },
+			{
+				...gone,
+				...NOT_RUN,
+				before: at('save', 'save()', 3),
+				find: 'save',
+				calls: { before: 'save()', after: '' },
+			},
 			/before: "save" is not on a line there that the pull request removes/,
 			moved({ 'lib/new.ts': FILES['head:api.ts'] }, PATCH),
 		);
@@ -236,8 +260,8 @@ describe('contract', () => {
 
 	it('asks for the code of a caller before and after, and for what then happens, unless it is safe', async () => {
 		for (const notice of ['silent', 'run', 'build']) {
-			for (const field of ['find', 'ifNothing']) {
-				await assertProblem({ ...OPTION, notice, [field]: '' }, new RegExp(`${field}: needs text`));
+			for (const field of ['find', 'affects', 'action', 'ifNothing']) {
+				await assertProblem({ ...OPTION, ...NOT_RUN, notice, [field]: '' }, new RegExp(`${field}: needs text`));
 			}
 
 			await assertProblem({ ...OPTION, notice, calls: undefined }, /calls\.before: needs text/);
@@ -256,7 +280,7 @@ describe('contract', () => {
 	});
 
 	it('refuses code that does not show the edit', async () => {
-		const edited = (before, after, more) => ({ ...RENAMED, calls: { before, after }, ...more });
+		const edited = (before, after, more) => ({ ...RENAMED, ...NOT_RUN, calls: { before, after }, ...more });
 
 		await assertProblem(edited("read('a')", "loadGuide('a')"), /find: "load" does not stand in `calls\.before`/);
 		await assertProblem(edited("load('a')", "load(loadGuide('a'))"), /find: "load" is still in `calls\.after`/);
@@ -269,7 +293,7 @@ describe('contract', () => {
 	});
 
 	it('refuses a replacement that the head commit does not have, however it is spelled there', async () => {
-		const using = (use) => ({ ...RENAMED, use, calls: { before: "load('a')", after: `${use}('a')` } });
+		const using = (use) => ({ ...RENAMED, ...NOT_RUN, use, calls: { before: "load('a')", after: `${use}('a')` } });
 
 		await assertProblem(using('loadGiude'), /use: holds loadGiude, which the head commit does not have/);
 		assert.deepEqual(await problemsOf([using('load_guide')]), []);
@@ -284,9 +308,48 @@ describe('contract', () => {
 		);
 	});
 
+	it('asks of a result that differs whether it breaks anyone, who that is, and what to do', async () => {
+		for (const field of ['affects', 'action']) {
+			await assertProblem({ ...RESULT, [field]: undefined }, new RegExp(`${field}: needs text`));
+			await assertProblem({ ...RESULT, [field]: 'Everyone.' }, new RegExp(`${field}: ends without a source`));
+		}
+
+		for (const impact of [undefined, 'silent']) {
+			await assertProblem({ ...RESULT, impact }, /impact: must be one of breaking, behaviour, improvement/);
+		}
+
+		await assertProblem({ ...OPTION, impact: 'improvement' }, /impact: is `breaking` when code has to change/);
+		assert.deepEqual(await problemsOf([{ ...OPTION, impact: 'breaking' }]), []);
+	});
+
+	it('asks how to record what comes out, or why nothing can run it', async () => {
+		await assertProblem({ ...RESULT, outcome: undefined }, /outcome: is missing/);
+		assert.deepEqual(await problemsOf([{ ...RESULT, ...NOT_RUN }]), []);
+	});
+
+	it('checks the services and the files that the code of a caller needs', async () => {
+		const check = new Checker();
+		const form = { summary: 'x.[^code]', services: [{ name: '' }], files: [{ path: '/a', text: '' }] };
+
+		await contract.check(check, { ...form, entries: [OPTION] }, 'contract', {
+			files: [{ path: 'api.ts', status: 'modified', patch: PATCH }],
+			getFile: async (side, path) => FILES[`${side}:${path}`] ?? null,
+			behaviours: ['read'],
+		});
+		assert.ok(check.problems.some((problem) => problem.startsWith('contract.services[0].name')));
+		assert.ok(check.problems.some((problem) => problem.startsWith('contract.files[0].path')));
+	});
+
 	it('refuses the same result for something that is gone, and another use for the same call', async () => {
 		await assertProblem(
-			{ ...RENAMED, notice: 'result', use: undefined, calls: { before: "load('a')" } },
+			{
+				...RENAMED,
+				notice: 'result',
+				impact: 'behaviour',
+				use: undefined,
+				calls: { before: "load('a')" },
+				outcome: { unchanged: runs('load') },
+			},
 			/notice: "load" is gone/,
 		);
 		await assertProblem({ ...RESULT, use: 'save()' }, /use: is for code that has to change/);
@@ -298,7 +361,6 @@ describe('contract', () => {
 		assert.equal(problems.length, 2);
 		assert.match(problems[0], /effect: is not a known field; the fields are .*notice, find, use/);
 		assert.match(problems[1], /notice: must be one of silent, run, build, result, safe/);
-		await assertProblem({ ...OPTION, action: 'Leave out the format' }, /action: is not a known field/);
 	});
 
 	it('wants an entry for each thing that the change names, and nothing that is unknown', async () => {
@@ -313,7 +375,7 @@ describe('contract', () => {
 	for (const [kind, file, removed, added, entry] of OTHER_KINDS) {
 		it(`takes ${kind}, and refuses it once its new code does not have the replacement`, async () => {
 			const definition = (line) => ({ name: line, signature: line, file, lines: [1, 1] });
-			const whole = { ...OPTION, ...entry, before: definition(removed), after: definition(added) };
+			const whole = { ...OPTION, ...NOT_RUN, ...entry, before: definition(removed), after: definition(added) };
 			const more = {
 				files: [{ path: file, status: 'modified', patch: `@@ -1 +1 @@\n-${removed}\n+${added}` }],
 				getFile: async (side, path) => (path === file ? { base: removed, head: added }[side] : null),
@@ -332,6 +394,7 @@ describe('contract', () => {
 		const more = { files: [], getFile: async (side, path) => files[`${side}:${path}`] ?? null };
 		const gone = (name, line) => ({
 			...OPTION,
+			...NOT_RUN,
 			find: name,
 			calls: { before: `x ${name} y`, after: 'x y' },
 			before: { name, signature: name, file: 'cli.md', lines: [line, line] },

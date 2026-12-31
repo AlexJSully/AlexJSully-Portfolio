@@ -99,7 +99,7 @@ describe('renderDemo', () => {
 		assert.match(text, /that<sup>\[2\]\([^)]*\)<\/sup><sup>3<\/sup>\. It is `a\[\^retry\]`<sup>\[1\]/);
 		assert.match(
 			text,
-			/### 3 sources\n\n1\. \[src\/retry\.ts, line 12\]\(.*\): `` const LIMIT = 3; ``\n2\. .*The author says this: "A failed call is tried again\."\n3\. \[Example documentation\]\(https:\/\/docs\.example\.com\/retry\) \(external: not checked, and may be dangerous\)\n/,
+			/### 3 sources for this change\n\n1\. \[src\/retry\.ts, line 12\]\(.*\): `` const LIMIT = 3; ``\n2\. .*The author says this: "A failed call is tried again\."\n3\. \[Example documentation\]\(https:\/\/docs\.example\.com\/retry\) \(external: not checked, and may be dangerous\)\n/,
 		);
 		assert.match(draw({ summary: 'See [^unknown].' }), /See \\\[\^unknown\\\]\./);
 	});

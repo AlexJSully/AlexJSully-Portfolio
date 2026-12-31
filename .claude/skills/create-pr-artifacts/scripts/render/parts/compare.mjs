@@ -10,13 +10,26 @@ const REACH = 22;
 /** Height of the row with the names of both sides in pixels. */
 export const NAMES_HEIGHT = 30;
 
+/** Where the curtain and the fade stand at first, in percent. */
+const MIDDLE = 50;
+
 const MODES = { curtain: 'Curtain', split: 'Split', onion: 'Onion' };
 
 /** What the page of a phone has no room for in the name of a way to compare. */
 const MORE_NAMES = { onion: '<span class="wide"> skin</span>' };
 
-/** Selects the viewer in which a way to compare is chosen. */
-const shownAs = (mode) => `.viewer:has([name^=mode][value=${mode}]:checked)`;
+/** The class of a comparison that never puts one side over the other. */
+const APART = 'compare--apart';
+
+/** Selects the viewer in which a way to compare is chosen, or which has only that one. */
+const shownAs = (mode) => {
+	const chosen = `:has([name^=mode][value=${mode}]:checked)`;
+
+	return `.viewer${mode === 'split' ? `:is(${chosen},:has(.${APART}))` : chosen}`;
+};
+
+/** Height in pixels of the row that says that there is more below. */
+const MORE_HEIGHT = 26;
 
 const THUMB = `appearance:none;box-sizing:border-box;width:${REACH * 2}px;height:100%;border:0;border-radius:0;background:none;pointer-events:auto;cursor:ew-resize;touch-action:pan-y`;
 
@@ -32,7 +45,7 @@ const CHOICES_STYLE = `
 `;
 
 const STYLE = `
-.compare{display:flex;flex-direction:column;container-type:inline-size;--split:50%;--fade:50%;border:1px solid var(--line);border-radius:10px;overflow:hidden;isolation:isolate;background:var(--inset)}
+.compare{display:flex;flex-direction:column;container-type:inline-size;--split:${MIDDLE}%;--fade:${MIDDLE}%;border:1px solid var(--line);border-radius:10px;overflow:hidden;isolation:isolate;background:var(--inset)}
 .compare-view{flex:1 0 auto;overflow-x:auto}
 .panes{display:grid;min-height:100%;grid-template:"before-name after-name" ${NAMES_HEIGHT}px "picture picture" auto/minmax(min-content,1fr) minmax(min-content,1fr)}
 .side-name{position:sticky;top:0;z-index:2;align-self:start;box-sizing:border-box;margin:0;height:${NAMES_HEIGHT}px;padding:5px 12px;overflow:clip;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--inset);font-size:13px;font-weight:600}
@@ -40,7 +53,9 @@ const STYLE = `
 .side-name--before{grid-area:before-name-start/before-name-start/picture-end/before-name-end}
 .side-name--after{grid-area:after-name-start/after-name-start/picture-end/after-name-end;text-align:right}
 .cue{display:none;grid-area:before-name-start/before-name-start/cue-end/cue-end;align-self:end;position:sticky;bottom:0;z-index:2;margin:0;padding:3px 12px;border-block:1px solid var(--line);background:var(--inset);color:var(--muted);font-size:13px;font-weight:600}
-.cue span{position:sticky;inset-inline:12px}
+.cue span,.more span{position:sticky;inset-inline:12px}
+.more{display:var(--more,none);position:sticky;bottom:0;z-index:2;box-sizing:border-box;height:${MORE_HEIGHT}px;margin:-${MORE_HEIGHT}px 0 0;padding:2px 12px;border-top:1px solid var(--line);background:var(--inset);color:var(--muted);font-size:13px;font-weight:600}
+.ended>.more,.viewer[style*="--zoom"] .more{display:none}
 .shot,.pins,.handle{grid-area:picture;min-width:0}
 .shot{background:var(--card)}
 .shot--after{clip-path:inset(0 0 0 var(--split))}
@@ -59,8 +74,10 @@ const STYLE = `
 .bar input{flex:1 1 110px;min-width:0;margin:0;cursor:ew-resize}
 .bar button{font:inherit;font-weight:600;color:var(--fg);background:var(--card);border:1px solid var(--edge);border-radius:6px;padding:3px 9px;cursor:pointer}
 .bar button:hover{border-color:var(--accent);background:var(--accent-bg)}
-.bar button:active{background:var(--accent-bg)}
+.bar button:is(:active,[aria-pressed=true]){background:var(--accent-bg)}
+.bar button[aria-pressed=true]{border-color:var(--accent)}
 .bar--fade{display:none}
+@media (forced-colors:active){.line{background:Highlight}}
 ${shownAs('split')} :is(.handle,.bar){display:none}
 ${shownAs('split')} .panes{grid-template-areas:"before-name after-name" "before after";column-gap:12px}
 ${shownAs('split')} .side-name--before{grid-row-end:before-end}
@@ -92,10 +109,15 @@ export function stackStyle(stackBelow, scope = '') {
  */
 export const compareStyle = () => VIEWER_STYLE + CHOICES_STYLE + STYLE + stackStyle(560);
 
-/** Returns an inline handler that moves a comparison to `value`, a script expression from 0 to 100. */
+/**
+ * Returns an inline handler that moves a comparison to `value`, a script expression from 0 to 100, says in words how much of
+ * each side is shown, and marks the button that stands for it.
+ */
 function moveTo(property, control, value) {
+	const shares = control === 'wipe' ? 'r,100-r' : '100-r,r';
+
 	return escapeHtml(
-		`var c=this.closest('.compare'),v=${value};c.style.setProperty('${property}',v+'%');c.querySelectorAll('.${control}').forEach(function(i){if(i!==this)i.value=v},this)`,
+		`var c=this.closest('.compare'),v=${value},r=Math.round(v),s=[${shares}];c.style.setProperty('${property}',v+'%');c.querySelectorAll('.${control}').forEach(function(i){if(i!==this)i.value=v;i.setAttribute('aria-valuetext',s[0]+'% before, '+s[1]+'% after')},this);c.querySelectorAll('.bar--${control} button').forEach(function(b){b.setAttribute('aria-pressed',String(b.value==v))})`,
 	);
 }
 
@@ -103,10 +125,10 @@ function moveTo(property, control, value) {
 function renderBar(control, property, label, stops) {
 	const buttons = stops.map(
 		([name, value]) =>
-			`<button type="button" onclick="${moveTo(property, control, value)}">${escapeHtml(name)}</button>`,
+			`<button type="button" value="${value}" aria-pressed="${value === MIDDLE}" onclick="${moveTo(property, control, value)}">${escapeHtml(name)}</button>`,
 	);
 
-	return `<div class="bar bar--${control}"><input class="${control}" type="range" value="50" autocomplete="off" aria-label="${escapeHtml(label)}" oninput="${moveTo(property, control, 'this.value')}">${buttons.join('')}</div>`;
+	return `<div class="bar bar--${control}"><input class="${control}" type="range" value="${MIDDLE}" autocomplete="off" aria-label="${escapeHtml(label)}" aria-valuetext="${MIDDLE}% before, ${MIDDLE}% after" oninput="${moveTo(property, control, 'this.value')}">${buttons.join('')}</div>`;
 }
 
 /**
@@ -148,22 +170,35 @@ export function renderModes(view, chosen, split = MODES.split) {
  * @param {Record<'before' | 'after', { name: string, picture: string }>} content.sides Name of each side as
  *     text, and its picture as HTML.
  * @param {string} [content.pins] HTML drawn over the pictures, placed in percent.
- * @param {boolean} [content.scrolls] Whether the pictures can be wider than the page.
+ * @param {boolean} [content.scrolls] Whether the pictures are drawings that scroll in a frame. One never lies over the other.
  * @returns {string} HTML.
  */
 export function renderComparison({ label, sides: { before, after }, pins = '', scrolls = false }) {
 	const name = escapeHtml(label);
-	const grab = `<input class="wipe grab" type="range" step="0.1" value="50" autocomplete="off" tabindex="-1" aria-hidden="true" oninput="${moveTo('--split', 'wipe', 'this.value')}">`;
+	const inView = `${name}, pictures`;
+	const grab = `<input class="wipe grab" type="range" step="0.1" value="${MIDDLE}" autocomplete="off" tabindex="-1" aria-hidden="true" oninput="${moveTo('--split', 'wipe', 'this.value')}">`;
 	const wipe = renderBar('wipe', '--split', 'How much of before is shown', [
 		['Before', 100],
-		['Half', 50],
+		['Half', MIDDLE],
 		['After', 0],
 	]);
 	const fade = renderBar('fade', '--fade', 'How strongly after is shown', [
 		['Before', 0],
-		['Half', 50],
+		['Half', MIDDLE],
 		['After', 100],
 	]);
 
-	return `<div class="compare" role="group" aria-label="${name}"><div class="compare-view"${scrolls ? ` tabindex="0" role="group" aria-label="${name}, pictures"` : ''}><div class="panes"><p class="side-name side-name--before"><span>${escapeHtml(before.name)}</span></p><p class="side-name side-name--after"><span>${escapeHtml(after.name)}</span></p>${scrolls ? '<p class="cue" aria-hidden="true"><span>After is below ↓</span></p>' : ''}<div class="shot shot--before">${before.picture}</div><div class="shot shot--after">${after.picture}</div><div class="handle"><span class="line"><span class="knob" aria-hidden="true">‹›</span></span>${grab}</div>${pins ? `<div class="pins">${pins}</div>` : ''}</div></div>${wipe}${fade}</div>`;
+	const handle = `<div class="handle"><span class="line"><span class="knob" aria-hidden="true">‹›</span></span>${grab}</div>`;
+	const onScroll = "this.classList.toggle('ended',this.scrollTop+this.clientHeight>this.scrollHeight-2)";
+	const [frame, cue, over, under, end] = scrolls
+		? [
+				` tabindex="0" role="group" aria-label="${inView}" onscroll="${onScroll}"`,
+				'<p class="cue" aria-hidden="true"><span>After is below ↓</span></p>',
+				'',
+				'',
+				'<p class="more" aria-hidden="true"><span>More below ↓</span></p>',
+			]
+		: ['', '', handle, wipe + fade, ''];
+
+	return `<div class="compare${scrolls ? ` ${APART}` : ''}" role="group" aria-label="${name}"><div class="compare-view"${frame}><div class="panes"><p class="side-name side-name--before"><span>${escapeHtml(before.name)}</span></p><p class="side-name side-name--after"><span>${escapeHtml(after.name)}</span></p>${cue}<div class="shot shot--before">${before.picture}</div><div class="shot shot--after">${after.picture}</div>${over}${pins ? `<div class="pins">${pins}</div>` : ''}</div>${end}</div>${under}</div>`;
 }

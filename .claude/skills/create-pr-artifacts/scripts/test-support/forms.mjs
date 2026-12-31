@@ -124,10 +124,14 @@ export const INPUT = {
 };
 
 const STEP = { title: 'Send', from: 'a', to: 'b', before: 'Sends a name.[^menu]', after: 'Sends an address.[^menu]' };
-const EXPLAINED = [
-	{ ...GRAPH.nodes[0], why: 'Parses input.', files: [{ path: 'a.ts', lines: [1, 2] }] },
-	GRAPH.nodes[1],
-];
+const [PART, ...OTHER_PARTS] = GRAPH.nodes;
+const CHANGED = { ...PART, kind: 'changed' };
+const EXPLAINED = {
+	...CHANGED,
+	detail: 'Sends an address.',
+	why: 'Parses input.',
+	files: [{ path: 'a.ts', lines: [1, 2] }],
+};
 const FLOW = {
 	nodes: GRAPH.nodes.map((node) => ({ ...node, shape: node.id === 'a' ? 'document' : 'database' })),
 	edges: [{ from: 'a', to: 'b', record: 'user' }],
@@ -156,8 +160,9 @@ export const ARCHITECTURE = {
 	covers: COVERS,
 	title: 'Move',
 	summary: 'Moves.[^menu]',
-	before: { ...GRAPH, points: [] },
-	after: { ...GRAPH, nodes: EXPLAINED, points: ['Less.[^menu]'] },
+	before: { ...GRAPH, nodes: [{ ...CHANGED, detail: 'Sends a name.' }, ...OTHER_PARTS] },
+	after: { ...GRAPH, nodes: [EXPLAINED, ...OTHER_PARTS] },
+	result: { before: 'Nothing opens.[^menu]', after: 'The menu opens.[^menu]' },
 	walk: [
 		{ ...STEP, dataStep: 2 },
 		{ ...STEP, title: 'Answer', from: 'b', to: 'a', dataStep: null },
@@ -233,7 +238,10 @@ export const GOOD = askedFor({
 				find: 'x',
 				use: '',
 				calls: { before: "import { x } from 'gone';", after: '' },
+				affects: 'Code that imports it.[^menu]',
+				action: 'Take the import out.[^menu]',
 				ifNothing: 'The import fails.',
+				outcome: { unchanged: { command: 'node use.js x' }, edited: { command: 'node use.js' } },
 				what: 'Names the menu.',
 				before: { name: 'x', signature: 'x', file: 'gone.ts', lines: [1, 1] },
 			},

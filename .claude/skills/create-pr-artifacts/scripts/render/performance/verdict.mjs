@@ -2,10 +2,14 @@
 import { plural } from '../text/html.mjs';
 import {
 	SMALLEST_SHARE,
+	formatBytes,
+	formatOf,
+	formatRange,
 	isClear,
 	isUnchanged,
 	limitsOf,
 	sayName,
+	sayPair,
 	sayRunsShare,
 	sayShare,
 	shareOf,
@@ -57,6 +61,11 @@ function sizeOf(pair, name) {
 			base: [before],
 			head: [after],
 			said: () => `${name}, compressed: ${sayShare(before, after, ['smaller', 'larger'])}`,
+			range: () => {
+				const [older, newer] = sayPair([before, after], formatBytes);
+
+				return `The files take ${older} before, and ${newer} after.`;
+			},
 		},
 	];
 }
@@ -65,10 +74,25 @@ function sizeOf(pair, name) {
 const countedIn = ({ built, pageLoad, pageRuns, timings }) => [
 	...[...timings, ...pageRuns]
 		.filter(({ around }) => !around)
-		.map((series) => ({ ...series, said: () => `${series.group}: ${sayName(series)} ${sayRunsShare(series)}` })),
+		.map((series) => ({
+			...series,
+			said: () => `${series.group}: ${sayName(series)} ${sayRunsShare(series)}`,
+			range: () => {
+				const [before, after] = [series.base, series.head].map((runs) => formatRange(runs, formatOf(series)));
+
+				return `The runs gave ${before} before, and ${after} after.`;
+			},
+		})),
 	...sizeOf(built, 'Built files'),
 	...sizeOf(pageLoad, 'First load'),
 ];
+
+/** Returns the figures that are better, those that are worse, and both together. */
+function clearIn(figures) {
+	const { better = [], worse = [] } = Object.groupBy(figures, findingOf);
+
+	return { better, worse, clear: [...better, ...worse] };
+}
 
 /**
  * Names the result: the figure that is better or worse when it is the only one, and otherwise how many there are of each.
@@ -77,8 +101,7 @@ const countedIn = ({ built, pageLoad, pageRuns, timings }) => [
  * @returns {string} For example `Start: Time 40% to 58% less` or `2 figures better, 1 worse`.
  */
 export function headVerdict(measurement) {
-	const { better = [], worse = [] } = Object.groupBy(countedIn(measurement), findingOf);
-	const clear = [...better, ...worse];
+	const { better, worse, clear } = clearIn(countedIn(measurement));
 
 	if (clear.length === 0) {
 		return 'No figure is clearly better or worse';
@@ -96,17 +119,23 @@ export function headVerdict(measurement) {
 }
 
 /**
- * Says how many figures got better or worse, and how many show nothing.
+ * Says what the runs gave when one figure is better or worse, which the heading then names, and how many of several figures
+ * got better or worse, or show nothing.
  *
  * @param {import('./performance.mjs').Measurement} measurement What was measured.
  * @returns {string} For example `11 figures: 2 better, 1 worse, 8 with no clear difference.`.
  */
 export function describeVerdict(measurement) {
-	const figures = countedIn(measurement).map(findingOf);
+	const counted = countedIn(measurement);
+	const { clear } = clearIn(counted);
+	const figures = counted.map(findingOf);
+	const range = clear.length === 1 ? clear[0].range() : '';
 	const counts = Object.entries(SAID)
 		.map(([finding, words]) => [figures.filter((other) => other === finding).length, words])
 		.filter(([count]) => count > 0)
 		.map(([count, words]) => `${count} ${words}`);
 
-	return `${plural(figures.length, 'figure')}: ${counts.join(', ')}.`;
+	return range && figures.length === 1
+		? range
+		: `${range && `${range} `}${plural(figures.length, 'figure')}: ${counts.join(', ')}.`;
 }

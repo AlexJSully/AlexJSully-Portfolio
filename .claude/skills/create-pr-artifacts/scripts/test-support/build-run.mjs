@@ -10,18 +10,28 @@ import { createRun } from '../lib/core/run-state.mjs';
 import { commitDir, openCommits } from '../lib/project/commits.mjs';
 import { CHANGE, METHOD } from './forms.mjs';
 
-/** A diagram of two parts, of which the first is new. */
+/** A diagram of two parts, of which the first is changed. */
 export const GRAPH = {
 	nodes: [
-		{ id: 'a', label: 'A', shape: 'function', kind: 'new', why: 'Reads input.', files: [{ path: 'a.ts' }] },
+		{
+			id: 'a',
+			label: 'A',
+			detail: 'Reads a line.',
+			shape: 'function',
+			kind: 'changed',
+			why: 'Reads input.',
+			files: [{ path: 'a.ts' }],
+		},
 		{ id: 'b', label: 'B', shape: 'module', kind: 'context' },
 	],
 	edges: [{ from: 'a', to: 'b' }],
-	points: [],
 };
 
 /** The same diagram before the change, when nothing read the input. */
-const BEFORE = { ...GRAPH, nodes: [{ id: 'a', label: 'A', shape: 'function', kind: 'context' }, GRAPH.nodes[1]] };
+const BEFORE = {
+	...GRAPH,
+	nodes: [{ id: 'a', label: 'A', detail: 'Reads nothing.', shape: 'function', kind: 'changed' }, GRAPH.nodes[1]],
+};
 
 /** One step of a walk through the diagram. */
 export const WALKED = {
@@ -57,8 +67,9 @@ export const DATA = {
 		summary: 'New part.[^parser]',
 		before: BEFORE,
 		after: GRAPH,
+		result: { before: 'Nothing is read.[^parser]', after: 'A line is read.[^parser]' },
 		walk: [WALKED, WALKED],
-		data: { skip: 'It reads the same lines.' },
+		data: { skip: 'It stores no data.[^parser]' },
 	},
 	performance: {
 		chosen: 'asked',

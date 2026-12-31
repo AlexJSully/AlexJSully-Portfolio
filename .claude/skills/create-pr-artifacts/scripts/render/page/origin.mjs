@@ -51,13 +51,13 @@ const KINDS = {
 	},
 	'Network calls': {
 		noun: 'network comparison',
-		reads: 'Compares the calls that the program makes before and after the change: read each row from left to right, as time passes.',
+		reads: 'Compares the calls that the program makes before and after the change: read each row from left to right, in the order of the calls.',
 		shares: 'The model chose the situations, and wrote the text and any synthetic data. Scripts ran the code and recorded every call.',
 	},
 	'Bug fix': {
 		noun: 'bug fix',
-		reads: 'Shows the same situations before and after the repair: read what is right, then what each commit did.',
-		shares: 'The model chose the situations, named the source of what is right, and wrote the text and any synthetic data. Scripts ran both commits and checked what came out.',
+		reads: 'Shows the same situations before and after the repair: read what is expected, then what each commit did.',
+		shares: 'The model chose the situations, named the source of what is expected, and wrote the text and any synthetic data. Scripts ran both commits and checked what came out.',
 	},
 	Demo: {
 		noun: 'demo',

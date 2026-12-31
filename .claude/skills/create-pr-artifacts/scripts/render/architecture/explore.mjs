@@ -3,24 +3,34 @@ import { SHAPES } from '../../lib/pull-request/shapes.mjs';
 import { renderChip } from '../colours/chip.mjs';
 import { markOf } from '../diagram/box.mjs';
 import { labelOf, shownFace } from '../diagram/diagram.mjs';
-import { pickOnClick, renderVersions } from '../diagram/focus.mjs';
+import { jumpTo, renderVersions } from '../diagram/focus.mjs';
 import { LEAST_TOUCH, escapeHtml, fileUrl, inlineCode } from '../text/html.mjs';
 import { renderLink } from '../text/link.mjs';
 
 /** Says what an arrow's change means, with a sign so that the colour is never alone. */
 const CHANGES = { added: ['+', 'added'], removed: ['−', 'removed'] };
 
-/** Renders how the pull request affects a box as a tag. */
-const renderMark = (face) => renderChip(face.kind === 'context' ? 'fact' : face.kind, inlineCode(markOf(face)));
+/** The group and the sign of the tag of each kind whose name is not the group. */
+const TAGS = { context: ['fact'], affected: ['changed', '≈'] };
 
-/** Style of the list of a part's arrows. */
+/** Renders how the pull request affects a box as a tag. */
+function renderMark(face) {
+	const [group, sign] = TAGS[face.kind] ?? [face.kind];
+
+	return renderChip(group, inlineCode(markOf(face)), sign);
+}
+
+/** Style of the list of a part's arrows, and of the list of what differs. */
 export const EXPLORE_STYLE = `
 .connections{margin:0;padding:0;list-style:none;font-size:13px}
 .connections .added,.connections .removed{font-weight:600}
-.changes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px 24px;margin:0;padding:0;list-style:none}
-.changes li{display:grid;gap:3px;align-content:start;justify-items:start}
-.changes button{min-height:24px;padding:0;border:0;background:none;font:inherit;font-weight:650;color:var(--accent);text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-@media (pointer:coarse){.changes button{min-height:${LEAST_TOUCH}px}}
+.differences{display:grid;gap:14px;margin:0;padding:0;list-style:none}
+.differences>li{display:grid;gap:6px}
+.differences>li+li{padding-top:14px;border-top:1px solid var(--line)}
+.differences h3{font-size:15px}
+.differences h4{margin:0 0 2px;font-size:13px;color:var(--muted)}
+.differences button{min-height:24px;padding:0;border:0;background:none;font:inherit;font-weight:650;color:var(--accent);text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media (pointer:coarse){.differences button{min-height:${LEAST_TOUCH}px}}
 `;
 
 /** Names a part, with both names when the change replaces one by another. */
@@ -30,16 +40,46 @@ function nameOf(node) {
 	return before && after && before.label !== after.label ? `${before.label} → ${after.label}` : shownFace(node).label;
 }
 
+/** Says what an arrow of a part is on one side. */
+function sayArrow({ id }, { from, to, faces }, nodes, version) {
+	const where = from === id ? `to ${labelOf(nodes, to)}` : `from ${labelOf(nodes, from)}`;
+	const face = faces[version];
+
+	return face ? `Arrow ${where}${face.label ? `: ${face.label}` : ''}` : `No arrow ${where}`;
+}
+
 /**
- * Lists the parts that the change adds, alters or removes, with the reason for each, for a reader who has picked nothing.
+ * Says what a part is before and after the change. Where the same is said of it on both sides, that is the first of its
+ * name, its shape and its arrows that differs.
+ */
+function sayVersions(node, { nodes, edges }) {
+	const joined = edges.filter(
+		({ from, to, faces: [older, newer] }) =>
+			(from === node.id || to === node.id) && !(older && newer && older.label === newer.label),
+	);
+	const ways = [
+		(face) => (face ? face.detail || face.label : 'Not there.'),
+		(face) => face?.label,
+		(face) => SHAPES[face?.shape]?.name,
+		(_face, version) => joined.map((edge) => sayArrow(node, edge, nodes, version)).join('. '),
+	];
+	const said = ways.map((say) => node.faces.map(say));
+
+	return said.find(([before, after]) => before !== after) ?? said[0];
+}
+
+/**
+ * Lists what differs: each part that the change adds, alters, affects or removes, with what it is before and after and why,
+ * and what comes out in the end.
  *
  * @param {string} view Name of the comparison.
- * @param {import('../diagram/diagram.mjs').Merged} merged The boxes.
- * @param {number} offset Position of the first part among the picks of the comparison.
- * @returns {string} HTML, which is empty when no part changes.
+ * @param {import('../diagram/diagram.mjs').Merged} merged The boxes and the arrows.
+ * @param {{ offset: number, result?: { before: string, after: string } }} options Position of the first part among the picks
+ *     of the comparison, and what comes out on each side.
+ * @returns {string} HTML, which is empty when nothing differs.
  */
-export function renderChanges(view, { nodes }, offset) {
-	const items = nodes.flatMap((node, index) => {
+export function renderDifferences(view, merged, { offset, result }) {
+	const items = merged.nodes.flatMap((node, index) => {
 		const [before, after] = node.faces;
 		const shown = shownFace(node);
 
@@ -49,10 +89,13 @@ export function renderChanges(view, { nodes }, offset) {
 
 		const why = after?.why || before?.why;
 
-		return `<li><span class="row"><button type="button"${pickOnClick(view, offset + index)}>${inlineCode(nameOf(node))}</button>${renderMark(shown)}</span>${why ? `<p>${inlineCode(why)}</p>` : ''}</li>`;
+		return `<li><h3 class="row"><button type="button"${jumpTo(view, offset + index)}>${inlineCode(nameOf(node))}</button>${renderMark(shown)}</h3>${renderVersions(...sayVersions(node, merged))}${why ? `<p><strong>Why:</strong> ${inlineCode(why)}</p>` : ''}</li>`;
 	});
+	const end = result
+		? `<li><h3>What comes out in the end</h3>${renderVersions(result.before, result.after)}</li>`
+		: '';
 
-	return items.length > 0 ? `<h3>What changes</h3><ul class="changes">${items.join('')}</ul>` : '';
+	return items.length > 0 || end ? `<ul class="differences">${items.join('')}${end}</ul>` : '';
 }
 
 /** Lists the arrows of a part, with what the change does to each. */
@@ -96,7 +139,9 @@ function renderCode(pr, [before, after]) {
  * @param {(id: string) => string} [renderData] Renders the data at a box.
  * @returns {import('../diagram/focus.mjs').Pick[]} One for each box, in order.
  */
-export function explainParts(pr, { nodes, edges }, renderData = () => '') {
+export function explainParts(pr, merged, renderData = () => '') {
+	const { nodes, edges } = merged;
+
 	return nodes.map((node, index) => {
 		const [before, after] = node.faces;
 		const name = nameOf(node);
@@ -108,13 +153,12 @@ export function explainParts(pr, { nodes, edges }, renderData = () => '') {
 			nodes.findIndex(({ id }) => id === (edge.from === node.id ? edge.to : edge.from)),
 		);
 		const why = after?.why || before?.why;
-		const says = (face) => (face ? face.detail || face.label : 'Not there.');
 		const lit = joined.map(({ position }) => ({ index: position }));
 		const parts = [
 			`<h3>${inlineCode(name)} ${renderMark(shown)}</h3><p class="muted">${escapeHtml(SHAPES[shown.shape].name)}</p>`,
 			why ? `<p>${inlineCode(why)}</p>` : '',
 			renderData(node.id),
-			renderVersions(says(before), says(after)),
+			renderVersions(...sayVersions(node, merged)),
 			renderConnections(node, nodes, edges),
 			renderCode(pr, node.faces),
 		];

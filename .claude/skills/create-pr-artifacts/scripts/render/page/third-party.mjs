@@ -81,7 +81,9 @@ export function renderThirdParty(pr, text, kind) {
 
 	return [
 		used.length > 0 ? `<p>Used for this page: ${names(used)}.</p>` : '',
-		others.length > 0 ? `<p>Part of the skill, and not used for this page: ${names(others)}.</p>` : '',
-		renderFold('Licence, purpose, access and scan of each', `<ul>${rows.join('')}</ul>`),
+		renderFold(
+			'Licence, purpose, access and scan of each',
+			`${others.length > 0 ? `<p>Part of the skill, and not used for this page: ${names(others)}.</p>` : ''}<ul>${rows.join('')}</ul>`,
+		),
 	].join('');
 }

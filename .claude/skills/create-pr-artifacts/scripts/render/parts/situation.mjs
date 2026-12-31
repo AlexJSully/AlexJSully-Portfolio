@@ -53,10 +53,11 @@ function describeWay({ command, requests, page }, { scene, screen }) {
  *
  * @param {import('../../lib/runs/run-case.mjs').Case} item The situation.
  * @param {Record<string, any>} run The run, with the scene and the screen of its pages.
+ * @param {string} [lead] What to write before it.
  * @returns {string} HTML.
  */
-export function renderWay(item, run) {
-	return `<p class="way">${inlineCode(`${describeWay(item, run)}.`)}</p>`;
+export function renderWay(item, run, lead = 'How the scripts played it: ') {
+	return `<p class="way">${inlineCode(`${lead}${describeWay(item, run)}.`)}</p>`;
 }
 
 /** Names what is synthetic for a situation and can decide what comes out of it. */

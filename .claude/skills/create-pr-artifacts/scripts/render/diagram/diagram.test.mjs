@@ -105,6 +105,29 @@ describe('renderDiagram', () => {
 		assert.ok(placed.a.x < placed.b.x && placed.b.x < placed.c.x);
 	});
 
+	it('leads down instead of right when the picture would be wider than the page', () => {
+		const long = graph('a>b', 'b>c', 'c>d');
+
+		for (const node of long.nodes) {
+			node.label = `${node.id} reads every setting of the project`;
+		}
+
+		for (const edge of long.edges) {
+			edge.label = 'the settings as they are now';
+		}
+
+		const width = (shape) =>
+			Number(/<svg class="drawing" style="--w:(\d+)"/.exec(renderDiagram(shape, OPTIONS))[1]);
+		const [first, , , last] = Object.values(boxes(renderDiagram(long, OPTIONS)));
+
+		assert.ok(width(long) <= 1038, `${width(long)} pixels wide`);
+		assert.ok(first.y < last.y);
+
+		const { a, b } = boxes(renderDiagram(graph('a>b'), OPTIONS));
+
+		assert.ok(a.x < b.x && a.y === b.y);
+	});
+
 	it('never lets two boxes overlap', () => {
 		const shapes = [
 			graph('a>b', 'a>c', 'a>d', 'b>e', 'c>e', 'd>e', 'a>e', 'e>f'),
@@ -396,6 +419,41 @@ describe('drawBeforeAndAfter, for a page that lets a reader pick', () => {
 
 		for (const words of wordsOf(after)) {
 			Object.values(boxes(after)).forEach((box) => assert.ok(!overlap(box, words)));
+		}
+	});
+
+	it('keeps words clear of the other arrows where there is room', async () => {
+		const browser = await openTestBrowser();
+
+		try {
+			const page = await browser.newPage();
+			const crossing = graph('a>c', 'b>c', 'b>d', 'a>d', 'c>e', 'a>e');
+			const labelled = {
+				...crossing,
+				edges: crossing.edges.map((edge) => ({ ...edge, label: 'sends the address' })),
+			};
+
+			await page.setContent(drawBeforeAndAfter(labelled, labelled).after);
+			assert.deepEqual(
+				await page.locator('.words').evaluateAll((all) =>
+					all.flatMap((words) => {
+						const { left, right, top, bottom } = words.querySelector('rect').getBoundingClientRect();
+						const own = [...words.classList].at(-1);
+
+						return [...document.querySelectorAll(`.link:not(.${own})`)].flatMap((link) => {
+							const toScreen = link.getScreenCTM();
+							const isCovered = Array.from({ length: 200 }, (_, step) =>
+								link.getPointAtLength((link.getTotalLength() * step) / 199).matrixTransform(toScreen),
+							).some(({ x, y }) => x > left && x < right && y > top && y < bottom);
+
+							return isCovered ? [`${own} over ${link.getAttribute('class')}`] : [];
+						});
+					}),
+				),
+				[],
+			);
+		} finally {
+			await browser.close();
 		}
 	});
 

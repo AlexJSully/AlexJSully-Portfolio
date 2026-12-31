@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import {
 	FOCUS_STYLE,
-	besideStyle,
+	fitStyle,
 	focusStyle,
 	pickOnClick,
 	renderBothSides,
@@ -41,13 +41,13 @@ describe('focusStyle', () => {
 		assert.match(style, /#parts-1:checked\) \.n0 \.outline\{stroke-width:3\}/);
 	});
 
-	it('moves the arrows of a step the way the step goes, and only for a reader who allows motion', () => {
+	it('moves the arrows of a step three times the way the step goes, in their own colour, and only for a reader who allows motion', () => {
 		const moving = style.split('\n').filter((line) => line.includes('animation'));
 
 		assert.equal(moving.length, 2);
 		assert.ok(moving.every((line) => line.startsWith('@media (prefers-reduced-motion:no-preference)')));
-		assert.match(moving[0], /\.e3\{animation:flow \.9s linear infinite\}/);
-		assert.match(moving[1], /\.e4\{animation:flow \.9s linear infinite reverse\}/);
+		assert.match(moving[0], /\.e3\{animation:flow \.9s linear 3\}/);
+		assert.match(moving[1], /\.e4\{animation:flow \.9s linear 3 reverse\}/);
 	});
 
 	it('says in the bar how many steps there are, and which one is picked', () => {
@@ -66,7 +66,6 @@ describe('focusStyle', () => {
 
 		assert.match(scenes, /\.of--data-1:checked\) \.at::before\{content:"Record 2 of 2"\}/);
 		assert.match(scenes, /#data-3:checked\) \.at::before\{content:"Record 2 of 2, step 2 of 2"\}/);
-		assert.match(scenes, /#data-none:checked\) \.move--back,\.viewer:has\(#data-3:checked\) \.move--next\{/);
 	});
 
 	it('sends what a record does along the arrow of a step, but not against it', () => {
@@ -78,17 +77,29 @@ describe('focusStyle', () => {
 	});
 });
 
-describe('besideStyle', () => {
-	it('puts the text beside the diagrams only where both of them fit there too', () => {
-		assert.match(besideStyle('parts', 900, 900), /@container \(min-width:1284px\)\{\.focus:has\(\[name=parts\]\)/);
-		assert.match(besideStyle('parts', 100, 100), /@container \(min-width:1044px\)/);
+describe('fitStyle', () => {
+	it('puts the text beside the diagrams only where both of them fit there at their own size', () => {
+		assert.match(
+			fitStyle('parts', { width: 420, height: 500 }, 60),
+			/@container \(min-width:1284px\)\{\.focus:has\(\[name=parts\]\)/,
+		);
+		assert.match(fitStyle('parts', { width: 20, height: 500 }, 60), /@container \(min-width:1044px\)/);
 	});
 
 	it('puts it beside diagrams that are above each other where one of them fits there too', () => {
 		assert.match(
-			besideStyle('data', 1400, 730),
-			/@container \(min-width:1114px\) and \(max-width:1433px\),\(min-width:1784px\)\{/,
+			fitStyle('data', { width: 1200, height: 500 }, 60),
+			/@container \(min-width:1644px\) and \(max-width:1893px\),\(min-width:2844px\)\{/,
 		);
+	});
+
+	it('makes the diagrams smaller step by step, to three quarters of their size, and then stacks them', () => {
+		const css = fitStyle('parts', { width: 420, height: 500 }, 60);
+		const steps = [...css.matchAll(/\(max-width:(\d+)px\)\{[^{]*\.drawing\{--fit-w:([\d.]+)/g)].map(([, ...step]) =>
+			step.join(' at '),
+		);
+
+		assert.deepEqual(steps, ['899 at 0.95', '857 at 0.9', '815 at 0.85', '773 at 0.8', '731 at 0.75', '689 at 1']);
 	});
 });
 
@@ -96,8 +107,8 @@ describe('renderMoves', () => {
 	it('names what its buttons do, also where only their signs are shown', () => {
 		const html = renderMoves();
 
-		assert.match(html, /aria-label="Back one step"[^>]*>‹<span class="word"> Back<\/span>/);
-		assert.match(html, /aria-label="Next step"[^>]*><span class="word">Next <\/span>›/);
+		assert.match(html, /aria-label="Back one step" aria-disabled="true"[^>]*>‹<span class="word"> Back<\/span>/);
+		assert.match(html, /aria-label="Next step" onclick[^>]*><span class="word">Next <\/span>›/);
 	});
 });
 
@@ -110,13 +121,17 @@ describe('renderFocus', () => {
 		assert.match(html, /id="parts-none" value="none" autocomplete="off" data-stop="0" checked/);
 		assert.match(
 			html,
-			/<legend>Steps<\/legend>.*>1\. Send &lt;it&gt;<\/label>.*<legend>Parts<\/legend>.*>API<\/label>/,
+			/<legend>Steps<\/legend>.*>1\. Send &lt;it&gt;<\/label>.*<summary>Parts \(1\)<\/summary>.*<legend class="sr">Parts<\/legend>.*>API<\/label>/,
 		);
 	});
 
 	it('names the place of a pick, which its frame shows: the arrow of a step with its end, and the box of a part', () => {
 		assert.match(html, /id="parts-0"[^>]* data-place="\.shot--after \.link\.e4" data-to="\.shot--after \.n1"/);
 		assert.match(html, /id="parts-1"[^>]* data-place="\.n0">/);
+	});
+
+	it('has the text about a pick ahead of the diagrams, for the keyboard as on the page', () => {
+		assert.match(html, /aria-label="Details">[\s\S]*<svg>[\s\S]*<legend>Steps/);
 	});
 
 	it('asks for no step where there is none', () => {
@@ -157,21 +172,25 @@ describe('renderFocus with more than one scene', () => {
 
 			await mountAsGitHub(page, html);
 
-			for (const stop of path) {
-				assert.deepEqual(await seen(), stop);
+			assert.deepEqual(await seen(), path[0]);
+
+			for (const stop of path.slice(1)) {
 				await page.getByRole('button', { name: 'Next step' }).click();
+				assert.deepEqual(await seen(), stop);
 			}
 
+			// A button that leads nowhere can still be reached and pressed.
+			await page.getByRole('button', { name: 'Next step', disabled: true }).press('Enter');
 			assert.deepEqual(await seen(), path.at(-1));
 
-			for (const stop of path.toReversed()) {
-				assert.deepEqual(await seen(), stop);
+			for (const stop of path.toReversed().slice(1)) {
 				await page.getByRole('button', { name: 'Back one step' }).click();
+				assert.deepEqual(await seen(), stop);
 			}
 
 			await page.locator('label:has(#data-3)').evaluate((label) => label.click());
 			await page.locator('#data-none-1').evaluate((radio) => radio.click());
-			await page.locator('label:has(#data-3)').click();
+			await page.locator('#data-3').evaluate((radio) => radio.click());
 			await page.getByRole('button', { name: 'Back one step' }).click();
 			assert.deepEqual(await seen(), path[2]);
 		} finally {

@@ -72,8 +72,9 @@ export const fold = (title, markdown) =>
  *
  * @param {{ repo: string }} pr The repository of the pull request.
  * @param {Record<string, import('../page/sources.mjs').Source>} [sources] The sources by name.
- * @returns {{ cite: (text: string) => string, list: () => string[] }} `cite` escapes a text and turns the mark of each
- *     source into a number that leads to it. `list` returns the sources that were named, one line each.
+ * @returns {{ cite: (text: string) => string, list: () => string[], cited: () => string[] }} `cite` escapes a text and turns
+ *     the mark of each source into a number that leads to it. `list` returns the sources that were named, one line each, and
+ *     `cited` their names.
  */
 export function createCitations({ repo }, sources = {}) {
 	const numbers = new Map();
@@ -116,5 +117,6 @@ export function createCitations({ repo }, sources = {}) {
 				.map((part, index) => (index % 2 === 1 ? mark(part) : escapeMarkdown(part)))
 				.join(''),
 		list: () => [...numbers.keys()].map((id) => describe(sources[id])),
+		cited: () => [...numbers.keys()],
 	};
 }

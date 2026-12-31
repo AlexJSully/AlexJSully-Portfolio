@@ -45,6 +45,7 @@ const filesIn = (data) =>
 		'performance.files': data.performance?.files,
 		'network.files': data.network?.files,
 		'bug-fix.files': data['bug-fix']?.files,
+		'contract.files': data.contract?.files,
 		...Object.fromEntries(
 			['inputs', 'reads', 'files'].map((list) => [
 				`architecture.data.recorded.${list}`,
@@ -68,6 +69,7 @@ const SHARED_RULES = [
 	'`madeWith` is printed at the end of every artifact, so that readers know what wrote it. `model` is the name and version of the AI model you are, and `tool` is the agent or editor you run in. Take both only from your instructions or your host, never from a guess or from these rules, and write "unknown" for a model that nothing names. `effort` is your thinking or reasoning effort. Leave out `tool` or `effort` when you do not know it. In Claude Code the script reads the effort itself, and that value replaces yours.',
 	'No text states a measured value, because only a script puts a figure on a page. Never write a comparison such as "3 times faster" or "40% less". Name an amount, such as "150 ms" or "5 MB", only when the changed code sets it and the source of the sentence holds it.',
 	'Unless a rule below says otherwise, a title has up to 90 characters, and a summary, detail or note up to 400.',
+	'A `summary` begins with what someone who uses the project gets now, in their words, before it names any part inside the project.',
 ];
 
 /** Names of the artifacts. */

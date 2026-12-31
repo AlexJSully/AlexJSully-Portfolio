@@ -119,6 +119,18 @@ describe('renderVisualDiff', () => {
 		assert.ok(!html.includes('class="region"') && !named.includes('class="region"'));
 	});
 
+	it('outlines no region that its pin covers', () => {
+		const outlines = (width) => {
+			const regions = [{ x: 300, y: 200, width, height: 10, pixels: 9 }];
+
+			return renderVisualDiff(PR, [state([view('desktop', {}, { regions, names: ['a'] })])]).includes(
+				'class="region"',
+			);
+		};
+
+		assert.deepEqual([20, 200].map(outlines), [false, true]);
+	});
+
 	it('says which state started from synthetic data', () => {
 		const steps = [{ action: 'store', value: 'game=<1>' }];
 		const html = renderVisualDiff(PR, [state([view('desktop')], { steps }), state([view('desktop')])]);
@@ -138,16 +150,24 @@ describe('renderVisualDiff', () => {
 		assert.match(html, /data-tip="Beside the depot, bottom right"/);
 	});
 
-	it('says what both commits start from, and opens side by side when the change moves the view', () => {
-		const setup = { about: 'the same city of two houses' };
-		const chosen = (html) => /name="mode-states" value="(\w+)"[^>]* checked/.exec(html)[1];
-		const still = renderVisualDiff(PR, [state([view('desktop')], { setup })]);
-		const moved = renderVisualDiff(PR, [
-			state([view('desktop')], { setup: { ...setup, moved: 'The camera starts nearer.' } }),
+	it('says what both commits start from, and opens with both pictures whole', () => {
+		const html = renderVisualDiff(PR, [
+			state([view('desktop')], { setup: { about: 'the same city of two houses' } }),
 		]);
 
-		assert.match(still, /the same city of two houses/);
-		assert.deepEqual([still, moved].map(chosen), ['curtain', 'split']);
+		assert.match(html, /the same city of two houses/);
+		assert.equal(/name="mode-states" value="(\w+)"[^>]* checked/.exec(html)[1], 'split');
+	});
+
+	it('says what differs in the words for the picture after, and in the name of the list of pins', () => {
+		const none = { regions: [], names: [] };
+		const summary = 'The `Send` button turns green [^green].';
+		const html = renderVisualDiff(PR, [state([view('desktop'), view('mobile', {}, none)], { summary })]);
+
+		assert.match(html, /alt="Contact form on desktop, before"/);
+		assert.match(html, /alt="Contact form on desktop, after\. What differs: The Send button turns green\."/);
+		assert.match(html, /alt="Contact form on mobile, after"/);
+		assert.match(html, /<ol class="pin-list" aria-label="Pins: The Send button turns green\.">/);
 	});
 
 	it('lists a change by the words on screen, and names its element after them', () => {
@@ -399,7 +419,13 @@ describe('what stands on the page', () => {
 					view(
 						'desktop',
 						{},
-						{ regions: [{ x: 10, y: 10, width: 20, height: 10, pixels: 9 }], names: ['div "Results"'] },
+						{
+							regions: [
+								{ x: 300, y: 200, width: 200, height: 100, pixels: 90 },
+								{ x: 10, y: 10, width: 20, height: 10, pixels: 9 },
+							],
+							names: ['div "Results"', 'button "Send"'],
+						},
 					),
 					view('mobile'),
 				]),

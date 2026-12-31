@@ -39,7 +39,7 @@ function checkSimple(check, { term, simple }, path, terms) {
 function checkDiagram(check, diagram, path, about) {
 	check.keys(diagram, path, ['title', 'nodes', 'edges', 'groups', 'steps']);
 	check.prose(diagram?.title, `${path}.title`, MAX_TITLE);
-	checkGraph(check, diagram, path, { hasKinds: false });
+	checkGraph(check, diagram, path, { kinds: null });
 
 	const ids = listOf(diagram?.nodes).map((node) => node?.id);
 

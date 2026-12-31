@@ -20,8 +20,13 @@ export const MAX_CONTROL = 200;
 export const COVERS_RULE =
 	"`covers` names, by `id`, the behaviours of `change` that are shown there. Build that place from the behaviour's `situation`, and use the `example` of `change` wherever it fits, so that a reader meets the same case in every artifact. `build` says which behaviours nothing shows.";
 
-/** Returns a text without the differences that no reader sees. */
-const plain = (text) => String(text).trim().replace(/\s+/g, ' ').toLowerCase();
+/**
+ * Returns a text without the differences that no reader sees.
+ *
+ * @param {unknown} text The text.
+ * @returns {string} The text to compare.
+ */
+export const plain = (text) => String(text).trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** What to fill in, what the form does not show, and how it is checked. */
 export const change = {

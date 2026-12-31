@@ -1,6 +1,7 @@
 // Pairs what a page shows apart from its sentences, which are its headings and the edits that callers have to make, with
 // what an auditor compares it with.
-import { NOTICES } from '../../../render/contract/contract-map.mjs';
+import { IMPACTS, NOTICES, impactOf } from '../../../render/contract/contract-map.mjs';
+import { playsOf } from '../../runs/caller-runs.mjs';
 import { listOf } from '../forms/checker.mjs';
 import { rowOf } from '../forms/contract.mjs';
 import { cut, numberedLines } from './locate.mjs';
@@ -54,7 +55,8 @@ async function readDefinition(entry, side, when, commits) {
 }
 
 /**
- * Returns the edits that a contract asks of callers, with the definitions on both commits.
+ * Returns the edits that a contract asks of callers, with the definitions on both commits, and with what came out where the
+ * code of a caller runs.
  *
  * @param {Record<string, any>} data The data, without a mistake in its form.
  * @param {import('../../project/commits.mjs').Commits} commits The two commits.
@@ -65,7 +67,7 @@ export function proveEdits({ contract = {} }, commits) {
 
 	return Promise.all(
 		edits.map(async ({ entry, index }) => {
-			const { calls, notice } = entry;
+			const { calls, notice, outcome } = entry;
 			const isResult = notice === 'result';
 
 			return {
@@ -78,7 +80,9 @@ export function proveEdits({ contract = {} }, commits) {
 					'After:',
 					isResult ? '(the same call)' : calls.after || '(nothing)',
 					`Who does nothing: ${NOTICES[notice].title}.`,
+					`What it means for a caller: ${IMPACTS[impactOf(entry)].verdict}.`,
 				].join('\n'),
+				...(playsOf(outcome).length > 0 && { recorded: 'contract' }),
 				isCompound: true,
 				evidence: (
 					await Promise.all([

@@ -107,6 +107,7 @@ describe('forms', () => {
 		const without = { change: { ...CHANGE, publicChanges: [] } };
 
 		assert.match(await printed({ verdicts }), /"contract":\{[\s\S]*Contract: someone who uses this project/);
+		assert.match(await printed({ verdicts: { contract: yes() } }), /Application:[\s\S]*"outcome":\{"unchanged"/);
 		assert.doesNotMatch(await printed({ verdicts, data: without }), /[Cc]ontract/);
 		assert.match(await printed({ verdicts: { contract: yes({ asked: true }) }, data: without }), /"contract":\{/);
 	});
@@ -132,7 +133,7 @@ describe('forms', () => {
 	});
 
 	it('leaves out the application when no artifact runs it', async () => {
-		assert.ok(!(await printed({ verdicts: { contract: yes() } })).includes('Application:'));
+		assert.ok(!(await printed({ verdicts: { 'code-tour': yes() } })).includes('Application:'));
 	});
 
 	it('shows how to describe an application it does not recognize', async () => {

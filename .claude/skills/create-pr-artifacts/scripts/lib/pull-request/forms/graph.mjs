@@ -9,7 +9,8 @@ const MAX_NODES = 12;
 const MAX_GROUPS = 4;
 const MAX_GROUP_LABEL = 28;
 
-const KINDS = ['new', 'changed', 'context', 'removed'];
+/** How a pull request can affect a box. */
+export const KINDS = ['new', 'changed', 'context', 'removed'];
 
 /** Boxes and arrows of a blank form. */
 export const EXAMPLE_GRAPH = {
@@ -61,17 +62,17 @@ function checkGroups(check, graph, path) {
  * @param {import('./checker.mjs').Checker} check Collects the problems.
  * @param {{ nodes: object[], edges: object[], groups?: object[] } | undefined} graph The diagram.
  * @param {string} path Its path in the data.
- * @param {{ node?: string[], edge?: string[], hasKinds?: boolean, shapes?: string[] }} [more] Fields of a box and of an arrow
- *     beside the usual ones, whether a box says how the pull request affects it, and the shapes that it can have.
+ * @param {{ node?: string[], edge?: string[], kinds?: string[] | null, shapes?: string[] }} [more] Fields of a box and of an arrow
+ *     beside the usual ones, the kinds that a box can have, or null where it has none, and the shapes that it can have.
  */
 export function checkGraph(
 	check,
 	graph,
 	path,
-	{ node: nodeFields = [], edge: edgeFields = [], hasKinds = true, shapes = Object.keys(SHAPES) } = {},
+	{ node: nodeFields = [], edge: edgeFields = [], kinds = KINDS, shapes = Object.keys(SHAPES) } = {},
 ) {
 	const ids = new Set();
-	const fields = ['id', 'label', 'detail', 'shape', ...(hasKinds ? ['kind'] : []), 'group', ...nodeFields];
+	const fields = ['id', 'label', 'detail', 'shape', ...(kinds ? ['kind'] : []), 'group', ...nodeFields];
 
 	check.list(graph?.nodes, `${path}.nodes`, 1, MAX_NODES).forEach((node, index) => {
 		const at = `${path}.nodes[${index}]`;
@@ -91,8 +92,8 @@ export function checkGraph(
 			check.add(`${at}.shape`, `must be one of ${shapes.join(', ')}`);
 		}
 
-		if (hasKinds && !KINDS.includes(node.kind)) {
-			check.add(`${at}.kind`, `must be one of ${KINDS.join(', ')}`);
+		if (kinds && !kinds.includes(node.kind)) {
+			check.add(`${at}.kind`, `must be one of ${kinds.join(', ')}`);
 		}
 
 		ids.add(node.id);

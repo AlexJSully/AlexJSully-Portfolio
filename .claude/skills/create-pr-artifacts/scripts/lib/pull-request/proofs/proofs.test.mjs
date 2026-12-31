@@ -296,7 +296,10 @@ describe('prove', () => {
 		const diagram = entries.find(({ path }) => path === 'architecture.after');
 
 		assert.match(term.text, /^parser\nsimple: Something that reads .*\ntechnical: .*\nexample: /);
-		assert.match(diagram.text, /Boxes:\n- A \(function, new\)\n- B \(database, context\)\nArrows:\n- A -> B$/);
+		assert.match(
+			diagram.text,
+			/Boxes:\n- A \(function, changed\): Sends an address\.\n- B \(database, context\)\nArrows:\n- A -> B$/,
+		);
 		assert.match(diagram.evidence[0].text, /return two\(menu\);/);
 		assert.deepEqual([term.isCompound, diagram.isCompound], [true, true]);
 	});

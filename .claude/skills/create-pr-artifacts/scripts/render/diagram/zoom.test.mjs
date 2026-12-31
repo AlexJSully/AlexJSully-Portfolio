@@ -68,7 +68,7 @@ describe('the zoom of a diagram', () => {
 	for (const { name, act } of [
 		{ name: 'a button', act: () => press('Zoom in') },
 		{ name: 'a key', act: () => first().press('-') },
-		{ name: 'Fit', act: () => press('Fit all of it') },
+		{ name: 'Fit', act: () => press('Fit all of it, or its width') },
 		{
 			name: 'the wheel',
 			act: async () => {
@@ -184,19 +184,57 @@ describe('the zoom of a diagram', () => {
 		assert.equal(await width(), 800);
 	});
 
+	const isTooLarge = () =>
+		first().evaluate((frame) => [
+			frame.scrollWidth > frame.clientWidth + 1,
+			frame.scrollHeight > frame.clientHeight + 1,
+		]);
+
 	it('fits all of it, and never more than its own size', async () => {
-		await press('Fit all of it');
-		assert.ok((await width()) <= 304, `it is ${await width()} px wide`);
-		assert.deepEqual(
-			await page
-				.locator('.diagram')
-				.first()
-				.evaluate((frame) => [
-					frame.scrollWidth > frame.clientWidth + 1,
-					frame.scrollHeight > frame.clientHeight + 1,
-				]),
-			[false, false],
+		await addStyle(page, '.diagram{height:560px}');
+		await press('Fit all of it, or its width');
+		assert.ok(Math.abs((await width()) - 560) < 6, `it is ${await width()} px wide`);
+		assert.deepEqual(await isTooLarge(), [false, false]);
+		await addStyle(page, '.diagram{width:1700px;height:900px}');
+		await press('Fit all of it, or its width');
+		assert.equal(await width(), 800);
+	});
+
+	it('fits only the width where no text could be read otherwise, and never goes below what can be read', async () => {
+		await press('Fit all of it, or its width');
+		assert.ok(Math.abs((await width()) - 600) < 6, `it is ${await width()} px wide`);
+		assert.deepEqual(await isTooLarge(), [false, true]);
+		await addStyle(page, '.diagram{width:300px}');
+		await press('Fit all of it, or its width');
+		assert.equal(await width(), 480);
+	});
+
+	it('puts both sides where they fit the largest, and back at 100%', async () => {
+		await addStyle(
+			page,
+			'.diagram{width:680px;height:300px}.abreast .diagram{display:flex;align-items:start}.diagram svg{flex:none}',
 		);
+		await page
+			.locator('.diagram')
+			.first()
+			.evaluate((frame) => {
+				frame.querySelectorAll('svg').forEach((svg) => {
+					svg.setAttribute('viewBox', '0 0 400 400');
+					svg.style.setProperty('--w', 400);
+				});
+			});
+		await press('Fit all of it, or its width');
+
+		const tops = () =>
+			page
+				.locator('.diagram svg')
+				.evaluateAll(([one, two]) => [one, two].map((svg) => svg.getBoundingClientRect().top));
+		const [one, two] = await tops();
+
+		assert.equal(one, two);
+		assert.ok(Math.abs((await width()) - 300) < 6, `it is ${await width()} px wide`);
+		await press('Back to 100%');
+		assert.notEqual(...(await tops()));
 	});
 
 	it('prints all of a drawing that is zoomed', async () => {
@@ -231,7 +269,7 @@ describe('the zoom of a diagram', () => {
 		});
 		await show(1);
 		await press('Fit');
-		assert.ok((await width('one-more')) < 600);
+		assert.ok((await width('one-more')) < 610);
 		await press('100%');
 		await show();
 		await press('Zoom in');
@@ -390,7 +428,8 @@ describe('the zoom of a diagram', () => {
 		await page.mouse.move(300, 490);
 		await page.mouse.move(300, 200);
 		assert.equal(await cursor(), 'grab');
-		await press('Fit all of it');
+		await addStyle(page, '.diagram{height:480px}.diagram svg + svg{display:none}');
+		await press('Fit all of it, or its width');
 		assert.equal(await cursor(), 'auto');
 	});
 

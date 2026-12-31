@@ -41,9 +41,10 @@ describe('proveEdits', () => {
 		assert.equal(edit.about, 'The module: x');
 		assert.equal(
 			edit.text,
-			"A caller has this, and changes it.\nBefore:\nimport { x } from 'gone';\nAfter:\n(nothing)\nWho does nothing: Build fails.",
+			"A caller has this, and changes it.\nBefore:\nimport { x } from 'gone';\nAfter:\n(nothing)\nWho does nothing: Build fails.\nWhat it means for a caller: Breaking.",
 		);
 		assert.deepEqual(edit.evidence, [{ name: 'gone.ts, lines 1 to 1, before the change', text: '> 1: x' }]);
+		assert.equal(edit.recorded, 'contract');
 	});
 
 	it('says when a definition is longer than what an auditor is shown', async () => {
@@ -62,7 +63,13 @@ describe('proveEdits', () => {
 				contract: {
 					entries: [
 						{ ...entry, notice: 'safe', calls: undefined },
-						{ ...entry, notice: 'result', calls: { before: 'x()' } },
+						{
+							...entry,
+							notice: 'result',
+							impact: 'improvement',
+							calls: { before: 'x()' },
+							outcome: { notRun: 'x' },
+						},
 					],
 				},
 			},
@@ -70,9 +77,10 @@ describe('proveEdits', () => {
 		);
 
 		assert.equal(edits.length, 1);
+		assert.equal(edits[0].recorded, undefined);
 		assert.match(
 			edits[0].text,
-			/^A caller has this, and what comes out differs\.\nBefore:\nx\(\)\nAfter:\n\(the same call\)\n[\s\S]*Same code, other result\.$/,
+			/^A caller has this, and what comes out differs\.\nBefore:\nx\(\)\nAfter:\n\(the same call\)\n[\s\S]*Same code, other result\.\nWhat it means for a caller: An improvement, not breaking\.$/,
 		);
 		assert.deepEqual(await proveEdits({ contract: { skip: 'x' } }, COMMITS), []);
 		assert.deepEqual(await proveEdits({}, COMMITS), []);

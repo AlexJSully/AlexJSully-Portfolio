@@ -163,7 +163,7 @@ export function describeCheck({ audit, headSha }) {
 	const { by, isFresh, statements, sources } = audit;
 	const found =
 		sources > 0
-			? `Scripts found the words of ${plural(sources, 'source')} in the commits, in the pull request or in documentation. `
+			? `Scripts found the words of ${plural(sources, 'source')} for this change in the commits, in the pull request or in documentation. `
 			: '';
 
 	const named = by.toLowerCase() === 'unknown' ? 'An AI model that did not give its name' : `The AI model ${by}`;

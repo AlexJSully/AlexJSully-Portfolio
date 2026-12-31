@@ -58,14 +58,15 @@ export async function onCommit(side, measure) {
  * @param {{ fewest: number, most: number }} runs Counted runs of each commit.
  * @param {() => boolean} mayContinue Whether there is time for runs beyond the fewest.
  * @param {(side: string) => Promise<T>} sample Does the work once.
+ * @param {string[]} [sides] The commits to run it on.
  * @returns {Promise<{ base: T[], head: T[] }>} What each counted run returned.
  */
-export async function alternate({ fewest, most }, mayContinue, sample) {
+export async function alternate({ fewest, most }, mayContinue, sample, sides = ['base', 'head']) {
 	const samples = { base: [], head: [] };
 
 	// The first run of each fills caches and is not counted.
 	for (let round = 0; round <= most && (round <= fewest || mayContinue()); round += 1) {
-		for (const side of round % 2 === 0 ? ['base', 'head'] : ['head', 'base']) {
+		for (const side of round % 2 === 0 ? sides : sides.toReversed()) {
 			const result = await onCommit(side, () => sample(side));
 
 			if (round > 0) {

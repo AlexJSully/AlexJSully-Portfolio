@@ -2,15 +2,22 @@
 import { holdsName } from '../code-names.mjs';
 import { linesAt } from '../excerpts.mjs';
 import { DATA_SHAPES } from '../shapes.mjs';
-import { checkCovers } from './change.mjs';
+import { checkCovers, plain } from './change.mjs';
 import { COMMIT_OF, checkPlace, listOf } from './checker.mjs';
-import { EXAMPLE_GRAPH, GRAPH_RULE, checkGraph } from './graph.mjs';
+import { checkDifference, checkStepsDiffer } from './difference.mjs';
+import { EXAMPLE_GRAPH, GRAPH_RULE, KINDS, checkGraph } from './graph.mjs';
 import { checkRecorded, recorded } from './recorded.mjs';
 
 const SIDES = ['before', 'after'];
 
+/** How a pull request can affect a part. The code of an affected one stays, and another result comes out of it. */
+const PART_KINDS = [...KINDS, 'affected'];
+
+/** The fields of a diagram. */
+const GRAPH_FIELDS = ['nodes', 'edges', 'groups'];
+
 /** Limits of the form: how many entries each list holds, and how many characters each text has. */
-const MAX_POINTS = 5;
+const MAX_RESULT = 200;
 const MAX_WHY = 200;
 const MAX_PLACES = 3;
 const WALK = { fewest: 2, most: 8 };
@@ -86,6 +93,17 @@ function checkMoves(check, { before, after }, path) {
 			);
 		}
 	});
+}
+
+/** Checks what comes out in the end on each side. */
+function checkResult(check, result, path) {
+	check.keys(result, path, SIDES);
+
+	const isTold = SIDES.map((side) => check.statement(result?.[side], `${path}.${side}`, MAX_RESULT)).every(Boolean);
+
+	if (isTold && plain(result.before) === plain(result.after)) {
+		check.add(`${path}.after`, 'says the same as `before`: name what comes out differently');
+	}
 }
 
 /** Returns whether an arrow joins two parts, in either direction, on a side of a comparison. */
@@ -229,6 +247,7 @@ async function checkData(check, data, path, context) {
 	}
 
 	for (const side of SIDES) {
+		check.keys(data[side], `${path}.${side}`, GRAPH_FIELDS);
 		checkGraph(check, data[side], `${path}.${side}`, { edge: ['record'], shapes: DATA_SHAPES });
 		listOf(data[side]?.edges).forEach((edge, index) => {
 			if (edge?.record === undefined) {
@@ -256,6 +275,7 @@ const EXAMPLE_PART = { why: '', files: [{ path: '', lines: [1, 20] }] };
 const EXAMPLE_NODES = EXAMPLE_GRAPH.nodes.map((node) =>
 	node.kind === 'context' ? node : { ...node, ...EXAMPLE_PART },
 );
+const EXAMPLE_RESULT = { before: '', after: '' };
 const EXAMPLE_STEP = { title: '', from: 'form', to: 'api', before: '', after: '' };
 const EXAMPLE_FLOW = {
 	nodes: [
@@ -283,7 +303,7 @@ export const dataFlow = {
 		recorded: recorded.form,
 	},
 	rules: [
-		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise, or where the code that does it cannot run here, it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters, which the user is told. Its boxes are the data and nothing else: a record, a file or a store, never a function, a script or a service. What works on the data stands on the arrow. \`shape\` is one of ${DATA_SHAPES.join(', ')}. **You never write what a box holds**: scripts send synthetic records through the code of both commits, and the page shows what comes out, before beside after. Its \`walk\` has ${DATA_WALK.fewest} to ${DATA_WALK.most} steps of the same form.`,
+		`\`data\` is needed whenever the change alters how data is read, interpreted, checked, transformed, stored or sent, even when no field changes. Otherwise, or where the code that does it cannot run here, it is \`{"skip": "the reason"}\`, up to ${MAX_SKIP} characters with its source, which the page shows. Its boxes are the data and nothing else: a record, a file or a store, never a function, a script or a service. What works on the data stands on the arrow. \`shape\` is one of ${DATA_SHAPES.join(', ')}. **You never write what a box holds**: scripts send synthetic records through the code of both commits, and the page shows what comes out, before beside after. Its \`walk\` has ${DATA_WALK.fewest} to ${DATA_WALK.most} steps of the same form.`,
 		...recorded.rules,
 		'`"ends":{"start":"","end":""}` in `data` names the box where something goes in and the box where the result comes out, such as an archive and what is loaded from it. Leave it out where nothing passes through, as in a loop, a cache or a schedule.',
 		`\`dataStep\` on a step of the architecture's own \`walk\` is the number of the step in \`data.walk\` that happens then, which the page shows beside it, or null where none does. Leave it out when \`data\` is skipped.`,
@@ -297,31 +317,33 @@ export const architecture = {
 		covers: [''],
 		title: '',
 		summary: '',
-		before: { ...EXAMPLE_GRAPH, nodes: EXAMPLE_NODES, points: [''] },
-		after: { nodes: [], edges: [], points: [] },
+		before: { ...EXAMPLE_GRAPH, nodes: EXAMPLE_NODES },
+		after: { nodes: [], edges: [] },
+		result: EXAMPLE_RESULT,
 		walk: [EXAMPLE_STEP],
 		data: { skip: '' },
 	},
 	rules: [
 		GRAPH_RULE,
-		`Architecture: \`after\` is filled in like \`before\`. A part that is new, changed or removed says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`. \`points\` holds up to ${MAX_POINTS} sentences for each side.`,
-		`\`walk\` has ${WALK.fewest} to ${WALK.most} steps, and follows a \`situation\` that it covers from start to end. Each goes along an arrow, in either direction, that joins \`from\` and \`to\` on at least one side. \`before\` and \`after\` say in up to ${MAX_STEP_TEXT} characters what happens there, with the same text in both where nothing changes.`,
+		`Architecture: \`after\` is filled in like \`before\`, and the two pictures have to differ. Where a rule changes and every part stays, the difference stands in \`detail\`: what the part does on each commit, such as "Refuses an empty name" and "Takes any name". A part has one more kind than other boxes, \`affected\`: its code stays, and another result comes out of it, which its \`detail\` says on each side. A \`changed\` part differs in its label, detail, shape or arrows, and a \`context\` part in none of the first three.`,
+		`A part of any kind but \`context\` says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that, or why its result differs. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`. \`result\` says in up to ${MAX_RESULT} characters for each side what comes out in the end for whoever uses the project.`,
+		`\`walk\` has ${WALK.fewest} to ${WALK.most} steps, and follows a \`situation\` that it covers from start to end. Each goes along an arrow, in either direction, that joins \`from\` and \`to\` on at least one side. \`before\` and \`after\` say in up to ${MAX_STEP_TEXT} characters what happens there, with the same text in both where nothing changes. At least one step differs.`,
 	],
 	/** Returns the behaviours it shows. */
 	covers: ({ covers }) => covers,
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
 		checkCovers(check, data.covers, `${path}.covers`, context);
-		check.keys(data, path, ['covers', 'title', 'summary', ...SIDES, 'walk', 'data']);
+		check.keys(data, path, ['covers', 'title', 'summary', ...SIDES, 'result', 'walk', 'data']);
 		check.prose(data.title, `${path}.title`, 100);
 		check.statement(data.summary, `${path}.summary`, 500);
 
 		for (const side of SIDES) {
-			checkGraph(check, data[side], `${path}.${side}`, { node: ['why', 'files'] });
-			check
-				.list(data[side]?.points, `${path}.${side}.points`, 0, MAX_POINTS)
-				.forEach((point, index) => check.statement(point, `${path}.${side}.points[${index}]`, 200));
+			check.keys(data[side], `${path}.${side}`, GRAPH_FIELDS);
+			checkGraph(check, data[side], `${path}.${side}`, { node: ['why', 'files'], kinds: PART_KINDS });
 		}
+
+		checkResult(check, data.result, `${path}.result`);
 
 		const flow = typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : null;
 		const isSkipped = flow !== null && 'skip' in flow;
@@ -329,7 +351,9 @@ export const architecture = {
 
 		await checkParts(check, data, path, context);
 		checkMoves(check, data, path);
+		checkDifference(check, data, path);
 		checkWalk(check, data, path, ['dataStep']);
+		checkStepsDiffer(check, data.walk, `${path}.walk`);
 
 		if (flow) {
 			listOf(data.walk).forEach((step, index) =>
@@ -339,7 +363,7 @@ export const architecture = {
 
 		if (isSkipped) {
 			check.keys(flow, `${path}.data`, ['skip']);
-			check.text(flow.skip, `${path}.data.skip`, MAX_SKIP);
+			check.statement(flow.skip, `${path}.data.skip`, MAX_SKIP);
 		} else if (flow) {
 			await checkData(check, flow, `${path}.data`, context);
 		} else {

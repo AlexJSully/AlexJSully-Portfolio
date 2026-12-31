@@ -8,7 +8,8 @@ const problemsWith = async (changes) => (await problemsOf({ 'bug-fix': { ...FIX,
 
 describe('the form of a bug fix', () => {
 	it('says what is right, in the way that fits how it is played', async () => {
-		const { page: _, ...asked } = CASE;
+		const { page: _, ...rest } = CASE;
+		const asked = { ...rest, data: { skip: 'It fails for any data.[^report]' } };
 		const command = { ...asked, command: 'node cli.js' };
 		const { why } = CASE.expect;
 

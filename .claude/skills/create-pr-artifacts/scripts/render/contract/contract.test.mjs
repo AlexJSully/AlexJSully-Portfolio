@@ -3,6 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { pageProblems } from '../../lib/core/text/guard.mjs';
 import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { assertClear } from '../../test-support/contrast.mjs';
+import { APP } from '../../test-support/example-site.mjs';
 import { PULL, mainOf } from '../../test-support/pull-request.mjs';
 import { describeContract, renderContract } from './contract.mjs';
 
@@ -14,7 +15,10 @@ const RENAMED = {
 	find: 'loadOne',
 	use: 'loadGuide',
 	calls: { before: "loadOne('<a>')", after: "loadGuide('<a>')" },
+	affects: 'Code that imports it.',
+	action: 'Rename the import.',
 	ifNothing: 'The import fails.',
+	outcome: { notRun: 'It needs a licence.' },
 	what: 'Reads one guide from a folder.',
 	before: at('loadOne', 'loadOne(path: string)'),
 	after: at('loadGuide', 'loadGuide(path: string)'),
@@ -24,17 +28,31 @@ const REMOVED = {
 	where: 'Options of `print`',
 	find: 'format',
 	calls: { before: "print(guide, { format: 'pdf' })", after: 'print(guide)' },
+	affects: 'Code that gives a format.',
+	action: 'Take the format out.',
 	ifNothing: 'It is ignored.',
+	outcome: { unchanged: { command: 'node demo/now.mjs' }, edited: { command: 'node demo/edited.mjs' } },
+	recorded: {
+		before: { text: 'pdf, 3 pages', exit: 0 },
+		after: { text: '3 pages', exit: 0 },
+		edited: { text: '3 pages', exit: 0 },
+		runs: 3,
+	},
 	what: 'Named the format.',
 	before: at('format'),
 	stillThere: 'A local value.',
 };
 const RESULT = {
 	notice: 'result',
+	impact: 'behaviour',
 	where: 'Reading a `guide`',
 	find: 'save',
 	calls: { before: 'save(guide)' },
+	affects: 'Code that shows the size.',
+	action: 'Nothing, unless you show the size.',
 	ifNothing: 'A size is shown a thousand times too large.',
+	outcome: { unchanged: { command: 'node demo/size.mjs' } },
+	recorded: { before: { text: '12', exit: 0 }, after: { text: '12288', exit: 0 }, edited: null, runs: 3 },
 	what: 'Writes the guide.',
 	before: at('save()'),
 	after: at('save()'),
@@ -48,17 +66,20 @@ const SAFE = {
 };
 const ALL = [SAFE, RESULT, RENAMED, REMOVED];
 
-const render = (entries) => renderContract(PULL, { summary: 'Fewer names.', entries });
+const FILES = ['now', 'edited', 'size'].map((name) => ({ path: `demo/${name}.mjs`, text: `print('${name}');` }));
+const RUN = { ...PULL, app: APP, versions: 'Node.js 26.0.0' };
+
+const render = (entries) => renderContract(RUN, { summary: 'Fewer names.', files: FILES, entries });
 
 /** Returns the text between the tags of each match. */
 const textsOf = (html, pattern) => [...html.matchAll(pattern)].map(([, text]) => text.replace(/<[^>]+>/g, ''));
 
 describe('describeContract', () => {
 	it('counts what a caller has to do, and what is safe', () => {
-		assert.equal(describeContract(ALL), '2 edits to look for in your code, 1 result that differs, 1 safe change');
+		assert.equal(describeContract(ALL), 'Breaking: 2 edits in your code, 1 result differs, 1 safe change');
 		assert.equal(
 			describeContract([RESULT, SAFE, SAFE]),
-			'No edits in your code, 1 result that differs, 2 safe changes',
+			'Not breaking: 1 result differs, nothing to edit, 2 safe changes',
 		);
 	});
 });
@@ -70,18 +91,15 @@ describe('renderContract', () => {
 		assert.deepEqual(pageProblems(html), []);
 		assert.match(
 			html,
-			/<h1>2 edits to look for in your code, 1 result that differs<\/h1>[\s\S]*<h2>What to change<\/h2><\/summary><div class="section-body"><p>1 of these 2 edits shows no error when you miss it\.<\/p>/,
+			/<h1>Breaking: 2 edits in your code, 1 result differs<\/h1>[\s\S]*<h2>What to change, and what behaves differently<\/h2><\/summary><div class="section-body"><p>No error tells you about 2 of these 3 changes\.<\/p>/,
 		);
 		assert.match(html, /git grep -nIiE/);
-		assert.deepEqual(textsOf(html, /<code class="old"[^>]*>(.*?)<\/code>/g), ['format', 'loadOne', 'save']);
+		assert.deepEqual(textsOf(html, /<code class="old[^>]*>(.*?)<\/code>/g), ['format', 'loadOne', 'save']);
 		assert.deepEqual(textsOf(html, /<section class="map-use"><h3>(.*?)<\/h3>/g), [
 			'Options of print',
 			'Reading a guide',
 		]);
-		assert.match(
-			html,
-			/<\/section><\/div><details class="fold search"><summary>Find these in your code<\/summary>/,
-		);
+		assert.match(html, /<\/section><\/div><div class="find-in"><h3>Find these in your code<\/h3>/);
 		assert.doesNotMatch(html, /Each change|Back to all changes|This code of a caller/);
 	});
 
@@ -92,7 +110,7 @@ describe('renderContract', () => {
 		assert.match(html, /<mark>loadGuide<\/mark>\(&#39;&lt;a&gt;&#39;\)/);
 		assert.match(
 			html,
-			/If you change nothing:<\/strong> The import fails\.<\/p>.*>Example<\/span><a class="link link--github" href="[^"]*a{40}\/src\/api\.ts#L3-L5"[^>]*>Definition before<\/a><a class="link link--github" href="[^"]*b{40}\/src\/api\.ts#L3-L5"[^>]*>Definition after<\/a>/,
+			/If you change nothing<\/dt><dd>The import fails\.<\/dd>.*>Example<\/span><a class="link link--github" href="[^"]*a{40}\/src\/api\.ts#L3-L5"[^>]*>Definition before<\/a><a class="link link--github" href="[^"]*b{40}\/src\/api\.ts#L3-L5"[^>]*>Definition after<\/a>/,
 		);
 	});
 
@@ -109,12 +127,32 @@ describe('renderContract', () => {
 		assert.match(render([real]), /b{40}\/src\/use\.ts"[^>]*>From <code translate="no">src\/use\.ts<\/code>/);
 	});
 
-	it('shows the call of a result that differs, and no result, because nothing recorded one', () => {
+	it('answers for a result that differs who it is about, what to do, and what came out', () => {
 		const html = render([RESULT]);
 
+		assert.match(html, /<h1>Not breaking: 1 result differs, nothing to edit<\/h1>/);
+		assert.match(html, /<h2>What behaves differently<\/h2>/);
+		assert.match(html, /Who is affected<\/dt><dd>Code that shows the size\./);
+		assert.match(html, /What to do<\/dt><dd>Nothing, unless you show the size\./);
+		assert.match(html, />12<[\s\S]*>12288</);
 		assert.match(html, /save\(guide\)/);
-		assert.match(html, /A size is shown a thousand times too large\./);
-		assert.doesNotMatch(mainOf(html), /undefined|12288/);
+		assert.doesNotMatch(mainOf(html), /undefined|What to change/);
+	});
+
+	it('says what ran and shows its programs only where something was recorded', () => {
+		const ran = render([REMOVED]);
+		const read = render([RENAMED]);
+
+		assert.match(ran, /Scripts ran the unchanged code of a caller on both commits[^<]*3 times each/);
+		assert.match(ran, /3 files added to both commits to record this/);
+		assert.match(ran, /recorded for this input alone/);
+		assert.doesNotMatch(ran, /Nobody ran the code/);
+		assert.match(ran, /and the edited code on the commit after the change, 3 times each/);
+		assert.doesNotMatch(render([RESULT]), /edited code/);
+		assert.match(read, /Nothing was run\./);
+		assert.match(read, /Nobody ran the code before and after\./);
+		assert.doesNotMatch(read, /added to both commits/);
+		assert.match(render([REMOVED, RENAMED]), /Nobody ran the code before and after for every change\./);
 	});
 
 	it('proves each change with both definitions, their lines, and where the old name still is', () => {
@@ -137,13 +175,13 @@ describe('renderContract', () => {
 		const renamed = { ...RENAMED, notice: 'safe', stillWorks: { file: 'src/api.ts', lines: [9, 9] } };
 		const html = render([SAFE, renamed, REMOVED]);
 
-		assert.match(html, /<h1>1 edit to look for in your code<\/h1>/);
+		assert.match(html, /<h1>Breaking: 1 edit in your code<\/h1>/);
 		assert.match(html, /<h2>What to change<\/h2>[\s\S]*<h2>Nothing to do for these<\/h2>/);
 		assert.deepEqual(textsOf(html, /<li><strong>(.*?)<\/strong>/g), [
 			'close() has changed.',
 			'loadOne is now called loadGuide, and the old name still works.',
 		]);
-		assert.deepEqual(textsOf(html, /<code class="old"[^>]*>(.*?)<\/code>/g), ['format']);
+		assert.deepEqual(textsOf(html, /<code class="old[^>]*>(.*?)<\/code>/g), ['format']);
 	});
 
 	describe('in a browser', () => {
@@ -162,62 +200,52 @@ describe('renderContract', () => {
 			await mountAsGitHub(page, render(entries));
 		};
 
-		it('has one closed row for each change, which opens in place by mouse and by keyboard', async () => {
+		it('says who is affected, what to do and what comes out without a click', async () => {
+			await open(1000, 900, ALL);
+
+			const text = await page.locator('.change', { hasText: 'format' }).first().innerText();
+
+			assert.match(
+				text,
+				/format[\s\S]*Breaking[\s\S]*Who is affected[\s\S]*What to do\s+Take the format out\.[\s\S]*Before this pull request[\s\S]*pdf, 3 pages[\s\S]*After it, if you change nothing[\s\S]*The same as without the edit\./,
+			);
+			assert.equal(await page.locator('.reviewers:visible').count(), 0);
+		});
+
+		it('closes the code of a change by mouse and by keyboard', async () => {
 			await open(900, 900, ALL);
 
 			const row = page.locator('.change', { hasText: 'loadOne' });
 
-			assert.equal(await page.locator('.change').count(), 3);
-			assert.equal(await page.locator('.change-body:visible').count(), 0);
-			await row.locator(':scope>summary').click();
-			assert.equal(await page.locator('.change-body:visible').count(), 1);
-			assert.match(
-				await row.innerText(),
-				/^loadOne[\s\S]*loadGuide[\s\S]*Build fails[\s\S]*If you change nothing: The import fails\.[\s\S]*Example[\s\S]*Definition before[\s\S]*Definition after[\s\S]*More for reviewers$/,
-			);
-			assert.equal(await row.locator('.lines:visible').count(), 1);
+			await row.locator('summary').first().click();
+			assert.equal(await page.locator('.change-body:visible').count(), 2);
 			await page.keyboard.press('Enter');
-			assert.equal(await page.locator('.change-body:visible').count(), 0);
+			assert.equal(await page.locator('.change-body:visible').count(), 3);
 		});
 
 		it('keeps the definitions for reviewers, which open with everything else', async () => {
 			await open(900, 900, ALL);
 			await page.getByRole('button', { name: 'Expand all' }).click();
-			assert.equal(await page.locator('.change-body:visible').count(), 3);
 			assert.equal(await page.locator('.reviewers .lines:visible').count(), 3);
 		});
 
-		it('puts the names of all rows under each other, and each row on one line', async () => {
-			await open(1100, 900, ALL);
+		it('selects the whole command by one click or by the Tab key', async () => {
+			const selected = () =>
+				page.evaluate(() => {
+					const { value, selectionStart, selectionEnd } = document.querySelector('.find-in textarea');
 
-			const rows = await page.locator('.change>summary').evaluateAll((summaries) =>
-				summaries.map((row) =>
-					[...row.children]
-						.filter((cell) => !cell.matches('.sr'))
-						.map((cell) => {
-							const { left, top, height } = cell.getBoundingClientRect();
+					return value.slice(selectionStart, selectionEnd);
+				});
 
-							return { left: Math.round(left), middle: top + height / 2 };
-						}),
-				),
-			);
-			const starts = rows.map((cells) => cells.map(({ left }) => left));
-
-			assert.equal(new Set(starts.map(String)).size, 1, JSON.stringify(starts));
-
-			for (const cells of rows) {
-				const middles = cells.map(({ middle }) => middle);
-
-				assert.ok(Math.max(...middles) - Math.min(...middles) <= 3, JSON.stringify(middles));
-			}
-		});
-
-		it('selects the whole command with one click', async () => {
 			await open(900, 900, ALL);
-			await page.getByText('Find these in your code').click();
-			await page.locator('.search code').first().click();
+			await page.locator('.find-in textarea').click();
+			assert.equal(await selected(), 'git grep -nIiE -e "load[-_]?One"');
 
-			assert.equal(await page.evaluate(() => String(getSelection()).trim()), 'git grep -nIiE -e "load[-_]?One"');
+			await open(900, 900, ALL);
+			await page.locator('.change summary').last().focus();
+			await page.keyboard.press('Tab');
+			assert.equal(await page.evaluate(() => document.activeElement.localName), 'textarea');
+			assert.equal(await selected(), 'git grep -nIiE -e "load[-_]?One"');
 		});
 
 		it('fits a narrow screen', async () => {

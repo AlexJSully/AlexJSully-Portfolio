@@ -44,13 +44,19 @@ const STYLE = `
 .code code>span::before{content:attr(data-line);display:inline-block;width:5ch;margin-right:10px;padding-right:4px;text-align:right;color:var(--muted);user-select:none}
 .code .changed{background:var(--new-bg);border-left-color:var(--new)}
 .code--base .changed{background:var(--removed-bg);border-left-color:var(--removed)}
-.done{display:inline-flex;gap:6px;align-items:center;justify-self:start;font-size:13px;cursor:pointer}
+@media (forced-colors:active){.code code>span{border-left-color:Canvas}.code code>.changed{border-left-color:Highlight}}
+.done{position:relative;display:inline-flex;gap:6px;align-items:center;justify-self:start;font-size:13px;cursor:pointer}
 .others{columns:2 320px;padding-left:20px;margin-top:8px;font-size:13px}
 `;
 
+/** What the button at the end of a stop says. */
+const NEXT = 'Next stop';
+
 /** Renders a button that opens a stop, brings it into view, and moves the keyboard focus there. */
 function goButton(number, text = `Stop ${number}`) {
-	return `<button type="button" class="go" aria-label="${number === text ? `Go to stop ${number}` : text}" data-go="stop-${number}">${text}</button>`;
+	const names = { [number]: `Go to stop ${number}`, [NEXT]: `${NEXT}, ${number}` };
+
+	return `<button type="button" class="go" aria-label="${names[text] ?? text}" data-go="stop-${number}">${text}</button>`;
 }
 
 /** Opens every stop, or closes all of them when none is closed. */
@@ -81,7 +87,7 @@ function renderStop(pr, stop, index, count) {
 	const hidden = stop.excerpt.hidden;
 	const shown = stop.excerpt.rows.map(({ text }) => text).join('\n');
 
-	return `<details class="stop" id="stop-${number}" open><summary><span class="step">${number}</span><h3>${inlineCode(quoteNames(stop.title, shown))}</h3></summary><div class="stop-body"><p>${inlineCode(quoteNames(stop.note, shown))}</p><p>${renderLink(pr, url, `<code translate="no">${escapeHtml(where)}</code>`)}${stop.side === 'base' ? ` ${renderChip('removed', 'Code this PR removes')}` : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code translate="no">${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted">${renderLink(pr, url, `${plural(hidden, 'more line')} on GitHub`)}</p>` : ''}<div class="row stop-end"><label class="done"><input type="checkbox" id="done-${number}">Reviewed</label>${number < count ? goButton(number + 1, 'Next stop') : ''}</div></div></details>`;
+	return `<details class="stop" id="stop-${number}" open><summary><span class="step">${number}</span><h3>${inlineCode(quoteNames(stop.title, shown))}</h3></summary><div class="stop-body"><p>${inlineCode(quoteNames(stop.note, shown))}</p><p>${renderLink(pr, url, `<code translate="no">${escapeHtml(where)}</code>`)}${stop.side === 'base' ? ` ${renderChip('removed', 'Code this PR removes')}` : ''}</p><pre class="code code--${stop.side}" tabindex="0" role="region" aria-label="${escapeHtml(where)}"><code translate="no">${code.join('')}</code></pre>${hidden > 0 ? `<p class="muted">${renderLink(pr, url, `${plural(hidden, 'more line')} on GitHub`)}</p>` : ''}<div class="row stop-end"><label class="done"><input type="checkbox" id="done-${number}">Reviewed<span class="sr">, stop ${number}</span></label>${number < count ? goButton(number + 1, NEXT) : ''}</div></div></details>`;
 }
 
 /**
@@ -134,9 +140,12 @@ export function renderCodeTour(pr, { summary, verify, flow, stops }, reviewable)
 
 	return renderPage(pr, {
 		kind: 'Code tour',
-		heading: `Read this change in ${plural(stops.length, 'stop')}`,
+		heading: pr.title,
 		summary,
-		chips: [renderChip('fact', `${covered} of ${plural(reviewable.length, 'file')} on the tour`)],
+		chips: [
+			renderChip('fact', plural(stops.length, 'stop')),
+			renderChip('fact', `${covered} of ${plural(reviewable.length, 'file')} on the tour`),
+		],
 		style: DIAGRAM_STYLE + VIEWER_STYLE + STYLE + progressStyle(stops.length),
 		body: sections.join('\n'),
 		making: readBoth(pr, 'Nothing was run. Scripts copied the code at each stop from its commit at GitHub.'),

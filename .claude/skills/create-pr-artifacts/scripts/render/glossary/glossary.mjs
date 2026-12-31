@@ -26,14 +26,14 @@ import { SKILL_TERMS } from './skill-terms.mjs';
 export const GLOSSARY_STYLE = `
 .term{color:inherit;text-decoration:underline dotted;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:.2em;cursor:help}
 .term:hover{color:var(--accent)}
-.glossary{width:min(1120px,calc(100vw - 32px));max-width:none;padding:0;overflow:hidden;overscroll-behavior:contain}
+.glossary{width:min(920px,max(84vw,min(560px,100vw - 32px)));max-width:none;padding:0;overflow:hidden;overscroll-behavior:contain}
 .glossary[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
-.glossary--many{height:min(800px,calc(100dvh - 32px))}
+.glossary--many{height:min(680px,max(80dvh,min(420px,100dvh - 32px)))}
 .glossary-head{display:flex;gap:12px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
 .glossary-head h2{flex:1;margin:0;font-size:16px}
 .glossary-head .back{display:none}
 .glossary-body{display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
-.glossary--many .glossary-body{grid-template-columns:248px minmax(0,1fr)}
+.glossary--many .glossary-body{grid-template-columns:clamp(180px,27%,248px) minmax(0,1fr)}
 .terms{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:10px;min-height:0;padding:16px 12px 0;border-right:1px solid var(--line);background:var(--inset)}
 .search{display:grid;gap:6px;padding:0 4px;font-size:13px;font-weight:600}
 .search input{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--card);color:var(--fg);font:16px/1.4 system-ui,sans-serif}

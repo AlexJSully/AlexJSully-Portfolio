@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { LINES_STYLE, compareWords, renderBeside, renderEdit } from './marked-lines.mjs';
+import { LINES_STYLE, compareWords, renderAround, renderBeside, renderEdit } from './marked-lines.mjs';
 
 /** Returns each line of an edit with its sign, and with the words that differ in brackets. */
 const linesOf = (html) =>
@@ -96,4 +96,26 @@ describe('renderBeside', () => {
 	});
 
 	it('leaves the side empty that has no lines', () => assert.deepEqual(linesOf(renderBeside('', 'x').before), []));
+});
+
+describe('renderAround', () => {
+	const around = (text, words) => linesOf(renderAround(text, words, { name: 'What goes in' }));
+
+	it('marks the words in the line that holds them, and leaves the other lines as they are', () =>
+		assert.deepEqual(around('{\n  "a": "<1>",\n  "b": 2\n}\n', '"<1>"'), [
+			' {',
+			'›  &quot;a&quot;: [&quot;&lt;1&gt;&quot;],',
+			'   &quot;b&quot;: 2',
+			' }',
+		]));
+
+	it('shows a long text around those words, and says how much of it is left out', () => {
+		const text = Array.from({ length: 100 }, (_, index) => `line ${index + 1};`).join('\n');
+		const middle = around(text, 'line 50;');
+
+		assert.deepEqual([middle.length, middle[0], middle.at(-1)], [26, ' … 41 lines above', ' … 35 lines below']);
+		assert.ok(middle.includes('›[line 50;]'));
+		assert.equal(around(text, 'line 1;')[0], '›[line 1;]');
+		assert.equal(around(text, 'line 100;').at(-1), '›[line 100;]');
+	});
 });

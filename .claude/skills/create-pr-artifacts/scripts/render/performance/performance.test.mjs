@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { pageProblems } from '../../lib/core/text/guard.mjs';
+import { mountAsGitHub, openTestBrowser } from '../../test-support/browser.mjs';
 import { assertClear } from '../../test-support/contrast.mjs';
 import { PULL, textOf } from '../../test-support/pull-request.mjs';
 import { describeMeasurement, hasDifference, renderPerformance, sizesDiffer } from './performance.mjs';
@@ -264,6 +265,51 @@ describe('renderPerformance', () => {
 		const page = renderPerformance(PULL, 'x', { ...MEASUREMENT, built: null, app });
 
 		assert.match(page, /Built with<\/dt><dd><code translate="no">go build<\/code>/);
+	});
+
+	it('explains only the colours that its charts use', () => {
+		const legend = (timings) =>
+			[
+				...renderPerformance(PULL, 'x', {
+					...MEASUREMENT,
+					built: null,
+					pageLoad: null,
+					pageRuns: [],
+					timings,
+				}).matchAll(/<i class="key [^"]*"><\/i>([^<]*)</g),
+			].map(([, text]) => text);
+
+		assert.deepEqual(legend(MEASUREMENT.timings), ['Before', 'After, better']);
+		assert.deepEqual(legend(MEASUREMENT.pageRuns), [
+			'Before',
+			'After, with no clear difference, or neither better nor worse',
+		]);
+	});
+
+	it('fits a phone, with every figure whole', async () => {
+		const browser = await openTestBrowser();
+
+		try {
+			const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+
+			await mountAsGitHub(page, html);
+
+			const [wide, cut] = await page.evaluate(() => [
+				document.documentElement.scrollWidth - innerWidth,
+				[...document.querySelectorAll('.runs>:is(span,strong)')].filter(
+					(text) =>
+						text.getBoundingClientRect().right > text.parentElement.getBoundingClientRect().right + 0.5,
+				).length,
+			]);
+			const [label, track] = await Promise.all(
+				['.runs>span', '.runs .track'].map((selector) => page.locator(selector).first().boundingBox()),
+			);
+
+			assert.deepEqual([wide <= 0, cut], [true, 0]);
+			assert.ok(track.y >= label.y + label.height, 'the track is beside its label');
+		} finally {
+			await browser.close();
+		}
 	});
 
 	it('draws both commits on one scale', () => {
