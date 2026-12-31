@@ -54,17 +54,24 @@ describe('describeSilence', () => {
 });
 
 describe('renderImpact', () => {
-	it('says the impact and how a caller notices it, with a sign and words', () => {
-		const written = (one) =>
-			[...renderImpact(one).matchAll(/chip--(\w+)"><span class="sign"[^>]*>(.)<\/span>([^<]+)/g)].map(
-				([, ...parts]) => parts.join(' '),
-			);
+	const written = (one, isMixed) =>
+		[...renderImpact(one, isMixed).matchAll(/chip--(\w+)"><span class="sign"[^>]*>(.)<\/span>([^<]+)/g)].map(
+			([, ...parts]) => parts.join(' '),
+		);
+	const result = (impact) => ({ notice: 'result', impact });
 
-		assert.deepEqual(written(entry('silent')), ['worse ! Breaking', 'worse ! Stops working, no error']);
-		assert.deepEqual(written(entry('build')), ['worse ! Breaking', 'worse × Build fails']);
+	it('says with one tag how a caller notices a change', () => {
+		assert.deepEqual(written(entry('silent'), false), ['worse ! Stops working, no error']);
+		assert.deepEqual(written(entry('build'), false), ['worse × Build fails']);
+		assert.deepEqual(written(result('behaviour'), false), ['changed ≠ Same code, other result']);
 	});
 
-	it('says once that a result differs', () => assert.equal(renderImpact(entry('result')).match(/chip--/g).length, 1));
+	it('says as well which changes break callers, where others on the page do not', () => {
+		assert.deepEqual(written(entry('build'), true), ['worse ! Breaking', 'worse × Build fails']);
+		assert.deepEqual(written(result('breaking'), true), ['worse ! Breaking', 'changed ≠ Same code, other result']);
+		assert.deepEqual(written(result('behaviour'), true), ['changed ≠ Other result']);
+		assert.deepEqual(written(result('improvement'), true), ['better ✓ Improvement']);
+	});
 });
 
 describe('renderMap', () => {
@@ -83,7 +90,7 @@ describe('renderMap', () => {
 			['Options of <code translate="no">load</code>', '&lt;Card&gt;'],
 		);
 		assert.deepEqual(
-			rows.map((row) => /<div class="change-body"><p>(.*)<\/p><\/div>/.exec(row)[1]),
+			rows.map((row) => /<div class="change-body">.*<p>(\d: \w+)<\/p><\/div>/.exec(row)[1]),
 			['1: maxAge', '2: format', '3: title'],
 		);
 		assert.match(
@@ -94,15 +101,18 @@ describe('renderMap', () => {
 		assert.match(rows[2], /<code class="old" [^>]*>title<\/code>.*stays as it is/);
 		assert.match(
 			rows[0],
-			/<dt>Who is affected<\/dt><dd>Callers of <code translate="no">it<\/code>\.<\/dd><dt>What to do<\/dt><dd>Rename it\.<\/dd><dt>If you change nothing<\/dt><dd>It fails\.<\/dd>/,
+			/<dt>Who is affected<\/dt><dd>Callers of <code translate="no">it<\/code>\.<\/dd><dt>What to do<\/dt><dd>Rename it\.<\/dd><\/dl><details class="fold"><summary><span>Before and after<span class="sr"> of change 1<\/span><\/span><\/summary><div class="change-body"><p><strong>If you change nothing:<\/strong> It fails\.<\/p>/,
 		);
 	});
 
-	it('opens the code of a few changes, and closes that of many', () => {
-		const many = [['x', Array.from({ length: 4 }, () => entry('build', 'format'))]];
+	it('opens what stands behind a change only where it is the only one', () => {
+		assert.match(renderMap([['x', [entry('build', 'format')]]], body), /<details class="fold" open>/);
+		assert.doesNotMatch(renderMap(USES, body), /<details class="fold" open>/);
+	});
 
-		assert.equal(renderMap(USES, body).match(/<details class="fold" open>/g).length, 3);
-		assert.doesNotMatch(renderMap(many, body), /<details class="fold" open>/);
+	it('calls a change breaking only where another one on the page is not', () => {
+		assert.equal(renderMap(USES, body).match(/>Breaking</g).length, 2);
+		assert.doesNotMatch(renderMap(USES.slice(0, 1), body), />Breaking</);
 	});
 });
 

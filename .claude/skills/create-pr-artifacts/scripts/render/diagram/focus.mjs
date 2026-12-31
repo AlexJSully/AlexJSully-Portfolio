@@ -1,8 +1,7 @@
 // Lets a reader pick one part or one step of a comparison, which lights it in both diagrams, turns the rest grey, and shows
 // what there is to know about it. A comparison can have more than one scene, each with diagrams and steps of its own, of
 // which one is shown. One set of radio buttons holds the choice, so that it works from a keyboard.
-import { NAMES_HEIGHT, stackStyle } from '../parts/compare.mjs';
-import { renderFold } from '../parts/section.mjs';
+import { NAMES_HEIGHT } from '../parts/compare.mjs';
 import { BAR_HEIGHT } from '../parts/viewer.mjs';
 import { LEAST_TOUCH, escapeHtml, inlineCode, plural } from '../text/html.mjs';
 import { FRAME_MARGIN } from './zoom.mjs';
@@ -45,63 +44,40 @@ export const QUIET = [
 /** Gives a part of a drawing its colours again, over `QUIET`. */
 const LIT = [...INKS, ...BACKGROUNDS].map((name) => `--${name}:inherit`).join(';');
 
-/** Width of the text about a pick beside its diagram, its height above it, and the space between them, in pixels. */
-const TEXT_WIDTH = 370;
-const TEXT_HEIGHT = 150;
-const TEXT_GAP = 14;
+/** Height in pixels that a diagram leaves free under the bar, so that the start of the text about a pick is in view. */
+const ROOM_BELOW = 170;
 
-/** The least height in pixels of a diagram and the text beside it. */
-const LEAST_HEIGHT = 340;
-
-/** Height in pixels of the row above a diagram that explains its colours. */
-const LEGEND_HEIGHT = 34;
-
-/** The least height in pixels of the frame of a diagram. */
-const LEAST_FRAME = 240;
+/** Height in pixels of the buttons between a diagram and that text, where each list takes one row. */
+const LISTS_HEIGHT = 130;
 
 /**
- * Height in pixels of the window that the frame of a diagram leaves free: with the text above it, and with the text beside
- * it, where the start of the buttons below stays in view.
- */
-const ROOM_ABOVE = BAR_HEIGHT + LEGEND_HEIGHT + TEXT_HEIGHT + 3 * TEXT_GAP;
-const ROOM_BESIDE = BAR_HEIGHT + LEGEND_HEIGHT + 66;
-
-/**
- * Returns the greatest height of the frame of a diagram, with some room of the window left free, as a property of the
+ * Returns the greatest height of the frame of a diagram, with some room left free below it, as a property of the
  * comparison. The frame has a container of its own, so a container query about the viewer cannot be about the frame.
  */
-const frameHeight = (room) => `--frame:max(${LEAST_FRAME}px,calc(100vh - ${room}px))`;
+const frameHeight = (room) => `--frame:max(240px,calc(100vh - ${BAR_HEIGHT + room}px))`;
 
-/** Space above and below a drawing in its frame, with the names of the sides, in pixels. */
-const FRAME_SPACE = NAMES_HEIGHT + 24;
-
-/**
- * The sizes, from the largest, at which a comparison opens to fit its frame. A width that needs less than the least puts
- * one side above the other, and a height that needs less than `LEAST_FOR_HEIGHT` scrolls.
- */
-const SIZES = [1, 0.95, 0.9, 0.85, 0.8, 0.75];
-const LEAST_FOR_HEIGHT = 0.8;
-
-/** Width in pixels up to which a window is that of a phone, whose bar has two rows. */
-const PHONE = 600;
+/** Width of the text about a pick beside its diagram, the space between them, and the least height of both, in pixels. */
+const TEXT_WIDTH = 370;
+const TEXT_GAP = 14;
+const LEAST_HEIGHT = 340;
 
 /** The least width in pixels of a comparison that has the text beside it. */
 const LEAST_BESIDE = 660;
 
 /**
  * Style of the buttons that pick a part or a step, and of what they light and show. A diagram scrolls in a frame that
- * fits on the screen under the text about a pick, whose height is fixed, so that the diagram stays where it is.
+ * fits on the screen. The text about a pick is under the buttons, which therefore stay in place, and takes only the room
+ * that it needs. The bar above the diagram, which goes from step to step, is all that stays in view.
  */
 export const FOCUS_STYLE = `
 .viewer:has(.focus){container-type:inline-size}
-.focus{${frameHeight(ROOM_ABOVE)};display:grid;grid-template-columns:minmax(0,1fr);gap:${TEXT_GAP}px;align-items:start}
+.focus{${frameHeight(LISTS_HEIGHT + ROOM_BELOW)};display:grid;grid-template-columns:minmax(0,1fr);gap:${TEXT_GAP}px;align-items:start}
 .focus .compare-view{max-height:var(--frame);overflow:auto}
 .focus .box[onclick]{cursor:pointer}
 .focus .box[onclick]:hover .outline{stroke-width:2.5}
 .focus:has(.pick:checked) .drawing :is(.box,.link,.words){${QUIET}}
 .focus .drawing :is(.link,.box *,.words *){transition:fill .15s,stroke .15s}
 .moves{position:sticky;right:0;display:flex;gap:6px;align-items:center;margin-left:auto;padding-left:8px;background:var(--card)}
-.move[aria-disabled=true]{border-color:var(--edge);background:none;color:var(--muted);cursor:default}
 .at{min-width:8ch;font-size:13px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
 .scene{display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
 .lists{gap:12px}
@@ -119,16 +95,15 @@ export const FOCUS_STYLE = `
 .scenes code{font-weight:600}
 .scenes .chip{margin-left:auto}
 .picks label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.abouts{box-sizing:border-box;height:${TEXT_HEIGHT}px;padding:10px 14px;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .about{display:none;gap:8px;align-content:start}
 .about h3{font-size:15px}
 .versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 18px}
 .about h4{margin:0 0 2px;font-size:13px;color:var(--muted)}
-@keyframes flow{from{stroke-dasharray:7 5;stroke-dashoffset:0}to{stroke-dasharray:7 5;stroke-dashoffset:-24}}
+@keyframes flow{to{stroke-dashoffset:-24}}
 @media (prefers-reduced-motion:no-preference){html,.focus .compare-view{scroll-behavior:smooth}}
-@media (max-width:${PHONE}px){.focus{--frame:max(${LEAST_FRAME}px,50vh)}.moves{gap:2px;padding-left:4px}.move--back .word{display:none}.at{min-width:6ch}.tools:has(.moves):has(.zooms){display:grid;grid-template:${BAR_HEIGHT}px 1fr/auto 1fr;row-gap:0;top:-${BAR_HEIGHT}px;height:${2 * BAR_HEIGHT}px}.tools:has(.moves) .zooms{grid-area:1/1/auto/-1;justify-self:start}}
+@media (max-width:600px){.focus{--frame:max(240px,45vh)}.moves{gap:2px;padding-left:4px}.move .word{display:none}.at{min-width:6ch}.tools:has(.moves):has(.zooms){display:grid;grid-template:${BAR_HEIGHT}px 1fr/auto 1fr;row-gap:0;top:-${BAR_HEIGHT}px;height:${2 * BAR_HEIGHT}px}.tools:has(.moves) .zooms{grid-area:1/1/auto/-1;justify-self:start}}
 @media (pointer:coarse){.picks label{display:inline-flex;align-items:center;min-height:${LEAST_TOUCH}px}.move{min-width:${LEAST_TOUCH}px}}
-@media print{.focus{grid-template-columns:minmax(0,1fr)!important}.abouts{contain:none!important;height:auto!important;border:0}.focus .compare-view{max-height:none}.focus :is(.lists,.scenes,.about--start){display:none}.about{display:grid;margin-bottom:12px;break-inside:avoid}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){${LIT.replaceAll('inherit', 'inherit!important')}}}
+@media print{.focus{grid-template-columns:minmax(0,1fr)!important}.abouts{contain:none!important}.focus .compare-view{max-height:none}.focus :is(.lists,.scenes,.about--start){display:none}.about{display:grid;margin-bottom:12px;break-inside:avoid}.focus:has(.pick:checked) .drawing :is(.box,.link,.words){${LIT.replaceAll('inherit', 'inherit!important')}}}
 `;
 
 /** Returns the `id` of the button of a pick. */
@@ -156,7 +131,7 @@ function styleOf(view, { nodes, picked = [], edges }, index) {
 	return rules.join('\n');
 }
 
-/** Returns the styles that make a step's arrows wide, and move a few times the way the step goes, with what goes along them. */
+/** Returns the styles that make a step's arrows move the way the step goes, and what goes along them with it. */
 function motionOf(view, { edges }, index) {
 	return Object.entries(edges).flatMap(([side, list]) =>
 		list.map(({ index: edge, reversed }) => {
@@ -166,16 +141,16 @@ function motionOf(view, { edges }, index) {
 				? ''
 				: `${shot} .token.e${edge}{visibility:visible;--travel:travel;--arrive:arrive}\n`;
 
-			return `${token}${arrow}{stroke-width:4}\n@media (prefers-reduced-motion:no-preference){${arrow}{animation:flow .9s linear 3${reversed ? ' reverse' : ''}}}`;
+			return `${token}${arrow}{stroke:var(--accent);stroke-width:3;stroke-dasharray:7 5}\n@media (prefers-reduced-motion:no-preference){${arrow}{animation:flow .9s linear infinite${reversed ? ' reverse' : ''}}}`;
 		}),
 	);
 }
 
-/** Returns the styles of the bar that say which step of which scene is picked. */
+/** Returns the styles of the bar: which step of which scene is picked, and which button leads nowhere from there. */
 function placeStyle(view, scenes) {
 	const isOne = scenes.length === 1;
 	const shows = (selector, text) => `.viewer:has(${selector}) .at::before{content:"${text}"}`;
-	return scenes.flatMap((picks, scene) => {
+	const styles = scenes.flatMap((picks, scene) => {
 		const steps = picks.flatMap(({ type }, index) => (type === 'step' ? [firstOf(scenes, scene) + index] : []));
 		const place = isOne ? '' : `Record ${scene + 1} of ${scenes.length}`;
 
@@ -193,6 +168,11 @@ function placeStyle(view, scenes) {
 			}),
 		];
 	});
+	const last = scenes.at(-1).findLastIndex(({ type }) => type === 'step');
+	const end = last < 0 ? noneOf(scenes.length - 1) : firstOf(scenes, scenes.length - 1) + last;
+	const isAt = (index) => `.viewer:has(#${idOf(view, index)}:checked)`;
+
+	return [...styles, `${isAt('none')} .move--back,${isAt(end)} .move--next{color:var(--muted);border-style:dashed}`];
 }
 
 /** Returns the styles that show one scene, with what there is to say about it before anything in it is picked. */
@@ -232,56 +212,32 @@ export function focusStyle(view, scenes) {
 	].join('\n');
 }
 
-/** Returns the styles that open drawings of a height at the largest size that fits a frame, or say that there is more. */
-function heightStyle(focus, height, room) {
-	const needs = (size) => Math.ceil(height * size) + FRAME_SPACE;
-	const tooLarge = SIZES.filter((size) => size >= LEAST_FOR_HEIGHT && needs(size) > LEAST_FRAME);
-	const steps = tooLarge.map((size) => {
-		const next = SIZES[SIZES.indexOf(size) + 1];
-		const isLast = size === LEAST_FOR_HEIGHT;
-
-		return `@media (max-height:${needs(size) + room - 1}px){${focus}{--fit-h:${isLast ? 1 : next};--more:${isLast ? 'block' : 'none'}}}`;
-	});
-
-	return `${focus}{--fit-h:1;--more:none}${steps.join('')}`;
-}
-
 /**
- * Returns the styles that fit a comparison into the page. Both diagrams stand beside each other, made smaller where that is
- * enough, and otherwise above each other. The text about a pick stands beside them on a page with room for all at their own
- * size, or for one where they are above each other. It is then as high as the diagrams, and a longer one scrolls.
+ * Returns the styles that put the text about a pick beside its diagrams, on a page with room for both, and the buttons
+ * above both. Where the diagrams are above each other, that is the room for one of them. The text is then as high as the
+ * diagrams, and a longer one scrolls.
  *
  * @param {string} view Name of the comparison.
- * @param {{ width: number, height: number }} drawing The size of the largest of its drawings in pixels.
- * @param {number} space The space around and between two drawings beside each other in pixels.
+ * @param {number} diagramWidth The width in pixels that the comparison needs to show both diagrams side by side.
+ * @param {number} oneWidth The width that it needs to show one of them.
  * @returns {string} CSS.
  */
-export function fitStyle(view, { width, height }, space) {
-	const viewer = `:has([name=${view}])`;
-	const focus = `.focus${viewer}`;
-	const forBoth = (size) => Math.ceil(2 * width * size) + space;
-	const leastFor = (needed) => Math.max(LEAST_BESIDE, needed) + TEXT_GAP + TEXT_WIDTH;
-	const stackBelow = forBoth(SIZES.at(-1)) - 1;
-	const stacked = leastFor(width + space);
+export function besideStyle(view, diagramWidth, oneWidth) {
+	const focus = `.focus:has([name=${view}])`;
+	const leastFor = (width) => Math.max(LEAST_BESIDE, width) + TEXT_GAP + TEXT_WIDTH;
+	const stacked = leastFor(oneWidth);
 	// With the space around the frame of the diagrams and its border, this is where they no longer fit side by side.
-	const last = stackBelow + 2 * FRAME_MARGIN + 2;
+	const last = diagramWidth + 2 * FRAME_MARGIN + 1;
 	const isStacked = stacked < last ? `(min-width:${stacked}px) and (max-width:${last}px),` : '';
-	const narrower = SIZES.slice(1).map(
-		(size, index) => `@container (max-width:${forBoth(SIZES[index]) - 1}px){${focus} .drawing{--fit-w:${size}}}`,
-	);
 
 	return `
-${heightStyle(focus, height, ROOM_ABOVE)}
-@container ${isStacked}(min-width:${leastFor(forBoth(1))}px){${focus}{${frameHeight(ROOM_BESIDE)};grid-template:auto auto/minmax(0,1fr) ${TEXT_WIDTH}px;align-items:stretch}${focus} .abouts{order:1;height:auto;min-height:${LEAST_HEIGHT}px;contain:size}${focus} :is(.lists,.scenes){grid-column:1/-1}${focus} .lists{order:2}${focus} .scenes{order:-1}${heightStyle(focus, height, ROOM_BESIDE)}}
-@media (max-width:${PHONE}px){${focus}{--fit-h:1;--more:none}}
-@media (max-width:${PHONE}px) and (max-height:${2 * (height + FRAME_SPACE)}px){${focus}{--more:block}}
-${narrower.join('\n')}
-${stackStyle(stackBelow, `${viewer}:not(.abreast)`)}@container (max-width:${stackBelow}px){.viewer:not(.abreast) ${focus} .drawing{--fit-w:1;--fit-h:1}.viewer:not(.abreast) ${focus} .more{display:none}}`;
+@container ${isStacked}(min-width:${leastFor(diagramWidth)}px){${focus}{${frameHeight(ROOM_BELOW)};grid-template-columns:minmax(0,1fr) ${TEXT_WIDTH}px;align-items:stretch}${focus} .abouts{min-height:${LEAST_HEIGHT}px;overflow:auto;contain:size}${focus} .lists{grid-column:1/-1;order:-1}${focus} .scenes{order:-2}}`;
 }
 
 /**
  * Runs in the page when something is picked: shows the place of the pick by scrolling the frame of its diagram alone, and
- * never the page, and says which button of the bar leads nowhere from there. A comparison that follows this one shows its own pick, which a screen reader does not announce.
+ * never the page, and tells a screen reader which button of the bar leads nowhere from there. A comparison that follows this
+ * one shows its own pick, which a screen reader does not announce.
  */
 function onPick(event) {
 	const radio = event.target;
@@ -346,29 +302,18 @@ function onPick(event) {
 const PICK = `r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}))`;
 
 /**
- * Returns the attribute that makes a control outside of a comparison go to a pick of it, open the sections around that, and
- * show its diagram. The button of the pick gets the focus.
- *
- * @param {string} view Name of the comparison.
- * @param {number} index Position of the pick.
- * @returns {string} The attribute, with a space before it.
- */
-export function jumpTo(view, index) {
-	const handler = `var r=document.getElementById('${idOf(view, index)}'),d=r;while(d=d.parentElement)if(d.tagName==='DETAILS')d.open=true;var w=r.closest('.viewer').querySelector('[name^=show-]');if(w)w.checked=true;r.focus({preventScroll:true});${PICK};r.closest('.viewer').scrollIntoView()`;
-
-	return ` onclick="${escapeHtml(handler)}"`;
-}
-
-/**
- * Renders a button that goes to a pick of another comparison.
+ * Renders a button that goes to a pick of another comparison, opens the sections around that, and shows its diagram.
  *
  * @param {string} view Name of that comparison.
  * @param {number} index Position of the pick.
  * @param {string} text Text of the button.
  * @returns {string} HTML.
  */
-export const renderJump = (view, index, text) =>
-	`<button type="button" class="move"${jumpTo(view, index)}>${escapeHtml(text)}</button>`;
+export function renderJump(view, index, text) {
+	const handler = `var r=document.getElementById('${idOf(view, index)}'),d=r;while(d=d.parentElement)if(d.tagName==='DETAILS')d.open=true;var w=r.closest('.viewer').querySelector('[name^=show-]');if(w)w.checked=true;r.focus({preventScroll:true});${PICK};r.closest('.viewer').scrollIntoView()`;
+
+	return `<button type="button" class="move" onclick="${escapeHtml(handler)}">${escapeHtml(text)}</button>`;
+}
 
 /**
  * Returns the attributes that make a box of the diagram pick its part, or let go of it when it is already picked.
@@ -431,9 +376,9 @@ function renderPick(view, pick, { index, scene, stop, isOne }) {
 const renderNone = (view, scene, stop, label) =>
 	`<label><input class="sr pick--none of--${view}-${scene}" type="radio" name="${view}" id="${idOf(view, noneOf(scene))}" value="${noneOf(scene)}" autocomplete="off" data-stop="${stop}"${scene === 0 ? ' checked' : ''}>${label}</label>`;
 
-/** Renders a set of buttons under its name, which only a screen reader gets where it is already above them. */
-const renderPicks = (name, buttons, { className = '', isNamed = true } = {}) =>
-	`<fieldset class="picks${className}"><legend${isNamed ? '' : ' class="sr"'}>${name}</legend><div>${buttons}</div></fieldset>`;
+/** Renders a set of buttons under its name. */
+const renderPicks = (name, buttons, className = '') =>
+	`<fieldset class="picks${className}"><legend>${name}</legend><div>${buttons}</div></fieldset>`;
 
 /**
  * Renders a comparison with what can be picked in it.
@@ -478,17 +423,17 @@ export function renderFocus(view, scenes, { follower } = {}) {
 		const of = isOne ? '' : ` of record ${scene + 1}`;
 		const whole = isOne ? renderNone(view, scene, stopOf(scene), 'All') : '';
 
-		return `<div class="lists scene scene--${scene}">${renderPicks(`Steps${of}`, whole + buttonsOf('step'))}${renderFold(`Parts (${picks.length - stepsOf(picks)})`, renderPicks('Parts', buttonsOf('part'), { isNamed: false }))}</div>`;
+		return `<div class="lists scene scene--${scene}">${renderPicks(`Steps${of}`, buttonsOf('step'))}${renderPicks('Parts', whole + buttonsOf('part'))}</div>`;
 	});
 	const picker = isOne
 		? ''
 		: renderPicks(
 				'Records',
 				scenes.map(({ label }, scene) => renderNone(view, scene, stopOf(scene), label)).join(''),
-				{ className: ' scenes' },
+				' scenes',
 			);
 
-	return `<div class="focus" data-names="${NAMES_HEIGHT}"${follower ? ` data-follower="${follower}"` : ''} onchange="${escapeHtml(`(${onPick})(event)`)}">${picker}<div class="abouts" tabindex="0" aria-live="polite" role="group" aria-label="Details">${abouts.join('')}</div>${drawn.join('')}${lists.join('')}</div>`;
+	return `<div class="focus" data-names="${NAMES_HEIGHT}"${follower ? ` data-follower="${follower}"` : ''} onchange="${escapeHtml(`(${onPick})(event)`)}">${picker}${drawn.join('')}${lists.join('')}<div class="abouts" tabindex="0" aria-live="polite" role="group" aria-label="What is picked">${abouts.join('')}</div></div>`;
 }
 
 /**

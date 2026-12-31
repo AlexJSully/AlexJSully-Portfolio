@@ -17,7 +17,6 @@ const PART_KINDS = [...KINDS, 'affected'];
 const GRAPH_FIELDS = ['nodes', 'edges', 'groups'];
 
 /** Limits of the form: how many entries each list holds, and how many characters each text has. */
-const MAX_RESULT = 200;
 const MAX_WHY = 200;
 const MAX_PLACES = 3;
 const WALK = { fewest: 2, most: 8 };
@@ -93,17 +92,6 @@ function checkMoves(check, { before, after }, path) {
 			);
 		}
 	});
-}
-
-/** Checks what comes out in the end on each side. */
-function checkResult(check, result, path) {
-	check.keys(result, path, SIDES);
-
-	const isTold = SIDES.map((side) => check.statement(result?.[side], `${path}.${side}`, MAX_RESULT)).every(Boolean);
-
-	if (isTold && plain(result.before) === plain(result.after)) {
-		check.add(`${path}.after`, 'says the same as `before`: name what comes out differently');
-	}
 }
 
 /** Returns whether an arrow joins two parts, in either direction, on a side of a comparison. */
@@ -275,7 +263,6 @@ const EXAMPLE_PART = { why: '', files: [{ path: '', lines: [1, 20] }] };
 const EXAMPLE_NODES = EXAMPLE_GRAPH.nodes.map((node) =>
 	node.kind === 'context' ? node : { ...node, ...EXAMPLE_PART },
 );
-const EXAMPLE_RESULT = { before: '', after: '' };
 const EXAMPLE_STEP = { title: '', from: 'form', to: 'api', before: '', after: '' };
 const EXAMPLE_FLOW = {
 	nodes: [
@@ -319,14 +306,13 @@ export const architecture = {
 		summary: '',
 		before: { ...EXAMPLE_GRAPH, nodes: EXAMPLE_NODES },
 		after: { nodes: [], edges: [] },
-		result: EXAMPLE_RESULT,
 		walk: [EXAMPLE_STEP],
 		data: { skip: '' },
 	},
 	rules: [
 		GRAPH_RULE,
 		`Architecture: \`after\` is filled in like \`before\`, and the two pictures have to differ. Where a rule changes and every part stays, the difference stands in \`detail\`: what the part does on each commit, such as "Refuses an empty name" and "Takes any name". A part has one more kind than other boxes, \`affected\`: its code stays, and another result comes out of it, which its \`detail\` says on each side. A \`changed\` part differs in its label, detail, shape or arrows, and a \`context\` part in none of the first three.`,
-		`A part of any kind but \`context\` says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that, or why its result differs. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`. \`result\` says in up to ${MAX_RESULT} characters for each side what comes out in the end for whoever uses the project.`,
+		`A part of any kind but \`context\` says in \`why\`, up to ${MAX_WHY} characters, why the pull request does that, or why its result differs. A part on both sides needs it once. \`files\` names up to ${MAX_PLACES} places, whose \`lines\` may be left out: of the head commit on a part of \`after\`, and of the base commit on a part of \`before\`.`,
 		`\`walk\` has ${WALK.fewest} to ${WALK.most} steps, and follows a \`situation\` that it covers from start to end. Each goes along an arrow, in either direction, that joins \`from\` and \`to\` on at least one side. \`before\` and \`after\` say in up to ${MAX_STEP_TEXT} characters what happens there, with the same text in both where nothing changes. At least one step differs.`,
 	],
 	/** Returns the behaviours it shows. */
@@ -334,7 +320,13 @@ export const architecture = {
 	/** Checks the filled-in form. */
 	async check(check, data, path, context) {
 		checkCovers(check, data.covers, `${path}.covers`, context);
-		check.keys(data, path, ['covers', 'title', 'summary', ...SIDES, 'result', 'walk', 'data']);
+		const { result, ...known } = data;
+
+		if (result !== undefined) {
+			check.add(`${path}.result`, 'is not shown on any page: delete it');
+		}
+
+		check.keys(known, path, ['covers', 'title', 'summary', ...SIDES, 'walk', 'data']);
 		check.prose(data.title, `${path}.title`, 100);
 		check.statement(data.summary, `${path}.summary`, 500);
 
@@ -342,8 +334,6 @@ export const architecture = {
 			check.keys(data[side], `${path}.${side}`, GRAPH_FIELDS);
 			checkGraph(check, data[side], `${path}.${side}`, { node: ['why', 'files'], kinds: PART_KINDS });
 		}
-
-		checkResult(check, data.result, `${path}.result`);
 
 		const flow = typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : null;
 		const isSkipped = flow !== null && 'skip' in flow;

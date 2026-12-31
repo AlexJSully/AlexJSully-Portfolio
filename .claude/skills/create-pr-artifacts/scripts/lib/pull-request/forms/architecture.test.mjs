@@ -21,18 +21,10 @@ const withPart = (changes) => ({
 const withFields = (side, changes) => ({ records: [{ ...USER, [side]: { ...USER[side], ...changes } }] });
 
 describe('the architecture form', () => {
-	it('asks what comes out in the end on each side, which has to differ', async () => {
-		assert.match(
-			(await problemsWith({ result: undefined })).join('\n'),
-			/architecture\.result\.before: needs text/,
-		);
-		assert.match(
-			(await problemsWith({ result: { before: 'It opens.[^menu]', after: 'It  opens.[^menu]' } })).join('\n'),
-			/architecture\.result\.after: says the same as `before`/,
-		);
-		assert.match(
-			(await problemsWith({ result: { before: 'Nothing.', after: 'It opens.[^menu]' } })).join('\n'),
-			/architecture\.result\.before: ends without a source/,
+	it('refuses what comes out in the end, which no page shows, and says to delete it', async () => {
+		assert.deepEqual(
+			await problemsWith({ result: { before: 'Nothing opens.[^menu]', after: 'It opens.[^menu]' } }),
+			['architecture.result: is not shown on any page: delete it'],
 		);
 	});
 

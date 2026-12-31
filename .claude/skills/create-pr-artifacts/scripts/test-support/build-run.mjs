@@ -67,7 +67,6 @@ export const DATA = {
 		summary: 'New part.[^parser]',
 		before: BEFORE,
 		after: GRAPH,
-		result: { before: 'Nothing is read.[^parser]', after: 'A line is read.[^parser]' },
 		walk: [WALKED, WALKED],
 		data: { skip: 'It stores no data.[^parser]' },
 	},

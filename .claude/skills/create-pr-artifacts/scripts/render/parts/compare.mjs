@@ -18,18 +18,8 @@ const MODES = { curtain: 'Curtain', split: 'Split', onion: 'Onion' };
 /** What the page of a phone has no room for in the name of a way to compare. */
 const MORE_NAMES = { onion: '<span class="wide"> skin</span>' };
 
-/** The class of a comparison that never puts one side over the other. */
-const APART = 'compare--apart';
-
-/** Selects the viewer in which a way to compare is chosen, or which has only that one. */
-const shownAs = (mode) => {
-	const chosen = `:has([name^=mode][value=${mode}]:checked)`;
-
-	return `.viewer${mode === 'split' ? `:is(${chosen},:has(.${APART}))` : chosen}`;
-};
-
-/** Height in pixels of the row that says that there is more below. */
-const MORE_HEIGHT = 26;
+/** Selects the viewer in which a way to compare is chosen. */
+const shownAs = (mode) => `.viewer:has([name^=mode][value=${mode}]:checked)`;
 
 const THUMB = `appearance:none;box-sizing:border-box;width:${REACH * 2}px;height:100%;border:0;border-radius:0;background:none;pointer-events:auto;cursor:ew-resize;touch-action:pan-y`;
 
@@ -53,9 +43,7 @@ const STYLE = `
 .side-name--before{grid-area:before-name-start/before-name-start/picture-end/before-name-end}
 .side-name--after{grid-area:after-name-start/after-name-start/picture-end/after-name-end;text-align:right}
 .cue{display:none;grid-area:before-name-start/before-name-start/cue-end/cue-end;align-self:end;position:sticky;bottom:0;z-index:2;margin:0;padding:3px 12px;border-block:1px solid var(--line);background:var(--inset);color:var(--muted);font-size:13px;font-weight:600}
-.cue span,.more span{position:sticky;inset-inline:12px}
-.more{display:var(--more,none);position:sticky;bottom:0;z-index:2;box-sizing:border-box;height:${MORE_HEIGHT}px;margin:-${MORE_HEIGHT}px 0 0;padding:2px 12px;border-top:1px solid var(--line);background:var(--inset);color:var(--muted);font-size:13px;font-weight:600}
-.ended>.more,.viewer[style*="--zoom"] .more{display:none}
+.cue span{position:sticky;inset-inline:12px}
 .shot,.pins,.handle{grid-area:picture;min-width:0}
 .shot{background:var(--card)}
 .shot--after{clip-path:inset(0 0 0 var(--split))}
@@ -170,12 +158,11 @@ export function renderModes(view, chosen, split = MODES.split) {
  * @param {Record<'before' | 'after', { name: string, picture: string }>} content.sides Name of each side as
  *     text, and its picture as HTML.
  * @param {string} [content.pins] HTML drawn over the pictures, placed in percent.
- * @param {boolean} [content.scrolls] Whether the pictures are drawings that scroll in a frame. One never lies over the other.
+ * @param {boolean} [content.scrolls] Whether the pictures can be wider than the page.
  * @returns {string} HTML.
  */
 export function renderComparison({ label, sides: { before, after }, pins = '', scrolls = false }) {
 	const name = escapeHtml(label);
-	const inView = `${name}, pictures`;
 	const grab = `<input class="wipe grab" type="range" step="0.1" value="${MIDDLE}" autocomplete="off" tabindex="-1" aria-hidden="true" oninput="${moveTo('--split', 'wipe', 'this.value')}">`;
 	const wipe = renderBar('wipe', '--split', 'How much of before is shown', [
 		['Before', 100],
@@ -188,17 +175,5 @@ export function renderComparison({ label, sides: { before, after }, pins = '', s
 		['After', 100],
 	]);
 
-	const handle = `<div class="handle"><span class="line"><span class="knob" aria-hidden="true">‹›</span></span>${grab}</div>`;
-	const onScroll = "this.classList.toggle('ended',this.scrollTop+this.clientHeight>this.scrollHeight-2)";
-	const [frame, cue, over, under, end] = scrolls
-		? [
-				` tabindex="0" role="group" aria-label="${inView}" onscroll="${onScroll}"`,
-				'<p class="cue" aria-hidden="true"><span>After is below ↓</span></p>',
-				'',
-				'',
-				'<p class="more" aria-hidden="true"><span>More below ↓</span></p>',
-			]
-		: ['', '', handle, wipe + fade, ''];
-
-	return `<div class="compare${scrolls ? ` ${APART}` : ''}" role="group" aria-label="${name}"><div class="compare-view"${frame}><div class="panes"><p class="side-name side-name--before"><span>${escapeHtml(before.name)}</span></p><p class="side-name side-name--after"><span>${escapeHtml(after.name)}</span></p>${cue}<div class="shot shot--before">${before.picture}</div><div class="shot shot--after">${after.picture}</div>${over}${pins ? `<div class="pins">${pins}</div>` : ''}</div>${end}</div>${under}</div>`;
+	return `<div class="compare" role="group" aria-label="${name}"><div class="compare-view"${scrolls ? ` tabindex="0" role="group" aria-label="${name}, pictures"` : ''}><div class="panes"><p class="side-name side-name--before"><span>${escapeHtml(before.name)}</span></p><p class="side-name side-name--after"><span>${escapeHtml(after.name)}</span></p>${scrolls ? '<p class="cue" aria-hidden="true"><span>After is below ↓</span></p>' : ''}<div class="shot shot--before">${before.picture}</div><div class="shot shot--after">${after.picture}</div><div class="handle"><span class="line"><span class="knob" aria-hidden="true">‹›</span></span>${grab}</div>${pins ? `<div class="pins">${pins}</div>` : ''}</div></div>${wipe}${fade}</div>`;
 }

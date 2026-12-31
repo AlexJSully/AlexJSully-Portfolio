@@ -110,7 +110,7 @@ describe('renderContract', () => {
 		assert.match(html, /<mark>loadGuide<\/mark>\(&#39;&lt;a&gt;&#39;\)/);
 		assert.match(
 			html,
-			/If you change nothing<\/dt><dd>The import fails\.<\/dd>.*>Example<\/span><a class="link link--github" href="[^"]*a{40}\/src\/api\.ts#L3-L5"[^>]*>Definition before<\/a><a class="link link--github" href="[^"]*b{40}\/src\/api\.ts#L3-L5"[^>]*>Definition after<\/a>/,
+			/If you change nothing:<\/strong> The import fails\..*>Example<\/span><a class="link link--github" href="[^"]*a{40}\/src\/api\.ts#L3-L5"[^>]*>Definition before<\/a><a class="link link--github" href="[^"]*b{40}\/src\/api\.ts#L3-L5"[^>]*>Definition after<\/a>/,
 		);
 	});
 
@@ -200,27 +200,40 @@ describe('renderContract', () => {
 			await mountAsGitHub(page, render(entries));
 		};
 
-		it('says who is affected, what to do and what comes out without a click', async () => {
+		it('says who is affected and what to do without a click, and what comes out with one', async () => {
 			await open(1000, 900, ALL);
 
-			const text = await page.locator('.change', { hasText: 'format' }).first().innerText();
+			const row = page.locator('.change', { hasText: 'format' }).first();
+			const closed = await row.innerText();
 
 			assert.match(
-				text,
-				/format[\s\S]*Breaking[\s\S]*Who is affected[\s\S]*What to do\s+Take the format out\.[\s\S]*Before this pull request[\s\S]*pdf, 3 pages[\s\S]*After it, if you change nothing[\s\S]*The same as without the edit\./,
+				closed,
+				/format[\s\S]*Breaking[\s\S]*Stops working, no error[\s\S]*Who is affected[\s\S]*What to do\s+Take the format out\./,
+			);
+			assert.doesNotMatch(closed, /pdf, 3 pages|If you change nothing|The edit in your code/);
+
+			await row.locator('summary').first().click();
+			assert.match(
+				await row.innerText(),
+				/If you change nothing: It is ignored\.[\s\S]*Before this pull request[\s\S]*pdf, 3 pages[\s\S]*After it, if you change nothing[\s\S]*The same as without the edit\.[\s\S]*The edit in your code/,
 			);
 			assert.equal(await page.locator('.reviewers:visible').count(), 0);
 		});
 
-		it('closes the code of a change by mouse and by keyboard', async () => {
+		it('shows what comes out at once where the page has one change', async () => {
+			await open(1000, 900, [REMOVED]);
+			assert.match(await page.locator('.change').innerText(), /pdf, 3 pages/);
+		});
+
+		it('opens and closes a change by mouse and by keyboard', async () => {
 			await open(900, 900, ALL);
 
 			const row = page.locator('.change', { hasText: 'loadOne' });
 
 			await row.locator('summary').first().click();
-			assert.equal(await page.locator('.change-body:visible').count(), 2);
+			assert.equal(await page.locator('.change-body:visible').count(), 1);
 			await page.keyboard.press('Enter');
-			assert.equal(await page.locator('.change-body:visible').count(), 3);
+			assert.equal(await page.locator('.change-body:visible').count(), 0);
 		});
 
 		it('keeps the definitions for reviewers, which open with everything else', async () => {
@@ -242,7 +255,7 @@ describe('renderContract', () => {
 			assert.equal(await selected(), 'git grep -nIiE -e "load[-_]?One"');
 
 			await open(900, 900, ALL);
-			await page.locator('.change summary').last().focus();
+			await page.locator('.change>.fold>summary').last().focus();
 			await page.keyboard.press('Tab');
 			assert.equal(await page.evaluate(() => document.activeElement.localName), 'textarea');
 			assert.equal(await selected(), 'git grep -nIiE -e "load[-_]?One"');

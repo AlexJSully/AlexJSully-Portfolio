@@ -6,7 +6,7 @@ import { shortenSample, signLine } from './sample.mjs';
 import { LINE, drawShape, round, sizeOfShape, textAreaOf } from './shapes.mjs';
 
 /** About how wide a small letter of each style is, in pixels. */
-const CHAR_WIDTH = { end: 8.2, name: 7.4, what: 6.8, differs: 7.3, mark: 7.5, data: 7.9 };
+const CHAR_WIDTH = { end: 8.2, name: 7.4, what: 6.8, mark: 7.5, data: 7.9 };
 
 /** The least width of the text in a box, in pixels. */
 const TEXT_WIDTH = 156;
@@ -26,27 +26,12 @@ const END_NAMES = { start: '▶ Start', end: '■ End' };
 /** Returns the words that say how the pull request affects a box. */
 export const markOf = ({ kind, mark }) => mark ?? KIND_NAMES[kind];
 
-/**
- * Returns whether a version of a box says how the pull request affects it. A box that both sides have says so only after the
- * change, because nothing has happened to it before.
- *
- * @param {(import('./diagram.mjs').DiagramNode | null)[]} faces Every version of the box.
- * @param {number} version Position of the version.
- * @returns {boolean} Whether it does.
- */
-export function saysKind(faces, version) {
-	const { kind } = faces[version];
-
-	return kind !== 'context' && !(['changed', 'affected'].includes(kind) && faces[version + 1]);
-}
-
 /** Style of the boxes. */
 export const BOX_STYLE = `
 .box text{fill:var(--fg)}
 .box .name{font-weight:650}
 .box .end{fill:var(--accent);font-size:13px;font-weight:700}
 .box .what{fill:var(--muted);font-size:13px}
-.box .differs{font-size:13px;font-weight:650}
 .box .mark{font-size:13px;font-weight:700}
 .box .data{font:13px ui-monospace,SFMono-Regular,Consolas,monospace}
 .box .data--added{fill:var(--new);font-weight:700}
@@ -152,18 +137,15 @@ function rowsOf(faces, version) {
 	const length = Math.max(...samples.map((lines) => lines.length));
 	// A decision holds no sample, and has no room for one.
 	const padding = face.shape === 'decision' ? 0 : length - sample.length;
-	const differs = faces.length > 1 && faces.every(Boolean) && faces.some(({ detail }) => detail !== face.detail);
-	const marked = face.kind === 'context' ? [] : linesOf('mark', markOf(face));
 
 	return [
 		...(face.end ? [['end', END_NAMES[face.end]]] : []),
 		...linesOf('name', face.label),
-		...(face.detail ? linesOf(differs ? 'differs' : 'what', face.detail) : []),
+		...(face.detail ? linesOf('what', face.detail) : []),
 		// A space at the start of a line is dropped from SVG text, and a no-break space is not.
 		...sample.map((line) => ['data', signLine(line).replaceAll(' ', '\u00a0'), line.change ?? line.is]),
 		...Array(padding).fill(['data', '']),
-		// A version that says nothing of its kind keeps the room for it, so that its text is where the other version has it.
-		...marked.map(([style, line]) => [style, saysKind(faces, version) ? line : '']),
+		...(face.kind === 'context' ? [] : linesOf('mark', markOf(face))),
 	];
 }
 
@@ -220,5 +202,5 @@ export function drawBox({ faces }, version, cell, { index, attributes }) {
 			: '',
 	);
 
-	return `<g class="box box--${saysKind(faces, version) ? kind : 'context'} n${index}"${attributes} transform="translate(${round(cell.x - cell.width / 2)} ${round(cell.y - cell.height / 2)})">${drawShape(shape, cell, names)}${drawPaper(rows, area, textWidthOf(faces))}${text.join('')}</g>`;
+	return `<g class="box box--${kind} n${index}"${attributes} transform="translate(${round(cell.x - cell.width / 2)} ${round(cell.y - cell.height / 2)})">${drawShape(shape, cell, names)}${drawPaper(rows, area, textWidthOf(faces))}${text.join('')}</g>`;
 }

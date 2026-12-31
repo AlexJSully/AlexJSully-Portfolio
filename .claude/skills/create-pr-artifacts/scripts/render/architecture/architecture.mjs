@@ -2,19 +2,18 @@
 import { shortSha } from '../../lib/core/text/short-sha.mjs';
 import { renderChip } from '../colours/chip.mjs';
 import { KIND_NAMES } from '../diagram/box.mjs';
-import { DIAGRAM_STYLE, drawBeforeAndAfter, markArrows, markReplacements } from '../diagram/diagram.mjs';
-import { FOCUS_STYLE, fitStyle, focusStyle, pickOnClick, renderFocus, renderMoves } from '../diagram/focus.mjs';
+import { DIAGRAM_STYLE, drawBeforeAndAfter, listGraph, markArrows, markReplacements } from '../diagram/diagram.mjs';
+import { FOCUS_STYLE, besideStyle, focusStyle, pickOnClick, renderFocus, renderMoves } from '../diagram/focus.mjs';
 import { SAMPLE_STYLE } from '../diagram/sample.mjs';
 import { renderShapes } from '../diagram/shapes.mjs';
 import { ZOOMABLE, ZOOM_BUTTONS } from '../diagram/zoom.mjs';
 import { readBoth } from '../page/methods.mjs';
 import { renderPage } from '../page/page.mjs';
 import { RECORDED } from '../page/sources.mjs';
-import { compareStyle, renderChoices, renderComparison } from '../parts/compare.mjs';
+import { compareStyle, renderChoices, renderComparison, renderModes, stackStyle } from '../parts/compare.mjs';
 import { renderFold, renderSection } from '../parts/section.mjs';
 import { BAR_HEIGHT, renderViewer } from '../parts/viewer.mjs';
 import { escapeHtml, inlineCode, renderSynthetic } from '../text/html.mjs';
-import { AS_TEXT_STYLE, renderPartsAsText, renderSidesAsText } from './as-text.mjs';
 import {
 	DATA_STYLE,
 	nameArrows,
@@ -23,7 +22,7 @@ import {
 	renderDestinations,
 	renderLinkedStep,
 } from './data-flow.mjs';
-import { EXPLORE_STYLE, explainParts, renderDifferences } from './explore.mjs';
+import { EXPLORE_STYLE, explainParts, renderChanges } from './explore.mjs';
 import { explainWalk } from './walk.mjs';
 
 /** Space around and between two diagrams side by side, in pixels. */
@@ -48,7 +47,7 @@ main{max-width:1480px}
 .colours{margin-bottom:10px}
 .as-written>h3{margin-top:18px}
 .viewer .shapes{margin-top:14px}
-@media not print{.as-written{display:none}${AS_TEXT} .as-written{display:block}${AS_TEXT} :is(.colours,.focus,.shapes,.zooms,.moves){display:none}}
+@media not print{.as-written{display:none}${AS_TEXT} .as-written{display:block}${AS_TEXT} :is(.colours,.focus,.shapes,.zooms,.moves,.choices:has([name^=mode-])){display:none}}
 @media print{.as-written{margin-top:16px}}
 @media (max-width:600px){${AS_TEXT} .tools{display:flex;top:0;height:${BAR_HEIGHT}px}.tools:has([name^=show-]):has(.moves) .zooms{grid-area:1/2/auto/-1;justify-self:end}}
 .key{display:inline-block;width:14px;height:14px;border:1.5px solid var(--muted);border-radius:4px;background:var(--card)}
@@ -83,6 +82,13 @@ main{max-width:1480px}
  * @property {import('./walk.mjs').Step[]} walk The steps to follow.
  */
 
+/** Lists the boxes and arrows of both sides of a comparison. */
+function renderSidesAsText({ before, after }) {
+	const part = (name, version) => `<div class="as-text"><h3>${name}</h3>${listGraph([before, after], version)}</div>`;
+
+	return `<div class="sides">${part('Before', 0)}${part('After', 1)}</div>`;
+}
+
 /** Marks what one side alone has, and what replaced what. */
 function markSides({ before, after }) {
 	const replaced = markReplacements(before, after);
@@ -99,7 +105,7 @@ function markSides({ before, after }) {
  * @property {import('./walk.mjs').Step[]} walk The steps.
  * @property {Parameters<typeof explainWalk>[2]} [explain] Renders what there is to know about a step.
  * @property {(box: string) => string} [holds] Renders the data at a box.
- * @property {string} [start] What to show while nothing is picked, as HTML.
+ * @property {string} [start] What to show while nothing is picked, in place of what changes, as HTML.
  * @property {string} [label] Text of the button that shows it, as HTML, where there is more than one.
  */
 
@@ -118,7 +124,7 @@ function drawWay(pr, { view, label, scene, first }, way) {
 		graphs: [marked.before, marked.after],
 		scene: {
 			label: way.label,
-			start: way.start,
+			start: way.start ?? renderChanges(view, pictures, first + walk.length),
 			picks: [...explainWalk(walk, pictures, way.explain), ...explainParts(pr, pictures, way.holds)],
 			comparison: renderComparison({
 				label,
@@ -132,10 +138,7 @@ function drawWay(pr, { view, label, scene, first }, way) {
 	};
 }
 
-/**
- * Compares two graphs along one or more ways, and returns the comparison with its styles, the first pick of each way, and
- * the boxes and arrows of the first way.
- */
+/** Compares two graphs along one or more ways, and returns the comparison with its styles and the first pick of each way. */
 function compareGraphs(pr, { view, label, ways, follower, asText }) {
 	const drawn = [];
 	const firsts = [];
@@ -149,17 +152,24 @@ function compareGraphs(pr, { view, label, ways, follower, asText }) {
 
 	const graphs = drawn.flatMap((way) => way.graphs);
 	const scenes = drawn.map(({ scene }) => scene);
-	const largest = (side) => Math.max(...drawn.map(({ pictures }) => pictures[side]));
-	const tools = [renderChoices(`show-${view}`, 'How to show it', SHOWN), ZOOM_BUTTONS, renderMoves()];
+	const width = Math.max(...drawn.map(({ pictures }) => pictures.width));
+	const splitWidth = width * 2 + SPLIT_SPACE;
+	const tools = [
+		renderChoices(`show-${view}`, 'How to show it', SHOWN),
+		renderModes(view),
+		ZOOM_BUTTONS,
+		renderMoves(),
+	];
 
 	return {
 		firsts,
-		merged: drawn[0].pictures,
 		style:
 			focusStyle(
 				view,
 				scenes.map(({ picks }) => picks),
-			) + fitStyle(view, { width: largest('width'), height: largest('height') }, SPLIT_SPACE),
+			) +
+			stackStyle(splitWidth, `:has([name=${view}])`) +
+			besideStyle(view, splitWidth, width + SPLIT_SPACE),
 		html: renderViewer(
 			tools.join(''),
 			`${renderLegend(graphs)}${renderFocus(view, scenes, { follower })}${renderShapes(graphs.flatMap(({ nodes }) => nodes))}<div class="as-written">${asText(drawn[0].pictures)}</div>`,
@@ -268,7 +278,7 @@ function compareParts(pr, { title, before, after, walk }, data, flow) {
 		label: title,
 		ways: [{ before, after, walk: followed, explain }],
 		follower: flow ? DATA_VIEW : undefined,
-		asText: (merged) => renderPartsAsText(markSides({ before, after }), walk, merged),
+		asText: () => renderSidesAsText(markSides({ before, after })),
 	});
 }
 
@@ -312,17 +322,16 @@ function describeMaking(pr, recorded) {
  * Renders the architecture comparison.
  *
  * @param {import('../page/page.mjs').PullRequest} pr The pull request.
- * @param {{ title: string, summary: string, before: ArchitectureSide, after: ArchitectureSide, result: { before: string, after: string }, walk: import('./walk.mjs').Step[], data: DataFlow | { skip: string } }} content
- *     Both sides, what comes out in the end on each, the walk through them, and how data flows or why the page does not show it.
+ * @param {{ title: string, summary: string, before: ArchitectureSide, after: ArchitectureSide, walk: import('./walk.mjs').Step[], data: DataFlow | { skip: string } }} content
+ *     Both sides, the walk through them, and how data flows or why the page does not show it.
  * @param {ReturnType<typeof import('./pipeline.mjs').renderPipeline>} [recorded] What the run of both commits
  *     recorded, without which the page shows no data.
  * @returns {string} HTML.
  */
-export function renderArchitecture(pr, { title, summary, before, after, result, walk, data }, recorded) {
+export function renderArchitecture(pr, { title, summary, before, after, walk, data }, recorded) {
 	const flow = recorded ? compareData(pr, data, recorded) : null;
 	const parts = compareParts(pr, { title, before, after, walk }, data, flow);
 	const shown = [parts, ...(flow ? [flow] : [])];
-	const differences = renderDifferences('parts', parts.merged, { offset: walk.length, result });
 
 	return renderPage(pr, {
 		kind: 'Architecture',
@@ -333,14 +342,13 @@ export function renderArchitecture(pr, { title, summary, before, after, result, 
 			compareStyle(),
 			FOCUS_STYLE,
 			EXPLORE_STYLE,
-			AS_TEXT_STYLE,
 			DATA_STYLE,
 			SAMPLE_STYLE,
 			STYLE,
 			...shown.map(({ style }) => style),
 			recorded?.style ?? '',
 		].join(''),
-		body: `${renderSection('What is different', differences)}${renderSection('How the parts connect', parts.html)}${flow ? renderFlow(data, flow, recorded) : renderWithoutData(data)}`,
+		body: `${renderSection('How the parts connect', `<p class="muted">Before is the code without this pull request. After is the code with it.</p>${parts.html}`)}${flow ? renderFlow(data, flow, recorded) : renderWithoutData(data)}`,
 		notes: recorded?.notes,
 		making: describeMaking(pr, recorded?.making),
 	});

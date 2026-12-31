@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PULL } from '../../test-support/pull-request.mjs';
-import { explainParts, renderDifferences } from './explore.mjs';
+import { explainParts, renderChanges } from './explore.mjs';
 
 const MERGED = {
 	nodes: [
@@ -90,31 +90,12 @@ describe('explainParts', () => {
 	});
 });
 
-describe('renderDifferences', () => {
+describe('a part that differs', () => {
 	const face = { id: 'api', label: 'API', shape: 'server', kind: 'context' };
-	const listOf = (before, after, edges = []) =>
-		renderDifferences('parts', { nodes: [{ id: 'api', faces: [before, after] }], edges }, { offset: 0 });
+	const tellOf = (before, after, edges = []) =>
+		explainParts(PULL, { nodes: [{ id: 'api', faces: [before, after] }], edges })[0].html;
 
-	it('lists each part that differs with what it is before and after and why, and leads to it', () => {
-		const html = renderDifferences('parts', MERGED, { offset: 4 });
-
-		assert.match(
-			html,
-			/parts-4[\s\S]*>API<[\s\S]*Changed by this PR[\s\S]*Before<\/h4><p>Waits\.[\s\S]*After<\/h4><p>Queues\.[\s\S]*Why:<\/strong> It was slow\./,
-		);
-		assert.match(html, /parts-6[\s\S]*>Log<[\s\S]*Not there\.[\s\S]*Keeps &lt;failures&gt;\./);
-	});
-
-	it('ends with what comes out on each side', () => {
-		const html = renderDifferences('parts', MERGED, {
-			offset: 0,
-			result: { before: 'An error.', after: 'A warning.' },
-		});
-
-		assert.match(html, /What comes out in the end[\s\S]*An error\.[\s\S]*A warning\.[^<]*(?:<\/[a-z0-9]+>)*$/);
-	});
-
-	it('never says that a part which differs is the same, whatever it is that differs', () => {
+	it('is never said to be the same, whatever it is that differs', () => {
 		const changed = { ...face, kind: 'changed', detail: 'Reads.' };
 
 		for (const [after, edges, expected] of [
@@ -126,21 +107,34 @@ describe('renderDifferences', () => {
 				/Before<\/h4><p>No arrow to API[\s\S]*After<\/h4><p>Arrow to API: asks/,
 			],
 		]) {
-			const html = listOf(changed, after, edges);
+			const html = tellOf(changed, after, edges);
 
 			assert.match(html, expected);
 			assert.ok(!html.includes('Same before and after'));
 		}
 	});
 
-	it('says that the code of an affected part stays', () => {
+	it('says that its code stays where only its result differs', () => {
 		const affected = { ...face, kind: 'affected' };
 
 		assert.match(
-			listOf({ ...affected, detail: 'Reports an error.' }, { ...affected, detail: 'Warns.' }),
+			tellOf({ ...affected, detail: 'Reports an error.' }, { ...affected, detail: 'Warns.' }),
 			/chip--changed"><span class="sign" aria-hidden="true">≈<\/span>Same code, other result/,
 		);
 	});
+});
 
-	it('shows nothing where nothing differs', () => assert.equal(listOf(face, face), ''));
+describe('renderChanges', () => {
+	it('lists each part that changes with its reason, and leads to it', () => {
+		const html = renderChanges('parts', MERGED, 4);
+
+		assert.match(html, /What changes<[\s\S]*parts-4[\s\S]*>API<[\s\S]*Changed by this PR[\s\S]*It was slow\./);
+		assert.match(html, /parts-6[\s\S]*>Log<[\s\S]*Keeps &lt;failures&gt;\./);
+	});
+
+	it('shows nothing where no part changes', () => {
+		const face = { id: 'api', label: 'API', shape: 'server', kind: 'context' };
+
+		assert.equal(renderChanges('parts', { nodes: [{ id: 'api', faces: [face, face] }], edges: [] }, 0), '');
+	});
 });

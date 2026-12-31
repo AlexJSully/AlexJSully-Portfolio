@@ -150,13 +150,12 @@ describe('renderVisualDiff', () => {
 		assert.match(html, /data-tip="Beside the depot, bottom right"/);
 	});
 
-	it('says what both commits start from, and opens with both pictures whole', () => {
+	it('says what both commits start from', () => {
 		const html = renderVisualDiff(PR, [
 			state([view('desktop')], { setup: { about: 'the same city of two houses' } }),
 		]);
 
 		assert.match(html, /the same city of two houses/);
-		assert.equal(/name="mode-states" value="(\w+)"[^>]* checked/.exec(html)[1], 'split');
 	});
 
 	it('says what differs in the words for the picture after, and in the name of the list of pins', () => {
@@ -185,17 +184,16 @@ describe('renderVisualDiff', () => {
 		assert.equal(rowOf('canvas#noise'), 'canvas#noise');
 	});
 
-	it('opens side by side, and says so, when the steps leave the view at different places', () => {
+	it('says to compare in Split when the steps leave the view at different places', () => {
 		const apart = [
 			{ name: 'the depot', away: 40 },
 			{ name: 'the home', away: 160 },
 		];
 		const html = renderVisualDiff(PR, [state([{ ...view('desktop'), apart, isBeyondShift: true }])]);
 
-		assert.match(html, /value="split"[^>]* checked/);
 		assert.match(
 			html,
-			/the home is 160 pixels away from where it is on the other.*The pins mark what else is different/,
+			/the home is 160 pixels away from where it is on the other\. Compare them in Split\..*The pins mark what else is different/,
 		);
 	});
 
@@ -291,6 +289,26 @@ describe('renderVisualDiff', () => {
 		assert.match(html, /Email addresses are covered/);
 		assert.match(html, /change by themselves/);
 		assert.match(html, /<li>The base commit could not do <code translate="no">click #new<\/code>/);
+	});
+});
+
+describe('the ways to compare the states', () => {
+	it('start with the curtain, also where the commits show the view at different places', () => {
+		const apart = [{ name: 'the home', away: 160 }];
+
+		for (const captured of [view('desktop'), { ...view('desktop'), apart }]) {
+			const html = renderVisualDiff(PR, [state([captured])]);
+			const ways = [...html.matchAll(/name="mode-states" value="(\w+)" autocomplete="off"( checked)?/g)];
+
+			assert.deepEqual(
+				ways.map(([, way, isChosen]) => [way, Boolean(isChosen)]),
+				[
+					['curtain', true],
+					['split', false],
+					['onion', false],
+				],
+			);
+		}
 	});
 });
 

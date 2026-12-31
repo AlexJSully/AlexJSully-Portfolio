@@ -1,6 +1,7 @@
 // Captures every state on both commits, marks what changed, and draws the visual comparison.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { plural } from '../../render/text/html.mjs';
 import { renderVisualDiff } from '../../render/visual-diff.mjs';
 import { VIEWPORTS, captureState, openingOf, requireSteps } from '../browser/capture.mjs';
 import { choosePins, compareCaptures, drawContactSheet, toWebp } from '../browser/compare-images.mjs';
@@ -19,6 +20,12 @@ const QUALITIES = [0.9, 0.75, 0.6, 0.45];
 
 /** What a page may still get after its pictures were chosen: its sources, its glossary, and who checked it, in bytes. */
 const ROOM_FOR_TEXT = 100_000;
+
+/** The most bytes of a page with its pictures. */
+const MAX_PICTURED_BYTES = MAX_HTML_BYTES - ROOM_FOR_TEXT;
+
+/** Returns a number of bytes in megabytes, for a person to read. */
+const inMegabytes = (bytes) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
 /** The farthest that a thing of a picture may be from a change that is named after it, in pixels. */
 const BESIDE_PX = 160;
@@ -170,7 +177,11 @@ async function captureViews(shared, state, number) {
 	return { views, review };
 }
 
-/** Encodes the pictures with the best quality that leaves the page within its limit, or returns `null`. */
+/**
+ * Encodes the pictures with the best quality that leaves the page within its limit.
+ *
+ * @throws {CliError} When no quality does, with how large the page is at the lowest one.
+ */
 async function encodeToFit({ run, browser }, form, states) {
 	const canvas = await browser.newPage();
 	const encodeState = async ({ views, ...state }, quality) => {
@@ -187,6 +198,8 @@ async function encodeToFit({ run, browser }, form, states) {
 		return { ...state, views: encoded };
 	};
 
+	let bytes;
+
 	try {
 		for (const quality of QUALITIES) {
 			const measured = { states: [] };
@@ -195,7 +208,9 @@ async function encodeToFit({ run, browser }, form, states) {
 				measured.states.push(await encodeState(state, quality));
 			}
 
-			if (Buffer.byteLength(drawVisualDiff(run, form, measured)) <= MAX_HTML_BYTES - ROOM_FOR_TEXT) {
+			bytes = Buffer.byteLength(drawVisualDiff(run, form, measured));
+
+			if (bytes <= MAX_PICTURED_BYTES) {
 				return measured;
 			}
 		}
@@ -203,7 +218,11 @@ async function encodeToFit({ run, browser }, form, states) {
 		await canvas.close();
 	}
 
-	return null;
+	const way = states.length === 1 ? 'show a state with less in it' : 'leave out the states that show the least';
+
+	throw new CliError(
+		`the page of ${plural(states.length, 'state')} has ${inMegabytes(bytes)} at the lowest quality, and ${inMegabytes(MAX_PICTURED_BYTES)} is the most: ${way}`,
+	);
 }
 
 /**
@@ -248,12 +267,9 @@ export async function measureVisualDiff(live, form) {
 		throw Object.assign(new CliError(leftOut.join('; ')), { review });
 	}
 
-	const measured = await encodeToFit(live, form, shown);
-
-	if (!measured) {
-		throw Object.assign(new CliError(`the screenshots do not fit in ${MAX_HTML_BYTES} bytes`), { review });
-	}
-
+	const measured = await encodeToFit(live, form, shown).catch((error) => {
+		throw Object.assign(error, { review });
+	});
 	const summary = [
 		`shows ${shown.map(({ title }) => `"${title}"`).join(', ')}`,
 		...leftOut.map((reason) => `left out ${reason}`),

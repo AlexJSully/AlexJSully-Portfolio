@@ -115,7 +115,7 @@ describe('describeResults', () => {
 		const before = describeResults(run);
 
 		assert.match(before, /^Drafts \(2\), which nobody may see before their audit:\n- code-tour: 3 statements\n/);
-		assert.match(before, /12 statements wait for an answer\. Read .*audit\.md, write .*audit\.json as it says/);
+		assert.match(before, /10 statements wait for an answer\. Read .*audit\.md, write .*audit\.json as it says/);
 		assert.match(before, /\nReady \(0\):\n- nothing\n/);
 		assert.ok(!before.includes('code-tour.html'));
 

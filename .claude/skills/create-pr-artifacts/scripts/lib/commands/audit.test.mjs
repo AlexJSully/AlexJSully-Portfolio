@@ -28,7 +28,7 @@ describe('audit', () => {
 		assert.equal(isDone, true);
 		assert.match(
 			text,
-			/^12 of 12 statements hold\. All 2 with evidence that is not theirs were found\.\n\nReady \(2\):/,
+			/^10 of 10 statements hold\. All 2 with evidence that is not theirs were found\.\n\nReady \(2\):/,
 		);
 		assert.deepEqual(inOut().toSorted(), ['architecture.html', 'code-tour.html']);
 	});
@@ -82,7 +82,7 @@ describe('audit', () => {
 		);
 
 		assert.equal(isDone, false);
-		assert.match(text, /^11 of 12 statements hold\./);
+		assert.match(text, /^9 of 10 statements hold\./);
 		assert.match(
 			text,
 			/Found wrong \(1\):\n- architecture\.summary: "New part\."\n {2}the code only splits a line/,

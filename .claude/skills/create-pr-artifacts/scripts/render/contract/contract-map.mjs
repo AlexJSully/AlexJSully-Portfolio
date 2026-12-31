@@ -1,5 +1,5 @@
 // Draws the list of a contract: what callers have in their code, what goes there instead, who it is about, and what they have
-// to do. What stands behind a row, such as the edit as code, is in a part of it that closes.
+// to do. What comes out, the edit as code, and what happens without it stand behind one line of each row, which opens.
 import { searchFor } from '../../lib/pull-request/find-callers.mjs';
 import { renderChip } from '../colours/chip.mjs';
 import { renderFold } from '../parts/section.mjs';
@@ -19,9 +19,6 @@ export const IMPACTS = {
 	behaviour: { title: 'Other result', sign: '≠', group: 'changed', verdict: 'Not breaking' },
 	improvement: { title: 'Improvement', sign: '✓', group: 'better', verdict: 'An improvement, not breaking' },
 };
-
-/** The most changes whose code is in view at first. */
-const MOST_OPEN = 3;
 
 /** Style of the list. */
 export const MAP_STYLE = `
@@ -60,16 +57,22 @@ export const MAP_STYLE = `
 export const impactOf = ({ notice, impact }) => (notice === 'result' ? impact : 'breaking');
 
 /**
- * Renders what a change means for a caller, and how one who misses an edit notices it, as signs and words.
+ * Renders how a caller who changes nothing notices a change, as a sign and words. Where the changes of the page mean
+ * different things for callers, it also says what this one means.
  *
  * @param {import('./contract.mjs').Entry} entry The entry.
+ * @param {boolean} isMixed Whether they do.
  * @returns {string} HTML.
  */
-export function renderImpact(entry) {
-	const impact = IMPACTS[impactOf(entry)];
-	const { title, sign, group } = NOTICES[entry.notice];
+export function renderImpact(entry, isMixed) {
+	const impact = impactOf(entry);
+	const tags = [
+		...(isMixed ? [IMPACTS[impact]] : []),
+		// The tag of a result that breaks nobody already says that only the result differs.
+		...(isMixed && impact !== 'breaking' ? [] : [NOTICES[entry.notice]]),
+	];
 
-	return `${renderChip(impact.group, impact.title, impact.sign)}${entry.notice === 'result' ? '' : renderChip(group, title, sign)}`;
+	return tags.map(({ group, title, sign }) => renderChip(group, title, sign)).join('');
 }
 
 /** Renders what a caller has in their code, and what goes in its place. */
@@ -96,7 +99,9 @@ function renderTarget({ notice, find, use }) {
  * @returns {string} HTML.
  */
 export function renderMap(uses, renderBody) {
-	const isOpen = uses.flatMap(([, entries]) => entries).length <= MOST_OPEN;
+	const all = uses.flatMap(([, entries]) => entries);
+	const isOpen = all.length === 1;
+	const isMixed = new Set(all.map(impactOf)).size > 1;
 	let number = 0;
 	const frames = uses.map(([where, entries]) => {
 		const rows = entries.map((entry) => {
@@ -105,10 +110,11 @@ export function renderMap(uses, renderBody) {
 			const facts = [
 				['Who is affected', entry.affects],
 				['What to do', entry.action],
-				['If you change nothing', entry.ifNothing],
 			].map(([term, text]) => `<dt>${term}</dt><dd>${inlineCode(text)}</dd>`);
+			const body = `<div class="change-body"><p><strong>If you change nothing:</strong> ${inlineCode(entry.ifNothing)}</p>${renderBody(entry, number)}</div>`;
+			const label = `Before and after<span class="sr"> of change ${number}</span>`;
 
-			return `<article class="change"><h4 class="edit">${renderTarget(entry)}<span class="sr">. </span>${renderImpact(entry)}</h4><dl class="facts">${facts.join('')}</dl>${renderFold('What comes out, and the code', `<div class="change-body">${renderBody(entry, number)}</div>`, { isOpen })}</article>`;
+			return `<article class="change"><h4 class="edit">${renderTarget(entry)}<span class="sr">. </span>${renderImpact(entry, isMixed)}</h4><dl class="facts">${facts.join('')}</dl>${renderFold(label, body, { isOpen })}</article>`;
 		});
 
 		return `<section class="map-use"><h3>${inlineCode(where)}</h3>${rows.join('')}</section>`;

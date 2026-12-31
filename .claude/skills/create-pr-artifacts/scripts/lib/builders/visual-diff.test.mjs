@@ -170,6 +170,41 @@ describe('measureVisualDiff', () => {
 		assert.match(text, /one map/);
 	});
 
+	it('says how large a page would be that has too many pictures, and which states to leave out', async () => {
+		// Noise that is the same in every picture of a commit, which no quality makes small.
+		const site = await serve((request, response) => {
+			response.setHeader('content-type', 'text/html');
+			response.end(`<!doctype html><title>x</title><style>body{margin:0}canvas{display:block}</style><canvas id="noise" width="1280" height="800"></canvas><script>
+				const canvas = document.querySelector('canvas').getContext('2d');
+				const image = canvas.createImageData(1280, 800);
+				let seed = ${request.url.startsWith('/base') ? 1 : 2};
+				for (let index = 0; index < image.data.length; index += 1) {
+					seed = (seed * 48271) % 2147483647;
+					image.data[index] = index % 4 === 3 ? 255 : seed % 256;
+				}
+				canvas.putImageData(image, 0, 0);
+			</script>`);
+		});
+		const states = ['One', 'Two', 'Three'].map((title) => ({ ...STATE, title, steps: [] }));
+
+		try {
+			await assert.rejects(
+				measureVisualDiff({ ...live, urlOf: async (side) => `${site.url}/${side}` }, { states }),
+				({ message, review }) => {
+					assert.match(
+						message,
+						/^the page of 3 states has \d+\.\d MB at the lowest quality, and 3\.9 MB is the most: leave out the states that show the least$/,
+					);
+					assert.equal(review.length, 3);
+
+					return true;
+				},
+			);
+		} finally {
+			await site.stop();
+		}
+	});
+
 	it('makes no page when nothing changed', async () => {
 		const same = { ...live, urlOf: async () => sites.head.url };
 

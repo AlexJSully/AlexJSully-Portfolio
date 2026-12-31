@@ -6,11 +6,10 @@ import { LEAST_TOUCH, handler } from '../text/html.mjs';
 export const FRAME_MARGIN = 16;
 
 /**
- * Style of the buttons, and of the drawings that they zoom, whose `--w` is their own width in pixels. Until a reader zooms,
- * a drawing has the size that `--fit-w` and `--fit-h` say fits.
+ * Style of the buttons, and of the drawings that they zoom, whose `--w` is their own width in pixels.
  */
 export const ZOOM_STYLE = `
-.drawing{width:calc(var(--w)*var(--zoom,min(var(--fit-w,1),var(--fit-h,1)))*1px);height:auto;max-width:none}
+.drawing{width:calc(var(--w)*var(--zoom,1)*1px);height:auto;max-width:none}
 .zooms{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--edge);border-radius:8px;background:var(--inset)}
 .zooms button{min-width:30px;padding:4px 8px;border:1px solid transparent;border-radius:6px;background:none;color:var(--fg);font:600 13px/1.5 system-ui,sans-serif;cursor:pointer}
 .zooms button:hover{border-color:var(--accent)}
@@ -33,8 +32,6 @@ function zoomDiagram(event) {
 	const LEAST = 0.25;
 	const MOST = 4;
 	const STEP = 1.25;
-	// The least zoom at which the text of a drawing can still be read, below which Fit does not go.
-	const LEAST_READABLE = 0.6;
 	const REST_MS = 300;
 	const LEAST_DRAG = 4;
 	// How long a glide takes to get about two thirds of the way, and how little of it is left when it ends.
@@ -57,17 +54,11 @@ function zoomDiagram(event) {
 
 	const { type, target, key } = event;
 	const onButton = target.closest?.('[data-zoom]')?.dataset.zoom;
-	const shown = () => {
-		const drawing = frame.querySelector('.drawing');
-		const own = Number(getComputedStyle(drawing).getPropertyValue('--w'));
-
-		return Number(viewer.style.getPropertyValue('--zoom')) || drawing.getBoundingClientRect().width / own;
-	};
+	const shown = () => Number(viewer.style.getPropertyValue('--zoom') || 1);
 	const limit = (zoom) => Math.min(MOST, Math.max(LEAST, zoom));
 	const set = (zoom) => viewer.style.setProperty('--zoom', limit(zoom).toFixed(4));
 	const wanted = viewer.glide?.zoom ?? shown();
-	const isTooWide = () => frame.scrollWidth > frame.clientWidth + 1;
-	const isTooLarge = () => isTooWide() || frame.scrollHeight > frame.clientHeight + 1;
+	const isTooLarge = () => frame.scrollWidth > frame.clientWidth + 1 || frame.scrollHeight > frame.clientHeight + 1;
 	const mark = () => frame.classList.toggle('movable', isTooLarge());
 	const say = () => {
 		viewer.querySelector('[data-zoomed]').textContent = `Zoom ${Math.round(100 * shown())}%`;
@@ -169,7 +160,7 @@ function zoomDiagram(event) {
 		});
 	};
 	// How wide a comparison is depends on whether its sides are beside each other, so the page itself is asked.
-	const largestThat = (isTooMuch) => {
+	const sizeThatFits = () => {
 		const before = { zoom: shown(), left: frame.scrollLeft, top: frame.scrollTop, height: frame.style.height };
 		let low = LEAST;
 		let high = 1;
@@ -177,13 +168,13 @@ function zoomDiagram(event) {
 		frame.style.height = '';
 		set(high);
 
-		if (isTooMuch()) {
+		if (isTooLarge()) {
 			while (high - low > 0.005) {
 				const middle = (low + high) / 2;
 
 				set(middle);
 
-				if (isTooMuch()) {
+				if (isTooLarge()) {
 					high = middle;
 				} else {
 					low = middle;
@@ -198,20 +189,6 @@ function zoomDiagram(event) {
 		frame.scrollTo({ left: before.left, top: before.top, behavior: 'instant' });
 
 		return low;
-	};
-	const putAbreast = (isAbreast) => viewer.classList.toggle('abreast', isAbreast);
-	// The sides go where all of them fits the largest. Where no text could be read then, only the width has to fit.
-	const sizeThatFits = () => {
-		const [own, abreast] = [false, true].map((isAbreast) => {
-			putAbreast(isAbreast);
-
-			return largestThat(isTooLarge);
-		});
-		const largest = Math.max(own, abreast);
-
-		putAbreast(largest >= LEAST_READABLE && abreast > own);
-
-		return largest >= LEAST_READABLE ? largest : Math.max(LEAST_READABLE, largestThat(isTooWide));
 	};
 
 	if (type === 'wheel') {
@@ -338,19 +315,16 @@ function zoomDiagram(event) {
 			if (action) {
 				zoomTo(wanted * action);
 			} else {
-				putAbreast(false);
 				goHome(1);
 			}
 		}
 	} else if (type === 'dblclick') {
 		if (frame.contains(target) && !target.closest('.box,.link,.words,.frame-name,button,input')) {
-			putAbreast(false);
 			goHome(1);
 		}
 	} else if (onButton === 'fit') {
 		goHome(sizeThatFits());
 	} else if (onButton === 'reset') {
-		putAbreast(false);
 		goHome(1);
 	} else if (onButton) {
 		zoomTo(wanted * (onButton === 'in' ? STEP : 1 / STEP));
@@ -383,4 +357,4 @@ const button = (action, text, title, keys) =>
 	`<button type="button" data-zoom="${action}" aria-label="${title}" title="${title}${keys ? ` (${keys})` : ''}">${text}</button>`;
 
 /** The buttons that zoom, for the bar of a viewer. */
-export const ZOOM_BUTTONS = `<div class="zooms" role="group" aria-label="Zoom">${button('out', '−', 'Zoom out', '− key, or the wheel over the diagram')}${button('in', '+', 'Zoom in', '+ key, or the wheel over the diagram')}${button('fit', 'Fit', 'Fit all of it, or its width')}${button('reset', '100%', 'Back to 100%', '0 key, or double-click beside the boxes')}<span class="sr" role="status" data-zoomed></span></div>`;
+export const ZOOM_BUTTONS = `<div class="zooms" role="group" aria-label="Zoom">${button('out', '−', 'Zoom out', '− key, or the wheel over the diagram')}${button('in', '+', 'Zoom in', '+ key, or the wheel over the diagram')}${button('fit', 'Fit', 'Fit all of it')}${button('reset', '100%', 'Back to 100%', '0 key, or double-click beside the boxes')}<span class="sr" role="status" data-zoomed></span></div>`;

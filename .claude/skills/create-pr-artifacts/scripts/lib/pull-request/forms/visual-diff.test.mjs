@@ -11,11 +11,9 @@ describe('the visual diff form', () => {
 		assert.deepEqual(await problemsWith(STATE, { ...STATE, colorScheme: 'dark' }, { ...STATE, steps }), []);
 	});
 
-	it('refuses no state, and a fourth one', async () => {
-		assert.deepEqual(await problemsWith(), ['visual-diff.states: has 0 items, and 1 to 3 are allowed']);
-		assert.deepEqual(await problemsWith(STATE, STATE, STATE, STATE), [
-			'visual-diff.states: has 4 items, and 1 to 3 are allowed',
-		]);
+	it('takes as many states as there are, and refuses none at all', async () => {
+		assert.deepEqual(await problemsWith(...Array(8).fill(STATE)), []);
+		assert.deepEqual(await problemsWith(), ['visual-diff.states: has 0 items, and at least 1 is needed']);
 	});
 
 	it('names each mistake of a state by its place', async () => {

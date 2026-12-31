@@ -13,6 +13,7 @@ import { renderPage } from './page/page.mjs';
 import { RECORDED } from './page/sources.mjs';
 import { compareStyle, renderChoices, renderComparison, renderModes } from './parts/compare.mjs';
 import { renderFold, renderSection } from './parts/section.mjs';
+import { TABS_STYLE, renderTabs } from './parts/tabs.mjs';
 import { ON_FOCUS } from './parts/tip.mjs';
 import { renderViewer } from './parts/viewer.mjs';
 import { escapeHtml, inlineCode, plural, renderSynthetic, scrollable } from './text/html.mjs';
@@ -34,13 +35,6 @@ const PIN_SIZE = 24;
 const SPLIT_WIDTH = 512;
 
 const STYLE = `
-.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin:0 0 12px;padding:0;border:0}
-.states label{position:relative;display:grid;gap:2px;align-content:start;padding:9px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--inset);font-weight:600;cursor:pointer}
-.states label:hover{border-color:var(--accent)}
-.states label:active{background:var(--accent-bg)}
-.states label:has(:checked){border-color:var(--accent);background:var(--accent-bg)}
-.states label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.states span{font-size:13px;font-weight:400}
 .pins-toggle{display:inline-flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
 .only-size{font-size:13px;font-weight:600;white-space:nowrap}
 @media (max-width:600px){.choices .about-size,.pins-toggle .wide{display:none}.pins-toggle{gap:4px;font-size:13px}.pins-toggle input{margin:0}.pins-toggle>span{display:inline-block}.pins-toggle>span::first-letter{text-transform:uppercase}}
@@ -353,18 +347,17 @@ function renderStateChoice(states) {
 		return { choice: '', style: '' };
 	}
 
-	const labels = states.map(
-		({ title, views }, index) =>
-			`<label><input class="sr" type="radio" name="state" id="state-${index + 1}" autocomplete="off"${index === 0 ? ' checked' : ''}>${inlineCode(title)}<span class="muted">${countChanges(views)}</span></label>`,
-	);
+	const { html, style } = renderTabs({
+		name: 'state',
+		noun: 'state',
+		label: 'State to compare',
+		tabs: states.map(({ title, views }) => `${inlineCode(title)}<span class="muted">${countChanges(views)}</span>`),
+	});
 	const rules = states.map(
 		(_, index) => `main:has(#state-${index + 1}:checked) .state:not(.state--${index + 1}){display:none}`,
 	);
 
-	return {
-		choice: `<fieldset class="states"><legend class="sr">State to compare</legend>${labels.join('')}</fieldset>`,
-		style: rules.join('\n'),
-	};
+	return { choice: html, style: [style, ...rules].join('\n') };
 }
 
 /** Renders the name of the only size there is. */
@@ -483,7 +476,7 @@ export function renderVisualDiff(pr, states, preferred = 'desktop') {
 				)
 			: '';
 
-	const tools = `${renderModes('states', 'split')}${sizes}<label class="pins-toggle end"><input type="checkbox" id="pins" autocomplete="off" checked><span><span class="wide">Show </span>pins</span></label>`;
+	const tools = `${renderModes('states')}${sizes}<label class="pins-toggle end"><input type="checkbox" id="pins" autocomplete="off" checked><span><span class="wide">Show </span>pins</span></label>`;
 	const pictures = states.map((state, index) => renderState(pr, state, index + 1, states.length === 1)).join('');
 
 	return renderPage(pr, {
@@ -494,7 +487,7 @@ export function renderVisualDiff(pr, states, preferred = 'desktop') {
 				? states[0].summary
 				: 'Choose a state, and look at its numbered pins, which mark what differs.',
 		chips: [chip('console error', errors), chip('failed request', failed)],
-		style: [compareStyle(), STYLE, style, sizeStyle].join('\n'),
+		style: [compareStyle(), TABS_STYLE, STYLE, style, sizeStyle].join('\n'),
 		body: `${renderSection('The pictures', `${choice}${renderViewer(tools, pictures)}`, { id: RECORDED })}${fileList}`,
 		notes: listLimits(states),
 		making: describeMaking(pr, states),

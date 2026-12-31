@@ -162,7 +162,6 @@ export const ARCHITECTURE = {
 	summary: 'Moves.[^menu]',
 	before: { ...GRAPH, nodes: [{ ...CHANGED, detail: 'Sends a name.' }, ...OTHER_PARTS] },
 	after: { ...GRAPH, nodes: [EXPLAINED, ...OTHER_PARTS] },
-	result: { before: 'Nothing opens.[^menu]', after: 'The menu opens.[^menu]' },
 	walk: [
 		{ ...STEP, dataStep: 2 },
 		{ ...STEP, title: 'Answer', from: 'b', to: 'a', dataStep: null },

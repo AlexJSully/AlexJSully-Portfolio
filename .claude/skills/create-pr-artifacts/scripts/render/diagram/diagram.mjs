@@ -7,7 +7,7 @@ import { SHAPES } from '../../lib/pull-request/shapes.mjs';
 import { renderViewer } from '../parts/viewer.mjs';
 import { escapeHtml, inlineCode } from '../text/html.mjs';
 import { framesOf, nameAreaOf } from './boundaries.mjs';
-import { BOX_STYLE, drawBox, markOf, saysKind, sizeOfBox, wrap } from './box.mjs';
+import { BOX_STYLE, drawBox, markOf, sizeOfBox, wrap } from './box.mjs';
 import { layOut } from './layout.mjs';
 import { renderLines } from './sample.mjs';
 import { SHAPE_STYLE, insetOf, round } from './shapes.mjs';
@@ -419,7 +419,7 @@ function draw(versions, direction, { attributesOf = () => '', asText = 'The same
 		return `<svg class="drawing" style="--w:${width}" viewBox="${round(left)} ${round(top)} ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(title)}. ${escapeHtml(asText)}"><defs><marker id="${id}-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>${outlines.join('')}${arrows.join('')}${labels.join('')}${drawn.join('')}${words.join('')}${tokens.join('')}</svg>`;
 	});
 
-	return { pictures, width, height, nodes, edges };
+	return { pictures, width, nodes, edges };
 }
 
 /**
@@ -455,8 +455,8 @@ export function renderDiagram(graph, { id, title, isNarrow = false }) {
  * @param {(index: number) => string} [options.attributesOf] Returns attributes for the box at a position, each with a
  *     space before it.
  * @param {string} [options.asText] Says where the same content is as text.
- * @returns {{ before: string, after: string, width: number, height: number } & Merged} Each picture as SVG, the size of one
- *     in pixels, and what the pictures show.
+ * @returns {{ before: string, after: string, width: number } & Merged} Each picture as SVG, the width of one in
+ *     pixels, and what the pictures show.
  */
 export function drawBeforeAndAfter(before, after, { id = '', attributesOf, asText } = {}) {
 	const {
@@ -526,33 +526,27 @@ export function markReplacements(before, after) {
  *
  * @param {Graph[]} graphs The graph before and after, or the only one.
  * @param {number} [version] Position of the version to list.
- * @param {(item: DiagramNode | DiagramEdge) => boolean} [isShown] Whether a box or an arrow is in the list. By default, all
- *     are.
- * @returns {string} HTML, which is empty where the list has nothing.
+ * @returns {string} HTML.
  */
-export function listGraph(graphs, version = 0, isShown = () => true) {
+export function listGraph(graphs, version = 0) {
 	const { nodes, edges, groups = [] } = graphs[version];
 	const name = new Map(nodes.map(({ id, label }) => [id, label]));
 	const boundary = new Map(groups.map(({ id, label }) => [id, label]));
-	const boxes = nodes.filter(isShown).map((node) => {
-		const faces = graphs.map((graph) => graph.nodes.find(({ id }) => id === node.id) ?? null);
-		const says = markOf(node) && (node.kind === 'context' || saysKind(faces, version));
+	const boxes = nodes.map((node) => {
 		const facts = [
 			SHAPES[node.shape].name.toLowerCase(),
 			...(node.end ? [`the ${node.end}`] : []),
 			...(node.group ? [`in ${boundary.get(node.group)}`] : []),
-			...(says ? [lowerFirst(markOf(node))] : []),
+			...(markOf(node) ? [lowerFirst(markOf(node))] : []),
 		];
 		const sample = node.marks ? renderLines(node.marks) : '';
 
 		return `<li><strong>${inlineCode(node.label)}</strong> (${inlineCode(facts.join(', '))})${node.detail ? `: ${inlineCode(node.detail)}` : ''}${sample}</li>`;
 	});
-	const arrows = edges
-		.filter(isShown)
-		.map(
-			({ from, to, label, change }) =>
-				`<li>${inlineCode(name.get(from))} → ${inlineCode(name.get(to))}${change ? ` (${change} by this PR)` : ''}${label ? `: ${inlineCode(label)}` : ''}</li>`,
-		);
+	const arrows = edges.map(
+		({ from, to, label, change }) =>
+			`<li>${inlineCode(name.get(from))} → ${inlineCode(name.get(to))}${change ? ` (${change} by this PR)` : ''}${label ? `: ${inlineCode(label)}` : ''}</li>`,
+	);
 
-	return boxes.length + arrows.length > 0 ? `<ul>${boxes.join('')}${arrows.join('')}</ul>` : '';
+	return `<ul>${boxes.join('')}${arrows.join('')}</ul>`;
 }
