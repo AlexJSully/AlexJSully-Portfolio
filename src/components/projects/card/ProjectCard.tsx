@@ -51,6 +51,7 @@ const nameLinkStyle = { ...plainLinkStyle, marginTop: '1rem' };
 const nameSx = {
 	fontSize: 'clamp(1rem, 1.5vw, 1.5rem)',
 	fontWeight: 700,
+	textAlign: 'center',
 	'&:hover': { textDecoration: 'underline' },
 };
 
