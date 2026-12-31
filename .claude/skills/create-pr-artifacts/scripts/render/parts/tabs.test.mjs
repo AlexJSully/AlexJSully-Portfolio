@@ -131,6 +131,33 @@ describe('renderTabs', () => {
 		});
 	}
 
+	for (const colorScheme of ['light', 'dark']) {
+		it(`fades the button that leads nowhere, which stays so under the pointer, in ${colorScheme}`, async () => {
+			await page.emulateMedia({ colorScheme });
+			await open(8, 1000);
+
+			const [earlier, more] = ['Show earlier states', 'Show more states'].map((name) =>
+				page.getByRole('button', { name }),
+			);
+			const styleOf = (button) =>
+				button.evaluate((element) => {
+					const { opacity, cursor, borderColor, backgroundColor } = getComputedStyle(element);
+
+					return { opacity, cursor, borderColor, backgroundColor };
+				});
+			const off = await styleOf(earlier);
+
+			assert.deepEqual([off.opacity, off.cursor], ['0.4', 'not-allowed']);
+			assert.equal((await styleOf(more)).opacity, '1');
+
+			await earlier.hover({ force: true });
+			assert.deepEqual(await styleOf(earlier), off);
+
+			await more.click();
+			await page.waitForFunction(() => getComputedStyle(document.querySelector('.strip-go')).opacity === '1');
+		});
+	}
+
 	it('either shows all tabs or cuts one off, whatever the width and the number', async () => {
 		for (const count of [3, 4, 5, 6, 7]) {
 			await open(count, 390);

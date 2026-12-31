@@ -52,7 +52,7 @@ export const TABS_STYLE = `
 .strip label span{font-size:13px;font-weight:400}
 .strip-go{display:none;width:${BUTTON_WIDTH}px;min-height:${LEAST_TOUCH}px;padding:0;border:1px solid var(--edge);border-radius:8px;background:var(--card);color:var(--accent);font:700 20px/1 system-ui,sans-serif;cursor:pointer}
 .strip-go:hover{border-color:var(--accent);background:var(--accent-bg)}
-.strip-go[aria-disabled=true]{border-color:var(--line);background:var(--inset);color:var(--muted);cursor:default}
+.strip-go[aria-disabled=true]{border-color:var(--line);background:var(--inset);color:var(--muted);opacity:.4;cursor:not-allowed}
 .strip-list+.strip-go::before,.strip-go:has(+.strip-list)::before{content:"";position:absolute;top:0;bottom:${SCROLLBAR + ABOVE_SCROLLBAR}px;z-index:1;width:${FADE_WIDTH}px;pointer-events:none}
 .strip-go:has(+.strip-list)::before{left:${BUTTON_WIDTH + GAP}px;background:linear-gradient(to left,transparent,var(--card))}
 .strip-list+.strip-go::before{right:${BUTTON_WIDTH + GAP}px;background:linear-gradient(to right,transparent,var(--card))}
