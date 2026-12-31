@@ -95,6 +95,10 @@ describe('isolatedEnv', () => {
 		assert.ok(!Object.values(env).includes(FAKE_SECRET));
 	});
 
+	it("keeps the project's tools from opening a window in the user's browser, whatever the data file sets", () => {
+		assert.equal(isolatedEnv(join(root, 'env'), { BROWSER: 'firefox' }).BROWSER, 'none');
+	});
+
 	it('tells the tools of a version manager where they are installed', () => {
 		const home = join(root, 'manager');
 

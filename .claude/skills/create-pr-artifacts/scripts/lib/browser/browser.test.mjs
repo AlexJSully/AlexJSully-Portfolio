@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { openTestBrowser, serve } from '../../test-support/browser.mjs';
+import { listFiles } from '../project/list-files.mjs';
 import { browserEnv, browserFolder, openPage, untilQuiet } from './browser.mjs';
 import { visit } from './capture.mjs';
 
 const VIEWPORT = { width: 400, height: 300 };
+
+/** A launch that is not plainly headless, or that uses a profile or a server, and every way to attach to a running browser. */
+const SHOWS_OR_ATTACHES =
+	/\.launch\((?!\s*\{\s*headless: true\b)|\.launch\w+\(|\.connect\w*\(|remote-debugging|chrome:\/\/|--headed\b/;
 
 describe('browserFolder', () => {
 	it('follows the cache folder that the user names, unless they name one for Playwright', () => {
@@ -23,6 +28,42 @@ describe('browserEnv', () => {
 		const names = readdirSync(browserEnv().PLAYWRIGHT_BROWSERS_PATH);
 
 		assert.ok(names.some((name) => name.startsWith('chromium_headless_shell-')));
+	});
+});
+
+describe('every script of the skill', () => {
+	const SCRIPTS = resolve(import.meta.dirname, '../..');
+
+	it('launches no browser with a window, and attaches to none that runs', () => {
+		const scripts = listFiles(SCRIPTS).filter(
+			(path) => /\.m?js$/.test(path) && path !== relative(SCRIPTS, import.meta.filename).replaceAll('\\', '/'),
+		);
+
+		assert.ok(scripts.includes('lib/browser/browser.mjs'));
+		assert.deepEqual(
+			scripts.filter((path) => SHOWS_OR_ATTACHES.test(readFileSync(join(SCRIPTS, path), 'utf8'))),
+			[],
+		);
+	});
+
+	for (const code of [
+		'chromium.launch()',
+		'chromium.launch({ args: [] })',
+		'chromium.launch({ headless: false })',
+		"chromium.launchPersistentContext('/profile', { headless: true })",
+		'chromium.launchServer({ headless: true })',
+		"chromium.connect('ws://localhost:1')",
+		"chromium.connectOverCDP('http://localhost:9222')",
+		"args: ['--remote-debugging-port=9222']",
+		"page.goto('chrome://inspect')",
+		"run('playwright test --headed')",
+	]) {
+		it(`would find ${code}`, () => assert.match(code, SHOWS_OR_ATTACHES));
+	}
+
+	it('allows a headless launch on one line or on several', () => {
+		assert.doesNotMatch('chromium.launch({ headless: true, args })', SHOWS_OR_ATTACHES);
+		assert.doesNotMatch('chromium.launch({\n\theadless: true,\n})', SHOWS_OR_ATTACHES);
 	});
 });
 
