@@ -9,9 +9,9 @@ import { visit } from './capture.mjs';
 
 const VIEWPORT = { width: 400, height: 300 };
 
-/** A launch that is not plainly headless, or that uses a profile or a server, and every way to attach to a running browser. */
+/** Every way to start a browser but the one launch that is known to be headless, and every way to attach to a running one. */
 const SHOWS_OR_ATTACHES =
-	/\.launch\((?!\s*\{\s*headless: true\b)|\.launch\w+\(|\.connect\w*\(|remote-debugging|chrome:\/\/|--headed\b/;
+	/\.launch(?!\(\{ headless: true, args: LAUNCH_ARGS \}\))|\.connect(?:OverCDP)?\b|remote-debugging|chrome:\/\/|--headed\b/;
 
 describe('browserFolder', () => {
 	it('follows the cache folder that the user names, unless they name one for Playwright', () => {
@@ -50,9 +50,16 @@ describe('every script of the skill', () => {
 		'chromium.launch()',
 		'chromium.launch({ args: [] })',
 		'chromium.launch({ headless: false })',
+		'chromium.launch ({ headless: false })',
+		'chromium.launch?.({ headless: false })',
+		'chromium.launch({ headless: true && false })',
+		'chromium.launch({ headless: true, ...{ headless: false } })',
+		'chromium.launch({ headless: true, args: LAUNCH_ARGS, ...options })',
+		'const start = chromium.launch;',
 		"chromium.launchPersistentContext('/profile', { headless: true })",
 		'chromium.launchServer({ headless: true })',
 		"chromium.connect('ws://localhost:1')",
+		"chromium.connect ('ws://localhost:1')",
 		"chromium.connectOverCDP('http://localhost:9222')",
 		"args: ['--remote-debugging-port=9222']",
 		"page.goto('chrome://inspect')",
@@ -61,9 +68,8 @@ describe('every script of the skill', () => {
 		it(`would find ${code}`, () => assert.match(code, SHOWS_OR_ATTACHES));
 	}
 
-	it('allows a headless launch on one line or on several', () => {
-		assert.doesNotMatch('chromium.launch({ headless: true, args })', SHOWS_OR_ATTACHES);
-		assert.doesNotMatch('chromium.launch({\n\theadless: true,\n})', SHOWS_OR_ATTACHES);
+	it('allows the launch of `openBrowser`', () => {
+		assert.doesNotMatch('chromium.launch({ headless: true, args: LAUNCH_ARGS })', SHOWS_OR_ATTACHES);
 	});
 });
 
