@@ -74,21 +74,21 @@ export function readStored({ value }) {
 export const setupsOf = (scene) => scene && { base: { ...scene, side: 'base' }, head: { ...scene, side: 'head' } };
 
 /**
- * Moves what the steps store into the scene that a page starts from, because storing loads the page again, which would
- * undo the scene.
+ * Moves what the steps store into what a page starts from, because storing loads the page again, which would undo a scene
+ * and count its files as a part of its use.
  *
  * @param {import('./capture.mjs').Step[]} steps The steps.
- * @param {Setup} [setup] The scene. Without one, the steps stay as they are.
- * @returns {{ steps: import('./capture.mjs').Step[], setup?: Setup }} The steps that are left, and the scene.
+ * @param {Setup} [setup] The scene, if there is one.
+ * @returns {{ steps: import('./capture.mjs').Step[], setup?: Setup }} The steps that are left, and what the page starts from.
  */
 export function storeFirst(steps, setup) {
-	const stored = setup ? steps.filter(({ action }) => action === 'store') : [];
+	const stored = steps.filter(({ action }) => action === 'store');
 
 	return stored.length === 0
 		? { steps, setup }
 		: {
 				steps: steps.filter(({ action }) => action !== 'store'),
-				setup: { ...setup, store: { ...setup.store, ...Object.fromEntries(stored.map(readStored)) } },
+				setup: { ...setup, store: { ...setup?.store, ...Object.fromEntries(stored.map(readStored)) } },
 			};
 }
 

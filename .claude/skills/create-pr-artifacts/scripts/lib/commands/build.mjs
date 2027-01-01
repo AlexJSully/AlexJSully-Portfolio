@@ -6,17 +6,21 @@ import { openAudit, problemsOf } from '../audit/audit.mjs';
 import { openBrowser } from '../browser/browser.mjs';
 import { createLive } from '../builders/live.mjs';
 import { describeLooks, findArtifactLooks } from '../builders/looks.mjs';
+import { describeOtherCalls } from '../builders/performance.mjs';
 import { planArtifacts } from '../builders/plan.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { canColour, findSyntax } from '../core/colour/colour-code.mjs';
+import { readDataFile } from '../core/data-file.mjs';
 import { UNWATCHED } from '../core/processes/memory.mjs';
-import { readDataFile, saveRun } from '../core/run-state.mjs';
+import { saveRun } from '../core/run-state.mjs';
+import { withoutMarkers } from '../core/text/markers.mjs';
 import { hidePersonal } from '../core/text/private-data.mjs';
 import { openCommits } from '../project/commits.mjs';
 import { completeApp } from '../project/detect-app.mjs';
 import { openDocs } from '../project/docs.mjs';
 import { ensurePrepared, serveSide } from '../project/workspace.mjs';
-import { opensPage, settle } from '../pull-request/applicability.mjs';
+import { describeRebuild, opensPage, settle } from '../pull-request/applicability.mjs';
+import { listProblems } from '../pull-request/forms/list-problems.mjs';
 import { chooseScreen } from '../pull-request/screen.mjs';
 import { questionsAbout } from '../pull-request/subjects.mjs';
 import { personalIn, requireSynthetic } from '../pull-request/synthetic-data.mjs';
@@ -49,24 +53,45 @@ import { isKept, keep, readKept, recordOf, sumOf } from '../records/record.mjs';
  * @property {boolean} [isPartial] Whether something is missing from it, so that the next build makes it again.
  */
 
+/** Why a reason to leave out the network calls needs a source. */
+const MEASURED = 'the measurement of the page found other requests after the change';
+
 /** The statuses of a page that is there. */
 const MADE = ['draft', 'ready'];
 
+/** Says of each artifact that no bare reason may leave out why it takes a source to do so. */
+function reasonsNeeded({ files, results, measuredCalls = [] }) {
+	const rebuilt = describeRebuild(files);
+	const built = Object.keys(results).filter((name) => MADE.includes(results[name].status));
+
+	return {
+		...(rebuilt && { architecture: rebuilt }),
+		...Object.fromEntries(
+			built.map((name) => [
+				name,
+				'it was built, and one wrong sentence is no reason to drop it (when the user wants to leave it out, name the others with `publish --only`)',
+			]),
+		),
+		...(measuredCalls.length > 0 && { network: MEASURED }),
+	};
+}
+
 /** Reads the data file and checks it, reporting every mistake at once. */
 async function readData(run, commits, services) {
-	const { file, text, data } = readDataFile(run);
-	const verdicts = settle(run.verdicts, data?.change);
+	const { place, text, data } = readDataFile(run);
+	const verdicts = settle(run.verdicts, data?.change, run.measuredCalls);
 	const named = (key) => Object.keys(verdicts).filter((name) => verdicts[name][key]);
 	const { problems, proofs } = await checkData(data, {
 		applies: named('applies'),
 		ruledOut: named('ruledOut'),
+		needed: reasonsNeeded(run),
 		pull: run,
 		commits,
 		docs: openDocs(run, services),
 	});
 
 	if (problems.length > 0) {
-		throw new CliError(`Fix these in ${file}, then run build again:\n- ${problems.join('\n- ')}`, EXIT.invalidData);
+		throw new CliError(`Fix these in ${place}, then run build again:\n${listProblems(problems)}`, EXIT.invalidData);
 	}
 
 	return { ...proofs, sum: sumOf(text) };
@@ -163,7 +188,7 @@ async function attempt(step, earlier, services) {
 	const { memory } = services;
 
 	if (step.form.skip) {
-		return { status: 'skipped', chosen: true, reason: step.form.skip };
+		return { status: 'skipped', chosen: true, reason: withoutMarkers(step.form.skip) };
 	}
 
 	try {
@@ -205,6 +230,35 @@ function canStay({ dir }, name, earlier, key, isInstalled) {
 		isKept(dir, name, earlier.record) &&
 		isUntouched(earlier) &&
 		sumOf(drawRecord(readKept(dir, name, earlier.record))) === earlier.drawn
+	);
+}
+
+/**
+ * Requires that something shows the requests which a measurement found to differ, or that a source says why nothing has to.
+ * It keeps what is built, so the next build makes only what is missing.
+ *
+ * @throws {CliError} When the data says nothing of them.
+ */
+function requireShownCalls(run, data) {
+	const { performance } = run.results;
+	const isMeasured = MADE.includes(performance?.status);
+
+	run.measuredCalls = isMeasured
+		? describeOtherCalls(readKept(run.dir, 'performance', performance.record).measured)
+		: [];
+
+	const { skip } = data.network ?? {};
+	const isSettled = run.verdicts.network?.ruledOut || (data.network && (!skip || withoutMarkers(skip) !== skip));
+
+	if (run.measuredCalls.length === 0 || isSettled) {
+		return;
+	}
+
+	saveRun(run);
+
+	throw new CliError(
+		`${MEASURED}, and nothing in the data is about them:\n- ${run.measuredCalls.join('\n- ')}\nPrint the form of \`network\`, fill it in, and run build again. Its cases can open the page with \`page\` and list files with \`loads\`. When a reader needs no picture of these requests, write {"skip": "the reason"} with the mark of the source that shows why. All that was built stays.`,
+		EXIT.invalidData,
 	);
 }
 
@@ -301,6 +355,7 @@ export async function build(run, report, services = {}) {
 	}
 
 	run.results = results;
+	requireShownCalls(run, data);
 
 	if (Object.values(results).some(({ isPlain }) => isPlain)) {
 		report(

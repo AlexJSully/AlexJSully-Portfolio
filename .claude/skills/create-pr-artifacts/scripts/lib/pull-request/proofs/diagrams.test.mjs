@@ -106,7 +106,7 @@ describe('proveDiagrams', () => {
 
 		assert.match(first.text, /^The code at this place takes in "A"\.$/);
 		assert.match(first.evidence[0].text, /two\(menu\)/);
-		assert.match(second.text, /is the check from which "B" comes/);
+		assert.match(second.text, /^"B" is what comes out at this place/);
 		assert.deepEqual(second.evidence[0], { name: 'B: gone.ts', text: '> 1: x' });
 	});
 

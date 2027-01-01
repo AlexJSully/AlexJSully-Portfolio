@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assess, kindOf, opensPage, runsCode, settle } from './applicability.mjs';
+import { assess, describeRebuild, kindOf, opensPage, runsCode, settle } from './applicability.mjs';
 import { ARTIFACTS } from './validate-data.mjs';
 
 const APP = { kind: 'node', start: 'npm run start' };
@@ -81,10 +81,38 @@ describe('settle', () => {
 		assert.equal(settle(offered, {})['bug-fix'].reason, 'the change repairs no fault');
 	});
 
+	it('offers the network calls when a measurement found others, unless the user ruled them out', () => {
+		const ruledOut = assess([file('a.ts')], { app: null, choice: { asked: [], ruledOut: ['network'] } });
+
+		assert.equal(settle(offered, { calls: [] }, ['loading: script /a.js']).network.applies, true);
+		assert.equal(settle(offered, { calls: [] }, []).network.applies, false);
+		assert.equal(settle(ruledOut, {}, ['loading: script /a.js']).network.applies, false);
+	});
+
 	it('keeps a contract that the user asked for', () => {
 		const asked = assess([file('a.ts')], { app: null, choice: { asked: ['contract'], ruledOut: [] } });
 
 		assert.equal(settle(asked, { publicChanges: [] }).contract.applies, true);
+	});
+});
+
+describe('describeRebuild', () => {
+	const manifest = (patch) => [{ ...file('package.json'), patch }];
+
+	it('sees another build, other packages, and many code files', () => {
+		const many = Array.from({ length: 15 }, (_, index) => file(`src/${index}.ts`));
+
+		assert.match(
+			describeRebuild([{ ...file('vite.config.ts'), status: 'added' }]),
+			/built changes in vite\.config\.ts/,
+		);
+		assert.match(describeRebuild(manifest('@@ -1 +1 @@\n-\t"jquery": "3"\n+\t"react": "19"')), /other packages/);
+		assert.match(describeRebuild(many), /^15 code files change$/);
+	});
+
+	it('leaves a new version, a changed setting and a few files alone', () => {
+		assert.equal(describeRebuild(manifest('@@ -1 +1 @@\n-\t"react": "18"\n+\t"react": "19"')), null);
+		assert.equal(describeRebuild([{ ...file('vite.config.ts'), status: 'modified' }, file('src/a.ts')]), null);
 	});
 });
 

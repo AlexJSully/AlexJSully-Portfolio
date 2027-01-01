@@ -277,7 +277,7 @@ describe('proveScenes', () => {
 	});
 
 	it('refuses a file that base makes only once, because nobody can tell what changes in it by itself', async () => {
-		const outside = join(live.run.dir, 'media', 'used.txt').replaceAll('\\', '/');
+		const outside = join(live.run.dir, 'home', 'used.txt').replaceAll('\\', '/');
 		const make = command(
 			`const fs = require('fs'); const isBase = process.cwd().endsWith('base'); if (!isBase || !fs.existsSync('${outside}')) fs.writeFileSync('single.txt', isBase ? 'a' : 'b'); if (isBase) fs.writeFileSync('${outside}', '1')`,
 			{ shows: undefined },

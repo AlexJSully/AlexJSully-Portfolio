@@ -337,6 +337,7 @@ describe('contract', () => {
 			behaviours: ['read'],
 		});
 		assert.ok(check.problems.some((problem) => problem.startsWith('contract.services[0].name')));
+		assert.ok(!check.problems.some((problem) => problem.includes('is not a known field')));
 		assert.ok(check.problems.some((problem) => problem.startsWith('contract.files[0].path')));
 	});
 

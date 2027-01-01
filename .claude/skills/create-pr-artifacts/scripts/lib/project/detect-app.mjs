@@ -105,6 +105,9 @@ export const PROJECT_FILE =
  * @property {string | null} [refused] Build that is never run, because it acts outside this computer.
  * @property {boolean} [isWebExtension] Whether it is an extension that VS Code can run in a browser, with the tool for it.
  * @property {string | null} outputDir Folder of built files, inside `dir`, when it is not a usual one.
+ * @property {boolean} [isServed] Whether these scripts serve `outputDir`, or `dir` where a commit has none.
+ * @property {boolean} [singlePage] Whether the first page of a served folder answers every address without a file, as the host of
+ *     a single-page application does.
  * @property {string} path Address of the first page on its site, such as `/`.
  * @property {Record<string, string>} env Extra environment variables, holding fake values only.
  */
@@ -113,11 +116,14 @@ export const PROJECT_FILE =
  * Completes how to run the application with what the data file gives.
  *
  * @param {App | null} detected What {@link detectApp} found.
- * @param {Partial<App>} [given] Values that replace it.
+ * @param {Partial<App> & { serve?: string }} [given] Values that replace it. `serve` names a folder of built files that
+ *     these scripts serve themselves, in place of a command. A commit without that folder is served from `dir`.
  * @returns {App} Every setting. Without a detected application, commands install where they run.
  */
-export function completeApp(detected, given = {}) {
-	return { ...NO_APP, installDir: detected?.installDir ?? given.dir ?? '', ...detected, ...given };
+export function completeApp(detected, { serve, ...given } = {}) {
+	const app = { ...NO_APP, installDir: detected?.installDir ?? given.dir ?? '', ...detected, ...given };
+
+	return serve === undefined ? app : { ...app, start: null, outputDir: serve || null, isServed: true };
 }
 
 /**

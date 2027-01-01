@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CliError } from '../core/cli-error.mjs';
 import { escapePattern, redact } from '../core/text/guard.mjs';
+import { stableName } from '../measure/measure-sizes.mjs';
 
 /** The most characters of a call that are kept: its address, by which calls are told apart, and one header. */
 const MAX_PATH = 4000;
@@ -469,7 +470,7 @@ export const LOADS = ['document', 'stylesheet', 'script', 'image', 'font', 'medi
 const isFoundByVariable = ({ env }) => Object.keys(env ?? {}).length > 0;
 
 /** Leaves out the hash that a build puts in the name of a file, which differs whenever the file does. */
-const withoutHash = (path) => path.replace(/(?:(?<=[.-])(?=\w*\d)\w{8,}|(?<=\/)[\da-f]{8,})(?=\.\w+(?:$|\?))/g, '*');
+const withoutHash = (path) => path.replace(/^[^?]*/, stableName);
 
 /** Returns what a page asks, as a call is described from. */
 function describe(request) {

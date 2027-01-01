@@ -8,7 +8,7 @@ import { DRAG, THINGS, mapPage } from '../../test-support/map-page.mjs';
 import { makePage } from '../../test-support/recorded.mjs';
 import { CliError } from '../core/cli-error.mjs';
 import { pageProblems } from '../core/text/guard.mjs';
-import { describeDoubt, measurePerformance } from './performance.mjs';
+import { describeDoubt, describeOtherCalls, measurePerformance } from './performance.mjs';
 
 const METHOD = { calls: 'The `main` function.', input: 'No data.', perRun: 'Starts once.', leavesOut: 'Nothing.' };
 
@@ -38,6 +38,27 @@ describe('describeDoubt', () => {
 
 	it('expects no difference in a control', () =>
 		assert.deepEqual(describeDoubt({ name: 'One', control: 'Costs the same.' }, [same]), []));
+});
+
+describe('describeOtherCalls', () => {
+	const request = { phase: 'loading', type: 'script', name: '/a.js', base: 0, head: 1 };
+
+	it('names the requests when the page makes more or fewer, or asks for other data', () => {
+		const other = { ...request, type: 'fetch', name: '/rates' };
+
+		assert.equal(describeOtherCalls({ pageRequests: [request] }).length, 1);
+		assert.equal(
+			describeOtherCalls({ pageRequests: [other, { ...other, name: '/v2/rates', base: 1, head: 0 }] }).length,
+			2,
+		);
+	});
+
+	it('asks for nothing when a file only got another name, or nothing was compared', () => {
+		const renamed = [request, { ...request, name: '/b.js', base: 1, head: 0 }];
+
+		assert.deepEqual(describeOtherCalls({ pageRequests: renamed }), []);
+		assert.deepEqual(describeOtherCalls({}), []);
+	});
 });
 
 describe('measurePerformance', () => {
@@ -216,6 +237,33 @@ describe('measurePerformance', () => {
 		const timing = [{ name: 'Count', command: 'node -e 0', ...METHOD }];
 
 		await assert.rejects(make({ ...live, run }, { note: 'x', page, timing }), /do not start from the same view/);
+	});
+
+	it('lists the requests that a page makes on one commit only, beside the figures', async () => {
+		writeFileSync(join(live.run.dir, 'base', 'files.html'), '<h1>Same</h1>');
+		writeFileSync(join(live.run.dir, 'head', 'files.html'), '<h1>Same</h1><script src="/more.js"></script>');
+		writeFileSync(join(live.run.dir, 'head', 'more.js'), '1');
+
+		const page = { path: '/files.html', input: 'None.', leavesOut: 'The menu.' };
+		const { text, summary } = await make(live, { note: 'x', page });
+
+		assert.deepEqual(pageProblems(text), []);
+		assert.match(text, /Requests that differ[\s\S]*\/more\.js<\/code><\/th><td>script<\/td>/);
+		assert.match(summary, /loading: script \/more\.js, 0 before and 1 after/);
+	});
+
+	it('compares no development server with built files, even beside a command that was measured', async () => {
+		writeFileSync(join(live.run.dir, 'base', 'served.html'), '<script type="module" src="/@vite/client"></script>');
+		writeFileSync(join(live.run.dir, 'head', 'served.html'), '<h1>Built</h1>');
+
+		const page = { path: '/served.html', input: 'None.', leavesOut: 'The menu.' };
+		const timing = [{ name: 'Count', command: 'node -e 0', ...METHOD }];
+
+		await assert.rejects(
+			make(live, { note: 'x', page, timing }),
+			({ message, isUnfair }) =>
+				isUnfair && /development server serves the base commit[\s\S]*"serve"/.test(message),
+		);
 	});
 
 	it('makes no page when nothing could be measured, and says why', async () => {

@@ -1,0 +1,17 @@
+{
+	"description": "Once create-pr-artifacts runs in a session, refuses control of the desktop and of the user's browser there, and makes the host ask before a change to Git or GitHub.",
+	"hooks": {
+		"PreToolUse": [
+			{
+				"matcher": "*",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-tools.mjs\"",
+						"timeout": 30
+					}
+				]
+			}
+		]
+	}
+}

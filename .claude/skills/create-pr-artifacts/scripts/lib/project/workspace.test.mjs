@@ -20,6 +20,7 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { FAKE_CREDENTIALS, FAKE_SECRET } from '../../test-support/fake-secret.mjs';
 import { UNWATCHED } from '../core/processes/memory.mjs';
 import { run } from '../core/processes/processes.mjs';
+import { canConfine } from './confine.mjs';
 import {
 	ensurePrepared,
 	isFree,
@@ -245,6 +246,46 @@ describe('prepareSide', () => {
 	});
 });
 
+describe('limits on the code of a project', { skip: !canConfine() && 'only macOS has these limits' }, () => {
+	/** Prepares a commit whose build runs a program, and returns how it went. */
+	const buildWith = async (name, program, agreed = {}) => {
+		const { state, download } = await setUp(
+			name,
+			{ 'app/build.js': program },
+			{ build: 'node build.js', installDir: 'app' },
+		);
+
+		return prepareSide({ ...state, ...agreed }, 'head', download);
+	};
+	const write = (file) => `require('fs').writeFileSync(${JSON.stringify(file)}, 'x')`;
+
+	it('stops a build that writes to the files of the user, and says what to ask before it may', async () => {
+		const file = join(root, 'of-the-user.txt');
+		const { state, reason } = await buildWith('limits-files', write(file));
+
+		assert.equal(state, 'failed');
+		assert.match(reason, /reaches outside its own files[\s\S]*Only after their yes: prepare .*--allow-unconfined/);
+		assert.equal(existsSync(file), false);
+	});
+
+	it('runs it once the user agreed', async () => {
+		const file = join(root, 'agreed.txt');
+
+		assert.equal((await buildWith('limits-agreed', write(file), { unconfined: true })).state, 'ready');
+		assert.equal(existsSync(file), true);
+	});
+
+	it('gives a build no internet, and says what to ask before it gets it', async () => {
+		const { state, reason } = await buildWith(
+			'limits-internet',
+			`fetch('https://example.com').catch((error) => { console.error(error.cause); process.exit(1); });`,
+		);
+
+		assert.equal(state, 'failed');
+		assert.match(reason, /Only after their yes: prepare .*--allow-internet/);
+	});
+});
+
 describe('ensurePrepared', () => {
 	it('prepares again only when the commands change, and never downloads twice', async () => {
 		const { state, download, downloads } = await setUp('again', { 'app/a.txt': '' }, {});
@@ -277,7 +318,7 @@ describe('ensurePrepared', () => {
 	});
 
 	it('prepares a commit once when several processes ask at the same time', async () => {
-		const build = `node -e "require('fs').appendFileSync('../../builds', 'x')"`;
+		const build = `node -e "require('fs').appendFileSync('../../home/builds', 'x')"`;
 		const { state, download } = await setUp('together', { 'app/a.txt': '' }, { build });
 
 		await Promise.all(['b', 'h'].map((sha) => download('octo/app', sha, join(state.dir, `${sha}.archive`))));
@@ -298,7 +339,7 @@ describe('ensurePrepared', () => {
 			results.map(({ stdout, stderr }) => stdout.trim() || stderr),
 			Array.from({ length: 6 }, () => 'ready ready'),
 		);
-		assert.equal(readFileSync(join(state.dir, 'builds'), 'utf8'), 'xx');
+		assert.equal(readFileSync(join(state.dir, 'home', 'builds'), 'utf8'), 'xx');
 	});
 
 	it('unpacks only the commit again whose files a killed process had changed', async () => {
@@ -353,12 +394,12 @@ describe('ensurePrepared', () => {
 	});
 
 	it('prepares one commit after the other unless there is plenty of memory', async () => {
-		const build = `node -e "const fs = require('fs'); fs.appendFileSync('../../order', 'in '); setTimeout(() => fs.appendFileSync('../../order', 'out '), 150)"`;
+		const build = `node -e "const fs = require('fs'); fs.appendFileSync('../../home/order', 'in '); setTimeout(() => fs.appendFileSync('../../home/order', 'out '), 150)"`;
 		const { state, download } = await setUp('one-by-one', { 'app/a.txt': '' }, { build });
 		const statuses = await ensurePrepared(state, download, { ...UNWATCHED, hasPlenty: () => false });
 
 		assert.deepEqual([statuses.base.state, statuses.head.state], ['ready', 'ready']);
-		assert.equal(readFileSync(join(state.dir, 'order'), 'utf8'), 'in out in out ');
+		assert.equal(readFileSync(join(state.dir, 'home', 'order'), 'utf8'), 'in out in out ');
 	});
 
 	it('keeps no failure of a commit that was stopped because memory ran low', async () => {
@@ -461,6 +502,35 @@ describe('withFiles', () => {
 		}
 	});
 
+	it('writes nothing outside a commit through a link that the project put in place of a folder', async () => {
+		const outside = pathOf('outside');
+
+		mkdirSync(outside);
+		mkdirSync(pathOf('head', 'settings'));
+		writeFileSync(pathOf('head', 'settings', 'profile'), 'of the project');
+
+		await withGiven((removeLater) =>
+			removeLater(async () => {
+				rmSync(pathOf('head', 'settings'), { recursive: true });
+				symlinkSync(outside, pathOf('head', 'settings'));
+			}, 'head'),
+		);
+
+		assert.deepEqual(readdirSync(outside), []);
+		assert.equal(readFileSync(pathOf('head', 'settings', 'profile'), 'utf8'), 'of the project');
+	});
+
+	it('adds no file through a link of a commit, which can lead outside', async () => {
+		mkdirSync(pathOf('outside'));
+		symlinkSync(pathOf('outside'), pathOf('base', 'demo'));
+
+		await assert.rejects(
+			withGiven(async () => {}),
+			/the base commit has a link on the way to demo\/given\.txt/,
+		);
+		assert.deepEqual(readdirSync(pathOf('outside')), []);
+	});
+
 	it('goes on when a running server removes files meanwhile', async () => {
 		const churn = `const fs = require('fs'); console.log('on'); for (;;) { for (let n = 0; n < 40; n += 1) { fs.mkdirSync('cache' + n); fs.writeFileSync('cache' + n + '/a', ''); } for (let n = 0; n < 40; n += 1) fs.rmSync('cache' + n, { recursive: true }); }`;
 		const server = spawn(process.execPath, ['-e', churn], { cwd: pathOf('head') });
@@ -513,6 +583,7 @@ describe('servesPage', () => {
 		assert.equal(servesPage(state({ start: 'node server.js' })), true);
 		assert.equal(servesPage(state({ kind: 'static' })), true);
 		assert.equal(servesPage(state({})), false);
+		assert.equal(servesPage(state({ isServed: true })), true);
 
 		writeFileSync(join(root, 'pages/head/dist/index.html'), 'x');
 		assert.equal(servesPage(state({})), true);
@@ -667,6 +738,8 @@ describe('servedFolder', () => {
 		assert.equal(servedFolder(state({}), 'head'), 'dist');
 		assert.equal(servedFolder(state({ kind: 'static' }), 'head'), '.');
 		assert.equal(servedFolder(state({ start: 'x' }), 'head'), null);
+		mkdirSync(join(dir, 'base', 'app'), { recursive: true });
+		assert.equal(servedFolder(state({ outputDir: 'dist', isServed: true }), 'base'), '.');
 	});
 });
 
@@ -691,6 +764,47 @@ describe('serveFolder', () => {
 			assert.equal((await fetch(`${site.url}/100%.png`)).status, 404);
 		} finally {
 			await site.stop();
+		}
+	});
+
+	it('answers an address without a file with the first page, only for a single-page application', async () => {
+		const folder = join(root, 'single');
+
+		mkdirSync(folder);
+		writeFileSync(join(folder, 'index.html'), 'first');
+
+		const [single, plain] = [await serveFolder(folder, { singlePage: true }), await serveFolder(folder)];
+
+		try {
+			assert.equal(await (await fetch(`${single.url}/search/a?b=1`)).text(), 'first');
+			assert.equal((await fetch(`${single.url}/gone.js`)).status, 404);
+			assert.match(await (await fetch(`${plain.url}/search`)).text(), /^Not found\..*"singlePage":true/);
+		} finally {
+			await Promise.all([single.stop(), plain.stop()]);
+		}
+	});
+
+	it('follows a link into the folder around it that it may reach, and no address or link beyond the served one', async () => {
+		const commit = join(root, 'commit');
+		const folder = join(commit, 'build');
+
+		mkdirSync(join(commit, 'data'), { recursive: true });
+		mkdirSync(folder);
+		writeFileSync(join(commit, 'data', 'one.json'), '1');
+		writeFileSync(join(commit, 'settings.txt'), 'settings');
+		writeFileSync(join(root, 'mine.txt'), 'mine');
+		symlinkSync(join('..', 'data'), join(folder, 'data'));
+		symlinkSync(join(root, 'mine.txt'), join(folder, 'mine.txt'));
+
+		const [reaching, closed] = [await serveFolder(folder, { within: commit }), await serveFolder(folder)];
+
+		try {
+			assert.equal(await (await fetch(`${reaching.url}/data/one.json`)).text(), '1');
+			assert.equal((await fetch(`${reaching.url}/mine.txt`)).status, 404);
+			assert.equal((await fetch(`${reaching.url}/%2e%2e%2fsettings.txt`)).status, 404);
+			assert.equal((await fetch(`${closed.url}/data/one.json`)).status, 404);
+		} finally {
+			await Promise.all([reaching.stop(), closed.stop()]);
 		}
 	});
 });

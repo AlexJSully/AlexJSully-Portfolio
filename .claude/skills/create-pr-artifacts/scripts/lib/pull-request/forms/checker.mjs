@@ -3,6 +3,7 @@ import { ACTION_NAMES, POINTING_ACTIONS } from '../../browser/capture.mjs';
 import { OUTWARD_COMMAND } from '../../core/text/guard.mjs';
 import { RUN, partsOf, withoutMarkers } from '../../core/text/markers.mjs';
 import { lineCount } from '../excerpts.mjs';
+import { RISKS, riskInText, risksOf } from '../risky-command.mjs';
 import { findClaim } from './claims.mjs';
 
 /** The longest `wait` step, the most characters of a `store` value and of a command, and the most steps in one list. */
@@ -31,7 +32,7 @@ const DELETING_COMMAND = /\brm\s+-/i;
 export const STEP_RULES = [
 	`Steps, up to ${MAX_STEPS}. click, doubleClick, rightClick, hover, hold, focus, scrollTo, waitFor, fill and select take a selector; hold also takes milliseconds as its value, and fill and select the text. type takes only a value, and types it where the cursor is. press takes a key, such as "ControlOrMeta+s", and a selector only to focus an element first. drag takes a selector and, as its value, points inside it from left and from top, such as "50% > 10% > 90%" for a slider or "20%,30% > 70%,60%", or the selector of the element to drop on. With one point it starts at the thumb or the centre. wait takes up to ${MAX_WAIT_MS} milliseconds. store takes \`key=value\`, puts it in local storage and loads the page again. A dialog of the browser, such as \`confirm\`, is accepted by itself.`,
 	'A selector reaches into a frame with ` >> frame >> ` after the selector of that frame, as in `iframe.panel >> frame >> role=button[name="Run"]`.',
-	'Use selectors that both commits have, and first dismiss a banner or dialog that covers the target, by a click when a cookie remembers it. To show keyboard focus: focus the element, press Shift+Tab, then Tab.',
+	'Prefer selectors by role and name, such as `role=button[name="Menu"]`, that both commits have, and first dismiss a banner or dialog that covers the target, by a click when a cookie remembers it. To show keyboard focus: focus the element, press Shift+Tab, then Tab.',
 ];
 
 /** What a command may be. Printed for every form that has one. */
@@ -103,7 +104,7 @@ export class Checker {
 	 */
 	text(value, path, max) {
 		if (typeof value !== 'string' || !value.trim()) {
-			this.add(path, 'needs text');
+			this.add(path, Array.isArray(value) ? 'must be one text, and not a list' : 'needs text');
 		} else if (value.length > max) {
 			this.add(path, `is ${value.length} characters, and the limit is ${max}`);
 		} else {
@@ -376,11 +377,17 @@ function checkThings(check, { action, selector, value }, at, things) {
  * @param {string} path Its path in the data.
  */
 export function checkCommand(check, command, path) {
-	if (
-		check.text(command, path, MAX_COMMAND) &&
-		[OUTWARD_COMMAND, DELETING_COMMAND].some((pattern) => pattern.test(command))
-	) {
-		check.add(path, 'may only install, build, serve or run the project on this computer');
+	if (!check.text(command, path, MAX_COMMAND)) {
+		return;
+	}
+
+	const risks = risksOf(command).map((risk) => RISKS[risk]);
+
+	if (risks.length > 0 || [OUTWARD_COMMAND, DELETING_COMMAND].some((pattern) => pattern.test(command))) {
+		check.add(
+			path,
+			`may only install, build, serve or run the project on this computer${risks.length > 0 ? `, and it ${risks.join(', and ')}` : ''}`,
+		);
 	}
 }
 
@@ -414,10 +421,16 @@ export function checkAddedFiles(check, files = [], path, most) {
 		const at = `${path}[${index}]`;
 
 		check.keys(file, at, ['path', 'text']);
-		check.text(file.text, `${at}.text`, MAX_FILE_TEXT);
+
+		const isText = check.text(file.text, `${at}.text`, MAX_FILE_TEXT);
 
 		if (check.text(file.path, `${at}.path`, 200) && !isInside(file.path)) {
 			check.add(`${at}.path`, 'must be inside the repository');
+		} else if (isText && riskInText(String(file.path), file.text)) {
+			check.add(
+				`${at}.text`,
+				`is code that ${RISKS[riskInText(String(file.path), file.text)]}, which no file of a run may do`,
+			);
 		}
 	});
 }

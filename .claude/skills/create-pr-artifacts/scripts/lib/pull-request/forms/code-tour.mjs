@@ -58,8 +58,9 @@ export const codeTour = {
 		stops: [{ title: '', file: '', lines: [1, 20], note: '' }],
 	},
 	rules: [
-		`Code tour: up to ${MAX_STOPS} stops of ${MAX_EXCERPT_LINES} lines each, with 600 characters in a note, whose lines, or a source that the sentence names, hold every code name in it, and 1 to ${MAX_RISKS} risks in \`verify\`, with 400 characters in a detail. Each risk \`covers\` the behaviours that it could break. Add "side":"base" to a stop for removed code.`,
-		'A part or an arrow that `flow` and `architecture` both show has the same label in both.',
+		`Code tour: \`stops\` lead through the change in the order that explains it best, not in file order. There are up to ${MAX_STOPS}, each with up to ${MAX_EXCERPT_LINES} lines of the head commit, or of the base commit with "side":"base" for removed code. A \`note\` says in up to 600 characters why the lines are as they are, and every code name in it stands in them, or in a source that the sentence names.`,
+		`\`verify\` holds 1 to ${MAX_RISKS} risks that a reviewer has to check. Each \`covers\` the behaviours that it could break, names the \`stops\` that show it by their number, and has up to 400 characters in its detail.`,
+		`\`flow\` is how a request or an action moves through the change, or null where nothing moves. A part or an arrow that \`flow\` and \`architecture\` both show has the same label in both.`,
 		GRAPH_RULE,
 	],
 	/** Returns the behaviours it shows. */

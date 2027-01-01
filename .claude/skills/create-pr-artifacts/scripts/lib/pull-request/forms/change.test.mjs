@@ -58,6 +58,13 @@ describe('the change form', () => {
 		]);
 	});
 
+	it('refuses a sentence in place of the name of a public change', async () => {
+		assert.match(
+			(await problemsWith({ publicChanges: ['`npm run eject` is removed'] })).join('\n'),
+			/change\.publicChanges\[0\]: must be only the name as the code spells it/,
+		);
+	});
+
 	it('refuses data without it', async () => {
 		assert.match((await problemsOf({ change: undefined })).join('\n'), /^change: is missing; say first what/m);
 		assert.match((await problemsOf({ change: 'A fix.' })).join('\n'), /^change: is missing; say first what/m);

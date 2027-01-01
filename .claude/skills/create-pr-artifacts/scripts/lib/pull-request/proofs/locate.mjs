@@ -12,7 +12,7 @@ const MAX_LINE = 300;
 const AROUND = 3;
 
 /** The characters around the words of a person or of documentation that prove them. */
-const AROUND_WORDS = 400;
+const AROUND_WORDS = 250;
 
 /** What the marks of {@link markWords} mean. */
 const BETWEEN_MARKS = 'The quoted words stand between >> and <<';

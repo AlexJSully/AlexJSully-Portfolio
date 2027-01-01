@@ -127,9 +127,9 @@ describe('planArtifacts', () => {
 	});
 
 	it('names each other tool that a command of the form or of the application uses, and none that a text names', async () => {
-		const tools = join(settings.dir, 'tools');
+		const tools = join(settings.dir, 'home', 'tools');
 
-		mkdirSync(tools);
+		mkdirSync(tools, { recursive: true });
 
 		for (const [name, version] of Object.entries({ go: '1.2.3', ruby: '3.4.5', php: '8.4.1' })) {
 			writeFileSync(join(tools, name), `#!/bin/sh\necho ${name} ${version}\n`, { mode: 0o755 });

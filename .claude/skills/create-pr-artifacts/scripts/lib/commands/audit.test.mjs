@@ -119,6 +119,32 @@ describe('audit', () => {
 		assert.deepEqual(inOut(), ['code-tour.html']);
 	});
 
+	it('says how to cut a statement down once it was found wrong twice, and to keep its artifact', async () => {
+		const refuse = () =>
+			auditWith(run, ({ statement, isDecoy }) =>
+				isDecoy || statement.path === 'architecture.summary' ? 'no: the code only splits a line' : 'yes',
+			);
+		const first = await refuse();
+
+		assert.doesNotMatch(first.text, /do not word it again/);
+		assert.match(first.text, /Keep every artifact\./);
+		await buildWith(run, { ...DATA, architecture: { ...DATA.architecture, summary: 'Reads all.[^parser]' } });
+		assert.match(
+			(await refuse()).text,
+			/"Reads all\."\n {2}the code only[^\n]*\n {2}Found wrong in 2 rounds, so do not/,
+		);
+	});
+
+	it('takes no artifact back over a sentence unless a source proves the reason', async () => {
+		const without = (skip) => buildWith(run, { ...DATA, architecture: { skip } });
+
+		await assert.rejects(without('One sentence was wrong.'), {
+			exitCode: EXIT.invalidData,
+			message: /architecture\.skip: needs the mark of a source, because it was built/,
+		});
+		assert.equal((await without('The parts are the same.[^parser]')).architecture.status, 'skipped');
+	});
+
 	it('says so when the project had nothing to test the audit with', async () => {
 		for (const side of ['base', 'head']) {
 			rmSync(join(run.dir, `source-${side}`, 'invoices.ts'));

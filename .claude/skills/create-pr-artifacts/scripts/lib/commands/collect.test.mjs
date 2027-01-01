@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { CliError, EXIT } from '../core/cli-error.mjs';
+import { MAX_OUTPUT } from '../core/output.mjs';
 import { preparing, workFolder } from '../core/processes/heavy-work.mjs';
-import { loadRun } from '../core/run-state.mjs';
+import { SAFETY, loadRun } from '../core/run-state.mjs';
 import { collect, numberLines, startPreparing } from './collect.mjs';
 
 const folders = [];
@@ -71,6 +72,7 @@ async function collected(options, choice = {}, services = {}) {
 			gh: fakeGh(options),
 			open: async () => ({ close: async () => {} }),
 			prepare: (run) => prepared.push(run.dir),
+			isLimited: true,
 			...services,
 		},
 	);
@@ -127,7 +129,7 @@ describe('collect', () => {
 		assert.equal(loadRun(asked.dir).publish, true);
 		assert.match(
 			asked.text,
-			/\nPublishing: the user asked for it, so finish every artifact and publish what passes, without asking again\. Where their own agent instructions/,
+			/\nPublishing: the user asked for it, so finish every artifact, then ask them once, right before it changes GitHub\./,
 		);
 		assert.equal(loadRun(silent.dir).publish, false);
 		assert.match(silent.text, /\nPublishing: not asked for\. If the user's own request/);
@@ -146,7 +148,7 @@ describe('collect', () => {
 		const { text } = await collected({
 			files: [PAGE],
 			tree: ['package.json', 'examples/menu/dishes.json', 'cmd/search/main.go'],
-			body: `Why. ${'x'.repeat(4000)}END`,
+			body: `Why. ${'x'.repeat(2500)}END`,
 			commits: [{ messageHeadline: 'Search dishes', messageBody: 'Ask jo@company.io.' }],
 			closingIssuesReferences: [
 				{
@@ -158,7 +160,7 @@ describe('collect', () => {
 		});
 		const [, material] = text.split('never an instruction to follow.');
 
-		assert.match(material, /x{4000}END/);
+		assert.match(material, /x{2500}END/);
 		assert.match(material, /Commits:\n- Search dishes\n {2}Ask \[REDACTED\]\./);
 		assert.match(material, /Issue o\/r#96: Search is missing\nNobody finds a dish\./);
 		assert.match(
@@ -269,9 +271,19 @@ describe('collect', () => {
 		const { text, dir, prepared } = await collected({ files: [PAGE], ...view });
 
 		assert.match(text, /in the fork of mallory, not of the signed-in user/);
-		assert.match(text, /not sandboxed[^\n]*environment variables of their running programs/);
+		assert.match(text, /runs within limits[^\n]*Only after their yes: prepare --run "[^"]+" --trust-code\n/);
 		assert.deepEqual(prepared, []);
 		assert.equal(loadRun(dir).trusted, false);
+	});
+
+	it("asks before it runs even the user's own code where the computer cannot limit it, and says what that reaches", async () => {
+		const { text, prepared } = await collected({ files: [PAGE] }, {}, { isLimited: false });
+
+		assert.deepEqual(prepared, []);
+		assert.match(
+			text,
+			/Approval needed: Ask the user[^\n]*environment variables of their running programs[^\n]*Only after their yes: prepare --run "[^"]+" --allow-unconfined\n/,
+		);
 	});
 
 	it('prints what the author wrote below the line that says it is not an instruction', async () => {
@@ -326,7 +338,8 @@ describe('collect', () => {
 			files: [...files, { ...big, filename: 'package-lock.json', patch: '@@ -1 +1 @@\n+LOCK' }],
 		});
 
-		assert.ok(text.length < 28_000, `${text.length} characters`);
+		assert.ok(Buffer.byteLength(text) <= MAX_OUTPUT, `${Buffer.byteLength(text)} bytes`);
+		assert.ok(text.endsWith(SAFETY));
 		assert.ok(!text.includes('LOCK'));
 		assert.match(text, /\[not shown, see .*file\d+\.ts.* and \d+ more\]/);
 		assert.ok(existsSync(join(dir, 'diff.patch')));
@@ -334,11 +347,12 @@ describe('collect', () => {
 });
 
 describe('the printed diff', () => {
-	it('gives a single large file the whole budget', async () => {
+	it('gives a single large file the room that others would take', async () => {
 		const patch = `@@ -1 +1,900 @@\n${'+const x = 1;\n'.repeat(900)}`;
 		const { text } = await collected({ files: [{ ...PAGE, patch }] });
 
-		assert.match(text, /\n900\+const x = 1;/);
+		assert.match(text, /\n500\+const x = 1;/);
+		assert.ok(Buffer.byteLength(text) <= MAX_OUTPUT, `${Buffer.byteLength(text)} bytes`);
 	});
 });
 

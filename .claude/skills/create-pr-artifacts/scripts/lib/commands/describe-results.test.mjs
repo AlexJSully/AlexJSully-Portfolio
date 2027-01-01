@@ -87,6 +87,16 @@ describe('describeResults', () => {
 		assert.match(describeResults(run), /Not offered:\n- contract: nothing that others call, set or read changes\n/);
 	});
 
+	it('says before anything else that a change with an architecture to show has none', async () => {
+		run.verdicts.architecture = { applies: true, reason: 'x' };
+		await buildWith(run, { ...DATA, architecture: { skip: 'Same parts.' } });
+
+		assert.match(
+			describeResults(run),
+			/^Begin your final message with this: there is no architecture artifact, because: Same parts\.\n/,
+		);
+	});
+
 	it('says why an artifact was never offered', async () => {
 		run.verdicts['visual-diff'] = { applies: false, reason: 'no file of the interface changes' };
 		await buildWith(run, DATA);
@@ -172,28 +182,22 @@ describe('describeResults', () => {
 		assert.match(low, /Memory: this build used about 3\.0 GB at most, and 1\.0 GB was free when it ended\./);
 	});
 
-	it('says to publish without another question when the user asked for it, and to ask once when not', async () => {
+	it('names the command that asks the user, also when the request said to publish, and the safety rules after it', async () => {
 		await buildWith(run, DATA);
 		run.workedMs = 60 * 60_000;
 		assert.doesNotMatch(describeResults(run), /publish --run|whether to go on/);
 
 		const { text } = await auditWith(run);
 
-		assert.match(
-			text,
-			/\nShow the user the result, and ask once whether to publish it\. After a yes: publish --run/,
-		);
+		assert.match(text, /run: publish --run "[^"]+"\nIt changes nothing yet, and prints what to ask the user\.\n/);
 
 		run.publish = true;
 
 		const asked = describeResults(run);
 
-		assert.match(
-			asked,
-			/\nPublish now, without asking: the user already asked for it\. Where their own agent instructions/,
-		);
-		assert.ok(asked.includes(`publish --run "${run.dir}" --yes`), asked);
-		assert.doesNotMatch(asked, /ask once|Ask the user/);
+		assert.match(asked, /\nThe user wants these on the pull request\. Once every picture is right/);
+		assert.doesNotMatch(asked, /--yes|without asking/);
+		assert.match(asked, /never look for or ask for a signed-in one\. Never control the desktop[^\n]*$/);
 
 		run.results.performance = { status: 'stopped', reason: 'only 1.0 GB of memory is free' };
 		assert.doesNotMatch(describeResults(run), /publish --run/);

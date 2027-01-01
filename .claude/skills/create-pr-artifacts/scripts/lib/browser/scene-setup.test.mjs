@@ -53,12 +53,13 @@ describe('storeFirst', () => {
 	const click = { action: 'click', selector: 'button' };
 	const store = { action: 'store', value: 'save={"a":"b=c"}' };
 
-	it('moves what steps store into the scene, and leaves steps without a scene alone', () => {
+	it('moves what steps store into the scene, or into one that holds nothing else where there is none', () => {
 		assert.deepEqual(storeFirst([click, store], { about: 'x', store: { seen: '1', save: 'old' } }), {
 			steps: [click],
 			setup: { about: 'x', store: { seen: '1', save: '{"a":"b=c"}' } },
 		});
-		assert.deepEqual(storeFirst([store, click]), { steps: [store, click], setup: undefined });
+		assert.deepEqual(storeFirst([store, click]), { steps: [click], setup: { store: { save: '{"a":"b=c"}' } } });
+		assert.deepEqual(storeFirst([click]), { steps: [click], setup: undefined });
 	});
 });
 

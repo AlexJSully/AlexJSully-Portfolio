@@ -24,6 +24,7 @@ import {
 	sayRunsShare,
 } from './figures.mjs';
 import { METHOD_STYLE, renderMethods, repeatMeasurement } from './method.mjs';
+import { renderRequests } from './requests.mjs';
 import { RUNS_STYLE, renderFigures, renderTable } from './runs.mjs';
 import { SIZES_STYLE, changedFiles, renderFiles, renderSizes, total } from './sizes.mjs';
 import { describeVerdict, headVerdict } from './verdict.mjs';
@@ -146,6 +147,7 @@ function describeSample(runs) {
  * @property {{ folder: string, base: ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measureFolder>, head: ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measureFolder> } | null} built Sizes of the built files.
  * @property {{ path: string, at: string, base: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>>, head: Awaited<ReturnType<typeof import('../../lib/measure/measure-sizes.mjs').measurePageLoad>> } | null} pageLoad What one page downloads, at which size.
  * @property {import('../../lib/measure/series.mjs').Series[]} pageRuns What that page costs in the browser.
+ * @property {import('../../lib/measure/measure-page.mjs').OtherRequest[]} [pageRequests] The requests of that page that differ.
  * @property {boolean} [isAsked] Whether the data file picked the figures of the page.
  * @property {import('../../lib/measure/series.mjs').Series[]} timings What the commands and requests that were asked for cost.
  * @property {{ path: string, text: string }[]} added Files added to both commits to measure them.
@@ -341,7 +343,7 @@ function renderSizeCharts({ built, pageLoad }) {
  * @returns {string} HTML.
  */
 export function renderPerformance(pr, note, measurement) {
-	const { built, pageRuns, timings, methods, added, app, served, machine, notes } = measurement;
+	const { built, pageRuns, pageRequests, timings, methods, added, app, served, machine, notes } = measurement;
 	const runs = [...timings, ...pageRuns];
 	const groups = Object.entries(Object.groupBy(runs, ({ group }) => group));
 	const sample = runs.length > 0 ? `<p>${describeSample(runs)}</p>` : '';
@@ -350,6 +352,7 @@ export function renderPerformance(pr, note, measurement) {
 	const body = [
 		`<div class="summary" id="${RECORDED}">${groups.map(([group, list]) => renderSummary(group, list, measurement)).join('')}${renderSizeCard(measurement)}</div>`,
 		figures,
+		renderRequests(pageRequests),
 		`<div class="legend muted"><div class="row">${renderColours(figures + sizes)}</div>${sample}${renderTable(runs)}</div>`,
 		sizes,
 	];

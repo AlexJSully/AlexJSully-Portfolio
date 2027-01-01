@@ -31,6 +31,16 @@ describe('browserEnv', () => {
 	});
 });
 
+/** The scripts that name a window or an attach only to refuse it, and the tests of what they refuse. */
+const REFUSES = [
+	'lib/guard/judge-call.mjs',
+	'lib/guard/judge-call.test.mjs',
+	'lib/project/confine.test.mjs',
+	'lib/pull-request/forms/checker.test.mjs',
+	'lib/pull-request/risky-command.mjs',
+	'lib/pull-request/risky-command.test.mjs',
+];
+
 describe('every script of the skill', () => {
 	const SCRIPTS = resolve(import.meta.dirname, '../..');
 
@@ -41,9 +51,21 @@ describe('every script of the skill', () => {
 
 		assert.ok(scripts.includes('lib/browser/browser.mjs'));
 		assert.deepEqual(
-			scripts.filter((path) => SHOWS_OR_ATTACHES.test(readFileSync(join(SCRIPTS, path), 'utf8'))),
-			[],
+			scripts.filter((path) => SHOWS_OR_ATTACHES.test(readFileSync(join(SCRIPTS, path), 'utf8'))).toSorted(),
+			REFUSES,
 		);
+	});
+
+	it('gives no browser to a script that names a window to refuse it', () => {
+		for (const path of REFUSES) {
+			const code = readFileSync(join(SCRIPTS, path), 'utf8');
+
+			assert.doesNotMatch(code, /from '[^']*(?:playwright|browser)|\bimport\(/, path);
+		}
+
+		for (const path of REFUSES.filter((name) => !name.endsWith('.test.mjs'))) {
+			assert.doesNotMatch(readFileSync(join(SCRIPTS, path), 'utf8'), /child_process|processes\.mjs/, path);
+		}
 	});
 
 	for (const code of [

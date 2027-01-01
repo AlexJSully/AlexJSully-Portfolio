@@ -1,5 +1,5 @@
 // Downloads the base and head commits into the run's folder, installs and builds them there, and serves them on
-// localhost. That code runs as the user and is not sandboxed: it can read their files and what their programs hold.
+// localhost, within the limits of `confine.mjs`.
 import { createHash, randomInt } from 'node:crypto';
 import {
 	constants,
@@ -30,6 +30,7 @@ import { run, start } from '../core/processes/processes.mjs';
 import { cacheDir } from '../core/run-state.mjs';
 import { cleanOutput } from '../core/text/guard.mjs';
 import { downloadArchive } from '../pull-request/github.mjs';
+import { explainLimit, limitsOf } from './confine.mjs';
 import { outwardScript } from './detect-app.mjs';
 
 /** The two commits a run compares. */
@@ -145,6 +146,7 @@ export function isolatedEnv(runDir, extra = {}, source = process.env) {
 		NEXT_TELEMETRY_DISABLED: '1',
 		ASTRO_TELEMETRY_DISABLED: '1',
 		npm_config_cache: join(cacheDir(source), 'npm'),
+		npm_config_logs_dir: join(home, 'npm-logs'),
 		npm_config_update_notifier: 'false',
 		...extra,
 		// Development tools read this before they open a page in the user's browser.
@@ -188,12 +190,27 @@ function statusFile(runDir, side) {
 	return join(runDir, `${side}.json`);
 }
 
-/** Identifies what a commit was prepared with: commands, added files, and Node.js version. A change prepares it again. */
-function fingerprint({ app, added = [] }) {
+/**
+ * Identifies what a commit was prepared with: commands, added files, limits, and Node.js version. A change prepares it
+ * again.
+ */
+function fingerprint({ app, added = [], online, unconfined }) {
 	const { dir, installDir, install, build, env } = app;
 
 	return createHash('sha256')
-		.update(JSON.stringify({ dir, installDir, install, build, env, added, node: process.versions.node }))
+		.update(
+			JSON.stringify({
+				dir,
+				installDir,
+				install,
+				build,
+				env,
+				added,
+				online,
+				unconfined,
+				node: process.versions.node,
+			}),
+		)
 		.digest('hex');
 }
 
@@ -324,7 +341,7 @@ export async function extract(archive, target) {
  * @param {string} folder Folder of the application in the commit.
  * @param {{ path: string, text: string }[]} added The files, by their path in that folder.
  * @param {string} side `base` or `head`.
- * @throws {CliError} When the commit has a file of that name.
+ * @throws {CliError} When the commit has a file of that name, or a link in place of a folder of its path.
  */
 function addFiles(folder, added, side) {
 	for (const { path, text } of added) {
@@ -332,6 +349,10 @@ function addFiles(folder, added, side) {
 
 		if (existsSync(file)) {
 			throw new CliError(`the ${side} commit already has a file ${path}, so another one was not added`);
+		}
+
+		if (linksOnTheWay(folder, file).length > 0) {
+			throw new CliError(`the ${side} commit has a link on the way to ${path}, so no file was added there`);
 		}
 
 		mkdirSync(dirname(file), { recursive: true });
@@ -373,6 +394,14 @@ function scan(folder) {
 			.filter(([, stats]) => stats)
 			.map(([path, stats]) => [path, stats.isFile() ? `${stats.mtimeMs} ${stats.size}` : null]),
 	);
+}
+
+/** Returns the links among a path and the folders that lead to it from `root`, which can lead out of it. */
+function linksOnTheWay(root, path) {
+	const names = relative(root, path).split(sep);
+	const ways = names.map((_, index) => join(root, ...names.slice(0, index + 1)));
+
+	return ways.filter((way) => lstatSync(way, { throwIfNoEntry: false })?.isSymbolicLink());
 }
 
 /** Copies a file with its times, without using more space where the disk can share it. */
@@ -484,7 +513,11 @@ export async function withFiles(state, sides, added, work) {
 		made.filter((path) => path.startsWith(`${root}${sep}`) && !files.has(path)).forEach(remove);
 		[...changed]
 			.filter((path) => files.has(path))
-			.forEach((path) => whileThere(() => copyFile(join(copy, relative(root, path)), path)));
+			.forEach((path) => {
+				// The project's code can have put a link there, through which this would write outside the commit.
+				linksOnTheWay(root, path).forEach(remove);
+				whileThere(() => copyFile(join(copy, relative(root, path)), path));
+			});
 	};
 
 	try {
@@ -534,12 +567,19 @@ export function requireLocal(command, runDir, side, folder) {
 }
 
 /** Runs an install or a build, saves its log, and returns how long it took. */
-async function runStep({ dir: runDir }, side, step, command, { folder, env }) {
+async function runStep(state, side, step, command, { folder, env }) {
+	const { dir: runDir } = state;
 	const cwd = join(sideDir(runDir, side), folder);
 
 	requireLocal(command, runDir, side, folder);
 
-	const result = await run(command, [], { cwd, env, shell: true, timeoutMs: COMMAND_TIMEOUT_MS });
+	const result = await run(command, [], {
+		cwd,
+		env,
+		shell: true,
+		limits: limitsOf(state, { isOnline: step === 'install' }),
+		timeoutMs: COMMAND_TIMEOUT_MS,
+	});
 	const place = folder ? `in \`${folder}\`` : 'at the root';
 	const log = join(runDir, 'logs', `${side}-${step}.log`);
 
@@ -555,7 +595,15 @@ async function runStep({ dir: runDir }, side, step, command, { folder, env }) {
 		const clean = (text) => cleanOutput(text, { [cwd]: '.', [runDir]: '~' }, env).text;
 		const output = explainFailure({ stdout: clean(result.stdout), stderr: clean(result.stderr) });
 
-		throw new CliError(`\`${command}\` failed ${place} of the ${side} commit (log: ${log}):\n${output}`);
+		throw new CliError(
+			[
+				`\`${command}\` failed ${place} of the ${side} commit (log: ${log}):`,
+				output,
+				explainLimit(`${result.stdout}\n${result.stderr}`, state),
+			]
+				.filter(Boolean)
+				.join('\n'),
+		);
 	}
 
 	return result.ms;
@@ -663,7 +711,10 @@ function builtSite(root, app) {
  */
 export function servesPage({ app, dir }) {
 	return (
-		app.kind === 'static' || Boolean(app.start) || SIDES.every((side) => builtSite(appDir({ app, dir }, side), app))
+		app.kind === 'static' ||
+		Boolean(app.start) ||
+		Boolean(app.isServed) ||
+		SIDES.every((side) => builtSite(appDir({ app, dir }, side), app))
 	);
 }
 
@@ -696,7 +747,10 @@ export async function serveSide(state, side) {
 	const built = builtSite(root, app);
 
 	if (!app.start) {
-		return serveFolder(join(root, servedFolder(state, side)));
+		return serveFolder(join(root, servedFolder(state, side)), {
+			singlePage: app.singlePage,
+			within: sideDir(runDir, side),
+		});
 	}
 
 	const port = await freePort();
@@ -706,7 +760,7 @@ export async function serveSide(state, side) {
 
 	const env = { ...isolatedEnv(runDir, app.env), PORT: String(port), HOST: '127.0.0.1' };
 	const { server, url } = await startOwnServer(
-		() => start(command, { cwd: root, env }),
+		() => start(command, { cwd: root, env, limits: limitsOf(state) }),
 		port,
 		state.requiresStart ? REQUIRED_TIMEOUT_MS : READY_TIMEOUT_MS,
 	);
@@ -718,12 +772,20 @@ export async function serveSide(state, side) {
 	await server.stop();
 
 	if (built && !state.requiresStart) {
-		return serveFolder(built);
+		return serveFolder(built, { within: sideDir(runDir, side) });
 	}
 
 	const output = cleanOutput(server.output(), { [root]: '.', [runDir]: '~' }, env).text;
 
-	throw new CliError(`\`${command}\` did not serve a page on the ${side} commit:\n${lastLines(output, 6)}`);
+	throw new CliError(
+		[
+			`\`${command}\` did not serve a page on the ${side} commit:`,
+			lastLines(output, 6),
+			explainLimit(server.output(), state),
+		]
+			.filter(Boolean)
+			.join('\n'),
+	);
 }
 
 /**
@@ -860,21 +922,31 @@ function pathOf(address) {
 	}
 }
 
+/** What a page that is not there says, for the agent that reads it in a result. */
+const NOT_FOUND =
+	'Not found. No file has this address. When the host of the project answers every address with its first page, "app" needs "singlePage":true beside `serve`.';
+
 /**
- * Serves a folder's files on localhost, and nothing that a link in it leads to outside of it.
+ * Serves a folder's files on localhost, and nothing that a link in it leads to outside of the folder it may reach.
  *
  * @param {string} folder Absolute path of the folder.
+ * @param {{ singlePage?: boolean, within?: string }} [options] Whether the first page answers an address that names no file,
+ *     and the folder around this one that its links may lead into, which is this one itself when left out.
  * @returns {Promise<Site>} Its address and how to stop it.
  */
-export async function serveFolder(folder) {
+export async function serveFolder(folder, { singlePage = false, within = folder } = {}) {
 	const root = realpathSync(folder);
+	const reach = realpathSync(within);
 	const server = createServer((request, response) => {
 		const requested = join(root, pathOf(request.url) ?? '..');
 		const index = join(requested, 'index.html');
-		const file = [requested, index, `${requested}.html`].find((path) => isFileInside(root, path));
+		const first = singlePage && !extname(requested) ? [join(root, 'index.html')] : [];
+		const file = [requested, index, `${requested}.html`, ...first].find(
+			(path) => path.startsWith(root + sep) && isFileInside(reach, path),
+		);
 
 		if (!file) {
-			response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
+			response.writeHead(404, { 'content-type': 'text/plain' }).end(NOT_FOUND);
 
 			return;
 		}

@@ -70,6 +70,16 @@ export const change = {
 				.forEach((name, index) => check.text(name, `${path}.${field}[${index}]`, MAX_NAME));
 		}
 
+		// The contract looks for these names in the code, where a sentence never stands.
+		listOf(data.publicChanges).forEach((name, index) => {
+			if (typeof name === 'string' && name.includes('`')) {
+				check.add(
+					`${path}.publicChanges[${index}]`,
+					'must be only the name as the code spells it, without backticks or a sentence around it, such as npm run eject',
+				);
+			}
+		});
+
 		if (data.fixes !== '') {
 			check.text(data.fixes, `${path}.fixes`, MAX_TEXT);
 		}

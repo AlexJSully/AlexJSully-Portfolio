@@ -268,6 +268,12 @@ describe('completeApp', () => {
 
 		assert.deepEqual([app.kind, app.dir, app.installDir, app.start], ['node', 'web', '', null]);
 	});
+
+	it('serves a folder itself in place of the command that was found', () => {
+		const { start, outputDir, isServed, serve } = completeApp({ kind: 'node', start: 'vite' }, { serve: 'dist' });
+
+		assert.deepEqual([start, outputDir, isServed, serve], [null, 'dist', true, undefined]);
+	});
 });
 
 describe('findProject', () => {

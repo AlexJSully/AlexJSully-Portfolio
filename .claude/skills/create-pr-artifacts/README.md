@@ -1,6 +1,6 @@
 # create-pr-artifacts
 
-Builds interactive artifacts for a GitHub pull request, so that reviewers can see and explore a change in the pull request's Artifacts tab. It works with any pull request in any repository you can read, and publishes only when you ask for it or agree.
+Builds interactive artifacts for a GitHub pull request, so that reviewers can see and explore a change in the pull request's Artifacts tab. It works with any pull request in any repository you can read, and publishes only after you say yes.
 
 ## How it decides what to show
 
@@ -18,9 +18,9 @@ It reads the description, the commits, the issues that the pull request closes, 
 - **Data is always synthetic.** The agent learns the format from its specification and from the project, then writes new records that are valid for it. It never copies a record of a real person, patient, customer, or account, from any source. Synthetic data is labelled where it is shown.
 - **The project's own code, tests, docs, and settings can be shown as they are.**
 - **Scripts check for what can be about somebody real**: phone numbers, national identity, health, card, and bank account numbers, public network addresses, email addresses, and web addresses that nobody has named. They check all of these in the data before anything runs. In what a program prints and in the text of a page, they check the numbers and network addresses, and keep nothing when they find one. The agent then writes synthetic data in its place. Email addresses there are covered or replaced.
-- **You decide what is published.** Nothing is published unless your request says so or you agree after seeing the files.
+- **You decide what is published.** Nothing is published before you say yes to the list of finished files, also when your request already asked for it.
 
-No script can prove that a name belongs to nobody, or certify that a page complies with a law such as HIPAA or the GDPR. Look at the data in each file before you agree to publish. When your request already says to publish, no person looks at the data before it is on the pull request, so look at it there.
+No script can prove that a name belongs to nobody, or certify that a page complies with a law such as HIPAA or the GDPR. Look at the data in each file before you agree to publish.
 
 This is no guarantee. Scripts can prove that a quote is in the code, but not that a sentence draws the right conclusion from it. An AI model judges that, and it can be wrong. The page says so.
 
@@ -48,9 +48,9 @@ Each one is a separate artifact, made only when it applies to the pull request, 
     - What a command costs, in any language: time, processor time, peak memory, and the size of what it prints and writes.
     - Figures that a command counts itself, such as queries, calls to a service, rows, or cache hits.
     - How fast a server answers a request, and how much it sends.
-    - What a page costs in the browser: paint, main-thread work, script memory, and network calls, and where the change can affect them, its frame rate, its response to an action, and its layout shift. For a game or an animation, a line shows the frames and the memory over time, so that a stutter stands out.
+    - What a page costs in the browser: paint, main-thread work, script memory, and network calls with the files that were added or removed, and where the change can affect them, its frame rate, its response to an action, and its layout shift. For a game or an animation, a line shows the frames and the memory over time, so that a stutter stands out.
     - The size of the built files, and what a page downloads.
-- **Network calls**: every HTTP call that both commits make in the same situation, drawn by their order. It shows how many calls there are, which are open at the same time, how long the project's code pauses before it tries again, what is sent, and what comes out. The calls of both commits stand one above the other, or over each other with a curtain to drag or as an onion skin, where a call that both make shares one row. A call that does something specific carries a label: a retry after a failure, a call repeated without one, or a switch to another service. It never shows how long a call took, because that would say nothing about the real service. It is offered when the pull request alters calls to a service. A cloud service or one of another company is played by a stand-in on your computer with synthetic answers, to which the project is led by its settings. A call to an address that is fixed in the code can still reach the real service.
+- **Network calls**: every HTTP call that both commits make in the same situation, drawn by their order. It shows how many calls there are, which are open at the same time, how long the project's code pauses before it tries again, what is sent, and what comes out. The calls of both commits stand one above the other, or over each other with a curtain to drag or as an onion skin, where a call that both make shares one row. A call that does something specific carries a label: a retry after a failure, a call repeated without one, or a switch to another service. It never shows how long a call took, because that would say nothing about the real service. It is offered when the pull request alters calls to a service, or when the measured requests of the two commits differ. A cloud service or one of another company is played by a stand-in on your computer with synthetic answers, to which the project is led by its settings. A call to an address that is fixed in the code cannot be led to the stand-in. On macOS the limits stop it, and elsewhere it can reach the real service.
 - **Bug fix**: the synthetic data that goes in, with the line marked that sets the fault off and the reason, then what went wrong beside what happens now, as output or as pictures of the page, followed by the lines that caused it, the lines that repair it, and the test that guards it. It is made only when a script saw the fault on the base commit and did not see it on the head commit.
 - **Demo**: one short video of how to use what the change adds or alters, what it does, and what comes out. It shows the change and not the rest of the project: every scene is also played on the base commit, and one that looks the same there is refused. It opens the folder or archive that a command works on and points at the line that matters, before the command runs, and then shows what the project makes of it, before and after side by side where that helps. It types and runs the project's own commands, uses its pages with a pointer you can follow, and opens and uses the files they make, close enough to read. A command that reads a file made off camera is refused unless the video showed that file first. The video says under each title what is different, and names the data that is synthetic. A demo in which too little happens is refused. Where a tool needs an account or a service, a small script stands in for it off camera. A script that the agent wrote is refused in the video, and is listed below it so that you can repeat the demo. A tool that only an AI agent can run gets no demo.
 
@@ -85,32 +85,49 @@ Invoke `create-pr-artifacts` the way your agent invokes a skill, with a pull req
 - `42`
 - `https://github.com/owner/name/pull/42`
 - `42 with a demo`, to ask for an artifact whatever changed
-- `42 with a demo, also in the description`, to have the video in both places
+- `42, and put the demo in the description as well`, to have the video in both places
 - `42 without performance`, to leave one out
 - `42 only the code tour and the visual diff`, to leave out the rest
-- `42 and add them to the pull request`, to publish without being asked again
+- `42 and add them to the pull request`, to go on to publishing, which still waits for your yes
 
-Without such words, the changed files and the agent decide what to make, and the agent asks once before it publishes.
+Without such words, the changed files and the agent decide what to make.
 
-Publishing adds the artifacts to the pull request's Artifacts tab, or a new version of those you published before under the same name. It creates no branch, commit, tag, release, or comment, and leaves the description as it is. A demo goes to the Artifacts tab too, and into the description as well only when you ask for that. The agent then shows you the `gh pr edit --attach` command, which needs GitHub CLI 2.99.0 or later, and runs it after your yes. A video that this skill did not make can go into the description the same way, without an artifact. Nothing else here writes to GitHub, and the agent follows your own agent instructions, such as a `CLAUDE.md` or `AGENTS.md`, where they are stricter.
+Publishing adds the artifacts to the pull request's Artifacts tab, or a new version of those you published before under the same name. It creates no branch, commit, tag, release, or comment, and leaves the description as it is. The agent follows your own agent instructions, such as a `CLAUDE.md` or `AGENTS.md`, where they are stricter.
+
+### Videos in the description
+
+The demo goes to the Artifacts tab. It goes into the description as well only when you ask for the demo there, in words that name it. A video that this skill did not make never becomes an artifact, and goes into the description only when you ask for that. A script compares the file with the demos of the runs that are still on your computer, and refuses one under any name.
+
+The video lands where you or your own rules say. Otherwise it goes into a section for a video or a demo, before a ticket reference at the end such as `Close #12`, or at the end. Before anything changes, you see which video it is, where it goes, and your own words that asked for it, and nothing happens without your yes. The rest of the description stays word for word. The upload uses `gh pr edit --attach`, which needs GitHub CLI 2.99.0 or later. Nothing else here writes to GitHub.
 
 Run it again after each push, because GitHub shows the artifacts of the current head commit.
 
 ## What it does on your computer
 
 - It reads the pull request, its commits, and the issues it closes, and downloads both commits from GitHub into a temporary folder, and never touches your checkout.
-- It installs, builds, and starts the project there, without your tokens or home folder in its environment. This is not a sandbox: the project's code runs as you, so it can read your files, your saved credentials, and the environment variables of programs you are running, and it can use the network. For a pull request by someone else, or from someone else's fork, it asks you first.
+- It installs, builds, and starts the project there, without your tokens or home folder in its environment. **On macOS the project's code runs within limits**, which the system's `sandbox-exec` enforces. It cannot read your home folder except for the tools it needs, write outside the run, open a window, control another program, read the keychain, or reach a database or a browser's debugger on your computer. Only its install reaches the internet. **On Linux and Windows the skill has no such limits.** There, and when a command needs more than the limits allow, it stops and asks you first, and names what the code could then reach. For a pull request by someone else, or from someone else's fork, it always asks you first.
 - It starts a project only with a command that serves a page, so a command-line tool is not run unless the agent picks one of its commands to time or to show.
 - A demo runs the project's commands in the downloaded copy, without your sign-ins. Files that only the demo needs are added there while it runs, and commands that prepare its data run before the video starts.
 - A demo of a Visual Studio Code extension uses the web version of the editor, which the extension's own test tool downloads.
 - For the network calls, a bug fix, the outcomes of a contract, and the records of an architecture page, it runs a command, sends requests to the project's own server, or uses a page, three to five times on each commit, after one run that is not counted. Files that these need are added to the downloaded copies.
 - It reads the pages of documentation that the texts quote, each once in a run, and keeps them in the folder of the run. It opens only pages of official documentation, and pages below an address that the project or a package it installs already names. A site gets the address of the page and nothing about you or the project, but like any site it sees your IP address.
-- The browser of its scripts opens no window, and reaches only your own computer, whose names include every address that ends in `.localhost`. The project's own server can still reach the network.
-- For any other browser, the agent is told to try headless first and to tell you before a window opens. It never uses your own browser, and never asks you to turn on remote debugging.
-- The project's commands are told to open no browser, through the `BROWSER` variable that many development tools read.
+- The browser of its scripts opens no window, has a new and empty profile, and reaches only your own computer, whose names include every address that ends in `.localhost`.
+- The agent is told to reach GitHub only through GitHub CLI, never to open GitHub or a sign-in page in a browser, never to use a browser that you are signed in to, and never to control your desktop, your mouse, or your keyboard. It opens a visible window only for a project that cannot be recorded without one, and only after you agree.
+- A command in the data that opens a window or a browser, changes Git or GitHub, or uses `sudo` or `ssh` is refused.
 - It watches the memory of your computer. One build runs at a time, few pages are open at once, and both commits are installed one after the other when memory is short. When too little is left, the build stops its browser, servers, and installs, and says so. Processes that a crashed run left behind are stopped by the next one, or named where the system cannot tell them from others. This makes a build slower than running everything at once.
 - A command that runs a script of `package.json` that deploys or publishes is refused, on either commit, and the output says so.
 - Email addresses in a page's text and form fields are covered with dots. Tokens, keys, home folders, your account name, and your computer's name and network address are replaced in what a command prints. Tokens, keys, and email addresses are replaced in the code that a tour shows. The performance page names the project's environment variables without their values, and tells of your computer only its operating system and the versions of the tools and the browser that ran. Each file is checked for tokens, keys, email addresses, and personal paths before you see it. The words of an SVG picture that a demo makes are checked too. No script reads the text inside any other picture, a canvas, or a video, so look at those yourself.
+
+### The hook
+
+A text can tell an agent what not to do, and cannot stop it. So the plugin brings a hook, which Claude Code and GitHub Copilot in VS Code can run before each tool call. It decides nothing in a session until this skill runs there. From then on, until that session ends, it:
+
+- refuses control of the desktop, attaching to a running browser, and any browser tool on an address that is not your own computer,
+- has you asked before a browser tool opens a local page, before `publish` and `attach`, and before every command that changes Git or GitHub.
+
+The hook needs Node.js on your path. It reads each tool call on your computer, and sends and keeps none of it. Installing the skill without the plugin, or in an agent that runs no plugin hooks, leaves the hook out, and then only the written rules and the scripts protect you.
+
+### What stays
 
 Runs stay in your system's temporary folder. The browser library, the code highlighter, and the packages of the projects stay in `create-pr-artifacts` inside your cache folder. The browser itself is in the folder that Playwright shares between projects, `ms-playwright` inside your cache folder (`%LOCALAPPDATA%` on Windows), so one that is already there is not downloaded again. You can delete both at any time. Set `CREATE_PR_ARTIFACTS_CACHE` to a folder to keep everything there. If `PLAYWRIGHT_BROWSERS_PATH` is set as well, that decides where the browser is.
 
