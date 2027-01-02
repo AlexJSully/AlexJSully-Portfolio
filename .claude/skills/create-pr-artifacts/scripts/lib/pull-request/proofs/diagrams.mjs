@@ -107,7 +107,7 @@ function proveStages({ architecture = {} }, commits) {
 	return Promise.all(
 		(data?.recorded ? stagesOf(data) : []).map(async ({ role, label, note, only, ...place }, index) => ({
 			path: `architecture.data.recorded.stages[${index}]`,
-			text: `The code at this place ${role === 'source' ? `takes in "${label}"` : `is the ${role} from which "${label}" comes`}${note ? `: ${note}` : ''}.`,
+			text: `${role === 'source' ? `The code at this place takes in "${label}"` : `"${label}" is what comes out at this place`}${note ? `: ${note}` : ''}.`,
 			evidence: [await readLines(commits, only ?? 'head', label, place)],
 		})),
 	);

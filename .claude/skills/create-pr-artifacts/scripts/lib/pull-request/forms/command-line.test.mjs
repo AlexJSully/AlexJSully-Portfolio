@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { readCommandLine } from './command-line.mjs';
+import { readCommandLine, shellLine } from './command-line.mjs';
 
 /** Returns every word that a line runs or loads. */
 const filesOf = (line) => readCommandLine(line).flatMap(({ files }) => files.map(({ word }) => word));
@@ -95,10 +95,62 @@ describe('readCommandLine', () => {
 		assert.equal(readCommandLine('mytool gen | node').at(-1).code, null);
 	});
 
+	it('reads a command behind the words of a condition, a loop or a group', () => {
+		const names = (line) => readCommandLine(line).map(({ programs }) => programs[0].name);
+
+		assert.deepEqual(names('if one; then two; elif ! three; then four; else five; fi'), [
+			'one',
+			'two',
+			'three',
+			'four',
+			'five',
+			'fi',
+		]);
+		assert.deepEqual(names('while one; do { two; }; done'), ['one', 'two', '}', 'done']);
+	});
+
+	it('goes on with a command on the line after a backslash', () => {
+		assert.deepEqual(
+			readCommandLine('one a \\\n  b && \\\n  two').map(({ programs }) => programs[0]),
+			[
+				{ name: 'one', words: ['a', 'b'] },
+				{ name: 'two', words: [] },
+			],
+		);
+	});
+
 	it('follows a change of folder, and keeps the variables of each command', () => {
 		const [first, second] = readCommandLine('A=1 one; cd sub/dir && B=2 two');
 
 		assert.deepEqual([first.folder, second.folder], ['', 'sub/dir']);
 		assert.deepEqual([first.variables, second.variables], [['A=1'], ['B=2']]);
+	});
+
+	it('reads the command line that a runner or a shell is handed', () => {
+		const names = (line) => readCommandLine(line).flatMap(({ programs }) => programs.map(({ name }) => name));
+
+		for (const line of [
+			'eval "two a"',
+			'flock -w 5 /tmp/lock two a',
+			'find . -name x -exec two {} +',
+			"sh <<< 'two a'",
+			'echo "two a" | bash',
+			"printf 'one\\ntwo a' | sh",
+			'echo "$(two a)"',
+			'echo "`two a`"',
+		]) {
+			assert.ok(names(line).includes('two'), line);
+		}
+
+		assert.ok(!names("echo '$(two a)'").includes('two'));
+	});
+});
+
+describe('shellLine', () => {
+	it('keeps each word whole when the line is read again', () => {
+		const words = ['-c', 'two a; three', "it's", ''];
+		const [run] = readCommandLine(shellLine(['one', ...words]));
+
+		assert.deepEqual(run.programs[0], { name: 'one', words });
 	});
 });

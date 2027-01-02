@@ -1,6 +1,6 @@
 // The part of the architecture form that sends synthetic records through both commits, and its checks.
 import { COMMAND_RULE, checkAddedFiles, checkCommand, checkPlace, listOf } from './checker.mjs';
-import { BLANK_FILE, BLANK_SERVICE, SERVICE_RULES, checkFiles, checkServices } from './situation.mjs';
+import { BLANK_FILE, SERVICE_POINTER, checkFiles, checkServices } from './situation.mjs';
 
 /** The fewest and the most of each list, and the most characters of each text. */
 const STAGES = { fewest: 2, most: 8 };
@@ -27,7 +27,6 @@ const FORM = {
 	inputs: [{ name: '', path: 'demo/in/one.json', text: '', why: '', lacks: [''] }],
 	reads: [{ box: '', path: 'demo/in/rules.txt', text: '', why: '' }],
 	files: [BLANK_FILE],
-	services: [BLANK_SERVICE],
 	command: 'node demo/run.mjs',
 	key: 'id',
 	stages: [{ box: 'form', role: 'source', file: '', lines: [1, 1] }],
@@ -42,7 +41,7 @@ export const recorded = {
 		`\`stages\` are ${STAGES.fewest} to ${STAGES.most} boxes, in the order in which the data passes them. The first is the \`source\`, and both commits have it. \`role\` is one of ${ROLES.join(', ')}, and \`file\` and \`lines\` are where the head commit does it, or the base commit for a box that only \`before\` has. Name the box after the data that comes out, such as "Accepted orders", and what does it on the arrow. For a ${JUDGES.join(' and a ')}, one record has to get through and another one not, on the same commit.`,
 		'`command` prints, for each stage, one line with the records that come out of it: `stage <box>: [{"id":"a1","total":10}]`. A record of a text format is `{"id":"a1","text":"the whole text"}`. For records that a stage refuses it adds `refused <box>: {"a2":"no address"}`, with the words of the project\'s code and nothing else. The first stage prints each record as its file holds it. A name that comes twice from one stage is counted, and two records of one name that differ are refused. Usually `command` runs a small program in `files`, up to 3, that reads the files of `inputs`, calls the project\'s own functions one after another, and prints what they return. **It decides, filters, alters and explains nothing itself**, and `build` refuses it when a result is written in it. It leaves out the line of a box that a commit does not have. Where the commits need another call, `command` is `{"before":"","after":""}`, and the page says so. `key` is never altered.',
 		COMMAND_RULE,
-		...SERVICE_RULES,
+		SERVICE_POINTER,
 	],
 };
 
@@ -283,7 +282,7 @@ export async function checkRecorded(check, data, path, context) {
 		return;
 	}
 
-	check.keys(form, path, Object.keys(FORM));
+	check.keys(form, path, [...Object.keys(FORM), 'services']);
 	check.text(form.key, `${path}.key`, MAX_NAME);
 	checkInputs(check, form, `${path}.inputs`);
 	checkReads(check, data, path);

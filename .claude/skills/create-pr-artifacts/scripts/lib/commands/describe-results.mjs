@@ -3,7 +3,7 @@ import { statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { describeWaiting } from '../audit/audit.mjs';
 import { describeMemory } from '../core/processes/heavy-work.mjs';
-import { OWN_RULES, clock } from '../core/run-state.mjs';
+import { SAFETY, clock } from '../core/run-state.mjs';
 import { settle } from '../pull-request/applicability.mjs';
 import { describeScreen } from '../pull-request/screen.mjs';
 
@@ -25,22 +25,35 @@ function describeCoverage({ change, results }) {
 	return ['', 'What shows each behaviour:', ...lines];
 }
 
+/** Says that an architecture which could have shown the change is not there, since a reader of a large change misses it most. */
+function describeMissingArchitecture({ verdicts, results }) {
+	const { status, reason } = results.architecture ?? {};
+
+	return verdicts.architecture?.applies && ['skipped', 'failed'].includes(status)
+		? [`Begin your final message with this: there is no architecture artifact, because: ${reason}`, '']
+		: [];
+}
+
 /** Lists the artifacts that were never offered, each with its reason. */
-function describeNotOffered({ verdicts, results, change }) {
-	const lines = Object.entries(settle(verdicts, change))
+function describeNotOffered({ verdicts, results, change, measuredCalls }) {
+	const lines = Object.entries(settle(verdicts, change, measuredCalls))
 		.filter(([name, { applies, ruledOut }]) => !applies && !ruledOut && !results[name])
 		.map(([name, { reason }]) => `- ${name}: ${reason}`);
 
 	return lines.length > 0 ? ['', 'Not offered:', ...lines] : [];
 }
 
-/** Says how the finished artifacts get to the pull request, which takes no second yes from a user who asked for it. */
+/** Says how the finished artifacts get to the pull request, which takes a yes from the user right before. */
 function describePublishing({ dir, publish }) {
-	const command = `publish --run "${dir}" --yes`;
+	const wish = publish ? 'The user wants these on the pull request. ' : '';
+	const after = publish ? ' Then give them the links, and go on with the rest of what they asked for.' : '';
 
-	return publish
-		? `Publish now, without asking: the user already asked for it. ${OWN_RULES} Once every picture is right, and nothing above has to be corrected, run: ${command}\nThen give the user the links, and go on with the rest of what they asked for.`
-		: `Show the user the result, and ask once whether to publish it. After a yes: ${command}`;
+	return `${wish}Once every picture is right, and nothing above has to be corrected, run: publish --run "${dir}"\nIt changes nothing yet, and prints what to ask the user.${after}`;
+}
+
+/** Returns the line that names a result and why it ended so. */
+function listReason([name, { reason }]) {
+	return `- ${name}: ${reason}`;
 }
 
 /**
@@ -68,6 +81,7 @@ export function describeResults(run) {
 
 	const waiting = describeWaiting(run);
 	const sections = [
+		...describeMissingArchitecture(run),
 		...waiting,
 		...(waiting.length > 0 ? [''] : []),
 		`Ready (${lines.length}):`,
@@ -80,7 +94,7 @@ export function describeResults(run) {
 		[skipped.unable ?? [], 'Could not be made:'],
 		[others('failed'), 'Failed, which is a fault in this skill:'],
 	]) {
-		const entries = results.map(([name, { reason }]) => `- ${name}: ${reason}`);
+		const entries = results.map(listReason);
 
 		sections.push(...(entries.length > 0 ? ['', heading, ...entries] : []));
 	}
@@ -89,7 +103,7 @@ export function describeResults(run) {
 		sections.push(
 			'',
 			'Stopped, because memory is low:',
-			...of('stopped').map(([name, { reason }]) => `- ${name}: ${reason}`),
+			...of('stopped').map(listReason),
 			'What is ready stays ready. Tell the user, and ask them to close programs that they do not need. Run build again only once they say so.',
 		);
 	}
@@ -137,5 +151,7 @@ export function describeResults(run) {
 		'',
 		`Time worked since collect, without waiting for the user: ${minutes} minutes.`,
 		...(run.memory ? [describeMemory(run.memory)] : []),
+		'',
+		SAFETY,
 	].join('\n');
 }

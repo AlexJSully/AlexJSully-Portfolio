@@ -94,15 +94,32 @@ function traceOf({ base, head }, key) {
 }
 
 /**
+ * Requires that no figure is below zero, because no time, size or count can be. A project can print a difference of its own.
+ */
+function requirePossible({ name, isOwn, base, head }) {
+	const impossible = [...base, ...head].find((value) => value < 0);
+
+	if (!isOwn && impossible !== undefined) {
+		throw Object.assign(
+			new CliError(
+				`"${name}" came out as ${impossible}, which no measurement can be, so nothing of it may be shown. Report this as a defect of these scripts, with the steps that were measured`,
+			),
+			{ isUnfair: true },
+		);
+	}
+}
+
+/**
  * Turns samples into one series per figure, leaving out a figure that some run did not report.
  *
  * @param {{ base: object[], head: object[] }} samples The runs of each commit, each with the courses of its figures in
  *     `traces` where it has them.
  * @param {(Omit<Series, 'base' | 'head'> & { key: string })[]} figures The figures, each with its key in a sample.
  * @returns {Series[]} The series.
+ * @throws {CliError} When a figure that these scripts measured is below zero.
  */
 export function toSeries(samples, figures) {
-	return figures
+	const all = figures
 		.map(({ key, ...figure }) => ({
 			...figure,
 			base: samples.base.map((sample) => sample[key]),
@@ -110,4 +127,8 @@ export function toSeries(samples, figures) {
 			...traceOf(samples, key),
 		}))
 		.filter(({ base, head }) => [...base, ...head].every(Number.isFinite));
+
+	all.forEach(requirePossible);
+
+	return all;
 }

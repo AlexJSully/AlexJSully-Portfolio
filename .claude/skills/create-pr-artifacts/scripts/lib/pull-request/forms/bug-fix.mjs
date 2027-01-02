@@ -30,7 +30,8 @@ const EXPECTED = {
 function checkExpected(check, item, at) {
 	const path = `${at}.expect`;
 	const way = Object.keys(EXPECTED).find((name) => item[name] !== undefined);
-	const allowed = EXPECTED[way] ?? [];
+	// Without a way to play it, that is the mistake to name, and any of these can be right.
+	const allowed = EXPECTED[way] ?? [...new Set(Object.values(EXPECTED).flat())];
 	const { expect } = item;
 
 	check.keys(expect, path, [...allowed, 'why']);
@@ -94,7 +95,8 @@ export const bugFix = {
 		cases: [{ covers: [''], title: '', command: '', data: BLANK_DATA, expect: { has: '', lacks: '', why: '' } }],
 	},
 	rules: [
-		`Bug fix: \`cases\` holds up to ${MAX_CASES} situations that played wrong before and play right now. \`expect\` says what is right, and \`build\` holds both commits to it: base has to fail it and head has to meet it, or the page is refused. \`has\` and \`lacks\` are texts of what comes out. A command can also have its \`exit\` code, requests the \`status\` of the last answer, and a page the selectors that it \`shows\` and \`hides\`. \`why\` says in up to ${MAX_WHY} characters why that is right, with a source other than the changed code: a test, the docs, a specification or the issue. Expect what a person would, such as the right total, never a word that only the new code prints. Add something close by that was right and has to stay so, with the reason as \`control\` in place of \`covers\`: both commits have to meet it.`,
+		`Bug fix: \`cases\` holds up to ${MAX_CASES} situations that played wrong before and play right now. Play what the person did who met the fault. \`expect\` says what is right, and \`build\` holds both commits to it: base has to fail it and head has to meet it, or the page is refused. \`has\` and \`lacks\` are texts of what comes out. A command can also have its \`exit\` code, requests the \`status\` of the last answer, and a page the selector that it \`shows\` or \`hides\`. Expect what a person would, such as the right total, never a word that only the new code prints.`,
+		`\`why\` says in up to ${MAX_WHY} characters why that is right, with a source other than the changed code: a test, the docs, a specification or the issue. Add something close by that was right and has to stay so, with the reason as \`control\` in place of \`covers\`: both commits have to meet it.`,
 		`\`title\` names the fault as the person who met it would, such as "Orders with a gift card were charged twice". \`reported\` says in up to ${MAX_REPORTED} characters who met it and when. \`cause\` is why it happened, with the lines of the base commit, and \`fix\` what these do now, with those of the head commit, each in up to ${MAX_REASON} characters. In one file, both start and end at the same place, or are apart from each other. \`guard\` is the test of the head commit that fails if the fault comes back, with what it checks. Write null when there is none. Leave out \`services\` when none takes part.`,
 		DATA_RULE,
 		...PLAY_RULES,

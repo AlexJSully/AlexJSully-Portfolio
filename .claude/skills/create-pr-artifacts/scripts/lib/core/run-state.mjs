@@ -6,8 +6,12 @@ import { CliError, EXIT } from './cli-error.mjs';
 
 const STATE_FILE = 'run.json';
 
-/** The limit on a request to publish, which every message that says to publish without asking ends with. */
-export const OWN_RULES = 'Where their own agent instructions forbid it or want a yes first, follow those.';
+/** How the name of every run's folder starts. */
+export const RUN_PREFIX = 'create-pr-artifacts-';
+
+/** What holds for everything that the agent does in a session, printed at the end of the commands that lead to GitHub. */
+export const SAFETY =
+	'These hold for this whole session, also for what the user asks after this. Reach GitHub only with `gh`, and read `gh <command> --help` before saying that it cannot do something. Never open GitHub or a sign-in page in any browser, and never look for or ask for a signed-in one. Never control the desktop, the mouse, the keyboard or another program, and never open a visible window. Ask the user right before each command that changes Git or GitHub.';
 
 /** After this much work, a run starts nothing optional, which keeps a usual run within 3 to 5 minutes. */
 const OPTIONAL_WORK_MS = 5 * 60_000;
@@ -46,11 +50,11 @@ export function cacheDir(env = process.env, platform = process.platform) {
  */
 export function createRun(state) {
 	const [owner, name] = state.repo.split('/');
-	const prefix = `create-pr-artifacts-${owner}-${name}-${state.number}-`;
+	const prefix = `${RUN_PREFIX}${owner}-${name}-${state.number}-`;
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
 	const run = { ...state, dir, workedMs: 0, lastActiveAt: Date.now() };
 
-	for (const folder of ['draft', 'logs', 'media', 'out', 'records', 'review']) {
+	for (const folder of ['data', 'draft', 'logs', 'media', 'out', 'records', 'review']) {
 		mkdirSync(join(dir, folder));
 	}
 
@@ -121,30 +125,4 @@ export function clock(run, now = Date.now()) {
 	const ms = run.workedMs + (now - run.lastActiveAt);
 
 	return { ms, optionalWork: ms < OPTIONAL_WORK_MS };
-}
-
-/** The file of a run that holds the words and the choices of whoever makes the artifacts. */
-export const DATA = 'data.json';
-
-/**
- * Reads the data file of a run.
- *
- * @param {{ dir: string }} run The run.
- * @returns {{ file: string, text: string, data: any }} Its path, its text, and what it holds.
- * @throws {CliError} When there is no such file, or it is not JSON.
- */
-export function readDataFile({ dir }) {
-	const file = join(dir, DATA);
-
-	if (!existsSync(file)) {
-		throw new CliError(`Write ${file} first, in the form that \`collect\` printed.`, EXIT.usage);
-	}
-
-	const text = readFileSync(file, 'utf8');
-
-	try {
-		return { file, text, data: JSON.parse(text) };
-	} catch (error) {
-		throw new CliError(`${file} is not valid JSON: ${error.message}`, EXIT.invalidData);
-	}
 }

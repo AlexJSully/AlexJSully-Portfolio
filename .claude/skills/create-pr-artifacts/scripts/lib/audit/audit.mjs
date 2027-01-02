@@ -7,6 +7,7 @@ import { CliError } from '../core/cli-error.mjs';
 import { pageProblems, privateValueProblems } from '../core/text/guard.mjs';
 import { drawRecord, fileNameOf } from '../records/draw.mjs';
 import { keep, readKept, sumOf } from '../records/record.mjs';
+import { describeCut } from './correct.mjs';
 import { makeDecoys, mixIn } from './decoys.mjs';
 import { auditFiles, writeEvidence, writeQuestions } from './questions.mjs';
 import { collectStatements } from './statements.mjs';
@@ -45,15 +46,20 @@ function readStated({ dir, results, stated, approved = {} }) {
  * @returns {string[]} Lines, none when every such statement was corrected.
  */
 export function describeWrong(run) {
-	const { refuted = {}, dir } = run;
+	const { refuted = {}, wrongRounds = {}, dir } = run;
 	const wrong = readStated(run).waiting.filter(({ id }) => Object.hasOwn(refuted, id));
 
 	return wrong.length === 0
 		? []
 		: [
 				`Found wrong (${wrong.length}):`,
-				...wrong.map(({ id, path, text }) => `- ${path}: "${text}"\n  ${refuted[id]}`),
+				...wrong.map(({ id, path, text }) =>
+					[`- ${path}: "${text}"`, refuted[id], describeCut(path, wrongRounds[path] ?? 0)]
+						.filter(Boolean)
+						.join('\n  '),
+				),
 				`Correct or remove each in the data file, or name a better source for it, then run: build --run "${dir}". Never answer yes only to get on.`,
+				'Keep every artifact. One is dropped only when what it exists to show is unproved, and never because of one sentence.',
 			];
 }
 

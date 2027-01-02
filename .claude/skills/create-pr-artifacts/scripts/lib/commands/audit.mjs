@@ -1,6 +1,7 @@
 // Checks the answers to an audit, and finishes the pages of which every statement was approved.
 import { rmSync } from 'node:fs';
 import { askAgain, describeWaiting, describeWrong, finishPages, questionsOf } from '../audit/audit.mjs';
+import { countRounds } from '../audit/correct.mjs';
 import { auditFiles, auditId, readAnswers } from '../audit/questions.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { openCommits } from '../project/commits.mjs';
@@ -79,6 +80,10 @@ export async function audit(run, services = {}) {
 		...run.refuted,
 		...Object.fromEntries(wrong.map(({ statement, reason }) => [statement.id, reason])),
 	};
+	run.wrongRounds = countRounds(
+		run.wrongRounds,
+		wrong.map(({ statement }) => statement.path),
+	);
 	finishPages(run);
 
 	return {

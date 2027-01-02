@@ -140,9 +140,28 @@ describe('checkCommand', () => {
 
 		assert.deepEqual(await problemsFrom((check) => checkCommand(check, 'npm run build', 'x')), []);
 	});
+
+	it('refuses a command that changes Git or GitHub or opens a window, and says which', async () => {
+		for (const [command, what] of [
+			['git push', 'changes a Git repository'],
+			['gh pr edit 7 --title x', 'changes GitHub'],
+			['npx playwright test --headed', 'opens a window, signs in, or controls other programs'],
+			['sudo make', 'runs as the administrator'],
+		]) {
+			assert.match((await problemsFrom((check) => checkCommand(check, command, 'x'))).join(), new RegExp(what));
+		}
+	});
 });
 
 describe('checkAddedFiles', () => {
+	it('refuses code that opens a browser window, and takes the same words in a file that is only read', async () => {
+		const text = 'await chromium.launch({ headless: false });';
+		const problems = (path) => problemsFrom((check) => checkAddedFiles(check, [{ path, text }], 'files', 1));
+
+		assert.match((await problems('demo.mjs')).join(), /files\[0\]\.text: is code that opens a window/);
+		assert.deepEqual(await problems('notes.txt'), []);
+	});
+
 	it('refuses a file outside the repository, and one that is too long', async () => {
 		const files = [
 			{ path: '../x.js', text: 'x' },

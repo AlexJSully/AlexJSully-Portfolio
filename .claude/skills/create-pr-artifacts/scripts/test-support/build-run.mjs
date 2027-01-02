@@ -8,6 +8,7 @@ import { audit } from '../lib/commands/audit.mjs';
 import { build } from '../lib/commands/build.mjs';
 import { createRun } from '../lib/core/run-state.mjs';
 import { commitDir, openCommits } from '../lib/project/commits.mjs';
+import { canConfine } from '../lib/project/confine.mjs';
 import { CHANGE, METHOD } from './forms.mjs';
 
 /** A diagram of two parts, of which the first is changed. */
@@ -127,6 +128,8 @@ export function newRun() {
 		app: null,
 		verdicts: { 'code-tour': { applies: true, reason: 'x' } },
 		trusted: false,
+		// Where the computer has no limits, a test that trusts the code agrees to run it without them.
+		unconfined: !canConfine(),
 		results: {},
 	});
 

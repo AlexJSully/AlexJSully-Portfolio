@@ -1,9 +1,10 @@
-// Reads a pull request through the signed-in `gh` command line. Nothing here changes GitHub.
+// Reaches GitHub through the signed-in `gh` command line alone. Every function reads, except `changeGitHub`.
 import { statSync } from 'node:fs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { run } from '../core/processes/processes.mjs';
 import { redact } from '../core/text/guard.mjs';
 import { shortSha } from '../core/text/short-sha.mjs';
+import { readsGitHub } from './risky-command.mjs';
 
 /** The oldest major version of Node.js that the skill runs on. */
 const MIN_NODE_MAJOR = 22;
@@ -26,12 +27,46 @@ const EXTENSION = 'github/gh-pr-artifact';
 /** The one host that has the Artifacts tab. */
 const HOST = 'github.com';
 
+/** The only commands that change GitHub, each of which the user said yes to right before. */
+const CHANGES = [
+	['pr-artifact', 'publish'],
+	['pr', 'edit'],
+];
+
+/** Runs `gh` against github.com, whatever host the environment names. It opens no browser and asks nothing. */
+const callGh = (args, options) =>
+	run('gh', args, {
+		...options,
+		env: { ...process.env, GH_HOST: HOST, GH_PROMPT_DISABLED: '1', GH_BROWSER: 'false', BROWSER: 'false' },
+	});
+
 /**
- * Runs `gh` against github.com, whatever host the environment names.
+ * Runs a `gh` command that only reads.
  *
  * @type {Gh}
+ * @throws {Error} When the command could change something.
  */
-export const runGh = (args, options) => run('gh', args, { ...options, env: { ...process.env, GH_HOST: HOST } });
+export const runGh = async (args, options) => {
+	if (!readsGitHub(args)) {
+		throw new Error(`\`gh ${args.slice(0, 2).join(' ')}\` can change GitHub, so it is not for reading`);
+	}
+
+	return callGh(args, options);
+};
+
+/**
+ * Runs one of the `gh` commands with which the user agreed to change the pull request.
+ *
+ * @type {Gh}
+ * @throws {Error} When it is any other command.
+ */
+export const changeGitHub = async (args, options) => {
+	if (!CHANGES.some(([command, action]) => args[0] === command && args[1] === action)) {
+		throw new Error(`\`gh ${args.slice(0, 2).join(' ')}\` is not a change that this skill makes`);
+	}
+
+	return callGh(args, options);
+};
 
 /**
  * Checks that everything a run needs is installed and signed in, naming the command that fixes each

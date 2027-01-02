@@ -323,7 +323,7 @@ describe('captureState', () => {
 		await Promise.all([desktop.close(), mobile.close()]);
 	});
 
-	it('starts the page with a stored value', async () => {
+	it('starts the page with a stored value, which is no step of its use', async () => {
 		const steps = [
 			{ action: 'store', value: 'seen=a=b' },
 			{ action: 'waitFor', selector: 'text="a=b"' },
@@ -332,7 +332,7 @@ describe('captureState', () => {
 
 		assert.deepEqual(
 			capture.steps.map(({ status }) => status),
-			['passed', 'passed'],
+			['passed'],
 		);
 		await capture.close();
 	});

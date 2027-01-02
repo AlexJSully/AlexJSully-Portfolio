@@ -1,6 +1,7 @@
 // Lists the artifacts of a run in the order in which they are made, each with what it takes from the run and how it is
 // measured.
 import { describeTools } from '../measure/measure-sizes.mjs';
+import { limitsOf } from '../project/confine.mjs';
 import { SIDES, appDir, isolatedEnv, servedFolder } from '../project/workspace.mjs';
 import { opensPage, runsCode } from '../pull-request/applicability.mjs';
 import { namedSources } from '../records/keys.mjs';
@@ -86,6 +87,7 @@ async function versionsOf(name, form, { browser, run }) {
 		{
 			cwd: appDir(run, 'head'),
 			env: isolatedEnv(run.dir, app.env),
+			limits: limitsOf(run),
 		},
 	);
 

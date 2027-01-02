@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+	changeGitHub,
 	checkRequirements,
 	currentHead,
 	fetchPullRequest,
 	readBytesAt,
 	readFileAt,
 	resolvePullRequest,
+	runGh,
 } from './github.mjs';
 
 /** Returns a stand-in for `gh` that answers the first rule whose text the arguments contain. */
@@ -26,6 +28,19 @@ function fakeGh(rules) {
 
 	return Object.assign(gh, { calls });
 }
+
+describe('runGh and changeGitHub', () => {
+	it('starts no command that can change GitHub from what reads it', async () => {
+		await assert.rejects(runGh(['pr', 'edit', '7', '--title', 'x']), /can change GitHub/);
+		await assert.rejects(runGh(['api', 'repos/o/r/issues', '-f', 'title=x']), /can change GitHub/);
+		await assert.rejects(runGh(['auth', 'login']), /can change GitHub/);
+	});
+
+	it('changes nothing but the artifacts and the description of a pull request', async () => {
+		await assert.rejects(changeGitHub(['pr', 'close', '7']), /not a change that this skill makes/);
+		await assert.rejects(changeGitHub(['issue', 'create']), /not a change that this skill makes/);
+	});
+});
 
 describe('checkRequirements', () => {
 	const signedIn = ['auth status', {}];

@@ -33,16 +33,18 @@ const QUALITIES = [23, 28, 34];
  * replaced before anything else sees the output.
  *
  * @param {string} command Command line.
- * @param {{ cwd: string, env: NodeJS.ProcessEnv, runDir: string }} options Where and how it runs.
+ * @param {{ cwd: string, env: NodeJS.ProcessEnv, limits?: string[], runDir: string }} options Where and how it runs, and
+ *     the words of the program that limits what it reaches.
  * @returns {Promise<TerminalRecording>} The recording.
  */
-export async function recordCommand(command, { cwd, env, runDir }) {
+export async function recordCommand(command, { cwd, env, limits, runDir }) {
 	const started = performance.now();
 	const raw = { stdout: [], stderr: [] };
 	const result = await run(command, [], {
 		cwd,
 		env,
 		shell: true,
+		limits,
 		timeoutMs: COMMAND_LIMIT_MS,
 		onOutput: (text, stream) => raw[stream].push({ at: performance.now() - started, text }),
 	});

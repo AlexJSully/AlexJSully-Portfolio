@@ -39,6 +39,11 @@ describe('stableName', () => {
 		['assets/index-BdK3f9Qa.js', 'assets/index-*.js'],
 		['chunks/0a1b2c3d4e5f6a7b.js', 'chunks/*.js'],
 		['main.8f3a9c21.css', 'main.*.css'],
+		['js/ConsentGate.RFb_g5CH.js', 'js/ConsentGate.*.js'],
+		['js/link-icon-service.CbkMYO-e.js', 'js/link-icon-service.*.js'],
+		['js/page.MyWidget.js', 'js/page.MyWidget.js'],
+		['js/245.89266350.chunk.js', 'js/245.*.chunk.js'],
+		['js/Report2A.min.js', 'js/Report2A.min.js'],
 		['x7Kd92LmQpT4sWv1/_buildManifest.js', '*/_buildManifest.js'],
 		['media/inter-latin.woff2', 'media/inter-latin.woff2'],
 		['images/background-photo.png', 'images/background-photo.png'],
@@ -135,6 +140,24 @@ describe('measurePageLoad', () => {
 
 		try {
 			assert.equal((await measurePageLoad(browser, site.url, '/')).groups.JavaScript.raw, 1000);
+		} finally {
+			await Promise.all([browser.close(), site.stop()]);
+		}
+	});
+
+	it('tells a development server from one that serves built files', async () => {
+		const browser = await openTestBrowser();
+		const site = await serve((request, response) => {
+			const script = request.url === '/dev' ? '/@vite/client' : '/app.js';
+			const isPage = !/client|js$/.test(request.url);
+
+			response.setHeader('content-type', isPage ? 'text/html' : 'text/javascript');
+			response.end(isPage ? `<script type="module" src="${script}"></script>` : 'export {}');
+		});
+
+		try {
+			assert.equal((await measurePageLoad(browser, site.url, '/dev')).isDevelopment, true);
+			assert.equal((await measurePageLoad(browser, site.url, '/built')).isDevelopment, false);
 		} finally {
 			await Promise.all([browser.close(), site.stop()]);
 		}

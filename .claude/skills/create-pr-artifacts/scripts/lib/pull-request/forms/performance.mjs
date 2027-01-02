@@ -1,4 +1,5 @@
 // The form of the performance comparison, and its checks.
+import { METHOD_LABELS } from '../../../render/performance/method.mjs';
 import { code } from '../../core/text/code-span.mjs';
 import { PAGE_FIGURES, USE_FIGURES, USUAL_FIGURES } from '../../measure/measure-page.mjs';
 import { findFixedWait, findTypedFigure } from './benchmark.mjs';
@@ -59,7 +60,10 @@ async function checkMethod(check, item, path, fields, { getFile, added, before =
 				'must not state a measured size or time; list the file in inputFiles, or let the command print it, and the page shows it',
 			);
 		} else {
-			check.statement(item?.[field], `${path}.${field}`, MAX_METHOD, { beside, about: name });
+			check.statement(item?.[field], `${path}.${field}`, MAX_METHOD, {
+				beside,
+				about: [name, METHOD_LABELS[field]].filter(Boolean).join(': '),
+			});
 		}
 	}
 
@@ -152,14 +156,15 @@ export const performance = {
 		],
 	},
 	rules: [
-		...STEP_RULES,
+		`Performance: \`note\` says what in the change could affect cost, without a number. Measure the changed code in the \`situation\` that it covers, and not what is easy to measure. Skip the artifact when the change can affect none of the figures below, as with a refreshed lockfile or a development tool, unless it updates a package that the application ships.`,
+		`\`timing\` holds up to ${MAX_TIMINGS} measurements. A \`command\` gets its time, processor time, peak memory, the size of what it prints when that differs, and the size of up to ${MAX_OUTPUT_FILES} \`outputFiles\` that it writes, by their path inside \`app.dir\`. A file that was there before and that the command leaves alone is refused. A \`request\` path gets the time and size of the answer to GET. \`page\` gets ${USUAL_FIGURES.join(', ')}, or only what its \`figures\` lists, which can also be ${PAGE_FIGURES.filter((name) => !USUAL_FIGURES.includes(name)).join(', ')}. Leave \`page\` out unless the change alters what the browser loads, runs or asks for: without it, the first page is measured only when \`timing\` is empty.`,
+		`The input is one that the change treats differently, since records that both commits handle alike measure nothing. Where a reader needs to see that ordinary input costs the same as before, give \`control\`, with the reason in up to ${MAX_CONTROL} characters, in place of \`covers\`. At least one measurement has to cover a behaviour. When the effect depends on the size of the input, measure a small and a large one.`,
+		`Prefer a benchmark or command that the project has. For a function, write a one-line command, or a benchmark in \`files\`, that calls it many times, runs on both commits, and waits until the work has ended. It prints its own figures, which the page shows first, one line for each: \`measure Queries: 14 count\`, \`measure One call: 1.84 ms\` or \`measure Sent to the API: 52000 bytes\`. Less is better, unless the line ends with \`, more is better\`, such as for cache hits, or with \`, neutral\`, such as for rows written.`,
+		`Every figure is what the project's own code did, because a reader takes it for a fact. \`build\` refuses a benchmark that prints a typed number, that waits for a fixed time, such as with \`sleep\` or a timer, or that prints a time in \`ms\` longer than it ran. A stand-in for a service answers at once, so count its calls, through a wrapper around the real client, and never time them. Time that passes only inside a game or a simulation ends with \`simulated ms\`, and the page marks it.`,
+		`\`calls\`, \`input\`, \`perRun\` and \`leavesOut\`, of up to ${MAX_METHOD} characters each, say which functions or commands run, on what data, what one run does, and what of the change is not measured, exactly enough to judge whether it is fair. None may hold a size or a time: let the command print it. Measure the project's real process on synthetic data of ordinary size, valid for its format. \`synthetic\` is true for such data, which the page then says beside the figures, false when the command works on the project's own code, docs or settings, or null when nothing is read. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files that it reads, by their path from the repository's root, and the project's own have to be named there.`,
+		`\`files\` holds up to ${MAX_FILES} benchmark sources of ${MAX_FILE_TEXT} characters, for a \`command\` that is too long for one line. They are added to both commits before the build, inside \`app.dir\`, and the page shows them, as it shows the first lines that a command prints.`,
 		COMMAND_RULE,
-		`Performance: \`timing\` holds up to ${MAX_TIMINGS} measurements. A \`command\` gets its time, processor time, peak memory, the size of what it prints when that differs, and the size of up to ${MAX_OUTPUT_FILES} \`outputFiles\` that it writes, by their path inside \`app.dir\`. A file that was there before and that the command leaves alone is refused. A \`request\` path gets the time and size of the answer to GET. \`page\` gets ${USUAL_FIGURES.join(', ')}, or only what its \`figures\` lists, which can also be ${PAGE_FIGURES.filter((name) => !USUAL_FIGURES.includes(name)).join(', ')}. Leave \`page\` out unless the change alters what the browser loads, runs or asks for: without it, the first page is measured only when \`timing\` is empty.`,
-		`The input of a measurement puts the changed code in the \`situation\` that it covers. Input that the change leaves alone shows nothing about it: where a reader needs to see that this costs the same as before, give \`control\`, with the reason in up to ${MAX_CONTROL} characters, in place of \`covers\`. At least one measurement has to cover a behaviour.`,
-		'A command reports figures of its own, which the page shows first, by printing one line for each on both commits: `measure Queries: 14 count`, `measure One call: 1.84 ms` or `measure Sent to the API: 52000 bytes`. Less is better, unless the line ends with `, more is better`, such as for cache hits, or with `, neutral`, such as for rows written. Let the changed code do the counting, through a local stand-in or a wrapper around the real client.',
-		'Every figure has to be real, because a reader takes it for a fact. `build` refuses a benchmark that prints a typed number, that waits for a fixed time, such as with `sleep` or a timer, or that prints a time in `ms` longer than it ran. So a stand-in for a service answers at once: count its calls, and never time them. Time that passes only inside a game or a simulation ends with `simulated ms`, and the page marks it.',
-		`\`calls\`, \`input\`, \`perRun\` and \`leavesOut\`, of up to ${MAX_METHOD} characters each, say which functions or commands run, on what data, what one run does, and what of the change is not measured. None may hold a size or a time: let the command print it. Measure the project's real process on synthetic data of ordinary size, valid for its format. \`synthetic\` is true for such data, which the page then says beside the figures, false when the command works on the project's own code, docs or settings, or null when nothing is read. \`inputFiles\` lists up to ${MAX_INPUT_FILES} files that it reads, by their path from the repository's root, and the project's own have to be named there. The page also shows the first lines a command prints.`,
-		`\`files\` holds up to ${MAX_FILES} benchmark sources of ${MAX_FILE_TEXT} characters, for a \`command\` that is too long for one line. They are added to both commits before the build, inside \`app.dir\`, and the page shows them.`,
+		...STEP_RULES,
 	],
 	/** Returns the behaviours it shows. */
 	covers: ({ timing, page }) => [...listOf(timing), page ?? {}].flatMap(({ covers }) => covers ?? []),

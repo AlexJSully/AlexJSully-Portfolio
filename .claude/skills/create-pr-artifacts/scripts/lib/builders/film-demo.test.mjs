@@ -275,7 +275,7 @@ createServer((request, response) => {
 	});
 
 	it('films head alone on a server that nobody used, and stops each before it removes the files', async () => {
-		const told = join(live.run.dir, 'media', 'files-at-stop.txt');
+		const told = join(live.run.dir, 'home', 'files-at-stop.txt');
 		const server = `const { appendFileSync, existsSync } = require('fs');
 let saved = 0;
 process.on('SIGTERM', () => {

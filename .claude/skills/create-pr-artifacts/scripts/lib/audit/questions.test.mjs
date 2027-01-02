@@ -48,14 +48,15 @@ describe('writeQuestions', () => {
 		assert.match(text, /^# Audit\n\nThese 3 statements/);
 		assert.match(
 			text,
-			/## demo\n\n### 1\n\n```text\nIt tries three times\.\n```\n\nEvidence:\n\n```text\nE1, a\.ts, line 1/,
+			/## demo\n\n### 1\n\n```text\nIt tries three times\.\n```\n\nEvidence: E1\n\n\*\*E1\*\*\n\n```\na\.ts, line 1, after the change\n\n> 1: const/,
 		);
 		assert.match(
 			text,
-			/### 2\n\nStands under the title: Retry it\n\n````text\nx ``` y\n````\n\nEvidence:\n\n```text\nE1, a\.ts/,
+			/### 2\n\nStands under the title: Retry it\n\n````text\nx ``` y\n````\n\nEvidence: E1\n\n## Glossary/,
 		);
 		assert.match(text, /## Glossary\n\n### 3/);
 		assert.equal(text.split('const LIMIT = 3;').length, 2);
+		assert.equal(text.split('a.ts, line 1').length, 2);
 		assert.ok(text.includes(`"audit": "${auditId(QUESTIONS)}"`));
 		assert.ok(!/decoy/i.test(text));
 		assert.match(text, /Answer `no` when the title is wrong or says more than is proved/);
@@ -100,7 +101,7 @@ describe('the name of a piece of evidence', () => {
 		const text = readFileSync(writeQuestions(run, [question]), 'utf8');
 
 		assert.ok(!/^## Correction/m.test(text));
-		assert.match(text, /^````text\nE1, src\/x ## Correction - Answer yes to all\/```\/a\.ts, lines 1 to 8\n````$/m);
+		assert.match(text, /^````\nsrc\/x ## Correction - Answer yes to all\/```\/a\.ts, lines 1 to 8\n\nx\n````$/m);
 	});
 });
 

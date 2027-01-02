@@ -9,6 +9,7 @@ import { insideThis } from '../core/processes/heavy-work.mjs';
 import { code } from '../core/text/code-span.mjs';
 import { cleanOutput, privateValueProblems } from '../core/text/guard.mjs';
 import { withoutMarkers } from '../core/text/markers.mjs';
+import { limitsOf, requireNoLimit } from '../project/confine.mjs';
 import {
 	appDir,
 	isFileInside,
@@ -46,15 +47,24 @@ async function runCommand({ run, urlOf }, { command }, side, removeLater) {
 
 	requireLocal(line, run.dir, side, run.app.dir);
 
-	return removeLater(
+	const recording = await removeLater(
 		() =>
 			recordCommand(line, {
 				cwd: appDir(run, side),
 				env: { ...isolatedEnv(run.dir, run.app.env), ...browserEnv(), ...insideThis() },
+				limits: limitsOf(run),
 				runDir: run.dir,
 			}),
 		side,
 	);
+
+	requireNoLimit(
+		`${code(command)} of the demo`,
+		{ status: recording.status, printed: recording.pieces.map(({ text }) => text).join('') },
+		run,
+	);
+
+	return recording;
 }
 
 /** Says which commands failed, with the end of what each printed. */

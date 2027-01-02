@@ -85,8 +85,8 @@ describe('measureBugFix', () => {
 		const { dir } = example.live.run;
 		// The count is outside both commits, whose files are put back after every run. The first run is not counted.
 		const everyOther = `const fs = require('node:fs');
-			const runs = fs.existsSync('../runs') ? fs.readFileSync('../runs', 'utf8') : '';
-			fs.writeFileSync('../runs', runs + 'x');
+			const runs = fs.existsSync('../home/runs') ? fs.readFileSync('../home/runs', 'utf8') : '';
+			fs.writeFileSync('../home/runs', runs + 'x');
 			console.log(runs.length === 2 ? 'total 10' : 'total 15');`;
 
 		writeFileSync(join(dir, 'base', 'b.cjs'), "console.log('total 10')");
@@ -101,7 +101,7 @@ describe('measureBugFix', () => {
 			/"Old" is wrong on the head commit in 3 of 3 runs/,
 		);
 
-		writeFileSync(join(dir, 'base', 'c.cjs'), everyOther.replaceAll('../runs', '../runs-of-base'));
+		writeFileSync(join(dir, 'base', 'c.cjs'), everyOther.replaceAll('../home/runs', '../home/runs-of-base'));
 		writeFileSync(join(dir, 'head', 'c.cjs'), "console.log('total 15')");
 		await assert.rejects(
 			make([{ control: 'It stays.', title: 'Now and then', command: 'node c.cjs', expect: { has: 'total 15' } }]),

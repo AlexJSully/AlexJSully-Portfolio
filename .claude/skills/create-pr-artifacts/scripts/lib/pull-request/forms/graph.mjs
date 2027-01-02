@@ -22,7 +22,7 @@ export const EXAMPLE_GRAPH = {
 };
 
 /** What a diagram may hold. Printed for every form that has one. */
-export const GRAPH_RULE = `Diagrams: up to ${MAX_NODES} boxes, with 48 characters in a label, 90 in a detail and 32 on an arrow. \`kind\` is ${KINDS.join(', ')}. \`shape\` says what the box is: ${Object.entries(
+export const GRAPH_RULE = `Diagrams: up to ${MAX_NODES} boxes, with 48 characters in a label, 90 in a detail and 32 on an arrow. \`kind\` is ${KINDS.join(', ')}. \`shape\` says what the code behind the box is, and process only when nothing else fits: ${Object.entries(
 	SHAPES,
 )
 	.map(([shape, { use }]) => `${shape}, ${use}`)

@@ -52,6 +52,16 @@ describe('alternate and toSeries', () => {
 		);
 	});
 
+	it('refuses a time, a size or a count below zero, unless the project printed it', () => {
+		const samples = { base: [{ ms: 5 }], head: [{ ms: -42 }] };
+
+		assert.throws(
+			() => toSeries(samples, [{ key: 'ms', name: 'Work', unit: 'ms' }]),
+			({ message, isUnfair }) => isUnfair && /"Work" came out as -42/.test(message),
+		);
+		assert.equal(toSeries(samples, [{ key: 'ms', name: 'Delta', unit: 'ms', isOwn: true }]).length, 1);
+	});
+
 	it('keeps the course of the run whose figure is in the middle', () => {
 		const run = (rate) => ({ rate, traces: { rate: [[0, rate]] } });
 		const samples = { base: [run(30), run(10), run(20)], head: [run(5), run(7), run(6)] };

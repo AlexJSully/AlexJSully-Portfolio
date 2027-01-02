@@ -30,6 +30,20 @@ describe('the form of a bug fix', () => {
 		assert.match(await problemsWith({ cases: [{ ...command, expect: { exit: '0' } }] }), /exit: must be a whole/);
 	});
 
+	it('says what can be expected when the way to play it is missing, and refuses a list for a text', async () => {
+		const { page, ...unplayed } = CASE;
+
+		assert.ok(page);
+		assert.match(
+			await problemsWith({ cases: [{ ...unplayed, expect: { why: 'The report.[^report]' } }] }),
+			/expect: is missing: say what is right, by at least one of has, lacks, exit, status, shows, hides/,
+		);
+		assert.match(
+			await problemsWith({ cases: [{ ...CASE, expect: { ...CASE.expect, shows: ['nav'] } }] }),
+			/expect\.shows: must be one text, and not a list/,
+		);
+	});
+
 	it('names a source for what is right, which is not the run itself', async () => {
 		const problemsOfWhy = (why) => problemsWith({ cases: [{ ...CASE, expect: { shows: 'nav', why } }] });
 

@@ -29,6 +29,13 @@ const GROUPS = {
 	WebAssembly: ['.wasm'],
 };
 
+/**
+ * What only the development server of a tool puts into a page or a script. It serves files that are neither joined nor
+ * shortened, so their sizes and times are not those of the built project.
+ */
+const DEVELOPMENT =
+	/\/@vite\/client|webpack-dev-server\/client|webpack\/hot\/|_next\/static\/development\/|_next\/webpack-hmr|__parcel__HMR|__turbopack_hmr|ng-cli-ws|\/__webpack_hmr/i;
+
 /** Programs whose version affects a measurement, with the arguments that print it. */
 const TOOLS = {
 	go: ['Go', 'version'],
@@ -62,6 +69,9 @@ function groupOf(path) {
  */
 export function stableName(path) {
 	const hash = /^(?=[^/]*\d)[A-Za-z0-9_-]{16,}$|^(?=.*\d)[a-f0-9]{8,}$/;
+	// Vite and Rollup write eight characters of this kind. The first part of a name is never one, and words such as
+	// `MyWidget` are none.
+	const shortHash = /^(?=.*[A-Z])(?=.*[a-z])(?!(?:[A-Z]?[a-z]+[-_]?)+$)[A-Za-z0-9_-]{8}$/;
 
 	return path
 		.split('/')
@@ -76,7 +86,9 @@ export function stableName(path) {
 						return part;
 					}
 
-					return hash.test(part) ? '*' : part.replace(/([-_])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9]{8,}$/, '$1*');
+					return hash.test(part) || (index > 0 && shortHash.test(part))
+						? '*'
+						: part.replace(/([-_])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9]{8,}$/, '$1*');
 				})
 				.join('.');
 		})
@@ -171,8 +183,8 @@ async function readDownload(request) {
  * @param {string} origin Address of the site.
  * @param {string} path Page to open.
  * @param {'desktop' | 'mobile'} [size] Size of the page.
- * @returns {Promise<{ groups: Record<string, { raw: number, gzip: number }>, requests: number }>}
- *     Totals per group and the number of files.
+ * @returns {Promise<{ groups: Record<string, { raw: number, gzip: number }>, requests: number, isDevelopment: boolean }>}
+ *     Totals per group, the number of files, and whether a development server sent them.
  * @throws {CliError} When the page answers with an error, or when the size of a file cannot be read.
  */
 export async function measurePageLoad(browser, origin, path, size = 'desktop') {
@@ -206,7 +218,11 @@ export async function measurePageLoad(browser, origin, path, size = 'desktop') {
 			groups[group] = add(groups[group], sizeOf(body));
 		}
 
-		return { groups, requests: loaded.length };
+		const isDevelopment = loaded.some(({ pathname, body }) =>
+			DEVELOPMENT.test(`${pathname}\n${body.toString('latin1')}`),
+		);
+
+		return { groups, requests: loaded.length, isDevelopment };
 	} finally {
 		await close();
 	}
@@ -229,7 +245,8 @@ export function describeSystem(usesNode) {
  * Names the version of each known tool that some commands use.
  *
  * @param {(string | null | undefined)[]} commands Command lines.
- * @param {{ cwd: string, env: NodeJS.ProcessEnv }} options Where and how they run, since a project can pick a version.
+ * @param {{ cwd: string, env: NodeJS.ProcessEnv, limits?: string[] }} options Where and how they run, since a project can
+ *     pick a version, and the words of the program that limits what they reach.
  * @returns {Promise<string[]>} For example `Go 1.26.1`. A tool that reports no version is left out.
  */
 export async function describeTools(commands, options) {

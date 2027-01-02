@@ -107,7 +107,7 @@ describe('what the code of a caller gives', () => {
 		'edited.cjs': prints("countPages('abcd')"),
 		'same.cjs': program('console.log(typeof api.count);'),
 		'typed.cjs': program("console.log(api.sum ? 'it counts words' : 'it counts pages');"),
-		'clock.cjs': program("console.log(process.hrtime.bigint().toString(), JSON.stringify(api.count('abc')));"),
+		'clock.cjs': program("console.log(process.hrtime.bigint().toString(2), JSON.stringify(api.count('abc')));"),
 	};
 	const RESULT = {
 		...RENAMED,

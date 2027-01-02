@@ -8,6 +8,7 @@ import { CliError } from '../core/cli-error.mjs';
 import { run as runProgram } from '../core/processes/processes.mjs';
 import { cleanOutput, withoutPort } from '../core/text/guard.mjs';
 import { alternate } from '../measure/series.mjs';
+import { limitsOf, requireNoLimit } from '../project/confine.mjs';
 import { SIDES, appDir, isolatedEnv, requireLocal, servesPage, withFiles } from '../project/workspace.mjs';
 import { commandOn } from '../pull-request/forms/checker.mjs';
 import { sizeOf } from '../pull-request/screen.mjs';
@@ -95,11 +96,14 @@ async function playCommand({ run, tidy }, item, side) {
 				cwd,
 				env,
 				shell: true,
+				limits: limitsOf(run),
 				timeoutMs: COMMAND_LIMIT_MS,
 				onOutput: (text) => (printed += text),
 			}),
 		side,
 	);
+
+	requireNoLimit(`\`${command}\``, { status, printed }, run);
 
 	return { exit: status, text: printed, folders: { [cwd]: '.' }, env };
 }

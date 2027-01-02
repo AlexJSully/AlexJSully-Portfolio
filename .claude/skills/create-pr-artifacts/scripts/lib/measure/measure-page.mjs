@@ -1,11 +1,14 @@
 // Measures what a page costs in the browser: speed, work, network calls, memory, and how smoothly it runs.
+import { isClear } from '../../render/performance/figures.mjs';
 import { openPage } from '../browser/browser.mjs';
 import { failedStep, followSteps, openingOf, putInPlace, settle, visit } from '../browser/capture.mjs';
 import { requireSameScene } from '../browser/same-start.mjs';
 import { storeFirst } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { redact } from '../core/text/guard.mjs';
 import { SIDES } from '../project/workspace.mjs';
-import { alternate, toSeries } from './series.mjs';
+import { stableName } from './measure-sizes.mjs';
+import { alternate, median, toSeries } from './series.mjs';
 import { layoutShift, longestAnswer, playFrames, watchUse } from './watch-use.mjs';
 
 /** Counted loads of a page on each commit. */
@@ -15,7 +18,23 @@ const RUNS = { fewest: 5, most: 5 };
 const PAINT_LIMIT_MS = 1000;
 
 /** Requests that a script makes to get or send data. */
-const DATA_TYPES = ['fetch', 'xhr', 'eventsource'];
+export const DATA_TYPES = ['fetch', 'xhr', 'eventsource'];
+
+/** What a figure is left out for when the steps leave the page. */
+const LEFT_PAGE =
+	"How long the steps kept the browser busy was not measured, because a step opens another page, where the browser's count starts again.";
+
+/**
+ * A kind of request that every run of one commit makes more often than any run of the other.
+ *
+ * @typedef {object} OtherRequest
+ * @property {'loading' | 'using'} phase When the page makes it.
+ * @property {string} type What it is for, as the browser names it, such as `script` or `fetch`.
+ * @property {string} name Its path without a query, after its host when that is not this computer. The name of a file has no
+ *     hash of the build in it.
+ * @property {number} base How often a run of the base commit makes it.
+ * @property {number} head How often a run of the head commit makes it.
+ */
 
 /** Returns when the largest text or image was painted, or `NaN` for a page that painted none. */
 async function largestPaint(page) {
@@ -32,6 +51,20 @@ async function largestPaint(page) {
 	);
 
 	return ms ?? NaN;
+}
+
+/**
+ * Names a request so that the same one matches in every run, and without the query, which can hold a value. The path of a
+ * request for data stays as it is, because what looks like a hash there can be the number of a record.
+ */
+function nameRequest(request) {
+	const { hostname, pathname } = new URL(request.url());
+	const host = hostname === 'localhost' || hostname === '127.0.0.1' ? '' : hostname;
+
+	const type = request.resourceType();
+	const path = DATA_TYPES.includes(type) ? pathname : stableName(pathname);
+
+	return `${type} ${redact(`${host}${path}`).text}`;
 }
 
 /** Counts what a page asks for and receives from now on, over HTTP. */
@@ -58,6 +91,10 @@ function watchNetwork(page) {
 				calls: made.length,
 				dataCalls: made.filter((request) => DATA_TYPES.includes(request.resourceType())).length,
 				bytes: received.reduce((sum, bytes) => sum + bytes, 0),
+				names: made.map(nameRequest),
+				leavesPage: made.some(
+					(request) => request.isNavigationRequest() && request.frame() === page.mainFrame(),
+				),
 			};
 		},
 	};
@@ -80,7 +117,8 @@ async function follow(page, steps) {
 }
 
 /** Loads a page once, follows the steps, and returns what the browser reports. */
-async function samplePage(browser, origin, { path, steps, size = 'desktop', setup }, wanted) {
+async function samplePage(browser, origin, { path, steps, size = 'desktop', setup = {} }, wanted) {
+	const { store, ...scene } = setup;
 	const wants = (group) => wanted.includes(group);
 	const { page, close } = await openPage(browser, { ...openingOf(size), motion: wants('frames') });
 
@@ -100,34 +138,24 @@ async function samplePage(browser, origin, { path, steps, size = 'desktop', setu
 
 		const network = watchNetwork(page);
 
-		await visit(page, `${origin}${path}`);
+		await visit(page, `${origin}${path}`, { store });
 
 		const paint = await largestPaint(page);
 		const loading = (await read('TaskDuration')) * 1000;
 		const loaded = network.count;
 
-		if (setup) {
-			await putInPlace(page, setup);
-		}
+		await putInPlace(page, scene);
 
 		// What puts the scene in place is no part of loading the page or of using it.
 		const placed = { work: (await read('TaskDuration')) * 1000, calls: network.count };
-		// A value to store loads the page again, which is not a part of its use.
-		const used = steps.findIndex(({ action }) => action !== 'store');
-		const setUp = wants('frames') ? steps.slice(0, Math.max(0, used)) : [];
-		const rest = steps.slice(setUp.length);
-
-		await follow(page, setUp);
-
-		const use = () => follow(page, rest);
+		const use = () => follow(page, steps);
 		const played = wants('frames') ? await playFrames(page, read, use) : await use();
 
 		if (steps.length > 0) {
 			await settle(page);
 		}
 
-		const stepping = (await read('TaskDuration')) * 1000 - placed.work;
-
+		const work = (await read('TaskDuration')) * 1000 - placed.work;
 		const whileLoading = await network.between(0, loaded);
 		const whileStepping = await network.between(placed.calls, network.count);
 
@@ -139,17 +167,38 @@ async function samplePage(browser, origin, { path, steps, size = 'desktop', setu
 			...(wants('shift') && { shift: await layoutShift(page) }),
 			paint,
 			loading,
-			stepping,
+			stepping: whileStepping.leavesPage ? NaN : work,
 			loadingCalls: whileLoading.calls,
 			loadingData: whileLoading.dataCalls,
 			steppingCalls: whileStepping.calls,
 			steppingData: whileStepping.dataCalls,
 			steppingBytes: whileStepping.bytes,
 			memory: await read('JSHeapUsedSize'),
+			leavesPage: whileStepping.leavesPage,
+			requests: { loading: whileLoading.names, using: whileStepping.names },
 		};
 	} finally {
 		await close();
 	}
+}
+
+/** Lists the requests that every run of one commit makes more often than any run of the other. */
+function otherRequests(samples) {
+	return ['loading', 'using'].flatMap((phase) => {
+		const namesOf = ({ requests }) => requests[phase];
+		const names = new Set([...samples.base, ...samples.head].flatMap(namesOf));
+
+		return [...names]
+			.sort()
+			.map((named) => {
+				const [type, name] = named.split(' ', 2);
+				const countIn = (sample) => namesOf(sample).filter((each) => each === named).length;
+
+				return { phase, type, name, base: samples.base.map(countIn), head: samples.head.map(countIn) };
+			})
+			.filter(isClear)
+			.map(({ base, head, ...request }) => ({ ...request, base: median(base), head: median(head) }));
+	});
 }
 
 /** What every request figure counts. */
@@ -283,7 +332,8 @@ export const USE_FIGURES = ['frames', 'response'];
  * @param {{ path: string, steps: import('../browser/capture.mjs').Step[], size?: 'desktop' | 'mobile', figures?: string[], setups?: Record<'base' | 'head', import('../browser/scene-setup.mjs').Setup> }} target
  *     The page, what to do on it, its size, the groups of {@link PAGE_FIGURES} to measure, and what each commit's page
  *     starts from.
- * @returns {Promise<import('./series.mjs').Series[]>} One series per figure.
+ * @returns {Promise<{ series: import('./series.mjs').Series[], requests: OtherRequest[], notes: string[] }>} One series per
+ *     figure, the requests that only one commit makes or makes more often, and what was left out.
  * @throws {import('../core/cli-error.mjs').CliError} When a step fails, or does something else on base than on head.
  */
 export async function measurePage(browser, origins, target) {
@@ -311,15 +361,19 @@ export async function measurePage(browser, origins, target) {
 			!(ifAny && all.every((sample) => sample[key] === 0)),
 	);
 
-	return toSeries(
-		samples,
-		shown.map(({ key, name, unit, better, about }) => ({
-			key,
-			group: `The page \`${target.path}\``,
-			name,
-			unit,
-			better,
-			about,
-		})),
-	);
+	return {
+		series: toSeries(
+			samples,
+			shown.map(({ key, name, unit, better, about }) => ({
+				key,
+				group: `The page \`${target.path}\``,
+				name,
+				unit,
+				better,
+				about,
+			})),
+		),
+		requests: otherRequests(samples),
+		notes: wanted.includes('work') && all.some(({ leavesPage }) => leavesPage) ? [LEFT_PAGE] : [],
+	};
 }

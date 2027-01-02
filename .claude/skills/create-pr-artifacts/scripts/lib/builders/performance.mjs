@@ -8,12 +8,14 @@ import {
 	renderPerformance,
 	sizesDiffer,
 } from '../../render/performance/performance.mjs';
-import { VIEWPORTS, nameSize } from '../browser/capture.mjs';
+import { describeRequests } from '../../render/performance/requests.mjs';
+import { VIEWPORTS, describeStored, isStored, nameSize } from '../browser/capture.mjs';
 import { sayStep } from '../browser/say-step.mjs';
 import { describeSetup, nameThings, setupsOf } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { code } from '../core/text/code-span.mjs';
 import { cleanOutput } from '../core/text/guard.mjs';
-import { measurePage } from '../measure/measure-page.mjs';
+import { DATA_TYPES, measurePage } from '../measure/measure-page.mjs';
 import { REQUESTS_PER_RUN, measureCommand, measureRequest } from '../measure/measure-runs.mjs';
 import {
 	describeSystem,
@@ -23,6 +25,7 @@ import {
 	measurePageLoad,
 } from '../measure/measure-sizes.mjs';
 import { onCommit } from '../measure/series.mjs';
+import { limitsOf, requireNoLimit } from '../project/confine.mjs';
 import { SIDES, appDir, isolatedEnv, requireLocal, sideDir } from '../project/workspace.mjs';
 import { sizeOf } from '../pull-request/screen.mjs';
 import { inScene, pagesOf } from './live.mjs';
@@ -70,6 +73,47 @@ function serveBoth({ urlOf }, missed) {
 	});
 }
 
+/** Says of figures from two development servers what they are not. */
+const DEVELOPMENT_NOTE =
+	'A development server served the page on both commits. It sends files that are not built, so these sizes and times are not those of a visitor.';
+
+/**
+ * Requires that both commits are served in the same way, because a development server sends many files that are not built.
+ *
+ * @throws {CliError} When only one of them is. Its `isUnfair` says that nothing may be compared.
+ */
+function requireSameServer({ base, head }, { notes }) {
+	if (base.isDevelopment && head.isDevelopment) {
+		notes.push(DEVELOPMENT_NOTE);
+	} else if (base.isDevelopment || head.isDevelopment) {
+		const [first, second] = base.isDevelopment ? SIDES : SIDES.toReversed();
+
+		throw Object.assign(
+			new CliError(
+				`a development server serves the ${first} commit, and built files are served on the ${second} commit, so neither sizes nor times may be compared. Give "app" the \`build\` of the project and "serve":"<the folder of built files>", which serves them from the ${first} commit too`,
+			),
+			{ isUnfair: true },
+		);
+	}
+}
+
+/**
+ * Returns the requests that call for an artifact of their own: the page asks for more or for less in all, or for other data.
+ * A file that only got another name does not.
+ *
+ * @param {{ pageRequests?: import('../measure/measure-page.mjs').OtherRequest[] }} [measured] What a record keeps.
+ * @returns {string[]} Each request in words, none when nothing has to show them.
+ */
+export function describeOtherCalls({ pageRequests = [] } = {}) {
+	const change = (phase) =>
+		pageRequests.filter((request) => request.phase === phase).reduce((sum, { base, head }) => sum + head - base, 0);
+	const isTelling =
+		['loading', 'using'].some((phase) => change(phase) !== 0) ||
+		pageRequests.some(({ type }) => DATA_TYPES.includes(type));
+
+	return isTelling ? describeRequests(pageRequests) : [];
+}
+
 /** Measures what a page downloads, then what it costs in the browser, in the scene where there is one. */
 async function measureWebsite(live, origins, { path, steps = [], figures, size }, missed) {
 	const { browser, run } = live;
@@ -77,7 +121,12 @@ async function measureWebsite(live, origins, { path, steps = [], figures, size }
 	const load = await measureOrNote(missed, 'No page was measured', () =>
 		onBothSides((side) => onCommit(side, () => measurePageLoad(browser, origins[side], path, size))),
 	);
-	const pageRuns = load
+
+	if (load) {
+		requireSameServer(load, missed);
+	}
+
+	const used = load
 		? await measureOrNote(missed, 'What the page costs in the browser was not measured', async () => {
 				const { urlOf } = inScene(live);
 
@@ -93,9 +142,15 @@ async function measureWebsite(live, origins, { path, steps = [], figures, size }
 					},
 				);
 			})
-		: [];
+		: null;
 
-	return { pageLoad: load && { path, at: nameSize(VIEWPORTS[size]), ...load }, pageRuns: pageRuns ?? [] };
+	missed.notes.push(...(used?.notes ?? []));
+
+	return {
+		pageLoad: load && { path, at: nameSize(VIEWPORTS[size]), ...load },
+		pageRuns: used?.series ?? [],
+		pageRequests: used?.requests ?? [],
+	};
 }
 
 /** Shortens what a command printed and removes private values and this computer's folders. */
@@ -133,7 +188,9 @@ async function timeRequest(run, item, origins, mayContinue) {
 async function timeCommand(run, item, mayContinue) {
 	const { app, dir } = run;
 	const env = isolatedEnv(dir, app.env);
-	const sides = Object.fromEntries(SIDES.map((side) => [side, { cwd: appDir(run, side), env }]));
+	const limits = limitsOf(run);
+	const onFailure = (result) => requireNoLimit(code(item.command), result, run);
+	const sides = Object.fromEntries(SIDES.map((side) => [side, { cwd: appDir(run, side), env, limits, onFailure }]));
 
 	SIDES.forEach((side) => requireLocal(item.command, dir, side, app.dir));
 
@@ -205,7 +262,14 @@ const targetOf = ({ app, screen }, page) => ({
 
 /** Describes how the page was measured. */
 function describePage({ scene }, { path, steps = [], size, ...page }) {
-	const after = nameThings(steps, scene?.things)
+	const start = [scene && describeSetup(scene), describeStored(steps)]
+		.filter(Boolean)
+		.map((text) => ` ${text}`)
+		.join('');
+	const after = nameThings(
+		steps.filter((step) => !isStored(step)),
+		scene?.things,
+	)
 		.map((step) => ` ${sayStep(step, size === 'mobile')}.`)
 		.join('');
 
@@ -215,7 +279,7 @@ function describePage({ scene }, { path, steps = [], size, ...page }) {
 		target: path,
 		name: nameOfPage(path),
 		calls: `Everything that loading \`${path}\`${steps.length > 0 ? ' and the steps below run' : ' runs'} in the browser.`,
-		perRun: `Open \`${path}\` with an empty cache in a headless browser at ${nameSize(VIEWPORTS[size])}.${scene ? ` ${describeSetup(scene)}` : ''}${after}`,
+		perRun: `Open \`${path}\` with an empty cache in a headless browser at ${nameSize(VIEWPORTS[size])}.${start}${after}`,
 	};
 }
 
@@ -235,12 +299,13 @@ const nameOfPage = (path) => `The page \`${path}\``;
 
 /** Puts together what a page shows: the figures of the record, and what the form says about them. */
 function readMeasurement({ app, served, ...pr }, { files = [], page, timing = [] }, measured) {
-	const { built, pageLoad, pageRuns, pageSample, timings, machine, notes } = measured;
+	const { built, pageLoad, pageRuns, pageRequests, pageSample, timings, machine, notes } = measured;
 
 	return {
 		built,
 		pageLoad,
 		pageRuns,
+		pageRequests,
 		isAsked: Boolean(page?.figures) && pageRuns.length > 0,
 		timings: timings.flatMap(({ series }) => series),
 		methods: [
@@ -296,11 +361,14 @@ export async function measurePerformance(live, form) {
 	}
 
 	const website =
-		wantsPage && origins ? await measureWebsite(live, origins, target, missed) : { pageLoad: null, pageRuns: [] };
+		wantsPage && origins
+			? await measureWebsite(live, origins, target, missed)
+			: { pageLoad: null, pageRuns: [], pageRequests: [] };
 	const timings = await measureTimings(live, timing, origins, missed);
 	const tools = await describeTools([app.build, app.start, ...timing.map(({ command }) => command)], {
 		cwd: appDir(run, 'head'),
 		env: isolatedEnv(run.dir, app.env),
+		limits: limitsOf(run),
 	});
 	const browser = website.pageLoad ? [`headless Chromium ${live.browser.version()}`] : [];
 	// Sizes that stay the same say nothing beside any other figure.
@@ -309,6 +377,7 @@ export async function measurePerformance(live, form) {
 		built: orNothing(built),
 		pageLoad: orNothing(website.pageLoad),
 		pageRuns: website.pageRuns,
+		pageRequests: website.pageRequests,
 		pageSample: website.pageRuns.length > 0 ? sampleOf(run, target, website.pageRuns) : null,
 		timings,
 		machine: [describeSystem(app.kind === 'node'), ...tools, ...browser].join(', '),
@@ -330,6 +399,7 @@ export async function measurePerformance(live, form) {
 		measured,
 		summary: [
 			describeMeasurement(measurement),
+			...describeRequests(website.pageRequests),
 			...notes,
 			...items.flatMap(({ item, series }) => describeDoubt(item, series)),
 		].join('; '),

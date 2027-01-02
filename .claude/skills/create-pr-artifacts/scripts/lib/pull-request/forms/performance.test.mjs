@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { METHOD, NOTE, problemsOf } from '../../../test-support/forms.mjs';
+import { CONTEXT, METHOD, NOTE, problemsOf } from '../../../test-support/forms.mjs';
+import { Checker } from './checker.mjs';
+import { performance } from './performance.mjs';
 
 const { perRun: _, ...ASKED } = METHOD;
 
@@ -11,6 +13,30 @@ describe('the performance form', () => {
 		const timing = { name: 'Export', command: 'make export', ...METHOD, outputFiles: ['out/report.csv'] };
 
 		assert.deepEqual(await problemsWith(timing), []);
+	});
+
+	it('names what each text about the method stands under, as the page does', async () => {
+		const check = new Checker();
+		const page = { path: '/', input: 'One level.', synthetic: true, leavesOut: 'Sound.' };
+
+		await performance.check(
+			check,
+			{ note: NOTE, timing: [{ name: 'Menu', command: 'make menu', ...METHOD }], page },
+			'performance',
+			{ ...CONTEXT, behaviours: ['menu'] },
+		);
+
+		assert.deepEqual(
+			check.statements.filter(({ about }) => about).map(({ path, about }) => [path, about]),
+			[
+				['performance.timing[0].calls', 'Menu: Code that runs'],
+				['performance.timing[0].input', 'Menu: Data'],
+				['performance.timing[0].perRun', 'Menu: One run'],
+				['performance.timing[0].leavesOut', 'Menu: Not covered'],
+				['performance.page.input', 'Data'],
+				['performance.page.leavesOut', 'Not covered'],
+			],
+		);
 	});
 
 	it('refuses null in place of a list that may only be left out', async () => {

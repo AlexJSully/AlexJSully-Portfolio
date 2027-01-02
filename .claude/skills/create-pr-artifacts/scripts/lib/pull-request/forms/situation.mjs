@@ -59,6 +59,10 @@ export const SERVICE_RULES = [
 	`\`why\` says in up to ${MAX_WHY} characters how the form of the answers is known, with a source: the official docs of the service, or the code that reads them. \`answers\` say what it sends in that form, with synthetic values. \`call\` is a method, or \`*\`, and an address in which \`*\` stands for anything. It means the address with any query, unless it has a \`?\`, as in \`GET /v1/items?*page=2*\`. The first that fits is taken, at most \`times\` times: \`{"call":"GET /v1/items*","status":503,"times":2}\` fails twice. \`"drops":true\` closes the connection. \`build\` refuses an answer that no call got. Every answer takes the same short time, and no page shows how long a call takes, because that would be synthetic as well. \`afterMs\`, from ${LATE_MS.least} to ${LATE_MS.most}, is only for a caller that gives up on a slow answer. A situation can put its own \`answers\`, each with its \`service\`, before these.`,
 ];
 
+/** Says where the form of a service is, in the forms that seldom have one. */
+export const SERVICE_POINTER =
+	'What the project calls over HTTP and does not hold, such as a cloud store or an API of another company, is never called: a local stand-in answers for it. Only then add `services`, whose form `forms --only services` prints.';
+
 /** Says why a header cannot be sent, or returns `null` when it can. */
 function findHeaderProblem([name, value]) {
 	try {
@@ -222,10 +226,23 @@ export function checkPlay(check, item, path, { services, things = [], ways: know
  * @param {{ services?: unknown, fields?: string[] }} [form] The services, and the fields that only this form has.
  */
 function checkSituation(check, item, path, context, { services, fields = [] } = {}) {
-	check.keys(item, path, ['covers', 'control', 'title', ...WAYS, 'answers', ...fields]);
+	const { path: address, steps, ...known } = item;
+	const isUnnested = item.page === undefined && (address !== undefined || steps !== undefined);
+
+	if (isUnnested) {
+		check.add(
+			path,
+			'has the address and the steps of a page beside `title`; write them as "page":{"path":"/","steps":[]}',
+		);
+	}
+
+	check.keys(isUnnested ? known : item, path, ['covers', 'control', 'title', ...WAYS, 'answers', ...fields]);
 	check.prose(item.title, `${path}.title`, 90);
 	checkScope(check, item, path, context, 'a situation');
-	checkPlay(check, item, path, { services, things: context.things });
+	checkPlay(check, isUnnested ? { ...known, page: { path: address, steps } } : item, path, {
+		services,
+		things: context.things,
+	});
 }
 
 /**

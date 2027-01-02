@@ -89,9 +89,29 @@ export function targetOf(page, { selector }) {
 	return locate(page, selector).first();
 }
 
+/** Puts values in the local storage of the site that a page shows. */
+const writeValues = (page, values) =>
+	page.evaluate((entries) => entries.forEach(([key, text]) => localStorage.setItem(key, text)), values);
+
+/**
+ * Puts values in a site's local storage through an empty page beside this one, so that this one loads once and already
+ * starts with them.
+ */
+async function storeBefore(page, origin, values) {
+	const beside = await page.context().newPage();
+
+	try {
+		await beside.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+		await beside.goto(origin);
+		await writeValues(beside, values);
+	} finally {
+		await beside.close();
+	}
+}
+
 /** Puts values in the page's local storage and loads the page again, so that its scripts start with them. */
 async function storeValues(page, values) {
-	await page.evaluate((entries) => entries.forEach(([key, text]) => localStorage.setItem(key, text)), values);
+	await writeValues(page, values);
 	await page.reload({ waitUntil: 'load' });
 	await settle(page);
 }
@@ -385,14 +405,22 @@ export function describeTyped(steps) {
  *
  * @param {import('playwright-core').Page} page The page.
  * @param {string} url Address on localhost.
- * @param {import('./scene-setup.mjs').Setup} [setup] The scene to put in place once it has loaded.
+ * @param {import('./scene-setup.mjs').Setup} [setup] The scene to put in place once it has loaded. Its stored values are
+ *     there before it loads.
  * @returns {Promise<number>} Status of the answer.
  * @throws {CliError} When it does not load, or cannot be put into the scene.
  */
 export async function visit(page, url, setup) {
 	page.setDefaultTimeout(STEP_TIMEOUT_MS);
 
+	const { store: stored = {}, ...scene } = setup ?? {};
+	const values = Object.entries(stored);
+
 	try {
+		if (values.length > 0) {
+			await storeBefore(page, new URL(url).origin, values);
+		}
+
 		const options = { waitUntil: 'load', timeout: LOAD_LIMIT_MS };
 		// The browser stays on a page, and returns no answer, when only the part after the hash differs.
 		const response = (await page.goto(url, options)) ?? (await page.reload(options));
@@ -400,7 +428,7 @@ export async function visit(page, url, setup) {
 		await settle(page);
 
 		if (setup) {
-			await putInPlace(page, setup);
+			await putInPlace(page, scene);
 		}
 
 		return response.status();
@@ -414,7 +442,7 @@ export async function visit(page, url, setup) {
 }
 
 /**
- * Puts a loaded page into a scene, with the values that its scripts start from.
+ * Puts a loaded page into a scene. Values that its scripts start from make it load again.
  *
  * @param {import('playwright-core').Page} page The page.
  * @param {import('./scene-setup.mjs').Setup} setup The scene.

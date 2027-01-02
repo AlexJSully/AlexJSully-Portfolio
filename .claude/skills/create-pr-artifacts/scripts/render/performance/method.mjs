@@ -9,6 +9,14 @@ import { formatBytes, sayPair } from './figures.mjs';
 /** What only a shell understands, so that a command holding it has to go through one: a variable set first, or a character. */
 const SHELL_SYNTAX = /^\s*\w+=|[;&|<>$`'"*?()]/;
 
+/** What stands beside each text that says how a measurement was made. */
+export const METHOD_LABELS = {
+	calls: 'Code that runs',
+	input: 'Data',
+	perRun: 'One run',
+	leavesOut: 'Not covered',
+};
+
 /** Style of what each measurement ran. */
 export const METHOD_STYLE = `
 .method{margin-bottom:16px}
@@ -82,9 +90,9 @@ function termsOf(pr, { perRun, leavesOut, control, inputFiles, runs }) {
 	return [
 		...(control ? [['Why it is here', inlineCode(control)]] : []),
 		...(inputFiles.length > 0 ? [['Input files', renderInputFiles(pr, inputFiles)]] : []),
-		['One run', inlineCode(perRun)],
+		[METHOD_LABELS.perRun, inlineCode(perRun)],
 		['Sample size', `${sample}, after one uncounted run of each`],
-		['Not covered', inlineCode(leavesOut)],
+		[METHOD_LABELS.leavesOut, inlineCode(leavesOut)],
 	];
 }
 
@@ -92,8 +100,8 @@ function termsOf(pr, { perRun, leavesOut, control, inputFiles, runs }) {
 function renderPath({ name, input, calls }, runs) {
 	const figures = runs.filter(({ group }) => group === name).map((figure) => figure.name);
 	const steps = [
-		['Data', input],
-		['Code that runs', calls],
+		[METHOD_LABELS.input, input],
+		[METHOD_LABELS.calls, calls],
 		['Measured', new Intl.ListFormat('en-CA').format(figures)],
 	];
 

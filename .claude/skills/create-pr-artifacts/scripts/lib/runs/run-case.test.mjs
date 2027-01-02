@@ -210,6 +210,33 @@ describe('playing a situation', () => {
 		assert.equal(head[0].failed, undefined);
 	});
 
+	it('counts the files of a page once when it starts from a stored value', async () => {
+		const page = {
+			path: '/stored.html',
+			steps: [{ action: 'store', value: 'seen=yes' }],
+			loads: ['script'],
+		};
+
+		for (const side of ['base', 'head']) {
+			writeFileSync(
+				join(example.live.run.dir, side, 'stored.html'),
+				'<title>x</title><p></p><script src="stored.js"></script>',
+			);
+			writeFileSync(
+				join(example.live.run.dir, side, 'stored.js'),
+				'document.querySelector("p").textContent = localStorage.seen;',
+			);
+		}
+
+		const { head } = await runCase(liveWith(), { title: 'x', page });
+
+		assert.equal(head[0].text, 'yes');
+		assert.deepEqual(
+			head[0].calls.map(({ path }) => path),
+			['/stored.js'],
+		);
+	});
+
 	it('refuses what can be about a real person before any message repeats it, also in a field of a page', async () => {
 		const refusal = (where) => (error) => {
 			assert.match(error.message, where);

@@ -50,6 +50,13 @@ const KINDS = [
 	['config', /\.(?:json|ya?ml|toml|ini|cfg|conf|properties|xml)$/],
 ];
 
+/** How a file that says how a project is built can be named. */
+const BUILD_FILE =
+	/(?:^|\/)(?:(?:vite|webpack|rollup|rolldown|esbuild|rspack|rsbuild|parcel|turbo|next|nuxt|astro|svelte|angular|babel|metro|gulpfile|Gruntfile|tsup|craco)(?:\.[\w-]+)*\.(?:[cm]?[jt]s|json)|Makefile|CMakeLists\.txt|meson\.build|BUILD(?:\.bazel)?|WORKSPACE|build\.gradle(?:\.kts)?|pom\.xml|setup\.py|build\.rs|build\.sbt|Rakefile|\w+\.(?:csproj|fsproj|sln))$/;
+
+/** From how many changed code files on a change is large enough to alter how the parts fit together. */
+const MANY_FILES = 15;
+
 /** Artifacts that cannot be made without running the pull request's code. */
 export const NEEDS_CODE = ['visual-diff', 'performance', 'network', 'bug-fix', 'demo'];
 
@@ -125,6 +132,44 @@ const kindInside = (path) => kindOf(path.replace(/(^|\/)\.(?=[^/]+\/)/g, '$1'));
 /** Returns whether a file holds something that a person can use, run or see. */
 const isUsable = (path) => ['source', 'ui', 'infrastructure'].includes(kindInside(path));
 
+/** Returns the names that the lines of one sign begin with in the patch of a manifest, without versions. */
+const namesIn = (patch, sign) =>
+	new Set(
+		patch
+			.split('\n')
+			.filter((line) => line.startsWith(sign) && !line.startsWith(sign.repeat(3)))
+			.flatMap((line) => /[@\p{L}][\w@./-]*/u.exec(line.slice(1))?.[0] ?? []),
+	);
+
+/** Returns whether a manifest names something that it did not before, or no longer does, so more than a version changes. */
+function changesPackages({ patch = '' }) {
+	const [added, removed] = ['+', '-'].map((sign) => namesIn(patch, sign));
+
+	return added.symmetricDifference(removed).size > 0;
+}
+
+/**
+ * Says why a change can hardly leave the architecture as it was, so that a reason to leave that artifact out has to be proved.
+ *
+ * @param {import('./github.mjs').ChangedFile[]} files The changed files.
+ * @returns {string | null} The reason, or `null` for a change that is not of that kind.
+ */
+export function describeRebuild(files) {
+	const built = files.filter(({ path, status }) => BUILD_FILE.test(path) && ['added', 'removed'].includes(status));
+	const packages = files.filter((file) => kindOf(file.path) === 'manifest' && changesPackages(file));
+	const written = files.filter(({ path }) => ['source', 'ui'].includes(kindOf(path)));
+
+	if (built.length > 0) {
+		return `the way the project is built changes in ${nameSome(built)}`;
+	}
+
+	if (packages.length > 0) {
+		return `${nameSome(packages)} names other packages or scripts than before`;
+	}
+
+	return written.length >= MANY_FILES ? `${written.length} code files change` : null;
+}
+
 /**
  * Whether one artifact could apply, and why.
  *
@@ -170,12 +215,18 @@ const ON_REQUEST = {
  * @param {Record<string, Verdict>} verdicts What the files say.
  * @param {{ publicChanges?: string[], calls?: string[], fixes?: string } | null} [change] The change, as the
  *     data file describes it.
+ * @param {string[]} [measuredCalls] The requests that a measurement found to differ, which call for `network` by themselves.
  * @returns {Record<string, Verdict>} The verdicts.
  */
-export function settle(verdicts, change) {
+export function settle(verdicts, change, measuredCalls = []) {
 	return Object.fromEntries(
 		Object.entries(verdicts).map(([name, found]) => {
 			const { field, without } = ON_REQUEST[name] ?? {};
+
+			if (name === 'network' && measuredCalls.length > 0 && !found.ruledOut && !found.asked) {
+				return [name, verdict(true, 'the measurement of the page found other requests after the change')];
+			}
+
 			const isUncalled = field && found.applies && !found.asked && !change?.[field]?.length;
 
 			return [name, isUncalled ? verdict(false, without) : found];

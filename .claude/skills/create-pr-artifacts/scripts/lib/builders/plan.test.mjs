@@ -7,6 +7,7 @@ import { APP } from '../../test-support/example-site.mjs';
 import { ARCHITECTURE, GOOD } from '../../test-support/forms.mjs';
 import { PULL, SOURCES } from '../../test-support/pull-request.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { canConfine } from '../project/confine.mjs';
 import { planArtifacts } from './plan.mjs';
 
 const ICON = 'data:image/png;base64,AAAA';
@@ -21,6 +22,7 @@ before(() => {
 		...PULL,
 		dir: mkdtempSync(join(tmpdir(), 'plan-')),
 		app: APP,
+		unconfined: !canConfine(),
 		added: [{ path: 'fixture.json', text: '{}' }],
 		files: [],
 		homepage: 'https://app.example.com/start',
@@ -127,9 +129,9 @@ describe('planArtifacts', () => {
 	});
 
 	it('names each other tool that a command of the form or of the application uses, and none that a text names', async () => {
-		const tools = join(settings.dir, 'tools');
+		const tools = join(settings.dir, 'home', 'tools');
 
-		mkdirSync(tools);
+		mkdirSync(tools, { recursive: true });
 
 		for (const [name, version] of Object.entries({ go: '1.2.3', ruby: '3.4.5', php: '8.4.1' })) {
 			writeFileSync(join(tools, name), `#!/bin/sh\necho ${name} ${version}\n`, { mode: 0o755 });

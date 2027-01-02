@@ -1,6 +1,7 @@
 // The data file that a model fills in: its blank form, its rules, and the check that reports every mistake at once.
 import { ASKED } from '../../render/page/origin.mjs';
 import { privateValueProblems } from '../core/text/guard.mjs';
+import { withoutMarkers } from '../core/text/markers.mjs';
 import { textsIn } from '../core/text/private-data.mjs';
 import { openDocs } from '../project/docs.mjs';
 import { architecture, dataFlow } from './forms/architecture.mjs';
@@ -11,10 +12,12 @@ import { numbersInCode } from './forms/claims.mjs';
 import { codeTour } from './forms/code-tour.mjs';
 import { contract } from './forms/contract.mjs';
 import { demo } from './forms/demo.mjs';
+import { DATA_EXAMPLE, EXAMPLES } from './forms/examples.mjs';
 import { network } from './forms/network.mjs';
 import { performance } from './forms/performance.mjs';
 import { filesOf } from './forms/recorded.mjs';
 import { scene, setupOf, thingsOf } from './forms/scene.mjs';
+import { BLANK_SERVICE, SERVICE_RULES } from './forms/situation.mjs';
 import { sources } from './forms/sources.mjs';
 import { terms } from './forms/terms.mjs';
 import { visualDiff } from './forms/visual-diff.mjs';
@@ -54,73 +57,80 @@ const filesIn = (data) =>
 		),
 	}).map(([path, files]) => [path, listOf(files)]);
 
-/** The most characters of the reason for an artifact. */
+/** The most characters of the reason for an artifact, and of the reason to leave one out. */
 const MAX_CHOSEN = 160;
+const MAX_SKIP = 200;
 
 /** What holds for every artifact. */
 const SHARED_RULES = [
 	COVERS_RULE,
 	`\`chosen\` says in one sentence of up to ${MAX_CHOSEN} characters why this kind of artifact helps to review this change: what it shows that the list of changed files does not. The page shows it beside its name, and \`audit\` compares it with \`change\`, so take every fact in it from there. Write "${ASKED}" when the user asked for this artifact by name.`,
 	...sources.rules,
-	'Data that a page shows, or that is used to make it, is synthetic: records, answers of services, saved state, typed text, and the input of a demo or a measurement. Never use data of a real person, account, organization or system, from any source. Read the official specification, the schema and the tests until you know what a valid record needs and when the changed rule applies to it. Then write new records of that form with plainly fictional names, and reserved values such as `example.com` and 555-0100. When in doubt about a value, write a new one.',
-	'The code, tests, docs and settings of the project may be shown as they are.',
+	'Data that a page shows, or that is used to make it, is synthetic: records, answers of services, saved state, typed text, and the input of a demo or a measurement. Never use data of a real person, account, organization or system, from any source. Read the official specification, the schema and the tests until you know what a valid record needs and when the changed rule applies to it. Then write new records of that form with plainly fictional names, and reserved values such as `example.com` and 555-0100. When in doubt about a value, write a new one. The code, tests, docs and settings of the project may be shown as they are.',
 	'What came out is never typed. A script runs the code of both commits and writes it down.',
-	...terms.rules,
-	'`madeWith` is printed at the end of every artifact, so that readers know what wrote it. `model` is the name and version of the AI model you are, and `tool` is the agent or editor you run in. Take both only from your instructions or your host, never from a guess or from these rules, and write "unknown" for a model that nothing names. `effort` is your thinking or reasoning effort. Leave out `tool` or `effort` when you do not know it. In Claude Code the script reads the effort itself, and that value replaces yours.',
 	'No text states a measured value, because only a script puts a figure on a page. Never write a comparison such as "3 times faster" or "40% less". Name an amount, such as "150 ms" or "5 MB", only when the changed code sets it and the source of the sentence holds it.',
-	'Unless a rule below says otherwise, a title has up to 90 characters, and a summary, detail or note up to 400.',
-	'A `summary` begins with what someone who uses the project gets now, in their words, before it names any part inside the project.',
+	'Write for a reviewer who has not seen the change: short sentences, plain words, and facts that the diff proves. Unless a rule of its form says otherwise, a title has up to 90 characters, and a summary, detail or note up to 400. A `summary` begins with what someone who uses the project gets now, in their words, before it names any part inside the project.',
+	'`madeWith` is printed at the end of every artifact, so that readers know what wrote it. `model` is the name and version of the AI model you are, and `tool` is the agent or editor you run in. Take both only from your instructions or your host, never from a guess or from these rules, and write "unknown" for a model that nothing names. `effort` is your thinking or reasoning effort. Leave out `tool` or `effort` when you do not know it. In Claude Code the script reads the effort itself, and that value replaces yours.',
 ];
 
 /** Names of the artifacts. */
 export const ARTIFACTS = Object.keys(FORMS);
 
-/**
- * Returns what the forms do not show, such as how much each may hold, for the artifacts that apply.
- *
- * @param {string[]} names Artifacts to include.
- * @param {{ hasPages?: boolean, changesData?: boolean }} [options] Whether the project serves pages that an artifact can
- *     open, and whether the change alters data, whose way the architecture then shows.
- * @returns {string[]} The rules, each once.
- */
-export function rulesFor(names, { hasPages = false, changesData = false } = {}) {
-	const shown = hasPages && names.some((name) => OPENS_PAGES.includes(name)) ? scene.rules : [];
-	const rules = ARTIFACTS.filter((name) => names.includes(name)).flatMap((name) => [
-		...FORMS[name].rules,
-		...(name === 'architecture' && changesData ? dataFlow.rules : []),
-	]);
+/** The question of a reader that each artifact answers. */
+export const ANSWERS = {
+	'visual-diff': 'What looks different?',
+	'code-tour': 'Which lines do I read, in which order, and what can go wrong?',
+	architecture: 'How do the parts, the rules and the data fit together, before and after?',
+	contract: 'What do people who use this project have to change in their own?',
+	performance: 'Does it cost more or less time, memory, or bytes?',
+	network: 'Which calls are made, in which order, and what follows a failure?',
+	'bug-fix': 'What went wrong, and what happens now in the same situation?',
+	demo: 'How do I use it, what does it do, and what do I get?',
+};
 
-	return [...new Set([...SHARED_RULES, ...shown, ...rules])];
+/** The form of the data of an architecture, which is filled in beside it. */
+export const DATA_PART = 'architecture.data';
+
+/** What the artifacts share, and is printed only for the few that need it. */
+const SHARED_PARTS = {
+	change: { form: change.form, rules: change.rules },
+	terms: { form: terms.form, rules: terms.rules },
+	scene: { form: scene.form, rules: scene.rules },
+	services: { form: [BLANK_SERVICE], rules: SERVICE_RULES },
+};
+
+/** Names of what {@link formOf} knows. */
+export const PARTS = [...Object.keys(SHARED_PARTS), ...ARTIFACTS, DATA_PART];
+
+/** The blank form of what every artifact needs, and what holds for all of them. */
+export const SHARED = {
+	form: { madeWith: { model: '', tool: '', effort: '' }, sources: sources.form },
+	rules: SHARED_RULES,
+};
+
+/**
+ * Returns one form, with what it does not show and a filled-in example.
+ *
+ * @param {string} name One of {@link PARTS}.
+ * @returns {{ form: object, rules: string[], example?: object }} The form. The example is of a made-up change.
+ */
+export function formOf(name) {
+	if (Object.hasOwn(SHARED_PARTS, name)) {
+		return SHARED_PARTS[name];
+	}
+
+	return name === DATA_PART
+		? { form: dataFlow.form, rules: dataFlow.rules, example: DATA_EXAMPLE }
+		: { form: { chosen: '', ...FORMS[name].form }, rules: FORMS[name].rules, example: EXAMPLES[name] };
 }
 
 /**
- * Returns the blank data file for the artifacts that apply.
+ * Returns whether an artifact can open a page, which a scene puts into one state.
  *
- * @param {string[]} names Artifacts to include.
- * @param {{ hasPages?: boolean, changesData?: boolean }} [options] Whether the project serves pages that an artifact can
- *     open, and whether the change alters data, whose way the architecture then shows.
- * @returns {Record<string, object>} The forms.
+ * @param {string} name The artifact.
+ * @returns {boolean} Whether it can.
  */
-export function blankForms(names, { hasPages = false, changesData = false } = {}) {
-	const shown = hasPages && names.some((name) => OPENS_PAGES.includes(name)) ? { scene: scene.form } : {};
-	const followed = {
-		...architecture.form,
-		walk: architecture.form.walk.map((step) => ({ ...step, dataStep: 1 })),
-		data: dataFlow.form,
-	};
-	const forms = ARTIFACTS.filter((name) => names.includes(name)).map((name) => [
-		name,
-		{ chosen: '', ...(name === 'architecture' && changesData ? followed : FORMS[name].form) },
-	]);
-
-	return {
-		madeWith: { model: '', tool: '', effort: '' },
-		sources: sources.form,
-		terms: terms.form,
-		...shown,
-		...Object.fromEntries(forms),
-	};
-}
+export const canOpenPage = (name) => OPENS_PAGES.includes(name);
 
 /**
  * Returns the files that the data adds to both commits before they are built.
@@ -173,11 +183,35 @@ function checkChosen(check, chosen, name, { purpose, usedBy, behaviours }) {
 	}
 }
 
+/** Checks the reason to leave out an artifact. It is proved like any other text where `need` says why it has to be. */
+function checkSkip(check, skip, name, need) {
+	const path = `${name}.skip`;
+	const isMarked = typeof skip === 'string' && withoutMarkers(skip) !== skip;
+
+	if (need && !isMarked && check.text(skip, path, MAX_SKIP)) {
+		check.add(path, `needs the mark of a source, because ${need}`);
+	} else if (isMarked) {
+		check.statement(skip, path, MAX_SKIP);
+	} else if (!need) {
+		check.text(skip, path, MAX_SKIP);
+	}
+}
+
 /** Checks a replacement for the detected way to run the application. */
 function checkApp(check, app) {
-	const fields = ['kind', 'dir', 'installDir', 'install', 'build', 'start', 'outputDir', 'path', 'env'];
-
-	check.keys(app, 'app', fields);
+	check.keys(app, 'app', [
+		'kind',
+		'dir',
+		'installDir',
+		'install',
+		'build',
+		'start',
+		'serve',
+		'singlePage',
+		'outputDir',
+		'path',
+		'env',
+	]);
 
 	if (app.kind !== undefined && !['node', 'static'].includes(app.kind)) {
 		check.add('app.kind', 'must be node for a project with commands, or static for plain files');
@@ -187,6 +221,18 @@ function checkApp(check, app) {
 		if (app[field] && !isInside(app[field])) {
 			check.add(`app.${field}`, 'must be a folder inside the repository');
 		}
+	}
+
+	if (app.serve !== undefined && !(app.serve === '' || isInside(app.serve))) {
+		check.add('app.serve', 'must be a folder inside `dir`, or "" for `dir` itself');
+	}
+
+	if (app.serve !== undefined && app.start) {
+		check.add('app.serve', 'serves the page by itself, so leave out `start`');
+	}
+
+	if (app.singlePage !== undefined && (typeof app.singlePage !== 'boolean' || app.serve === undefined)) {
+		check.add('app.singlePage', 'must be true or false, beside `serve`');
 	}
 
 	for (const field of ['install', 'build', 'start']) {
@@ -228,13 +274,14 @@ export function validateChange(data, context) {
  * @param {object} pullRequest
  * @param {string[]} pullRequest.applies Artifacts that need a form or a reason to skip.
  * @param {string[]} pullRequest.ruledOut Artifacts that the user does not want.
+ * @param {Record<string, string>} [pullRequest.needed] Why the reason to skip some artifacts needs a source, by their names.
  * @param {Record<string, any>} pullRequest.pull The run, with what people wrote about the pull request and its files.
  * @param {import('../project/commits.mjs').Commits} pullRequest.commits The two commits.
  * @param {ReturnType<typeof openDocs>} [pullRequest.docs] Reads a page of documentation.
  * @returns {Promise<{ problems: string[], proofs: import('./proofs/proofs.mjs').Proofs | null }>} Every problem, each
  *     starting with the path of the value, and empty when the data is usable. The proofs are complete only then.
  */
-export async function checkData(filledIn, { applies, ruledOut, pull, commits, docs = openDocs(pull) }) {
+export async function checkData(filledIn, { applies, ruledOut, needed = {}, pull, commits, docs = openDocs(pull) }) {
 	const { files } = pull;
 	const check = new Checker(numbersInCode(files));
 	const context = { files, getFile: commits.getFile };
@@ -282,12 +329,17 @@ export async function checkData(filledIn, { applies, ruledOut, pull, commits, do
 			check.add(name, 'was ruled out by the user; leave it out');
 		} else if (!form) {
 			if (applies.includes(name)) {
-				check.add(name, 'is missing; fill in its form, or write {"skip": "the reason"}');
+				check.add(
+					name,
+					needed[name]
+						? `is missing, and ${needed[name]}; fill in its form, or write {"skip": "the reason"} with the mark of its source`
+						: 'is missing; fill in its form, or write {"skip": "the reason"}',
+				);
 			}
 		} else if (typeof form !== 'object' || Array.isArray(form)) {
 			check.add(name, 'must be its form, or {"skip": "the reason"}');
 		} else if ('skip' in form) {
-			check.text(form.skip, `${name}.skip`, 200);
+			checkSkip(check, form.skip, name, needed[name]);
 		} else {
 			const { chosen, ...own } = form;
 

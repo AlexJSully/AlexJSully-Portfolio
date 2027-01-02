@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { openTestBrowser } from '../../test-support/browser.mjs';
 import {
 	DATA,
 	GRAPH,
@@ -16,6 +17,7 @@ import { RECORDED, SERVICE, STAGE } from '../../test-support/forms.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
 import { UNWATCHED } from '../core/processes/memory.mjs';
 import { loadRun } from '../core/run-state.mjs';
+import { serveSide } from '../project/workspace.mjs';
 import { sumOf } from '../records/record.mjs';
 
 /** How data goes, with what it is at each place. */
@@ -277,6 +279,43 @@ describe('build', () => {
 		assert.equal(results.network.status, 'draft');
 	});
 
+	it('stops for requests that a measurement found to differ until something shows them, and builds the rest once', async () => {
+		for (const [side, more] of [
+			['base', ''],
+			['head', '<script src="more.js"></script>'],
+		]) {
+			mkdirSync(join(run.dir, side), { recursive: true });
+			writeFileSync(join(run.dir, side, 'index.html'), `<h1>Hello</h1>${more}`);
+			writeFileSync(join(run.dir, side, 'more.js'), '1');
+		}
+
+		run.trusted = true;
+		run.app = { ...NODE_APP, kind: 'static' };
+		run.verdicts = Object.fromEntries(
+			['performance', 'network'].map((name) => [name, { applies: true, reason: 'x' }]),
+		);
+
+		const { madeWith, sources } = DATA;
+		const change = { ...DATA.change, calls: [] };
+		const page = { path: '/', input: 'Nothing.', leavesOut: 'The rest.', covers: ['menu'], synthetic: null };
+		const data = { madeWith, change, sources, performance: { chosen: 'asked', note: 'x[^parser]', page } };
+		const services = { ...RUNNING, openBrowser: openTestBrowser, serveSide };
+		const attempt = (network) => buildWith(run, network ? { ...data, network } : data, services);
+		const asksForNetwork = ({ message, exitCode }) =>
+			exitCode === EXIT.invalidData && /network/.test(message) && /found other requests/.test(message);
+
+		await assert.rejects(
+			attempt(),
+			(error) => asksForNetwork(error) && /script \/more\.js, 0 before/.test(error.message),
+		);
+		await assert.rejects(attempt({ skip: 'It is one file.' }), asksForNetwork);
+
+		const results = await attempt({ skip: 'It loads the parser.[^parser]' });
+
+		assert.equal(results.performance.reused, true);
+		assert.equal(results.network.reason, 'It loads the parser.');
+	});
+
 	it('lists every mistake of the data file and builds nothing', async () => {
 		await assert.rejects(
 			buildWith(run, { ...DATA, 'code-tour': { ...DATA['code-tour'], summary: '', stops: [] } }),
@@ -388,8 +427,8 @@ describe('build', () => {
 	it('draws a page again without measuring it when only a statement is corrected', async () => {
 		for (const side of ['base', 'head']) {
 			mkdirSync(join(run.dir, side), { recursive: true });
-			// The count is outside both commits, whose files are put back after every run.
-			writeFileSync(join(run.dir, side, 'a.cjs'), "require('node:fs').appendFileSync('../runs', 'x');");
+			// The count is outside both commits, whose files are put back after every run, and where a command may write.
+			writeFileSync(join(run.dir, side, 'a.cjs'), "require('node:fs').appendFileSync('../home/runs', 'x');");
 		}
 
 		run.trusted = true;
@@ -416,7 +455,7 @@ describe('build', () => {
 				},
 				services,
 			);
-		const runs = () => readFileSync(join(run.dir, 'runs'), 'utf8').length;
+		const runs = () => readFileSync(join(run.dir, 'home', 'runs'), 'utf8').length;
 
 		const first = (await withNote('Adds a parser.[^parser]')).performance;
 

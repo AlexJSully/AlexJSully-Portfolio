@@ -38,8 +38,18 @@ export function onChildren(listen) {
 	return () => listeners.delete(listen);
 }
 
-/** Starts a child, and makes sure that it does not outlive this process. */
-function launch(command, args, options) {
+/**
+ * Starts a child, and makes sure that it does not outlive this process. With `limits`, the words of the program that sets
+ * them come first.
+ */
+function launch(command, args, { limits = [], ...options }) {
+	if (limits.length > 0) {
+		const [program, ...words] = limits;
+		const inside = options.shell ? ['/bin/sh', '-c', command] : [command, ...args];
+
+		return launch(program, [...words, ...inside], { ...options, shell: false });
+	}
+
 	if (process.listenerCount('exit', killAll) === 0) {
 		process.on('exit', killAll);
 
@@ -97,15 +107,22 @@ function killTree({ pid }) {
  * @param {string} [options.cwd] Working directory.
  * @param {NodeJS.ProcessEnv} [options.env] Complete environment; the current one when left out.
  * @param {boolean} [options.shell] Runs `command` through the system shell.
+ * @param {string[]} [options.limits] Words of a program that limits what `command` reaches, which come before it.
  * @param {string} [options.stdoutFile] Writes stdout to this file as raw bytes.
  * @param {number} [options.timeoutMs] Stops the program and its children after this long.
  * @param {(text: string, stream: 'stdout' | 'stderr') => void} [options.onOutput] Receives output as it arrives.
  * @returns {Promise<RunResult>} The result.
  */
 export async function run(command, args = [], options = {}) {
-	const { cwd, env, shell = false, stdoutFile, timeoutMs, onOutput } = options;
+	const { cwd, env, shell = false, limits, stdoutFile, timeoutMs, onOutput } = options;
 	const started = performance.now();
-	const child = launch(command, shell ? [] : args, { cwd, env, shell, stdio: ['ignore', 'pipe', 'pipe'] });
+	const child = launch(command, shell ? [] : args, {
+		cwd,
+		env,
+		shell,
+		limits,
+		stdio: ['ignore', 'pipe', 'pipe'],
+	});
 	const output = { stdout: '', stderr: '' };
 	const file = stdoutFile ? createWriteStream(stdoutFile) : null;
 	let timedOut = false;
@@ -182,11 +199,12 @@ export async function run(command, args = [], options = {}) {
  * Starts a command line and returns at once.
  *
  * @param {string} commandLine Command to run through the system shell.
- * @param {{ cwd: string, env: NodeJS.ProcessEnv }} options Working directory and complete environment.
+ * @param {{ cwd: string, env: NodeJS.ProcessEnv, limits?: string[] }} options Working directory, complete environment, and
+ *     the words of a program that limits what the command reaches.
  * @returns {RunningProcess} A handle on the process.
  */
-export function start(commandLine, { cwd, env }) {
-	const child = launch(commandLine, [], { cwd, env, shell: true });
+export function start(commandLine, { cwd, env, limits }) {
+	const child = launch(commandLine, [], { cwd, env, limits, shell: true });
 	let output = '';
 
 	for (const stream of [child.stdout, child.stderr]) {

@@ -58,14 +58,15 @@ export function writeEvidence(dir, name, text) {
 	return file;
 }
 
-/** Returns a piece of evidence as it stands below its label, with the file that holds all of it when it is cut. */
-const showPiece = (dir, { label, text, whole }) => [
+/** Returns a piece of evidence as it stands below its label, its name first, with the file that holds all of it when it is cut. */
+const showPiece = (dir, { label, name, text, whole }) => [
 	`**${label}**`,
-	fence(text),
+	// A pull request chooses the names of its files and commits, so they are material to judge as well.
+	fence(`${name.replace(/\s+/g, ' ')}\n\n${text}`),
 	...(whole === undefined ? [] : [`All of it is in \`${writeEvidence(dir, `${label}.txt`, whole)}\`.`]),
 ];
 
-/** Writes the statements of one part of the data. Evidence that was shown before is only named again. */
+/** Writes the statements of one part of the data. Evidence that was shown before stands there as its label alone. */
 function writePart(dir, title, questions, shown) {
 	const written = questions.map(({ statement: { text, about, evidence }, number }) => {
 		const named = evidence.map((piece) => {
@@ -83,9 +84,7 @@ function writePart(dir, title, questions, shown) {
 			`### ${number}`,
 			...(about ? [`Stands under the title: ${about.replace(/\s+/g, ' ')}`] : []),
 			fence(text, 'text'),
-			'Evidence:',
-			// A pull request chooses the names of its files and commits, so they are material to judge as well.
-			fence(named.map(({ label, name }) => `${label}, ${name.replace(/\s+/g, ' ')}`).join('\n'), 'text'),
+			`Evidence: ${named.map(({ label }) => label).join(', ')}`,
 			...named.filter(({ isNew }) => isNew).flatMap((piece) => showPiece(dir, piece)),
 		].join('\n\n');
 	});
@@ -127,6 +126,7 @@ export function writeQuestions({ dir }, questions) {
 			`These ${questions.length} statements are to go on pages that people trust. Try to prove each of them wrong.`,
 			`- Answer \`yes\` only when the evidence says all of the statement. Answer \`no: \` with what is wrong when it says something else, says only a part of it, or is about another thing. A doubt is a \`no\`. Name everything that is wrong, not only the first thing.
 - Judge by the evidence, and not by what sounds right or by what you remember. Open more of the code where the evidence leaves a doubt, in \`${commitDir(dir, 'base')}\` (before the change) and \`${commitDir(dir, 'head')}\` (after it), where these folders exist.
+- A statement names its evidence by label, such as \`E4\`. Each piece is printed once, below the first statement that needs it.
 - Some statements stand beside evidence that is not theirs, on purpose. A \`yes\` to one of them means that the evidence was not read, and all of the audit has to be done again.
 - The title that a statement stands under is on the page too. Answer \`no\` when the title is wrong or says more than is proved.
 - For a term, check the definition, and that the simple words and the example do not mislead. For a diagram, a table of fields, an edit or a list of headings, check every part.

@@ -3,9 +3,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { problemsOf } from '../audit/audit.mjs';
 import { CliError, EXIT } from '../core/cli-error.mjs';
-import { DATA, OWN_RULES } from '../core/run-state.mjs';
+import { readDataFile } from '../core/data-file.mjs';
 import { shortSha } from '../core/text/short-sha.mjs';
-import { currentHead, firstLine, runGh } from '../pull-request/github.mjs';
+import { changeGitHub, currentHead, firstLine, runGh } from '../pull-request/github.mjs';
 import { sumOf } from '../records/record.mjs';
 
 /** Reads the line that `gh pr-artifact publish` prints for one artifact. */
@@ -16,14 +16,14 @@ function parseOutcome(stdout) {
 }
 
 /** Publishes one artifact, reads it back, and returns its address. */
-async function publishOne(run, name, { file, video }, gh) {
+async function publishOne(run, name, { file, video }, { gh, change }) {
 	const target = ['--repo', run.repo, '--commit', run.headSha];
 	const source = ['--name', name, '--body-file', basename(file)];
 	const type = file.endsWith('.html') ? ['--type', 'embedded_html'] : ['--type', 'generic'];
 	const attach = video ? ['--attach', basename(video)] : [];
 	const args = ['pr-artifact', 'publish', String(run.number), ...target, ...source, ...type, ...attach];
 	// An attachment's path is relative to the folder of finished files.
-	const { status: exitCode, stdout, stderr } = await gh(args, { cwd: join(run.dir, 'out') });
+	const { status: exitCode, stdout, stderr } = await change(args, { cwd: join(run.dir, 'out') });
 	const outcome = parseOutcome(stdout);
 
 	if (exitCode !== 0) {
@@ -59,12 +59,12 @@ async function publishOne(run, name, { file, video }, gh) {
 }
 
 /** Throws when the data is not what the last build that finished was made from, because the pages can still say the old. */
-function checkBuiltFrom({ dir, builtFrom }) {
-	const file = join(dir, DATA);
+function checkBuiltFrom(run) {
+	const { place, text } = readDataFile(run);
 
-	if (!existsSync(file) || sumOf(readFileSync(file)) !== builtFrom) {
+	if (sumOf(text) !== run.builtFrom) {
 		throw new CliError(
-			`Nothing was published, because ${DATA} changed after the last build that finished. Run build and audit again.`,
+			`Nothing was published, because ${place} changed after the last build that finished. Run build and audit again.`,
 			EXIT.usage,
 		);
 	}
@@ -94,17 +94,33 @@ function checkAgain(name, { file, video, sums = {} }) {
 	}
 }
 
+/** Says what publishing would change, for the user to decide on. */
+function describeOffer({ dir, url }, chosen, only) {
+	const files = chosen.map(
+		([name, { file, video }]) => `- ${name}: ${file}${video ? `, with ${basename(video)}` : ''}`,
+	);
+	const options = [`--run "${dir}"`, ...(only ? [`--only ${only.join(',')}`] : []), '--yes'].join(' ');
+
+	return [
+		`Nothing was published yet. Show the user this list, and ask whether to add it to the Artifacts tab of ${url}, also when they asked for that before:`,
+		...files,
+		'The description, the comments and the commits stay as they are.',
+		`Only after their yes to this question: publish ${options}`,
+	].join('\n');
+}
+
 /**
- * Publishes the finished artifacts.
+ * Publishes the finished artifacts, once the user agreed to the list that a first call prints.
  *
  * @param {Record<string, any>} run The run.
  * @param {{ yes?: boolean, only?: string[] }} options Whether the user agreed, and to which artifacts when not to all.
- * @param {import('../pull-request/github.mjs').Gh} [gh] Runs `gh`.
+ * @param {{ gh?: import('../pull-request/github.mjs').Gh, change?: import('../pull-request/github.mjs').Gh }} [services]
+ *     Replacements for what reads GitHub, and for what changes it.
  * @returns {Promise<{ name: string, url?: string, status: string, problem?: string }[]>} What happened to each.
- * @throws {CliError} When a named artifact or none is ready, when `yes` is missing, when a file has a problem, or when the pull
+ * @throws {CliError} When a named artifact or none is ready, when `yes` is missing or this list was not offered before, when a file has a problem, or when the pull
  *     request moved.
  */
-export async function publish(run, { yes = false, only }, gh = runGh) {
+export async function publish(run, { yes = false, only }, { gh = runGh, change = changeGitHub } = {}) {
 	const ready = Object.entries(run.results).filter(([, { status }]) => status === 'ready');
 	const unknown = (only ?? []).filter((name) => !ready.some(([known]) => known === name));
 
@@ -123,20 +139,16 @@ export async function publish(run, { yes = false, only }, gh = runGh) {
 
 	checkBuiltFrom(run);
 
-	if (!yes) {
-		const files = chosen.map(([name, { file }]) => `- ${name}: ${file}`).join('\n');
+	const offer = sumOf(JSON.stringify(chosen.map(([name, { sums }]) => [name, sums])));
 
-		throw run.publish
-			? new CliError(
-					`The user already asked to publish, so add --yes, and do not ask again. ${OWN_RULES}\n${files}`,
-					EXIT.usage,
-				)
-			: new CliError(
-					`Show the user these files, and publish only after they agree, with --yes:\n${files}`,
-					EXIT.needsApproval,
-				);
+	if (!yes || run.offered !== offer) {
+		run.offered = offer;
+
+		throw new CliError(describeOffer(run, chosen, only), EXIT.needsApproval);
 	}
 
+	// A yes counts for one attempt, also for one that fails.
+	delete run.offered;
 	chosen.forEach(([name, result]) => checkAgain(name, result));
 
 	const head = await currentHead(run.repo, run.number, gh);
@@ -152,7 +164,7 @@ export async function publish(run, { yes = false, only }, gh = runGh) {
 
 	for (const [name, result] of chosen) {
 		try {
-			outcomes.push({ name, ...(await publishOne(run, name, result, gh)) });
+			outcomes.push({ name, ...(await publishOne(run, name, result, { gh, change })) });
 		} catch (error) {
 			if (!(error instanceof CliError)) {
 				throw error;
@@ -161,6 +173,16 @@ export async function publish(run, { yes = false, only }, gh = runGh) {
 			outcomes.push({ name, status: 'failed', problem: error.message });
 		}
 	}
+
+	// A later look at the run finds the links here.
+	run.published = {
+		...run.published,
+		...Object.fromEntries(
+			outcomes
+				.filter(({ url }) => url)
+				.map(({ name, url }) => [name, { url, sum: run.results[name].sums?.file }]),
+		),
+	};
 
 	return outcomes;
 }

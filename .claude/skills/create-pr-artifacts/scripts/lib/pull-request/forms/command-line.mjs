@@ -7,8 +7,17 @@ const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 /** The folder that a command runs in, as a shell writes it at the start of a path. */
 const HERE = /\$(?:PWD|\{PWD\}|INIT_CWD|\{INIT_CWD\}|\(pwd\))\//g;
 
+/** Words of a shell that stand before a command, as part of a condition, a loop or a group. */
+const BEFORE_COMMAND = ['if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{'];
+
 /** Programs that print the text they are given. */
 const PRINTERS = ['echo', 'printf'];
+
+/** Quoted or escaped text of a command line, with what double quotes hold. */
+const QUOTED = /'[^']*'|"((?:\\.|[^"\\])*)"|\\./gs;
+
+/** A command that a shell runs inside other text. */
+const SUBSTITUTION = /(?<!\\)(?:\$\(((?:[^()]|\([^()]*\))*)\)|`([^`]*)`)/g;
 
 /**
  * How a program that runs another file or program reads what it is given.
@@ -25,6 +34,9 @@ const PRINTERS = ['echo', 'printf'];
  * @property {boolean} [isOnlyFlags] Whether only its options name files.
  * @property {boolean} [isForFiles] Whether it runs every file that it is given.
  * @property {boolean} [readsInput] Whether it runs the code in its input when it is given no other.
+ * @property {boolean} [isLine] Whether its words together are a command line that it runs.
+ * @property {RegExp} [before] Options after which the program that it starts is named.
+ * @property {number} [operands] How many words stand before that program.
  */
 
 /** What Node.js and the programs that stand in for it take before the file they run. */
@@ -90,11 +102,14 @@ const RUNNERS = new Map([
 	['ionice', { isByName: true, takes: ['-c', '-n'] }],
 	['stdbuf', { isByName: true, takes: ['-i', '-o', '-e'] }],
 	['caffeinate', { isByName: true, takes: ['-t', '-w'] }],
+	['flock', { isByName: true, scripts: /^(?:-c|--command)$/, takes: ['-w', '--timeout', '-E'], operands: 1 }],
+	['find', { isByName: true, before: /^-(?:exec|execdir|ok|okdir)$/ }],
+	['eval', { isLine: true }],
 ]);
 
 /**
- * Splits a command line into commands, each with its words without their quotes, and whether it reads what the one
- * before it prints.
+ * Splits a command line into commands, each with its words without their quotes and from its program on, and whether it
+ * reads what the one before it prints.
  */
 function splitLine(line) {
 	const commands = [{ words: [], isPiped: false }];
@@ -122,6 +137,8 @@ function splitLine(line) {
 		} else if (/["']/.test(letter)) {
 			quote = letter;
 			word ??= '';
+		} else if (letter === '\\' && line[index + 1] === '\n') {
+			index += 1;
 		} else if (letter === '\\' && index + 1 < line.length) {
 			index += 1;
 			word = (word ?? '') + line[index];
@@ -144,7 +161,13 @@ function splitLine(line) {
 
 	endWord();
 
-	return commands.filter(({ words }) => words.length > 0);
+	return commands
+		.map(({ words, isPiped }) => {
+			const start = words.findIndex((held) => !BEFORE_COMMAND.includes(held));
+
+			return { words: start === -1 ? [] : words.slice(start), isPiped };
+		})
+		.filter(({ words }) => words.length > 0);
 }
 
 /** Returns the name of a program without its folder, its version and the ending that Windows adds. */
@@ -211,6 +234,20 @@ function splitOption(runner, word) {
 
 /** Reads what a runner is given, notes it in `found`, and returns the words from the program that it starts. */
 function readRunner(runner, words, found) {
+	if (runner.isLine) {
+		found.scripts.push(words.join(' '));
+
+		return [];
+	}
+
+	if (runner.before) {
+		const at = words.findIndex((word) => runner.before.test(word));
+
+		return at === -1 ? [] : words.slice(at + 1);
+	}
+
+	let operands = runner.operands ?? 0;
+
 	for (let index = 0; index < words.length; index += 1) {
 		const [flag, value] = splitOption(runner, words[index]);
 		const next = () => value ?? words[(index += 1)] ?? '';
@@ -223,7 +260,13 @@ function readRunner(runner, words, found) {
 			return [];
 		} else if (flag.startsWith('<<')) {
 			// The lines of a here-document are commands of their own to this reader, so only a here-string has its code.
-			found.code = flag.startsWith('<<<') ? bareCode(flag.slice(3) || next(), runner.comment) : '';
+			const text = flag.startsWith('<<<') ? flag.slice(3) || next() : '';
+
+			found.code = bareCode(text, runner.comment);
+
+			if (runner.scripts) {
+				found.scripts.push(text);
+			}
 
 			return [];
 		} else if (runner.scripts?.test(flag)) {
@@ -243,11 +286,13 @@ function readRunner(runner, words, found) {
 		} else if (matches(runner.takes, flag)) {
 			next();
 		} else if (!(flag.startsWith('-') || flag === '<' || matches(runner.words, flag) || runner.isOnlyFlags)) {
-			if (!runner.isForFiles) {
+			if (operands > 0) {
+				operands -= 1;
+			} else if (!runner.isForFiles) {
 				return words.slice(index);
+			} else {
+				found.files.push({ word: flag, isFile: true });
 			}
-
-			found.files.push({ word: flag, isFile: true });
 		}
 	}
 
@@ -284,7 +329,10 @@ function follow(command, folder) {
 	return found;
 }
 
-/** Adds to a run what the commands before it in its pipeline give it to run: the files that they name, or a printed text. */
+/**
+ * Adds to a run what the commands before it in its pipeline give it to run: the files that they name, or a printed text.
+ * Returns the command lines that a shell gets that way.
+ */
 function addInput(run, pipeline) {
 	const [printer, ...text] = pipeline.at(-1) ?? [];
 
@@ -292,10 +340,47 @@ function addInput(run, pipeline) {
 
 	run.files.push(...given.map((word) => ({ word, isFile: true })));
 
-	if (PRINTERS.includes(printer)) {
-		run.code ??= bareCode(text.join(' '), RUNNERS.get(run.programs.at(-1).name).comment);
+	if (!PRINTERS.includes(printer)) {
+		return [];
 	}
+
+	const runner = RUNNERS.get(run.programs.at(-1).name);
+
+	run.code ??= bareCode(text.join(' '), runner.comment);
+
+	if (runner !== SHELL) {
+		return [];
+	}
+
+	const start = text.findIndex((word) => !word.startsWith('-'));
+
+	return start === -1
+		? []
+		: [
+				text
+					.slice(start)
+					.join(' ')
+					.replaceAll(String.raw`\n`, '\n'),
+			];
 }
+
+/** Returns the command lines that a shell runs inside the double quotes of a line. */
+const substitutionsIn = (line) =>
+	[...line.matchAll(QUOTED)].flatMap(([, held = '']) =>
+		[...held.matchAll(SUBSTITUTION)].map(([, inner, ticked]) => inner ?? ticked),
+	);
+
+/**
+ * Writes the words of a command as a command line, with quotes around those that a shell would not keep whole.
+ *
+ * @param {string[]} words The program and its arguments.
+ * @returns {string} The line.
+ */
+export const shellLine = (words) =>
+	words
+		.map((word) => String(word))
+		.map((word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`))
+		.join(' ');
 
 /**
  * Returns what each command of a line runs, also inside a line that is given to a shell.
@@ -320,7 +405,7 @@ export function readCommandLine(line, start = '') {
 		pipeline = isPiped ? pipeline : [];
 
 		if (runsInput) {
-			addInput(run, pipeline);
+			scripts.push(...addInput(run, pipeline));
 		}
 
 		pipeline.push(words);
@@ -328,5 +413,5 @@ export function readCommandLine(line, start = '') {
 		runs.push(run, ...scripts.flatMap((script) => readCommandLine(script, folder)));
 	}
 
-	return runs;
+	return [...runs, ...substitutionsIn(line).flatMap((held) => readCommandLine(held, start))];
 }

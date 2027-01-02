@@ -14,20 +14,23 @@ import {
 	problemsOf,
 	validateData,
 } from '../../test-support/forms.mjs';
-import { ARTIFACTS, blankForms, rulesFor } from './validate-data.mjs';
+import { MAX_OUTPUT } from '../core/output.mjs';
+import { ANSWERS, ARTIFACTS, PARTS, formOf } from './validate-data.mjs';
 
 const { perRun: _, ...ASKED } = METHOD;
 
-describe('rulesFor', () => {
-	it('gives each rule once, and only those of the artifacts that apply', () => {
-		const all = rulesFor(ARTIFACTS);
+describe('formOf', () => {
+	it('gives every form with rules that fit into one output, each rule once', () => {
+		for (const name of PARTS) {
+			const { form, rules, example = {} } = formOf(name);
 
-		assert.equal(new Set(all).size, all.length);
-		assert.ok(all.some((rule) => rule.startsWith('Steps')) && all.some((rule) => rule.startsWith('Architecture')));
-		assert.deepEqual(
-			rulesFor(['code-tour']).filter((rule) => /^(?:Steps|Demo|Performance|Architecture|A command)/.test(rule)),
-			[],
-		);
+			assert.equal(new Set(rules).size, rules.length, name);
+			assert.ok(Buffer.byteLength(JSON.stringify([form, rules, example])) < MAX_OUTPUT - 2000, name);
+		}
+	});
+
+	it('gives an example of every artifact, and says which question each answers', () => {
+		assert.ok(ARTIFACTS.every((name) => formOf(name).example && ANSWERS[name].endsWith('?')));
 	});
 });
 
@@ -42,7 +45,8 @@ describe('checkData', () => {
 	});
 
 	it('reports every blank of the blank forms at once', async () => {
-		const problems = await validateData(blankForms(ARTIFACTS), PLACES);
+		const blank = Object.fromEntries(ARTIFACTS.map((name) => [name, formOf(name).form]));
+		const problems = await validateData(blank, PLACES);
 
 		for (const path of [
 			'visual-diff.states[0].title',
@@ -279,6 +283,16 @@ describe('checkData', () => {
 			'a build that leaves this computer',
 			{ app: { build: 'npm run deploy' } },
 			/app\.build: may only install, build/,
+		],
+		[
+			'a single page that no folder is served for',
+			{ app: { singlePage: true } },
+			/app\.singlePage: must be true or false, beside `serve`/,
+		],
+		[
+			'a single page that is not a choice',
+			{ app: { serve: 'dist', singlePage: 'yes' } },
+			/app\.singlePage: must be true or false, beside `serve`/,
 		],
 		[
 			'a command whose name starts with publish',

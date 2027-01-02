@@ -242,7 +242,7 @@ describe('create-pr-artifacts', () => {
 		const { status, stdout } = await cli('forms', '--run', saved.dir);
 
 		assert.equal(refused.status, 4);
-		assert.match(refused.stderr, /change\.purpose: needs text\n- change\.usedBy: needs text/);
+		assert.match(refused.stderr, /- change\.purpose, change\.usedBy, .*: needs text\n- change\.about, /);
 		assert.equal(status, 0);
 		assert.match(stdout, /^Behaviours to show:\n- menu: /);
 	});
@@ -285,7 +285,15 @@ describe('create-pr-artifacts', () => {
 
 			const questions = readFileSync(join(run.dir, 'audit.md'), 'utf8');
 			const [, id] = /"audit": "(\w+)"/.exec(questions);
-			const isWrong = (number) => /invoices/.test(questions.split(/^### /m)[number]);
+			const pieces = questions.split(/^\*\*(?=E\d)/m).slice(1);
+			const labels = pieces
+				.filter((piece) => /invoices/.test(piece.split(/^### /m)[0]))
+				.map((piece) => piece.split('**')[0]);
+			const isWrong = (number) => {
+				const [, named] = /^Evidence: (.*)$/m.exec(questions.split(/^### /m)[number]);
+
+				return named.split(', ').some((label) => labels.includes(label));
+			};
 			const count = questions.split(/^### /m).length - 1;
 			const numbers = Array.from({ length: count }, (_, index) => index + 1);
 			const answers = numbers.map((number) => [number, isWrong(number) ? 'no: that sends invoices' : 'yes']);

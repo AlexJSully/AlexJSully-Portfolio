@@ -26,6 +26,17 @@ describe('a recorded situation', () => {
 		);
 	});
 
+	it('says where the address and the steps of a page belong, once and without other mistakes', async () => {
+		const { command, ...item } = CASE;
+		const problems = await problemsWith({ ...item, path: '/', steps: [] });
+
+		assert.ok(command);
+		assert.equal(
+			problems,
+			'network.cases[0]: has the address and the steps of a page beside `title`; write them as "page":{"path":"/","steps":[]}',
+		);
+	});
+
 	it('takes no null in place of a list that may only be left out', async () => {
 		const { command: _command, ...asked } = CASE;
 		const problems = await problemsWith({ ...asked, answers: null, page: { path: '/', steps: null, loads: null } });

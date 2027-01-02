@@ -158,14 +158,16 @@ function isTelling({ name, base, head }) {
  *
  * @param {{ name: string, command: string, outputFiles?: string[] }} timing The command, its label, and the files it
  *     writes, inside its folder.
- * @param {Record<string, { cwd: string, env: NodeJS.ProcessEnv }>} sides Where and how it runs on `base` and `head`.
+ * @param {Record<string, { cwd: string, env: NodeJS.ProcessEnv, limits?: string[], onFailure?: (result: { status: number | null, printed: string }) => void }>} sides
+ *     Where and how it runs on `base` and `head`, the words of the program that limits what it reaches, and what to do
+ *     first when it fails.
  * @param {() => boolean} mayContinue Whether there is time for runs beyond the fewest.
  * @returns {Promise<{ series: import('./series.mjs').Series[], output: { base: string, head: string } }>} Its own
  *     figures first, then its files, then the whole command, and what the first counted run printed on each commit.
  * @throws {CliError} When the command fails, runs for too long, or leaves out a figure or a file in some run.
  */
 export async function measureCommand({ name, command, outputFiles = [] }, sides, mayContinue) {
-	const folder = mkdtempSync(join(tmpdir(), 'create-pr-artifacts-usage-'));
+	const folder = mkdtempSync(join(sides.head.env.TMPDIR ?? tmpdir(), 'create-pr-artifacts-usage-'));
 	const shown = code(command);
 	const earlier = {
 		base: writeTimes(outputFiles, sides.base.cwd),
@@ -178,6 +180,8 @@ export async function measureCommand({ name, command, outputFiles = [] }, sides,
 
 			if (result.status !== 0) {
 				const cause = result.timedOut ? 'ran for over a minute' : `exited with code ${result.status}`;
+
+				sides[side].onFailure?.({ status: result.status, printed: `${result.stdout}\n${result.stderr}` });
 
 				throw new CliError(`${shown} ${cause}${lastLines(result, sides[side])}`);
 			}
