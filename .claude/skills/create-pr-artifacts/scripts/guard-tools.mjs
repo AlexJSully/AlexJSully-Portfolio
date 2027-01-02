@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { judgeCall, startsSkill } from './lib/guard/judge-call.mjs';
+import { GUARD_FOLDER, judgeCall, startsSkill } from './lib/guard/judge-call.mjs';
 
 /** Returns the arguments of a call, which some hosts write as text. */
 function readInput(input) {
@@ -25,7 +25,7 @@ const calls = callsIn(payload);
 const session = createHash('sha256')
 	.update(String(payload.session_id ?? payload.sessionId ?? ''))
 	.digest('hex');
-const folder = join(tmpdir(), 'create-pr-artifacts.guarded');
+const folder = join(tmpdir(), GUARD_FOLDER);
 const mark = join(folder, session);
 
 if (calls.some(startsSkill)) {

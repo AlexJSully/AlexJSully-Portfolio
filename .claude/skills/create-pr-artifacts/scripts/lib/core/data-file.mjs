@@ -6,7 +6,7 @@ import { CliError, EXIT } from './cli-error.mjs';
 
 /** The file of a run that holds what the artifacts share, and the folder that holds a file for each of them. */
 export const DATA = 'data.json';
-export const PARTS = 'data';
+export const PARTS_FOLDER = 'data';
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
@@ -83,7 +83,7 @@ function joinParts(main, parts) {
  */
 export function readDataFile({ dir }) {
 	const file = join(dir, DATA);
-	const folder = join(dir, PARTS);
+	const folder = join(dir, PARTS_FOLDER);
 
 	if (!existsSync(file)) {
 		throw new CliError(`Write ${file} first, in the form that \`collect\` printed.`, EXIT.usage);

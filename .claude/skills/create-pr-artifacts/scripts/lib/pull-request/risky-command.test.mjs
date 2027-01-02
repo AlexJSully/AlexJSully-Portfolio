@@ -26,6 +26,15 @@ const RISKY = {
 		'if npm test; then git push; fi',
 		'for name in a b; do git tag $name; done',
 		'npm test && \\\n\tgit push',
+		'git -c core.fsmonitor=./x status',
+		'git ls-remote --upload-pack=./x .',
+		'git grep -O./x a',
+		'git commit -m "--help"',
+		'find . -exec git push \\;',
+		'flock /tmp/l git push',
+		'eval "git push"',
+		'echo "git push" | sh',
+		'echo "$(git push)"',
 	],
 	github: [
 		'gh pr edit 7 --body-file a.md',
@@ -39,6 +48,12 @@ const RISKY = {
 		'gh auth token',
 		'gh something-new',
 		'curl -X POST https://api.github.com/repos/o/r/issues -d "{}"',
+		'gh api -iXDELETE repos/o/r',
+		'gh api -X GET x -X DELETE',
+		'gh api -if a=b x',
+		"gh api graphql -f query='{ a }' -f query='mutation { x }'",
+		'curl -sXPOST https://api.github.com/x',
+		'curl -sd {} https://api.github.com/x',
 	],
 	window: [
 		'open https://github.com',
@@ -105,6 +120,10 @@ const HARMLESS = [
 	'curl -s https://api.github.com/repos/o/r',
 	'echo "git push"',
 	'python3 -m http.server {port}',
+	'gh run list -w ci.yml',
+	'curl -X GET https://api.github.com/x',
+	'git grep -c foo',
+	"echo 'a $(git push)'",
 ];
 
 describe('risksOf', () => {

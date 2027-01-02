@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describeWrong } from '../audit/audit.mjs';
 import { auditFiles } from '../audit/questions.mjs';
-import { DATA, PARTS, readDataFile } from '../core/data-file.mjs';
+import { DATA, PARTS_FOLDER, readDataFile } from '../core/data-file.mjs';
 import { SAFETY } from '../core/run-state.mjs';
 import { settle } from '../pull-request/applicability.mjs';
 import { validateChange } from '../pull-request/validate-data.mjs';
@@ -107,7 +107,7 @@ export function status(run) {
 	return say(
 		...names.map((name) => `- ${name}: ${describeArtifact(name, data[name], run)}`),
 		missing.length > 0
-			? `Next: fill in what is missing, each in a file of its own in ${join(dir, PARTS)}. The forms: forms --run "${dir}" --only ${missing.join(',')}`
+			? `Next: fill in what is missing, each in a file of its own in ${join(dir, PARTS_FOLDER)}. The forms: forms --run "${dir}" --only ${missing.join(',')}`
 			: `Next: ${nextStep(run, text)}`,
 	);
 }

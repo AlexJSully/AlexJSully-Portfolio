@@ -51,6 +51,11 @@ function describePublishing({ dir, publish }) {
 	return `${wish}Once every picture is right, and nothing above has to be corrected, run: publish --run "${dir}"\nIt changes nothing yet, and prints what to ask the user.${after}`;
 }
 
+/** Returns the line that names a result and why it ended so. */
+function listReason([name, { reason }]) {
+	return `- ${name}: ${reason}`;
+}
+
 /**
  * Describes the results for a person.
  *
@@ -89,7 +94,7 @@ export function describeResults(run) {
 		[skipped.unable ?? [], 'Could not be made:'],
 		[others('failed'), 'Failed, which is a fault in this skill:'],
 	]) {
-		const entries = results.map(([name, { reason }]) => `- ${name}: ${reason}`);
+		const entries = results.map(listReason);
 
 		sections.push(...(entries.length > 0 ? ['', heading, ...entries] : []));
 	}
@@ -98,7 +103,7 @@ export function describeResults(run) {
 		sections.push(
 			'',
 			'Stopped, because memory is low:',
-			...of('stopped').map(([name, { reason }]) => `- ${name}: ${reason}`),
+			...of('stopped').map(listReason),
 			'What is ready stays ready. Tell the user, and ask them to close programs that they do not need. Run build again only once they say so.',
 		);
 	}

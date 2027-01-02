@@ -123,9 +123,9 @@ Run it again after each push, because GitHub shows the artifacts of the current 
 A text can tell an agent what not to do, and cannot stop it. So the plugin brings a hook, which Claude Code and GitHub Copilot in VS Code can run before each tool call. It decides nothing in a session until this skill runs there. From then on, until that session ends, it:
 
 - refuses control of the desktop, attaching to a running browser, and any browser tool on an address that is not your own computer,
-- has you asked before a browser tool opens a local page, before `publish` and `attach`, and before every command that changes Git or GitHub.
+- has you asked before a browser tool opens a local page, before `publish` and `attach`, and before a command that changes Git or GitHub, names the folder that lists the guarded sessions, or lets the shell fill in the options of `publish`, `attach`, or `prepare`.
 
-The hook needs Node.js on your path. It reads each tool call on your computer, and sends and keeps none of it. Installing the skill without the plugin, or in an agent that runs no plugin hooks, leaves the hook out, and then only the written rules and the scripts protect you.
+The hook needs Node.js on your path. It reads each tool call on your computer, and sends and keeps none of it. It judges a command by its text, so it cannot catch every way to write one. Installing the skill without the plugin, or in an agent that runs no plugin hooks, leaves the hook out, and then only the written rules and the scripts protect you.
 
 ### What stays
 

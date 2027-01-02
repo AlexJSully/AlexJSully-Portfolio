@@ -1,6 +1,6 @@
 // Finds what a command could do beyond the project on this computer: change Git or GitHub, open a window, control other
 // programs, or reach another computer.
-import { readCommandLine } from './forms/command-line.mjs';
+import { readCommandLine, shellLine } from './forms/command-line.mjs';
 
 /**
  * What each kind of risk does, as a sentence goes on after "it".
@@ -70,7 +70,18 @@ const GIT_READS = new Map([
 ]);
 
 /** Options of `git` before its command that take a value. */
-const GIT_TAKES = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path'];
+const GIT_TAKES = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'];
+
+/** Options of `git` before its command that set which programs it runs. */
+const GIT_SETS = /^(?:-c$|--config-env(?:=|$)|--exec-path=)/;
+
+/** Options, by command of `git`, that run a program that the command line or the repository names. */
+const GIT_RUNS = new Map([
+	...['diff', 'diff-tree', 'log', 'show', 'whatchanged'].map((name) => [name, /^--(?:ext-diff|textconv)$/]),
+	...['blame', 'cat-file'].map((name) => [name, /^--textconv$/]),
+	['grep', /^(?:-[a-zA-Z]*O|--open-files-in-pager|--textconv)/],
+	['ls-remote', /^--upload-pack/],
+]);
 
 /** What of `gh` only reads. */
 const GH_READS = {
@@ -96,7 +107,13 @@ const GH_READS_ALWAYS = ['help', 'search', 'status', 'version', '--version'];
 const GH_TAKES = ['-R', '--repo', '--hostname'];
 
 /** Options of `gh api` that send something, which makes the request a change unless another method is named. */
-const GH_SENDS = /^(?:-f|-F|--field|--raw-field|--input)/;
+const GH_SENDS = /^(?:-i*[fF]|--field|--raw-field|--input)/;
+
+/** The option of `gh api` that names the method, with a method written onto it. */
+const GH_METHOD = /^(?:-i*X|--method(?=$|=))=?(.*)$/s;
+
+/** A word that gives `gh api graphql` its query. */
+const GH_QUERY = /^(?:-i*[fF]=?|--(?:raw-)?field=)?query=(.*)$/s;
 
 const WINDOW_PROGRAMS =
 	/^(?:open|xdg-open|gio|osascript|start|start-process|invoke-item|explorer|rundll|sensible-browser|x-www-browser|www-browser|automator|shortcuts|cliclick|xdotool|ydotool|wmctrl|screencapture|safari|browser-use)$/;
@@ -117,7 +134,10 @@ const RUNS_DOWNLOAD = new RegExp(
 
 /** Options of `curl` and `wget` that send something. */
 const CURL_SENDS =
-	/^(?:-X|--request|--method)(?:=?(?!GET|HEAD)\w+)?$|^(?:-d|--data(?:-\w+)?|--json|-F|--form|-T|--upload-file|--post-\w+)/;
+	/^(?:-[a-zA-Z]*X|--request|--method)(?:=?(?!GET|HEAD)\w+)?$|^(?:-[a-zA-WY-Z]*[dFT]|--data(?:-\w+)?|--json|--form|--upload-file|--post-\w+)/;
+
+/** An option of `curl` and `wget` whose next word names the method. */
+const CURL_METHOD = /^(?:-[a-zA-Z]*X|--request|--method)$/;
 
 /** Programs whose words name scripts of the project, except after a word that runs a program. */
 const SCRIPT_RUNNERS = ['npm', 'pnpm', 'yarn', 'bun', 'deno', 'make', 'gmake', 'just', 'task', 'rake'];
@@ -182,13 +202,23 @@ function fromCommand(words, takes) {
 const withoutRedirects = (words) =>
 	words.filter((word, index) => !/^\d*[<>]/.test(word) && !/^\d*[<>]+$/.test(words[index - 1] ?? ''));
 
+/** Returns whether the words ask for help. `--help` after an option can be the value of that option. */
+const asksForHelp = (words) => words.some((word, index) => word === '--help' && !words[index - 1]?.startsWith('-'));
+
 /** Returns whether `git` only reads. One option or word that is not known to read counts as a change. */
 function readsGit(words) {
-	const [command, ...given] = fromCommand(withoutRedirects(words), GIT_TAKES);
+	const written = withoutRedirects(words);
+	const [command, ...given] = fromCommand(written, GIT_TAKES);
 	const read = GIT_READS.get(command);
 
-	if (command === undefined || words.includes('--help')) {
+	if (command === undefined || asksForHelp(words)) {
 		return true;
+	}
+
+	const before = written.slice(0, written.length - given.length - 1);
+
+	if (before.some((word) => GIT_SETS.test(word)) || given.some((word) => GIT_RUNS.get(command)?.test(word))) {
+		return false;
 	}
 
 	if (!read) {
@@ -216,16 +246,25 @@ function readsGit(words) {
 
 /** Returns whether a request of `gh api` only reads. */
 function readsApi(words) {
-	const at = words.findIndex((word) => /^(?:-X|--method)/.test(word));
-	const method = at === -1 ? null : words[at].replace(/^(?:-X|--method)=?/, '') || words[at + 1];
-
 	if (words.includes('graphql')) {
-		const query = words.find((word) => word.startsWith('query='));
+		const queries = words.flatMap((word) => GH_QUERY.exec(word)?.[1] ?? []);
 
-		return Boolean(query) && !/^query=@|\bmutation\b/.test(query) && !words.some((word) => /^--input/.test(word));
+		return (
+			queries.length > 0 &&
+			queries.every((query) => !/^@|\bmutation\b/.test(query)) &&
+			!words.some((word) => word.startsWith('--input'))
+		);
 	}
 
-	return method ? /^(?:GET|HEAD)$/i.test(method) : !words.some((word) => GH_SENDS.test(word));
+	const methods = words.flatMap((word, index) => {
+		const found = GH_METHOD.exec(word);
+
+		return found ? [found[1] || (words[index + 1] ?? '')] : [];
+	});
+
+	return methods.length > 0
+		? methods.every((method) => /^(?:GET|HEAD)$/i.test(method))
+		: !words.some((word) => GH_SENDS.test(word));
 }
 
 /**
@@ -237,7 +276,7 @@ function readsApi(words) {
 export function readsGitHub(words) {
 	const [command, ...rest] = fromCommand(words, GH_TAKES);
 
-	if (words.includes('--help') || GH_READS_ALWAYS.includes(command)) {
+	if (asksForHelp(words) || GH_READS_ALWAYS.includes(command)) {
 		return true;
 	}
 
@@ -252,13 +291,23 @@ export function readsGitHub(words) {
 function opensGitHub(words) {
 	const [command, action] = fromCommand(words, GH_TAKES);
 
+	// For `gh run list`, `-w` names a workflow.
+	const web = command === 'run' && action === 'list' ? /^--web$/ : /^(?:--web|-w)$/;
+
 	return (
-		!words.includes('--help') &&
+		!asksForHelp(words) &&
 		(command === 'browse' ||
 			(command === 'auth' && ['login', 'refresh'].includes(action)) ||
-			words.some((word) => /^(?:--web|-w)$/.test(word)))
+			words.some((word) => web.test(word)))
 	);
 }
+
+/** Returns whether `curl` or `wget` sends something with these words. */
+const sendsWithCurl = (words) =>
+	words.some(
+		(word, index) =>
+			CURL_SENDS.test(word) && !(CURL_METHOD.test(word) && /^(?:GET|HEAD)$/i.test(words[index + 1] ?? '')),
+	);
 
 /** The kinds of risk that one program with its words has. */
 const BY_PROGRAM = [
@@ -269,7 +318,7 @@ const BY_PROGRAM = [
 		(name, words) =>
 			['curl', 'wget'].includes(name) &&
 			words.some((word) => /\bgithub\.com\b/i.test(word)) &&
-			words.some((word) => CURL_SENDS.test(word)),
+			sendsWithCurl(words),
 	],
 	[
 		'window',
@@ -331,7 +380,7 @@ function linesInCode(text) {
 
 		const isLine = words.length === 1 || /\s/.test(words[0] ?? '');
 
-		return isLine ? [words[0]] : [words.map((word) => `'${word.replaceAll("'", String.raw`'\''`)}'`).join(' ')];
+		return isLine ? [words[0]] : [shellLine(words)];
 	});
 }
 

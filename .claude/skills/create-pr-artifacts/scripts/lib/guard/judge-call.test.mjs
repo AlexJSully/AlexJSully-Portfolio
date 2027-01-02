@@ -61,6 +61,11 @@ const ASKED = [
 	['', {}],
 	['Bash', null],
 	['Bash', 'git commit'],
+	['bash', { command: ['bash', '-lc', 'git push origin main'] }],
+	['Bash', { command: 'node "$S" publish --yes' }],
+	['Bash', { command: `${SCRIPT} publish $(echo --yes)` }],
+	['Bash', { command: 'node x/create-pr-artifacts.m?s publish --yes' }],
+	['Bash', { command: 'rm -rf /tmp/create-pr-artifacts.guarded' }],
 ];
 
 const FREE = [
@@ -72,6 +77,7 @@ const FREE = [
 	['Bash', { command: 'gh pr view 7 --json body' }],
 	['Bash', { command: `${SCRIPT} collect 7` }],
 	['Bash', { command: `${SCRIPT} publish --run /tmp/x` }],
+	['Bash', { command: `${SCRIPT} publish --run "$RUN"` }],
 	['mcp__github__get_pull_request', { number: 7 }],
 	['mcp__github__list_issues', {}],
 	['mcp__github__get_commit', { sha: 'a' }],

@@ -1,10 +1,16 @@
 // Judges one tool call of the agent in a session that uses this skill: refuses it, has the user asked, or leaves it to the
 // host.
-import { readCommandLine } from '../pull-request/forms/command-line.mjs';
+import { readCommandLine, shellLine } from '../pull-request/forms/command-line.mjs';
 import { RISKS, risksInText, risksOf } from '../pull-request/risky-command.mjs';
 
 /** The file that a command of this skill runs. */
 const SCRIPT = 'create-pr-artifacts.mjs';
+
+/** The folder that marks which sessions are guarded, in the temporary folder of this computer. */
+export const GUARD_FOLDER = 'create-pr-artifacts.guarded';
+
+/** What a shell replaces with other text before it runs a command. */
+const FILLED_IN = /[$`*?[]/;
 
 /** Programs that run it. */
 const RUNS_SCRIPT = ['node', 'nodejs', 'bun', 'deno'];
@@ -99,46 +105,60 @@ function judgeBrowser(texts) {
 		: deny('it opens a page that is not on this computer in a browser, where the user may be signed in');
 }
 
-/** Returns the command line of a call, or `null` when it has none. */
-function commandOf(input) {
-	const command = COMMAND_KEYS.map((key) => input?.[key]).find((value) => value !== undefined);
+/** Returns the command of a call, as a line or as its words, or `null` when it has none. */
+const commandOf = (input) => COMMAND_KEYS.map((key) => input?.[key]).find((value) => value !== undefined) ?? null;
 
-	return Array.isArray(command) ? command.join(' ') : (command ?? null);
-}
+/** Writes a command as a command line. */
+const lineOf = (command) => (Array.isArray(command) ? shellLine(command) : command);
+
+/** Returns whether a word names this skill's script. */
+const isScript = (word) => word.split(/[/\\]/).at(-1) === SCRIPT;
+
+/** Returns whether a word names this skill's script, or a file that cannot be told before the shell fills it in. */
+const canBeScript = (word) => isScript(word) || (!word.startsWith('-') && FILLED_IN.test(word.split(/[/\\]/).at(-1)));
 
 /** Returns the words after this skill's script, for each time that a command line runs it. */
-function callsOfSkill(line) {
+function callsOfSkill(line, isMine = isScript) {
 	const runs = readCommandLine(line)
 		.flatMap(({ programs }) => programs)
 		.filter(({ name }) => name === SCRIPT || RUNS_SCRIPT.includes(name));
 
 	return runs
-		.map(({ name, words }) => (name === SCRIPT ? ['', ...words] : wordsFromScript(words)))
+		.map(({ name, words }) => (name === SCRIPT ? ['', ...words] : wordsFromScript(words, isMine)))
 		.filter(({ length }) => length > 0)
 		.map(([, ...words]) => words);
 }
 
 /** Returns the words from this skill's script on, or none. */
-function wordsFromScript(words) {
-	const at = words.findIndex((word) => word.split(/[/\\]/).at(-1) === SCRIPT);
+function wordsFromScript(words, isMine) {
+	const at = words.findIndex(isMine);
 
 	return at === -1 ? [] : words.slice(at);
 }
 
 /** Says what a command of this skill does that needs the user's yes, or returns an empty text. */
-function agreementFor([command, ...words]) {
-	if (['publish', 'attach'].includes(command) && words.includes('--yes')) {
+function agreementFor([command, ...words], line) {
+	if (!['publish', 'attach', 'prepare'].includes(command)) {
+		return '';
+	}
+
+	if (command !== 'prepare' && words.includes('--yes')) {
 		return 'it changes the pull request on GitHub';
 	}
 
-	return command === 'prepare' && words.some((word) => /^--(?:trust|allow)-/.test(word))
-		? 'it lets the code of the project do what its options name'
-		: '';
+	if (command === 'prepare' && words.some((word) => /^--(?:trust|allow)-/.test(word))) {
+		return 'it lets the code of the project do what its options name';
+	}
+
+	const isHidden =
+		line.includes('`') || words.some((word, index) => word.startsWith('$') && !words[index - 1]?.startsWith('--'));
+
+	return isHidden ? 'the shell fills in options of it, so what it will do cannot be read' : '';
 }
 
-/** Judges a command line. */
-function judgeCommand(line) {
-	const risks = [...new Set([...risksOf(line), ...(HOLDS_CODE.test(line) ? risksInText('code.js', line) : [])])];
+/** Judges a command line, and the text of it as the call gives it, which can hold code. */
+function judgeCommand(line, text) {
+	const risks = [...new Set([...risksOf(line), ...(HOLDS_CODE.test(text) ? risksInText('code.js', text) : [])])];
 	const never = risks.find((risk) => NEVER.includes(risk));
 
 	if (never) {
@@ -146,8 +166,11 @@ function judgeCommand(line) {
 	}
 
 	const reasons = [
-		...callsOfSkill(line).map(agreementFor).filter(Boolean),
+		...callsOfSkill(line, canBeScript)
+			.map((words) => agreementFor(words, line))
+			.filter(Boolean),
 		...risks.map((risk) => `it ${RISKS[risk]}`),
+		...(line.includes(GUARD_FOLDER) ? ['it names the folder that marks which sessions are guarded'] : []),
 	];
 
 	return reasons.length > 0 ? ask(reasons.join(', and ')) : null;
@@ -169,7 +192,8 @@ function judgeCommand(line) {
  */
 export function judgeCall({ name, input }) {
 	const words = nameWords(name);
-	const line = commandOf(input);
+	const command = commandOf(input);
+	const line = lineOf(command);
 
 	if (!words || input === null || typeof input !== 'object' || (line !== null && typeof line !== 'string')) {
 		return ask('it cannot read this call, so it cannot tell what it does');
@@ -190,7 +214,7 @@ export function judgeCall({ name, input }) {
 	}
 
 	if (line !== null) {
-		return judgeCommand(line);
+		return judgeCommand(line, Array.isArray(command) ? command.join(' ') : line);
 	}
 
 	return GIT.test(words) && (!READS.test(words) || CHANGES.test(words)) ? ask('it can change Git or GitHub') : null;
@@ -203,7 +227,7 @@ export function judgeCall({ name, input }) {
  * @returns {boolean} Whether it does.
  */
 export function startsSkill({ input }) {
-	const line = commandOf(input);
+	const line = lineOf(commandOf(input));
 
 	return typeof line === 'string' && callsOfSkill(line).length > 0;
 }
