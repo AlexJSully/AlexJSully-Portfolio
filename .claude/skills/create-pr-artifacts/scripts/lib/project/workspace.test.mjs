@@ -71,7 +71,14 @@ async function setUp(name, files, app) {
 	};
 
 	return {
-		state: { dir, repo: 'octo/app', baseSha: 'b', headSha: 'h', app: { ...NODE_APP, ...app } },
+		state: {
+			dir,
+			repo: 'octo/app',
+			baseSha: 'b',
+			headSha: 'h',
+			app: { ...NODE_APP, ...app },
+			unconfined: !canConfine(),
+		},
 		download,
 		downloads,
 	};
@@ -574,7 +581,11 @@ describe('withFiles', () => {
 
 describe('servesPage', () => {
 	it('needs a server, a plain site, or a built page on both commits', () => {
-		const state = (app) => ({ dir: join(root, 'pages'), app: { ...NODE_APP, dir: '', ...app } });
+		const state = (app) => ({
+			dir: join(root, 'pages'),
+			app: { ...NODE_APP, dir: '', ...app },
+			unconfined: !canConfine(),
+		});
 
 		mkdirSync(join(root, 'pages/base/dist'), { recursive: true });
 		mkdirSync(join(root, 'pages/head/dist'), { recursive: true });

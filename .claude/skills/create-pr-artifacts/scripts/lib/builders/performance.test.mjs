@@ -156,6 +156,17 @@ describe('measurePerformance', () => {
 		assert.doesNotMatch(text, /1280 by 800/);
 	});
 
+	it('says that stored values are there before the page loads, and not as a step after it', async () => {
+		const page = { path: '/', steps: [{ action: 'store', value: 'seen=1' }, ...OPEN], ...METHOD };
+		const { text } = await make(live, { note: 'x', page, timing: [] });
+
+		assert.match(
+			text,
+			/The page starts from synthetic saved data \(<code translate="no">seen<\/code>\)[^.]*\. The page that shows them is\. Click /,
+		);
+		assert.doesNotMatch(text, /load the page again/);
+	});
+
 	it('leaves out sizes that are the same when something else was measured', async () => {
 		const run = { ...live.run, app: { ...APP, kind: 'node', outputDir: 'media' } };
 		const timing = [{ name: 'Start', command: 'node -e 0', ...METHOD }];

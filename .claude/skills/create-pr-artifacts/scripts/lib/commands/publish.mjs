@@ -147,6 +147,8 @@ export async function publish(run, { yes = false, only }, { gh = runGh, change =
 		throw new CliError(describeOffer(run, chosen, only), EXIT.needsApproval);
 	}
 
+	// A yes counts for one attempt, also for one that fails.
+	delete run.offered;
 	chosen.forEach(([name, result]) => checkAgain(name, result));
 
 	const head = await currentHead(run.repo, run.number, gh);

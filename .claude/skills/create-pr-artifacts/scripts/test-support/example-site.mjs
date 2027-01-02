@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLive } from '../lib/builders/live.mjs';
+import { canConfine } from '../lib/project/confine.mjs';
 import { serveSide } from '../lib/project/workspace.mjs';
 import { openTestBrowser } from './browser.mjs';
 import { commitsOf } from './commits.mjs';
@@ -78,6 +79,8 @@ export async function startExample() {
 		sources: {},
 		terms: [],
 		trusted: true,
+		// Where the computer has no limits, the tests agree to run their own code without them.
+		unconfined: !canConfine(),
 		screen: { show: 'desktop', reason: 'x', isOnly: false },
 		workedMs: 0,
 		lastActiveAt: Date.now(),

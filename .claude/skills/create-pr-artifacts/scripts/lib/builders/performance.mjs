@@ -9,7 +9,7 @@ import {
 	sizesDiffer,
 } from '../../render/performance/performance.mjs';
 import { describeRequests } from '../../render/performance/requests.mjs';
-import { VIEWPORTS, nameSize } from '../browser/capture.mjs';
+import { VIEWPORTS, describeStored, isStored, nameSize } from '../browser/capture.mjs';
 import { sayStep } from '../browser/say-step.mjs';
 import { describeSetup, nameThings, setupsOf } from '../browser/scene-setup.mjs';
 import { CliError } from '../core/cli-error.mjs';
@@ -262,7 +262,14 @@ const targetOf = ({ app, screen }, page) => ({
 
 /** Describes how the page was measured. */
 function describePage({ scene }, { path, steps = [], size, ...page }) {
-	const after = nameThings(steps, scene?.things)
+	const start = [scene && describeSetup(scene), describeStored(steps)]
+		.filter(Boolean)
+		.map((text) => ` ${text}`)
+		.join('');
+	const after = nameThings(
+		steps.filter((step) => !isStored(step)),
+		scene?.things,
+	)
 		.map((step) => ` ${sayStep(step, size === 'mobile')}.`)
 		.join('');
 
@@ -272,7 +279,7 @@ function describePage({ scene }, { path, steps = [], size, ...page }) {
 		target: path,
 		name: nameOfPage(path),
 		calls: `Everything that loading \`${path}\`${steps.length > 0 ? ' and the steps below run' : ' runs'} in the browser.`,
-		perRun: `Open \`${path}\` with an empty cache in a headless browser at ${nameSize(VIEWPORTS[size])}.${scene ? ` ${describeSetup(scene)}` : ''}${after}`,
+		perRun: `Open \`${path}\` with an empty cache in a headless browser at ${nameSize(VIEWPORTS[size])}.${start}${after}`,
 	};
 }
 

@@ -3,7 +3,7 @@ import { ACTION_NAMES, POINTING_ACTIONS } from '../../browser/capture.mjs';
 import { OUTWARD_COMMAND } from '../../core/text/guard.mjs';
 import { RUN, partsOf, withoutMarkers } from '../../core/text/markers.mjs';
 import { lineCount } from '../excerpts.mjs';
-import { RISKS, riskInText, risksOf } from '../risky-command.mjs';
+import { RISKS, risksInText, risksOf } from '../risky-command.mjs';
 import { findClaim } from './claims.mjs';
 
 /** The longest `wait` step, the most characters of a `store` value and of a command, and the most steps in one list. */
@@ -423,14 +423,12 @@ export function checkAddedFiles(check, files = [], path, most) {
 		check.keys(file, at, ['path', 'text']);
 
 		const isText = check.text(file.text, `${at}.text`, MAX_FILE_TEXT);
+		const risks = isText ? risksInText(String(file.path), file.text).map((risk) => RISKS[risk]) : [];
 
 		if (check.text(file.path, `${at}.path`, 200) && !isInside(file.path)) {
 			check.add(`${at}.path`, 'must be inside the repository');
-		} else if (isText && riskInText(String(file.path), file.text)) {
-			check.add(
-				`${at}.text`,
-				`is code that ${RISKS[riskInText(String(file.path), file.text)]}, which no file of a run may do`,
-			);
+		} else if (risks.length > 0) {
+			check.add(`${at}.text`, `is code that ${risks.join(', and ')}, which no file of a run may do`);
 		}
 	});
 }

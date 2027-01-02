@@ -95,6 +95,30 @@ describe('readCommandLine', () => {
 		assert.equal(readCommandLine('mytool gen | node').at(-1).code, null);
 	});
 
+	it('reads a command behind the words of a condition, a loop or a group', () => {
+		const names = (line) => readCommandLine(line).map(({ programs }) => programs[0].name);
+
+		assert.deepEqual(names('if one; then two; elif ! three; then four; else five; fi'), [
+			'one',
+			'two',
+			'three',
+			'four',
+			'five',
+			'fi',
+		]);
+		assert.deepEqual(names('while one; do { two; }; done'), ['one', 'two', '}', 'done']);
+	});
+
+	it('goes on with a command on the line after a backslash', () => {
+		assert.deepEqual(
+			readCommandLine('one a \\\n  b && \\\n  two').map(({ programs }) => programs[0]),
+			[
+				{ name: 'one', words: ['a', 'b'] },
+				{ name: 'two', words: [] },
+			],
+		);
+	});
+
 	it('follows a change of folder, and keeps the variables of each command', () => {
 		const [first, second] = readCommandLine('A=1 one; cd sub/dir && B=2 two');
 

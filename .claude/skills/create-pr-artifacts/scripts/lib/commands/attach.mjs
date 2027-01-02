@@ -125,14 +125,21 @@ async function upload(target, video, { body, before, place }, { gh, change }) {
 	return now.url;
 }
 
-/** Remembers what the user is asked about, and returns whether they were asked about just this before. */
-function wasOffered(key, folder) {
+/**
+ * Returns whether a yes is for just what the user was asked about last, which counts for one attempt. Otherwise notes what
+ * they are asked about now.
+ */
+function takeAgreement(key, folder, yes) {
 	const file = join(folder, OFFER);
-	const isKnown = existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).key === key;
+	const isAgreed = Boolean(yes) && existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).key === key;
 
-	writeFileSync(file, JSON.stringify({ key }));
+	if (isAgreed) {
+		rmSync(file);
+	} else {
+		writeFileSync(file, JSON.stringify({ key }));
+	}
 
-	return isKnown;
+	return isAgreed;
 }
 
 /**
@@ -182,7 +189,7 @@ export async function attach(
 	});
 	const key = sumOf(JSON.stringify([url, place.body, asked, sumOf(readFileSync(video))]));
 
-	if (!wasOffered(key, folder) || !yes) {
+	if (!takeAgreement(key, folder, yes)) {
 		throw new CliError(
 			[
 				'Nothing was changed yet. Show the user this, and ask whether to do it:',

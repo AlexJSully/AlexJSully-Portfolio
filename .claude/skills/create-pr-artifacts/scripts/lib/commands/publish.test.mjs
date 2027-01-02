@@ -122,6 +122,20 @@ describe('publish', () => {
 		assert.deepEqual(published, []);
 	});
 
+	it('asks again after each yes, also when nothing could be published', async () => {
+		const { gh, published } = fakeGh();
+
+		await agree({}, gh);
+		await assert.rejects(publish(run, { yes: true }, gh), { exitCode: 5 });
+		assert.equal(published.length, 2);
+
+		const moved = fakeGh({ head: 'c'.repeat(40) });
+
+		await assert.rejects(agree({}, moved.gh), { exitCode: 6 });
+		await assert.rejects(publish(run, { yes: true }, gh), { exitCode: 5 });
+		assert.equal(published.length, 2);
+	});
+
 	it('publishes nothing that was built from other data than there is now', async () => {
 		const { gh, published } = fakeGh();
 

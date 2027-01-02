@@ -30,7 +30,8 @@ const LEFT_PAGE =
  * @typedef {object} OtherRequest
  * @property {'loading' | 'using'} phase When the page makes it.
  * @property {string} type What it is for, as the browser names it, such as `script` or `fetch`.
- * @property {string} name Its path without a query or a hash of the build, after its host when that is not this computer.
+ * @property {string} name Its path without a query, after its host when that is not this computer. The name of a file has no
+ *     hash of the build in it.
  * @property {number} base How often a run of the base commit makes it.
  * @property {number} head How often a run of the head commit makes it.
  */
@@ -52,12 +53,18 @@ async function largestPaint(page) {
 	return ms ?? NaN;
 }
 
-/** Names a request so that the same one matches in every run, and without the query, which can hold a value. */
+/**
+ * Names a request so that the same one matches in every run, and without the query, which can hold a value. The path of a
+ * request for data stays as it is, because what looks like a hash there can be the number of a record.
+ */
 function nameRequest(request) {
 	const { hostname, pathname } = new URL(request.url());
 	const host = hostname === 'localhost' || hostname === '127.0.0.1' ? '' : hostname;
 
-	return `${request.resourceType()} ${redact(`${host}${stableName(pathname)}`).text}`;
+	const type = request.resourceType();
+	const path = DATA_TYPES.includes(type) ? pathname : stableName(pathname);
+
+	return `${type} ${redact(`${host}${path}`).text}`;
 }
 
 /** Counts what a page asks for and receives from now on, over HTTP. */
@@ -110,7 +117,8 @@ async function follow(page, steps) {
 }
 
 /** Loads a page once, follows the steps, and returns what the browser reports. */
-async function samplePage(browser, origin, { path, steps, size = 'desktop', setup }, wanted) {
+async function samplePage(browser, origin, { path, steps, size = 'desktop', setup = {} }, wanted) {
+	const { store, ...scene } = setup;
 	const wants = (group) => wanted.includes(group);
 	const { page, close } = await openPage(browser, { ...openingOf(size), motion: wants('frames') });
 
@@ -130,15 +138,13 @@ async function samplePage(browser, origin, { path, steps, size = 'desktop', setu
 
 		const network = watchNetwork(page);
 
-		await visit(page, `${origin}${path}`);
+		await visit(page, `${origin}${path}`, { store });
 
 		const paint = await largestPaint(page);
 		const loading = (await read('TaskDuration')) * 1000;
 		const loaded = network.count;
 
-		if (setup) {
-			await putInPlace(page, setup);
-		}
+		await putInPlace(page, scene);
 
 		// What puts the scene in place is no part of loading the page or of using it.
 		const placed = { work: (await read('TaskDuration')) * 1000, calls: network.count };

@@ -156,6 +156,13 @@ describe('attach', () => {
 		assert.deepEqual(state.edits, []);
 	});
 
+	it('asks again after a yes that led to nothing', async () => {
+		const { services } = fakeGitHub({ failure: 'HTTP 502' });
+
+		await assert.rejects(agreed(theOther(), services), /did not attach the video: HTTP 502/);
+		await assert.rejects(attach(theOther({ yes: true }), services), { exitCode: 5 });
+	});
+
 	it('keeps the description as it was, and says so, when GitHub returns it with other words', async () => {
 		const { services } = fakeGitHub({ breaks: (text) => text.replace('by its name', '') });
 

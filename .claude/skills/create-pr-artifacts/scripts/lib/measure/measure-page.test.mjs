@@ -31,6 +31,18 @@ before(async () => {
 			response.end(
 				`<!doctype html><script src="/${file}-1a2b3c4d.js"></script><script src="/both.js"></script><button>Go</button><a href="/both">Next</a>`,
 			);
+		} else if (request.url.endsWith('/record')) {
+			const id = request.url.startsWith('/head') ? 'abcd5678' : 'abcd1234';
+
+			response.setHeader('content-type', 'text/html');
+			response.end(`<!doctype html><p>Record</p><script>fetch('/data/${id}')</script>`);
+		} else if (request.url.endsWith('/saved')) {
+			const script = request.url.startsWith('/head') ? '<script src="/saved.js"></script>' : '';
+
+			response.setHeader('content-type', 'text/html');
+			response.end(
+				`<!doctype html><p>Saved</p><script>if (localStorage.getItem('seen')) document.write('${script.replace('</', String.raw`<\/`)}')</script>`,
+			);
 		} else if (request.url.endsWith('/map')) {
 			response.setHeader('content-type', 'text/html');
 			response.end(mapPage({ camera: request.url.startsWith('/head') ? 60 : 0 }));
@@ -171,6 +183,46 @@ describe('measurePage', () => {
 			[
 				{ phase: 'loading', type: 'script', name: '/new-*.js', base: 0, head: 1 },
 				{ phase: 'loading', type: 'script', name: '/old-*.js', base: 1, head: 0 },
+			],
+		);
+	});
+
+	it('counts what the page loads only for a value that a step or the scene stored before', async () => {
+		const scene = { about: 'x', store: { seen: '1' } };
+
+		for (const target of [
+			{ steps: [{ action: 'store', value: 'seen=1' }] },
+			{ steps: [], setups: { base: scene, head: scene } },
+		]) {
+			const { series, requests } = await measurePage(
+				browser,
+				{ base: `${origin}/base`, head: `${origin}/head` },
+				{ path: '/saved', figures: ['network'], ...target },
+			);
+
+			assert.deepEqual(
+				series.map(({ name, base, head }) => [name, Math.max(...base), Math.min(...head)]),
+				[['Network calls, loading', 1, 2]],
+			);
+			assert.deepEqual(
+				requests.filter(({ type }) => type !== 'document'),
+				[{ phase: 'loading', type: 'script', name: '/saved.js', base: 0, head: 1 }],
+			);
+		}
+	});
+
+	it('tells requests for two records apart, whose numbers look like the hash of a build', async () => {
+		const { requests } = await measurePage(
+			browser,
+			{ base: `${origin}/base`, head: `${origin}/head` },
+			{ path: '/record', steps: [], figures: ['network'] },
+		);
+
+		assert.deepEqual(
+			requests.filter(({ type }) => type === 'fetch'),
+			[
+				{ phase: 'loading', type: 'fetch', name: '/data/abcd1234', base: 1, head: 0 },
+				{ phase: 'loading', type: 'fetch', name: '/data/abcd5678', base: 0, head: 1 },
 			],
 		);
 	});

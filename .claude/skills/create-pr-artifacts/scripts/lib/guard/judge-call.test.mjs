@@ -28,6 +28,8 @@ const REFUSED = [
 	['Bash', { command: 'npx playwright codegen' }],
 	['Bash', { command: 'chromium --headless --remote-debugging-port=9222' }],
 	['Bash', { command: "node - <<'EOF'\nchromium.launch({ headless: false })\nEOF" }],
+	['Bash', { command: `python3 -c 'import subprocess; subprocess.run(["open", "https://github.com"])'` }],
+	['Bash', { command: `node -e "git(['push']); spawn('open', ['index.html'])" && git push` }],
 ];
 
 const ASKED = [
@@ -47,6 +49,15 @@ const ASKED = [
 	['Bash', { command: `${SCRIPT} prepare --run /tmp/x --allow-unconfined` }],
 	['mcp__github__update_pull_request', { number: 7 }],
 	['mcp_gitkraken_git_commit', {}],
+	['mcp__git__git_fetch', {}],
+	['mcp__github__update_issue_status', { number: 7 }],
+	['mcp__github__mark_notification_read', { id: 7 }],
+	['mcp__github__pull_request_review_write', { number: 7 }],
+	['mcp__gitlab__get_or_create_label', {}],
+	['mcp__gitlab__merge_merge_request_and_get_status', {}],
+	['Bash', { command: 'git remote -v remove origin' }],
+	['Bash', { command: 'if npm test; then git push; fi' }],
+	['Bash', { command: `python3 -c 'import subprocess; subprocess.run(["ssh", "example.com", "true"])'` }],
 	['', {}],
 	['Bash', null],
 	['Bash', 'git commit'],
@@ -63,6 +74,10 @@ const FREE = [
 	['Bash', { command: `${SCRIPT} publish --run /tmp/x` }],
 	['mcp__github__get_pull_request', { number: 7 }],
 	['mcp__github__list_issues', {}],
+	['mcp__github__get_commit', { sha: 'a' }],
+	['mcp__github__pull_request_read', { number: 7 }],
+	['mcp__gitlab__get_merge_request', { id: 7 }],
+	['mcp__git__git_status', {}],
 	['TodoWrite', { todos: [] }],
 ];
 

@@ -7,6 +7,7 @@ import { APP } from '../../test-support/example-site.mjs';
 import { ARCHITECTURE, GOOD } from '../../test-support/forms.mjs';
 import { PULL, SOURCES } from '../../test-support/pull-request.mjs';
 import { CliError } from '../core/cli-error.mjs';
+import { canConfine } from '../project/confine.mjs';
 import { planArtifacts } from './plan.mjs';
 
 const ICON = 'data:image/png;base64,AAAA';
@@ -21,6 +22,7 @@ before(() => {
 		...PULL,
 		dir: mkdtempSync(join(tmpdir(), 'plan-')),
 		app: APP,
+		unconfined: !canConfine(),
 		added: [{ path: 'fixture.json', text: '{}' }],
 		files: [],
 		homepage: 'https://app.example.com/start',

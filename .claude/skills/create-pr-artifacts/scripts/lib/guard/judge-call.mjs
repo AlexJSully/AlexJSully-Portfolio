@@ -1,7 +1,7 @@
 // Judges one tool call of the agent in a session that uses this skill: refuses it, has the user asked, or leaves it to the
 // host.
 import { readCommandLine } from '../pull-request/forms/command-line.mjs';
-import { RISKS, riskInText, risksOf } from '../pull-request/risky-command.mjs';
+import { RISKS, risksInText, risksOf } from '../pull-request/risky-command.mjs';
 
 /** The file that a command of this skill runs. */
 const SCRIPT = 'create-pr-artifacts.mjs';
@@ -21,9 +21,11 @@ const OWN_BROWSER =
 const BROWSER =
 	/browser|playwright|puppeteer|selenium|webdriver|chrom(?:e|ium)|devtools|(?:open|read|navigate|screenshot|type_in)_page|(?:click|hover|drag)_element/;
 
-/** Names of tools for Git or GitHub, and the words of those that only read. */
+/** Names of tools for Git or GitHub, with the words of those that read and of those that change something. */
 const GIT = /(?:^|_)git(?:hub|lab|kraken)?(?:_|$)/;
-const READS = /(?:^|_)(?:get|list|search|read|view|show|find|fetch|status|log|diff|blame|checks?)(?:_|$)/;
+const READS = /(?:^|_)(?:get|list|search|read|view|show|find|status|log|diff|blame|checks?)(?:_|$)/;
+const CHANGES =
+	/(?:^|_)(?:accept|add|apply|approve|archive|assign|cancel|checkout|cherry_pick|clean|close|create|delete|disable|dismiss|edit|enable|fetch|fork|lock|mark|merge(?!_(?:base|conflicts?|requests?)(?:_|$))|move|post|publish|push|rebase|remove|rename|reopen|replace|reply|rerun|reset|resolve|restore|revert|send|set|stash|submit|switch|sync|transfer|trigger|unlock|update|upload|write)(?:_|$)/;
 
 /** Arguments that hold a command line, and those that hold an address. */
 const COMMAND_KEYS = ['command', 'command_line', 'commandLine', 'cmd'];
@@ -136,8 +138,7 @@ function agreementFor([command, ...words]) {
 
 /** Judges a command line. */
 function judgeCommand(line) {
-	const inCode = HOLDS_CODE.test(line) ? riskInText('code.js', line) : null;
-	const risks = [...new Set([...risksOf(line), ...(inCode ? [inCode] : [])])];
+	const risks = [...new Set([...risksOf(line), ...(HOLDS_CODE.test(line) ? risksInText('code.js', line) : [])])];
 	const never = risks.find((risk) => NEVER.includes(risk));
 
 	if (never) {
@@ -192,7 +193,7 @@ export function judgeCall({ name, input }) {
 		return judgeCommand(line);
 	}
 
-	return GIT.test(words) && !READS.test(words) ? ask('it can change Git or GitHub') : null;
+	return GIT.test(words) && (!READS.test(words) || CHANGES.test(words)) ? ask('it can change Git or GitHub') : null;
 }
 
 /**

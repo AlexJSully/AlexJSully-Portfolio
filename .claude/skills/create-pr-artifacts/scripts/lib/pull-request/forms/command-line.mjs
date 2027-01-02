@@ -7,6 +7,9 @@ const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 /** The folder that a command runs in, as a shell writes it at the start of a path. */
 const HERE = /\$(?:PWD|\{PWD\}|INIT_CWD|\{INIT_CWD\}|\(pwd\))\//g;
 
+/** Words of a shell that stand before a command, as part of a condition, a loop or a group. */
+const BEFORE_COMMAND = ['if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{'];
+
 /** Programs that print the text they are given. */
 const PRINTERS = ['echo', 'printf'];
 
@@ -93,8 +96,8 @@ const RUNNERS = new Map([
 ]);
 
 /**
- * Splits a command line into commands, each with its words without their quotes, and whether it reads what the one
- * before it prints.
+ * Splits a command line into commands, each with its words without their quotes and from its program on, and whether it
+ * reads what the one before it prints.
  */
 function splitLine(line) {
 	const commands = [{ words: [], isPiped: false }];
@@ -122,6 +125,8 @@ function splitLine(line) {
 		} else if (/["']/.test(letter)) {
 			quote = letter;
 			word ??= '';
+		} else if (letter === '\\' && line[index + 1] === '\n') {
+			index += 1;
 		} else if (letter === '\\' && index + 1 < line.length) {
 			index += 1;
 			word = (word ?? '') + line[index];
@@ -144,7 +149,13 @@ function splitLine(line) {
 
 	endWord();
 
-	return commands.filter(({ words }) => words.length > 0);
+	return commands
+		.map(({ words, isPiped }) => {
+			const start = words.findIndex((held) => !BEFORE_COMMAND.includes(held));
+
+			return { words: start === -1 ? [] : words.slice(start), isPiped };
+		})
+		.filter(({ words }) => words.length > 0);
 }
 
 /** Returns the name of a program without its folder, its version and the ending that Windows adds. */

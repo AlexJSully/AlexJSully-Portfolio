@@ -18,18 +18,55 @@ export const RISKS = {
 	secrets: 'reads saved credentials',
 };
 
-/** What of `git` only reads. One with `only` reads with such a word after it, and with none unless one is `needed`. */
+/**
+ * How a command of `git` reads, when it can also change something.
+ *
+ * @typedef {object} GitReads
+ * @property {string[]} [actions] Words right after it that only read.
+ * @property {RegExp} [options] Options that only read.
+ * @property {RegExp} [lists] Those of them with which a name is what to look for, and not what to make.
+ * @property {RegExp} [skips] Options that can stand before the action.
+ * @property {boolean} [isNeeded] Whether one of these has to follow it.
+ */
+
+/** Commands of `git` that only read, whatever follows them. */
+const GIT_READS_ALWAYS =
+	'blame cat-file check-ignore count-objects describe diff diff-tree for-each-ref grep help log ls-files ls-remote ls-tree merge-base name-rev rev-list rev-parse shortlog show show-ref status version whatchanged'.split(
+		' ',
+	);
+
+/** @type {Map<string, GitReads>} */
 const GIT_READS = new Map([
-	...'blame cat-file check-ignore count-objects describe diff diff-tree for-each-ref grep help log ls-files ls-remote ls-tree merge-base name-rev rev-list rev-parse shortlog show show-ref status version whatchanged'
-		.split(' ')
-		.map((name) => [name, {}]),
-	['branch', { only: /^(?:-a|-r|-v{1,2}|-l|--list|--all|--remotes|--show-current|--contains|--no-contains)$/ }],
-	['tag', { only: /^(?:-l|--list|--contains|--points-at)$/ }],
-	['remote', { only: /^(?:-v|--verbose|show|get-url)$/ }],
-	['reflog', { only: /^show$/ }],
-	['stash', { only: /^(?:list|show)$/, needed: true }],
-	['worktree', { only: /^list$/, needed: true }],
-	['config', { only: /^(?:--get|--get-all|--get-regexp|--list|-l|get|list)$/, needed: true }],
+	[
+		'branch',
+		{
+			options:
+				/^(?:-[arvlqi]+|--(?:list|all|remotes|verbose|quiet|show-current|ignore-case|(?:no-)?(?:abbrev|color|column|contains|merged)|points-at|sort|format)(?:=.*)?)$/,
+			lists: /^(?:-[arvqi]*l[arvqi]*|--(?:list|(?:no-)?(?:contains|merged)|points-at)(?:=.*)?)$/,
+		},
+	],
+	[
+		'tag',
+		{
+			options:
+				/^(?:-[li]+|-n\d*|--(?:list|ignore-case|(?:no-)?(?:color|column|contains|merged)|points-at|sort|format)(?:=.*)?)$/,
+			lists: /^(?:-i*l[li]*|--(?:list|(?:no-)?(?:contains|merged)|points-at)(?:=.*)?)$/,
+		},
+	],
+	[
+		'config',
+		{
+			actions: ['get', 'list'],
+			options:
+				/^(?:-[lz]|--(?:get(?:-all|-regexp|-urlmatch)?|list|global|local|system|worktree|show-origin|show-scope|name-only|null|(?:no-)?includes|bool|int|path|(?:type|default)=.*))$/,
+			lists: /^(?:-l|--list|--get(?:-all|-regexp|-urlmatch)?)$/,
+			isNeeded: true,
+		},
+	],
+	['remote', { actions: ['show', 'get-url'], skips: /^(?:-v|--verbose)$/ }],
+	['reflog', { actions: ['show'] }],
+	['stash', { actions: ['list', 'show'], isNeeded: true }],
+	['worktree', { actions: ['list'], isNeeded: true }],
 ]);
 
 /** Options of `git` before its command that take a value. */
@@ -62,7 +99,7 @@ const GH_TAKES = ['-R', '--repo', '--hostname'];
 const GH_SENDS = /^(?:-f|-F|--field|--raw-field|--input)/;
 
 const WINDOW_PROGRAMS =
-	/^(?:open|xdg-open|gio|osascript|start|explorer|rundll|sensible-browser|x-www-browser|www-browser|automator|shortcuts|cliclick|xdotool|ydotool|wmctrl|screencapture|safari|browser-use)$/;
+	/^(?:open|xdg-open|gio|osascript|start|start-process|invoke-item|explorer|rundll|sensible-browser|x-www-browser|www-browser|automator|shortcuts|cliclick|xdotool|ydotool|wmctrl|screencapture|safari|browser-use)$/;
 const BROWSERS =
 	/^(?:google[ -]chrome(?:-\w+| canary| for testing)?|chrome|chromium(?:-browser)?|firefox(?:-bin)?|msedge|microsoft[ -]edge|brave(?:[ -]browser)?|opera|vivaldi|arc)$/;
 const WINDOW_WORDS =
@@ -87,8 +124,34 @@ const SCRIPT_RUNNERS = ['npm', 'pnpm', 'yarn', 'bun', 'deno', 'make', 'gmake', '
 const RUNS_PROGRAM = ['exec', 'x', 'dlx'];
 
 /** The name of a file that is code. */
-const CODE_FILE =
-	/\.(?:[cm]?[jt]sx?|sh|bash|zsh|fish|ps1|bat|cmd|py|rb|pl|php|lua|go|rs|java|kts?|swift|cs|applescript|scpt)$/i;
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|sh|bash|zsh|fish|ps1|bat|cmd|py|rb|pl|php|lua|go|rs|java|kts?|swift|cs)$/i;
+
+/** The name of a file that a shell runs. */
+const SHELL_FILE = /(?:\.(?:sh|bash|zsh|fish|ps1|bat|cmd)|(?:^|\/)[^./]+)$/i;
+const SHELL_START = /^#!.*\b(?:ba|z|da|k|fi)?sh\b/;
+
+/** The name of a file that controls other programs. */
+const DESKTOP_FILE = /\.(?:applescript|scpt)$/i;
+
+/** Quoted text, which stays, and a comment of a shell. */
+const SHELL_COMMENT = /("(?:\\.|[^"\\])*"|'[^']*'|\\.)|(?<![^\s;])#[^\n]*/gs;
+
+/** A call that starts a program from code, in any language, up to its arguments. */
+const STARTS = new RegExp(
+	[
+		String.raw`(?:(?<![\w.$])|\b(?:child_?[Pp]rocess|cp|Bun|pexpect)\.)(?:spawn|exec(?:a|File)?)(?:Sync|Async|Promise)?\s*\(`,
+		String.raw`\bsubprocess\.\w+\s*\(`,
+		String.raw`\b(?:Popen|popen|check_call|check_output|create_subprocess_(?:exec|shell)|shell_exec|passthru|proc_open)\s*\(`,
+		String.raw`(?:(?<![\w.$>])system|\bos\.(?:system|execute))\s*\(`,
+		String.raw`\bexec\.Command\s*\(|\bexec\.CommandContext\s*\([^,"]*,`,
+		String.raw`\b(?:ProcessBuilder|Process\.Start|Command::new|Deno\.Command|getRuntime\(\)\.exec)\s*\(`,
+		String.raw`(?<![\w.$])\$(?=\`)`,
+	].join('|'),
+	'g',
+);
+
+/** One text among the first arguments of a call, also in a list, or as the value of a named argument. */
+const TEXT_ARGUMENT = /[\s,[]*(?:\w+\s*=\s*)?[rbfu]{0,2}(["'`])((?:\\.|(?!\1|\\).)*)\1/sy;
 
 /** Risks that code can hold in any language. */
 const IN_CODE = [
@@ -100,6 +163,7 @@ const IN_CODE = [
 		/\bgh["',\s]+(?:(?:pr|issue|release|repo)["',\s]+(?!view|list|status|diff|checks)\w+|pr-artifact["',\s]+publish)/,
 	],
 	['admin', /(?:^|["'`;&|]\s*)sudo\s/m],
+	['remote', /[[(]\s*["'](?:ssh|scp|sftp|telnet)["']\s*,/],
 	['download', RUNS_DOWNLOAD],
 ];
 
@@ -114,20 +178,40 @@ function fromCommand(words, takes) {
 	return words.slice(index);
 }
 
-/** Returns whether `git` only reads. */
+/** Leaves out where a command writes what it prints, such as `2>/dev/null`. */
+const withoutRedirects = (words) =>
+	words.filter((word, index) => !/^\d*[<>]/.test(word) && !/^\d*[<>]+$/.test(words[index - 1] ?? ''));
+
+/** Returns whether `git` only reads. One option or word that is not known to read counts as a change. */
 function readsGit(words) {
-	const [command, ...rest] = fromCommand(words, GIT_TAKES);
+	const [command, ...given] = fromCommand(withoutRedirects(words), GIT_TAKES);
 	const read = GIT_READS.get(command);
 
 	if (command === undefined || words.includes('--help')) {
 		return true;
 	}
 
-	if (!read?.only) {
-		return Boolean(read);
+	if (!read) {
+		return GIT_READS_ALWAYS.includes(command);
 	}
 
-	return rest.length === 0 ? !read.needed : read.only.test(rest[0]);
+	const rest = given.filter((word) => !read.skips?.test(word));
+
+	if (rest.length === 0) {
+		return !read.isNeeded;
+	}
+
+	if (read.actions?.includes(rest[0])) {
+		return true;
+	}
+
+	const options = rest.filter((word) => word.startsWith('-'));
+	const canName = rest.some((word) => read.lists?.test(word));
+
+	return (
+		options.every((word) => read.options?.test(word)) &&
+		(canName || (options.length === rest.length && !read.isNeeded))
+	);
 }
 
 /** Returns whether a request of `gh api` only reads. */
@@ -234,15 +318,49 @@ export function risksOf(line) {
 	];
 }
 
+/** Returns the command lines that code gives to the calls that start a program, as far as they are written out. */
+function linesInCode(text) {
+	return [...text.matchAll(STARTS)].flatMap(({ 0: call, index }) => {
+		const words = [];
+
+		TEXT_ARGUMENT.lastIndex = index + call.length;
+
+		for (let found = TEXT_ARGUMENT.exec(text); found; found = TEXT_ARGUMENT.exec(text)) {
+			words.push(found[2]);
+		}
+
+		const isLine = words.length === 1 || /\s/.test(words[0] ?? '');
+
+		return isLine ? [words[0]] : [words.map((word) => `'${word.replaceAll("'", String.raw`'\''`)}'`).join(' ')];
+	});
+}
+
 /**
  * Returns what a file could do beyond the project once it runs. A file that is no code is only read.
  *
  * @param {string} path Its path.
  * @param {string} text What it holds.
- * @returns {string | null} One of {@link RISKS}, or `null`.
+ * @returns {string[]} Names of {@link RISKS}, or none.
  */
-export function riskInText(path, text) {
-	const isCode = CODE_FILE.test(path) || text.startsWith('#!');
+export function risksInText(path, text) {
+	const isShell = text.startsWith('#!') ? SHELL_START.test(text) : SHELL_FILE.test(path);
 
-	return isCode ? (IN_CODE.find(([, pattern]) => pattern.test(text))?.[0] ?? null) : null;
+	if (DESKTOP_FILE.test(path)) {
+		return ['window'];
+	}
+
+	if (!isShell && !CODE_FILE.test(path) && !text.startsWith('#!')) {
+		return [];
+	}
+
+	const code = isShell ? text.replace(SHELL_COMMENT, '$1') : text;
+	// A recipe of `make` can start with a sign that says how to run it.
+	const lines = [...linesInCode(code), ...(isShell ? [code.replace(/^[ \t]*[@+-]+/gm, '')] : [])];
+
+	return [
+		...new Set([
+			...IN_CODE.filter(([, pattern]) => pattern.test(code)).map(([kind]) => kind),
+			...lines.flatMap(risksOf),
+		]),
+	];
 }
